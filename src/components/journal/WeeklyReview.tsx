@@ -202,7 +202,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                   {review.violations.length === 0 ? (
                     review.avoidRules.length === 0 ? (
                       <div className="rounded-xl border border-zinc-800/70 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-400">
-                        Henüz kesinleşmiş ALMA kuralı yok ({review.priorTrades} önceki işlem incelendi). Kurallar, bir grup %95 güvenle kaybettirdiğinde Edge Özeti'nde oluşur.
+                        Henüz kesinleşmiş ALMA kuralı yok ({review.priorTrades} önceki işlem incelendi). Kurallar, bir grup %95 güvenle kaybettirdiğinde otomatik oluşur.
                       </div>
                     ) : (
                       <div className="flex flex-col gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">

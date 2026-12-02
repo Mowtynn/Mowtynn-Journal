@@ -113,7 +113,16 @@ const OOS_PILL: Record<OosStatus, { label: string; cls: string }> = {
 const e2s = (e: EdgeStats) => `${e.n} işlem · %${fmt(e.winRate, 0)} kazanma`;
 
 /* ---------- Edge Özeti ---------- */
-export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onShowTrades }: { trades: Trade[]; onShowTrades: ShowTrades }) {
+export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({
+  trades,
+  onShowTrades,
+  compact = false,
+}: {
+  trades: Trade[];
+  onShowTrades: ShowTrades;
+  /** Strateji Lab'da karnenin üstündeki kısa özet: kurallar ve kombinasyonlar gizli, tesadüf testi yalnızca hazır olunca */
+  compact?: boolean;
+}) {
   // Ağır hesap liste başına saklanır: alt sekme her açılışta yeniden kurulsa da sonuç anında gelir
   const { summary: s, oos } = useMemo(() => cachedEdgeAnalysis(trades), [trades]);
   // Kuralın oluştuğu an: ilk görüldüğü son işlem zamanı (sonraki işlemler kural sonrası performans)
@@ -186,6 +195,11 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
         </div>
       </header>
 
+      {compact && !goods.length && !bads.length ? (
+        <p className="text-label text-zinc-500 rounded-xl border border-dashed border-zinc-800 px-3 py-3">
+          Henüz öne çıkan ya da kaybettiren bir kurulum yok. İşlem sayısı arttıkça "Daha çok yap" ve "Azalt ya da bırak" burada belirir; ayrıntı aşağıdaki karnede.
+        </p>
+      ) : (
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="flex flex-col gap-2 min-w-0">
           <span className={`${sectionTitle} text-emerald-400`}>
@@ -214,6 +228,7 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
           )}
         </div>
       </div>
+      )}
 
       {[...goods, ...bads].some((g) => signalStrength(g.edge) === 'EARLY') && (
         <p className="text-label text-zinc-500 -mt-1 flex items-start gap-1.5">
@@ -224,9 +239,12 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
         </p>
       )}
 
-      {/* Kurallar, tesadüf testi ve kombinasyonlar: geniş ekranda ikişerli (sayfa yarı uzunlukta) */}
+      {/* Kurallar, tesadüf testi ve kombinasyonlar: geniş ekranda ikişerli (sayfa yarı uzunlukta).
+          Kısa özette (compact) kurallar ve kombinasyonlar gizli, tesadüf testi yalnızca hazır olunca görünür. */}
+      {(!compact || oos.ready) && (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-4 items-start">
         {/* Kural kartı: kesinleşmiş bulgulardan "Al / Alma" kuralları; Alma kurallarında son 7 günün ihlalleri */}
+        {!compact && (
         <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
           <span className={`${sectionTitle} text-blue-300`}>
             <ShieldCheck size={12} /> Kurallarım
@@ -280,6 +298,7 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
             </p>
           )}
         </div>
+        )}
 
         {/* Tesadüf testi: bulgular ilk yarıda aranır, görülmemiş ikinci yarıda sınanır */}
         <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
@@ -328,6 +347,7 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
         </div>
 
         {/* Güçlü / zayıf kombinasyonlar: iki giriş alanı birlikte, tek başlarına olduğundan belirgin farklı */}
+        {!compact && (
         <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
           <span className={`${sectionTitle} text-blue-300`}>
             <Compass size={12} /> Kombinasyonlar
@@ -351,7 +371,9 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({ trades, onS
             <p className="text-label text-zinc-500">Henüz en az {SETUP_MIN_SAMPLE * 2} işlemli, belirgin fark yaratan bir birleşim yok.</p>
           )}
         </div>
+        )}
       </div>
+      )}
     </section>
   );
 });
