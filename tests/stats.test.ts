@@ -108,3 +108,21 @@ test('en verimli parite: varsayılan olarak en az 5 işlemli pariteler arasında
   assert.equal(s.bestAsset, 'EURUSD', '1 işlemlik +3R parite seçilmez');
   assert.equal(calculateComprehensiveStats([one], NOW).bestAsset, '');
 });
+
+test('parite eşiği: eşiğe ulaşan parite sayısı ve en çok işlem alınan parite', () => {
+  const list = [
+    trade({ asset: 'XAUUSD', rr: 2, status: 'WIN' }),
+    trade({ asset: 'XAUUSD', rr: -1, status: 'LOSS' }),
+    trade({ asset: 'XAUUSD', rr: 3, status: 'WIN' }),
+    trade({ asset: 'EURUSD', rr: 2, status: 'WIN' }),
+  ];
+  const below = calculateComprehensiveStats(list, NOW, 5);
+  assert.equal(below.rankedPairs, 0);
+  assert.equal(below.bestAsset, '');
+  assert.equal(below.mostTradedAsset, 'XAUUSD');
+  assert.equal(below.mostTradedCount, 3);
+  const reached = calculateComprehensiveStats(list, NOW, 3);
+  assert.equal(reached.rankedPairs, 1);
+  assert.equal(reached.bestAsset, 'XAUUSD');
+  assert.equal(calculateComprehensiveStats([], NOW).mostTradedAsset, '');
+});

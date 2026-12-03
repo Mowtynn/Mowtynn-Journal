@@ -112,6 +112,11 @@ export interface TradeStats {
   bestAssetCount: number;
   worstAssetR: number;
   worstAssetCount: number;
+  /** En az `minPairTrades` işlemli parite sayısı (en verimli / verimsiz yalnızca bunlar arasından seçilir) */
+  rankedPairs: number;
+  /** En çok işlem alınan parite ve işlem sayısı (eşik dolmadan kartta ilerleme göstermek için) */
+  mostTradedAsset: string;
+  mostTradedCount: number;
   weeklyCount: number;
   weeklyWins: number;
   monthlyCount: number;

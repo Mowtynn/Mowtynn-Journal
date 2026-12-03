@@ -51,8 +51,18 @@ export const calculateComprehensiveStats = (list: Trade[], now: number = Date.no
   let worstAsset = "";
   let maxValue = -Infinity;
   let minValue = Infinity;
+  let rankedPairs = 0;
+  let mostTradedAsset = "";
+  let mostTradedCount = 0;
   Object.entries(assetRrMap).forEach(([asset, val]) => {
-    if ((assetCount[asset] || 0) < minPairTrades) return;
+    const n = assetCount[asset] || 0;
+    // Eşit sayıda alfabetik ilk parite: sonuç işlemlerin saklanma sırasına bağlı kalmaz
+    if (n > mostTradedCount || (n === mostTradedCount && asset < mostTradedAsset)) {
+      mostTradedCount = n;
+      mostTradedAsset = asset;
+    }
+    if (n < minPairTrades) return;
+    rankedPairs++;
     if (val > maxValue) {
       maxValue = val;
       bestAsset = val > 0 ? asset : "";
@@ -85,6 +95,9 @@ export const calculateComprehensiveStats = (list: Trade[], now: number = Date.no
     bestAssetCount: bestAsset ? assetCount[bestAsset] : 0,
     worstAssetR: worstAsset ? assetRrMap[worstAsset] : 0,
     worstAssetCount: worstAsset ? assetCount[worstAsset] : 0,
+    rankedPairs,
+    mostTradedAsset,
+    mostTradedCount,
     weeklyCount,
     weeklyWins,
     monthlyCount,

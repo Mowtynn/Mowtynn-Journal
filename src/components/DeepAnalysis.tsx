@@ -390,7 +390,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
         {/* İŞLEM SONUÇ DAĞILIMI */}
         <motion.div 
           variants={itemVariants} 
-          className="bg-transparent p-3.5 sm:p-4 hover:bg-zinc-800/20 transition-ui duration-200 ease-out flex flex-col justify-center cursor-pointer group" 
+          className="bg-transparent p-3.5 sm:p-4 hover:bg-zinc-800/20 transition-ui duration-200 ease-out flex flex-col cursor-pointer group" 
           onClick={() => handleMetricClick("winRate", `%${(metrics.statusAnalysis.total ? (metrics.statusAnalysis.win / metrics.statusAnalysis.total) * 100 : 0).toFixed(1)}`)}
         >
           <div className="flex items-center justify-between mb-2">
@@ -404,6 +404,8 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
               %{metrics.statusAnalysis.total ? ((metrics.statusAnalysis.win / metrics.statusAnalysis.total) * 100).toFixed(1) : 0} WR
             </span>
           </div>
+          {/* Başlıklar dört panelde aynı hizada; içerik kalan yüksekliğin ortasında */}
+          <div className="flex-1 flex items-center">
           <div className="flex items-center gap-2 font-sans text-label w-full">
             <div className="flex-1 bg-zinc-900/70 border border-zinc-700/50 rounded-xl p-2">
               <div className="flex justify-between items-center text-label mb-1">
@@ -448,9 +450,10 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
               </div>
             </div>
           </div>
+          </div>
         </motion.div>
         {/* LONG VS SHORT PERFORMANSI */}
-        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 transition-ui duration-200 ease-out flex flex-col justify-center">
+        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 transition-ui duration-200 ease-out flex flex-col">
           <div className="flex items-center justify-between mb-2">
             <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
               <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
@@ -459,7 +462,8 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
               Long / Short Dağılımı
             </p>
           </div>
-          <div className="grid grid-cols-2 gap-2 font-sans text-label">
+          <div className="flex-1 flex items-center">
+          <div className="grid grid-cols-2 gap-2 font-sans text-label w-full">
             <div 
               className="bg-zinc-950/60 border border-emerald-500/20 hover:border-emerald-500/40 p-2 rounded-xl cursor-pointer hover:bg-emerald-950/10 transition-ui"
               onClick={() => handleMetricClick("longPerformance", (metrics.longStats.count ? `%${metrics.longStats.winRate.toFixed(1)} WR` : "İşlem yok"))}
@@ -468,11 +472,12 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                 <span className="text-emerald-400 font-bold uppercase tracking-wider text-label">LONG</span>
                 <span className="text-zinc-500 text-label">{metrics.longStats.count} işlem</span>
               </div>
-              <span className="text-xs font-bold text-emerald-400 block font-sans">{metrics.longStats.count ? `%${metrics.longStats.winRate.toFixed(1)} WR` : "—"}</span>
+              {/* Yön rengi yalnızca etikette; sonuç değerleri işarete göre (kârlı SHORT kırmızı görünmesin) */}
+              <span className="text-xs font-bold text-zinc-100 block font-sans tabular-nums">{metrics.longStats.count ? `%${metrics.longStats.winRate.toFixed(1)} WR` : "—"}</span>
               <span className={`block text-label font-bold tabular-nums ${metrics.longStats.pnl > 0 ? 'text-emerald-300' : metrics.longStats.pnl < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
                 {formatR(metrics.longStats.pnl)}
-                {metrics.longStats.count > 0 && <span className="text-zinc-500 font-normal"> · {formatR(metrics.longStats.pnl / metrics.longStats.count)}/işlem</span>}
               </span>
+              {metrics.longStats.count > 0 && <span className="block text-label text-zinc-500 tabular-nums">{formatR(metrics.longStats.pnl / metrics.longStats.count)} / işlem</span>}
               {metrics.longStats.count > 0 && metrics.longStats.count < MIN_SAMPLE && <span className="mt-0.5 inline-block px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide">Az Veri</span>}
             </div>
             <div 
@@ -483,13 +488,14 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                 <span className="text-rose-400 font-bold uppercase tracking-wider text-label">SHORT</span>
                 <span className="text-zinc-500 text-label">{metrics.shortStats.count} işlem</span>
               </div>
-              <span className="text-xs font-bold text-rose-400 block font-sans">{metrics.shortStats.count ? `%${metrics.shortStats.winRate.toFixed(1)} WR` : "—"}</span>
+              <span className="text-xs font-bold text-zinc-100 block font-sans tabular-nums">{metrics.shortStats.count ? `%${metrics.shortStats.winRate.toFixed(1)} WR` : "—"}</span>
               <span className={`block text-label font-bold tabular-nums ${metrics.shortStats.pnl > 0 ? 'text-emerald-300' : metrics.shortStats.pnl < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
                 {formatR(metrics.shortStats.pnl)}
-                {metrics.shortStats.count > 0 && <span className="text-zinc-500 font-normal"> · {formatR(metrics.shortStats.pnl / metrics.shortStats.count)}/işlem</span>}
               </span>
+              {metrics.shortStats.count > 0 && <span className="block text-label text-zinc-500 tabular-nums">{formatR(metrics.shortStats.pnl / metrics.shortStats.count)} / işlem</span>}
               {metrics.shortStats.count > 0 && metrics.shortStats.count < MIN_SAMPLE && <span className="mt-0.5 inline-block px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide">Az Veri</span>}
             </div>
+          </div>
           </div>
         </motion.div>
         {/* POI TIMEFRAME İSTATİSTİKLERİ (küçükten büyüğe: 15M › 1H › 4H › Daily) */}
@@ -556,21 +562,22 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
           </div>
         </motion.div>
         {/* Kârlı / Zararlı Gün */}
-        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:px-5 sm:py-4 transition-colors duration-200 ease-out flex flex-col justify-center">
-          <div className="flex items-center justify-between mb-2.5">
+        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 transition-colors duration-200 ease-out flex flex-col">
+          <div className="flex items-center justify-between mb-2">
             <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
-              <span className="p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400">
-                <CalendarIcon size={11} />
+              <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
+                <CalendarIcon size={10} />
               </span>
               Gün Performansı
             </p>
           </div>
           {metrics.totalDays === 0 ? (
-            <p className="text-center py-5 text-xs text-zinc-600 font-sans">
+            <p className="flex-1 flex items-center justify-center py-5 text-xs text-zinc-600 font-sans">
               Veri yok.
             </p>
           ) : (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="flex-1 flex items-center">
+            <div className="grid grid-cols-2 gap-3 w-full">
               <div 
                 className="bg-zinc-950/60 border border-emerald-500/20 hover:border-emerald-500/40 px-3 py-2.5 rounded-2xl min-w-0 cursor-pointer hover:bg-emerald-950/10 transition-ui duration-200"
                 onClick={(e) => { e.stopPropagation(); handleMetricClick("profitableDays", metrics.greenDays + " Gün"); }}
@@ -579,8 +586,8 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                   <span className="text-label block uppercase font-bold text-emerald-400 font-sans whitespace-nowrap">Kârlı Gün</span>
                   <CheckCircle2 size={13} className="text-emerald-400/80 shrink-0" />
                 </div>
-                <span className="text-lg sm:text-xl font-bold text-emerald-400 block font-sans mt-0.5">
-                  {metrics.greenDays} <span className="text-xs text-emerald-400/70 font-normal">Gün</span>
+                <span className={`text-lg sm:text-xl font-bold block font-sans mt-0.5 tabular-nums ${metrics.greenDays > 0 ? 'text-emerald-400' : 'text-zinc-400'}`}>
+                  {metrics.greenDays} <span className="text-xs opacity-70 font-normal">Gün</span>
                 </span>
               </div>
               <div 
@@ -591,10 +598,11 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                   <span className="text-label block uppercase font-bold text-rose-400 font-sans whitespace-nowrap">Zararlı Gün</span>
                   <XCircle size={13} className="text-rose-400/80 shrink-0" />
                 </div>
-                <span className="text-lg sm:text-xl font-bold text-rose-400 block font-sans mt-0.5">
-                  {metrics.redDays} <span className="text-xs text-rose-400/70 font-normal">Gün</span>
+                <span className={`text-lg sm:text-xl font-bold block font-sans mt-0.5 tabular-nums ${metrics.redDays > 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
+                  {metrics.redDays} <span className="text-xs opacity-70 font-normal">Gün</span>
                 </span>
               </div>
+            </div>
             </div>
           )}
         </motion.div>

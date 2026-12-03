@@ -34,6 +34,12 @@ const StatsDashboard = React.memo(function StatsDashboard({ stats, edge, drift }
   const isPositive = stats.netR > 0;
   const isNegative = stats.netR < 0;
 
+  // Hiçbir parite eşiğe ulaşmadıysa "pozitif / negatif parite yok" yanıltıcı olur: eşiğe ne kadar kaldığı yazılır
+  const pairWaiting = stats.rankedPairs === 0 && stats.totalTrades > 0;
+  const bestWait = pairWaiting ? `Henüz ${MIN_SAMPLE} işlemli parite yok` : null;
+  const worstWait = pairWaiting ? `En yakın: ${stats.mostTradedAsset || '—'} ${stats.mostTradedCount}/${MIN_SAMPLE} işlem` : null;
+  const pairWaitTip = pairWaiting ? `Kıyas için bir paritede en az ${MIN_SAMPLE} işlem gerekir` : undefined;
+
   const rColorClass = stats.netR > 0
     ? 'text-emerald-400'
     : stats.netR < 0
@@ -209,15 +215,15 @@ const StatsDashboard = React.memo(function StatsDashboard({ stats, edge, drift }
           <div className="flex flex-col justify-between transition-colors">
             <p className="text-label text-zinc-500 uppercase tracking-wider font-bold font-sans">{"En Verimli Parite"}</p>
             <p className="text-xs sm:text-sm font-bold text-emerald-400 mt-1 font-sans truncate">{stats.bestAsset || '—'}</p>
-            <p className="text-label text-zinc-500 font-sans tabular-nums mt-0.5 truncate">
-              {stats.bestAsset ? `${fmtR(stats.bestAssetR)} · ${stats.bestAssetCount} işlem` : 'Pozitif parite yok'}
+            <p className="text-label text-zinc-500 font-sans tabular-nums mt-0.5 truncate" title={pairWaitTip}>
+              {stats.bestAsset ? `${fmtR(stats.bestAssetR)} · ${stats.bestAssetCount} işlem` : bestWait ?? 'Pozitif parite yok'}
             </p>
           </div>
           <div className="flex flex-col justify-between transition-colors border-l border-zinc-800/80 pl-4">
             <p className="text-label text-zinc-500 uppercase tracking-wider font-bold font-sans">{"En Verimsiz Parite"}</p>
             <p className="text-xs sm:text-sm font-bold text-rose-400 mt-1 font-sans truncate">{stats.worstAsset || '—'}</p>
-            <p className="text-label text-zinc-500 font-sans tabular-nums mt-0.5 truncate">
-              {stats.worstAsset ? `${fmtR(stats.worstAssetR)} · ${stats.worstAssetCount} işlem` : 'Negatif parite yok'}
+            <p className="text-label text-zinc-500 font-sans tabular-nums mt-0.5 truncate" title={pairWaitTip}>
+              {stats.worstAsset ? `${fmtR(stats.worstAssetR)} · ${stats.worstAssetCount} işlem` : worstWait ?? 'Negatif parite yok'}
             </p>
           </div>
         </div>
