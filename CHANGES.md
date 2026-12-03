@@ -1166,3 +1166,10 @@ Klasik tasarım korunarak, son eklenen alanlar (risk %, hesap bağı, strateji, 
 - Session sıralaması satır içi düğmeler yerine filtre düğmesinin altında açılan menüde (telefonda başlık taşmıyordu); sıralama varsayılandan farklıyken ya da parite filtresi açıkken filtre düğmesi mavi kalır.
 - Parite filtre menüsü kart alanının altına taşınca artık kesilmiyor; sayfa değişirken eski ve yeni kart sayfası bir an üst üste binmiyor.
 - Verimlilik: gün, seans, parite, Confirmations ve İşlem Tipi kırılımları tek geçişte hesaplanır (`src/lib/breakdowns.ts`, testli). Strateji Lab görünümü bu kırılımları artık hiç hesaplamıyor (önceden iki görünüm de aynı hesabı yapıyordu).
+
+## Günlük kaldırıldı, Haftalık Değerlendirme Notlar'da, takvimde hafta toplamı
+- Günlük sekmesi kaldırıldı (kullanılmıyordu). Haftalık Değerlendirme Notlar'da kendi alt sekmesinde: yazılan haftalar şeridi (hızlı geçiş, odak ipucu), Excel / CSV dışa aktarma, bekleyen hafta alt menüde işaretli. Ana paneldeki "Değerlendir" hatırlatması bu bölümü açar. Kayıtlar aynı yerde (journals) duruyor; yedek ve geri yükleme değişmedi.
+- Takvim: sağda Hafta sütunu (haftanın net R'si ve işlem sayısı; tıklanınca o haftanın işlemleri). Hafta sonu sütunları yalnızca o ay hafta sonu işlemi varsa görünür; telefonda 6 sütun.
+- Genel Bakış alt satırı: dört panelin başlıkları aynı hizada. Long / Short kazanma oranı nötr renkte (kârlı SHORT kırmızı görünmüyor), R / işlem ayrı satırda; 0 gün gri.
+- Ana Panel › Parite Başarı Analizi: hiçbir parite 5 işleme ulaşmadıysa "pozitif / negatif parite yok" yerine "Henüz 5 işlemli parite yok" ve en yakın parite (ör. XAUUSD 4/5).
+- Verimlilik: Günlük parçası (~100 kB, sanal liste dahil) artık indirilmiyor; sekme ön hazırlığı bir adım kısaldı.
