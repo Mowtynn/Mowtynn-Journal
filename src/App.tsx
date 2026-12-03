@@ -47,7 +47,6 @@ import {
   LogOut,
   LogIn,
   FileText,
-  Book,
   AlertTriangle,
   Filter,
   SlidersHorizontal,
@@ -84,7 +83,6 @@ import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
 // Kalanlar tarayıcı boşta kaldıkça arka planda indirilir (preloadWhenIdle), açılınca beklemeden gelir.
 const DeepAnalysis = lazyWithPreload(() => import("./components/DeepAnalysis"));
-const JournalView = lazyWithPreload(() => import("./components/JournalView"));
 const NotesView = lazyWithPreload(() => import("./components/NotesView"));
 const PropView = lazyWithPreload(() => named(import("./components/PropView"), "PropView"));
 const AddTradeForm = lazyWithPreload(() => import("./components/AddTradeForm"));
@@ -102,7 +100,6 @@ const IDLE_PRELOAD = [
   () => DeepAnalysis.preload().then((m) => (m as { preloadDeepAnalysisParts?: () => Promise<unknown> }).preloadDeepAnalysisParts?.()),
   PropView.preload,
   BackupRescue.preload,
-  JournalView.preload,
   NotesView.preload,
   DefinitionsManagerModal.preload,
 ];
@@ -294,7 +291,6 @@ export default function App() {
   const [currentTab, setCurrentTab] = useState<
     | "dashboard"
     | "deep-analysis"
-    | "journal"
     | "notes"
     | "prop"
   >("dashboard");
@@ -390,7 +386,7 @@ export default function App() {
     let step = 0;
     let stepTimer = 0;
     const warmNext = () => {
-      if (step >= 4) return;
+      if (step >= 3) return;
       step += 1;
       const n = step;
       startTransition(() => setWarmLevel(n));
@@ -405,7 +401,7 @@ export default function App() {
       window.clearTimeout(t);
       window.clearTimeout(warm);
       window.clearTimeout(stepTimer);
-      step = 4;
+      step = 3;
       cancel();
     };
   }, []);
@@ -739,7 +735,7 @@ export default function App() {
   // "İşlem Ekle"ye basınca yalnızca görünür olur — eksiksiz ve beklemeden. Kapanınca bir sonraki için
   // temiz bir form yine arka planda hazırlanır. Düzenlemede form o işlemle kurulur.
   const [formWarm, setFormWarm] = useState(false);
-  // Arka planda sırayla hazırlanan sekme sayısı (Detaylı Analiz → Günlük → Prop → Notlar)
+  // Arka planda sırayla hazırlanan sekme sayısı (Detaylı Analiz → Notlar → Prop)
   const [warmLevel, setWarmLevel] = useState(0);
   const [, setFormRecycle] = useState(0);
   const formSlotRef = useRef<{ seq: number; editing: Trade | null; wasOpen: boolean; needsReset: boolean }>({
@@ -1501,7 +1497,7 @@ export default function App() {
     [user],
   );
 
-  // Handle Journal Save
+  // Haftalık değerlendirme kaydı (journals koleksiyonu; Günlük sekmesi kaldırıldı, eski kayıtlar silinmez)
   const handleSaveJournal = useCallback(
     async (
       entryData: (Omit<JournalEntry, "id" | "createdAt" | "updatedAt"> & {
@@ -1522,30 +1518,13 @@ export default function App() {
           ...finalEntry,
           userId: user.uid,
         })).catch((err) => {
-          reportCloudError("günlük kaydı", err, "Günlük buluta kaydedilemedi, değişiklik geri alındı.");
+          reportCloudError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi, değişiklik geri alındı.");
           setJournals((current) => rollbackUpsert(current, finalEntry.id, existingEntry));
         }).finally(() => pendingWriteIdsRef.current.delete(finalEntry.id));
       }
       if (!options?.silent) {
-        toast.success(isNew ? "Günlük kaydı başarıyla eklendi." : "Günlük kaydı başarıyla güncellendi.");
+        toast.success(isNew ? "Haftalık değerlendirme kaydedildi." : "Haftalık değerlendirme güncellendi.");
       }
-    },
-    [user],
-  );
-
-  // Handle Journal Delete
-  const handleDeleteJournal = useCallback(
-    async (id: string) => {
-      const deletedJournal = journalsRef.current.find((j) => j.id === id);
-
-      setJournals((prev) => removeById(prev, id));
-      if (user && deletedJournal) {
-        deleteDoc(doc(db, "journals", id)).catch((err) => {
-          reportCloudError("günlük silme", err, "Günlük buluttan silinemedi, geri yüklendi.");
-          setJournals((current) => restoreDeleted(current, deletedJournal, byJournalDateDesc));
-        });
-      }
-      toast.success("Günlük kaydı başarıyla silindi.");
     },
     [user],
   );
@@ -1670,7 +1649,7 @@ export default function App() {
         }
 
         toast.success(
-          `Yedek başarıyla yüklendi: ${importedTrades.length} işlem, ${importedNotes.length} not, ${importedJournals.length} günlük${importedSettings ? " ve tanımlamalar" : ""}.`
+          `Yedek başarıyla yüklendi: ${importedTrades.length} işlem, ${importedNotes.length} not, ${importedJournals.length} haftalık değerlendirme${importedSettings ? " ve tanımlamalar" : ""}.`
         );
         return true;
       } catch (err: any) {
@@ -1932,7 +1911,7 @@ export default function App() {
   const [weeklyRequest, setWeeklyRequest] = useState<{ week: string; nonce: number } | null>(null);
   const openWeeklyReview = useCallback((week: string) => {
     setWeeklyRequest({ week, nonce: Date.now() });
-    handleTabChange("journal");
+    handleTabChange("notes");
   }, [handleTabChange]);
 
   // Yalnızca aşağıdaki veriler değişince yeniden hesaplanır; pencereler bu yüzden takılmadan açılır.
@@ -2017,16 +1996,19 @@ export default function App() {
                       />
                     </SectionErrorBoundary>
                   </TabPane>
-                  <TabPane active={currentTab === "journal"} warm={warmLevel >= 2}>
-                    <SectionErrorBoundary sectionName="Günlükler">
-                      <JournalView
-                        entries={journals}
+                  <TabPane active={currentTab === "notes"} warm={warmLevel >= 2}>
+                    <SectionErrorBoundary sectionName="Notlar">
+                      <NotesView
+                        notes={notes}
+                        onSaveNote={handleSaveNote}
+                        onDeleteNote={handleDeleteNote}
                         trades={scopedTrades}
+                        weeklyEntries={journals}
                         weeklyScope={activeScopeKey}
                         weeklyScopeName={activeScopeName}
-                        onSaveEntry={handleSaveJournal}
-                        onDeleteEntry={handleDeleteJournal}
+                        onSaveWeekly={handleSaveJournal}
                         weeklyRequest={weeklyRequest}
+                        weeklyDue={!!weeklyDue}
                       />
                     </SectionErrorBoundary>
                   </TabPane>
@@ -2035,17 +2017,8 @@ export default function App() {
                       <PropView payouts={payouts} onChange={persistPayouts} />
                     </SectionErrorBoundary>
                   </TabPane>
-                  <TabPane active={currentTab === "notes"} warm={warmLevel >= 4}>
-                    <SectionErrorBoundary sectionName="Notlar">
-                      <NotesView
-                        notes={notes}
-                        onSaveNote={handleSaveNote}
-                        onDeleteNote={handleDeleteNote}
-                      />
-                    </SectionErrorBoundary>
-                  </TabPane>
             </div>
-  ), [ warmLevel, globalDateLimit, setGlobalDateLimit, weeklyDue, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteJournal, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, setEditingTrade, setIsFormOpen, trades, trendTypes ]);
+  ), [ warmLevel, globalDateLimit, setGlobalDateLimit, weeklyDue, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, setEditingTrade, setIsFormOpen, trades, trendTypes ]);
 
   return (
     <AllTradesContext.Provider value={trades}>
@@ -2460,7 +2433,6 @@ export default function App() {
               { id: "dashboard", label: "ANA PANEL", icon: LayoutDashboard },
               { id: "deep-analysis", label: "DETAYLI ANALİZ", icon: BarChart3 },
               { id: "notes", label: "NOTLAR", icon: FileText },
-              { id: "journal", label: "GÜNLÜK", icon: Book },
               { id: "prop", label: "PROP", icon: Wallet },
             ].map((tab) => {
               const Icon = tab.icon;

@@ -148,7 +148,7 @@ const BackupRescue = React.memo(function BackupRescue({
           { id: toastId, duration: 9000 },
         );
       } else {
-        toast.success(`Tüm verilerin (${trades.length} işlem, ${notes.length} not, ${journals.length} günlük, prop hesapları ve ayarlar) dışa aktarıldı.`, { id: toastId });
+        toast.success(`Tüm verilerin (${trades.length} işlem, ${notes.length} not, ${journals.length} haftalık değerlendirme, prop hesapları ve ayarlar) dışa aktarıldı.`, { id: toastId });
       }
     } catch (err) {
       console.error('Export error:', err);
@@ -386,7 +386,7 @@ const BackupRescue = React.memo(function BackupRescue({
             <div>
               <span className="heading-3 mb-2">Günlüğü Yedekle</span>
               <p className="text-label text-zinc-400 leading-relaxed">
-                Kayıtlı kullanıcılar için veriler Google Cloud altyapısında (Firebase) gerçek zamanlı yedeklenir ve korunur. Alternatif olarak çevrimdışı arşivleme ve taşıma için aşağıdaki butonu kullanarak tüm işlem, not, günlük, sertifika ve ayarlarını indirebilirsin.
+                Kayıtlı kullanıcılar için veriler Google Cloud altyapısında (Firebase) gerçek zamanlı yedeklenir ve korunur. Alternatif olarak çevrimdışı arşivleme ve taşıma için aşağıdaki butonu kullanarak tüm işlem, not, haftalık değerlendirme, sertifika ve ayarlarını indirebilirsin.
               </p>
             </div>
 
@@ -421,7 +421,7 @@ const BackupRescue = React.memo(function BackupRescue({
               <div>
                 <span className="text-label font-bold text-rose-400 uppercase tracking-widest block mb-2">{smartUpper("Tehlikeli Bölge")}</span>
                 <p className="text-label text-zinc-400 leading-relaxed">
-                  Bu cihazdaki ve buluttaki (Firebase) tüm işlemleri, notları, günlükleri, prop hesaplarını, görselleri ve tanımlamaları kalıcı olarak siler; tanımlamalar varsayılana döner. Giriş ve site şifresi korunur. Bu işlem geri alınamaz.
+                  Bu cihazdaki ve buluttaki (Firebase) tüm işlemleri, notları, haftalık değerlendirmeleri, prop hesaplarını, görselleri ve tanımlamaları kalıcı olarak siler; tanımlamalar varsayılana döner. Giriş ve site şifresi korunur. Bu işlem geri alınamaz.
                 </p>
               </div>
 

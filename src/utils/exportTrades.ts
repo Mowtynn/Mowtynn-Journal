@@ -6,6 +6,7 @@ import { sweepHourBucket, tradeOfDayBucket } from '../lib/asiaAnalytics';
 import { edgeReportRows } from '../lib/edgeSummary';
 import { breakevenWinRateOf } from '../lib/stats';
 import { saveBlob } from '../lib/download';
+import { weekLabel } from '../lib/weeklyReview';
 
 /** Kronolojik kümülatif R eğrisinde zirveden en derin düşüş (R, pozitif sayı) */
 export const maxDrawdownR = (sortedTrades: Trade[]): number => {
@@ -258,66 +259,34 @@ export const exportTradesToCSV = (trades: Trade[], filename: string, options?: E
 };
 
 // ==========================================
-// 📖 JOURNAL (GÜNLÜK) EXPORT UTILITIES
+// 🗓️ HAFTALIK DEĞERLENDİRME EXPORT
 // ==========================================
 
-export const prepareJournalExportRows = (journals: JournalEntry[]) => {
-  return journals.map((j, index) => {
-    const time = j.createdAt ? formatDateTime(j.createdAt).time : '-';
-
-    let moodText = 'Belirtilmedi';
-    if (j.mood === 'excellent') moodText = '⚡ Mükemmel (Harika Odak)';
-    else if (j.mood === 'good') moodText = '😊 İyi (Pozitif)';
-    else if (j.mood === 'neutral') moodText = '😐 Nötr (Dengeli)';
-    else if (j.mood === 'bad') moodText = '😟 Kötü (Stresli/Kaygılı)';
-    else if (j.mood === 'terrible') moodText = '💥 Çok Kötü (Yıkım/Tükenmiş)';
-
-    return {
+/** Haftalık değerlendirmeler (en yeni hafta üstte): yalnızca kullanıcının cevapları; istatistikler işlemlerden hesaplanır */
+export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
+  [...entries]
+    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+    .map((e, index) => ({
       'Sıra': index + 1,
-      'Günlük ID': j.id,
-      'Günlük Tarihi': j.date,
-      'Kayıt Saati': time,
-      'Başlık': j.title || 'Başlıksız Günlük',
-      'Ruh Hali / Psikoloji (Mood)': moodText,
-      'Etiketler (Tags)': (j.tags && j.tags.length > 0) ? j.tags.join(', ') : '-',
-      'Yıldızlı / Favori': j.isFavorite ? 'Evet (Favori)' : 'Hayır',
-      'Günlük Notu & Düşünceler (Content)': j.content || '-',
-      'Haftalık: Neyi iyi yaptım?': j.weekly?.good?.trim() || '-',
-      'Haftalık: Neyi tekrar etmemeliyim?': j.weekly?.avoid?.trim() || '-',
-      'Haftalık: Gelecek haftanın odağı': j.weekly?.focus?.trim() || '-',
-      'Son Güncelleme': j.updatedAt ? (() => { const x = formatDateTime(j.updatedAt); return `${x.date} ${x.time}`; })() : '-',
-    };
-  });
-};
+      'Hafta': /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? weekLabel(e.date) : e.date || '-',
+      'Hafta Başı (Pzt)': e.date || '-',
+      'Neyi iyi yaptım?': e.weekly?.good?.trim() || '-',
+      'Neyi tekrar etmemeliyim?': e.weekly?.avoid?.trim() || '-',
+      'Gelecek haftanın odağı': e.weekly?.focus?.trim() || '-',
+      'Son Güncelleme': e.updatedAt ? (() => { const x = formatDateTime(e.updatedAt); return `${x.date} ${x.time}`; })() : '-',
+    }));
 
-export const exportJournalsToExcel = async (journals: JournalEntry[], filename: string): Promise<void> => {
-  if (!journals || journals.length === 0) throw new Error('Dışa aktarılacak günlük kaydı bulunamadı.');
+export const exportWeeklyToExcel = async (entries: JournalEntry[], filename: string): Promise<void> => {
+  if (!entries || entries.length === 0) throw new Error('Dışa aktarılacak haftalık değerlendirme bulunamadı.');
   const XLSX = await loadXlsx();
-  const count = (m: JournalEntry['mood']) => journals.filter((j) => j.mood === m).length;
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareJournalExportRows(journals), 12), 'Günlük Kayıtları');
-  XLSX.utils.book_append_sheet(
-    workbook,
-    summarySheet(XLSX, [
-      { Metrik: 'Rapor Başlığı', Değer: 'Psikoloji & Zihin Günlükleri Raporu' },
-      { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
-      { Metrik: 'Toplam Günlük Kaydı', Değer: journals.length },
-      { Metrik: 'Haftalık Değerlendirme', Değer: journals.filter((j) => j.weekly).length },
-      { Metrik: 'Favori / Yıldızlı Günlükler', Değer: journals.filter((j) => j.isFavorite).length },
-      { Metrik: '⚡ Mükemmel (Odaklı) Günler', Değer: count('excellent') },
-      { Metrik: '😊 İyi (Pozitif) Günler', Değer: count('good') },
-      { Metrik: '😐 Nötr Günler', Değer: count('neutral') },
-      { Metrik: '😟 Kötü (Stresli) Günler', Değer: count('bad') },
-      { Metrik: '💥 Çok Kötü Günler', Değer: count('terrible') },
-    ]),
-    'Psikoloji Özeti',
-  );
+  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareWeeklyExportRows(entries), 12), 'Haftalık Değerlendirmeler');
   await saveWorkbook(XLSX, workbook, filename);
 };
 
-export const exportJournalsToCSV = (journals: JournalEntry[], filename: string) => {
-  if (!journals || journals.length === 0) throw new Error('Dışa aktarılacak günlük kaydı bulunamadı.');
-  downloadCsv(prepareJournalExportRows(journals), filename);
+export const exportWeeklyToCSV = (entries: JournalEntry[], filename: string) => {
+  if (!entries || entries.length === 0) throw new Error('Dışa aktarılacak haftalık değerlendirme bulunamadı.');
+  downloadCsv(prepareWeeklyExportRows(entries), filename);
 };
 
 // ==========================================

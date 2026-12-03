@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareJournalExportRows, fileSlug, maxDrawdownR } from '../src/utils/exportTrades';
+import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, maxDrawdownR } from '../src/utils/exportTrades';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
@@ -68,10 +68,17 @@ test('özet sayfası: proje tanımlarıyla aynı; kayıp yoksa PF ∞', () => {
   assert.equal(get('Kâr Faktörü (R bazlı)'), '∞');
 });
 
-test('günlük dışa aktarımı: kayıt saati yoksa 1970 saati yazılmaz', () => {
-  const row = prepareJournalExportRows([{ id: 'j', date: '2026-10-19', title: '', content: '', createdAt: 0, updatedAt: 0 }])[0];
-  assert.equal(row['Kayıt Saati'], '-');
-  assert.equal(row['Son Güncelleme'], '-');
+test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cevap ve kayıt saati yoksa "-"', () => {
+  const rows = prepareWeeklyExportRows([
+    { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' } },
+    { id: 'weekly-2026-10-19', date: '2026-10-19', title: '', content: '', createdAt: 0, updatedAt: 0 },
+  ]);
+  assert.deepEqual(rows.map((r) => r['Hafta Başı (Pzt)']), ['2026-10-19', '2026-10-12']);
+  assert.equal(rows[0]['Hafta'], '19–25 Eki 2026');
+  assert.equal(rows[0]['Neyi iyi yaptım?'], '-');
+  assert.equal(rows[0]['Son Güncelleme'], '-');
+  assert.equal(rows[1]['Neyi iyi yaptım?'], 'plan');
+  assert.equal(rows[1]['Gelecek haftanın odağı'], '2 işlem');
 });
 
 test('dışa aktarım: yeni girdiler ve türetilmiş analiz sütunları eksiksiz', async () => {

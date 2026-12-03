@@ -17,25 +17,92 @@ import {
   Search,
   Download,
   FileSpreadsheet,
-  Layers
+  Layers,
+  CalendarRange
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Note } from '../types';
+import { JournalEntry, Note, Trade } from '../types';
 import { caseInsensitiveMatch } from '../constants/constants';
-import { exportNotesToExcel, exportNotesToCSV } from '../utils/exportTrades';
+import { exportNotesToExcel, exportNotesToCSV, exportWeeklyToExcel, exportWeeklyToCSV } from '../utils/exportTrades';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { localDateKey } from '../utils/math';
+import { WeeklyReview } from './journal/WeeklyReview';
+import { currentWeekStart, isAnswered, isWeeklyEntry, weekLabel, weeklyEntryScope } from '../lib/weeklyReview';
 
 interface NotesViewProps {
   notes: Note[];
   onSaveNote: (note: Note, options?: { silent?: boolean }) => void;
   onDeleteNote: (id: string) => void;
+  /** Haftalık değerlendirme: üst çubuktaki hesap kapsamının işlemleri ve kayıtları (her kapsamın değerlendirmesi ayrı) */
+  trades?: Trade[];
+  weeklyEntries?: JournalEntry[];
+  weeklyScope?: string;
+  weeklyScopeName?: string;
+  onSaveWeekly?: (entry: JournalEntry) => void;
+  /** Ana paneldeki hatırlatmadan: bu haftanın değerlendirmesini aç (nonce her istekte değişir) */
+  weeklyRequest?: { week: string; nonce: number } | null;
+  /** Bu haftanın değerlendirmesi bekliyorsa alt menüde işaret */
+  weeklyDue?: boolean;
 }
+
+const NOTE_SECTIONS = [
+  { id: 'notes', label: 'Notlar', short: 'Notlar', icon: FileText },
+  { id: 'weekly', label: 'Haftalık Değerlendirme', short: 'Haftalık', icon: CalendarRange },
+] as const;
+type NoteSection = (typeof NOTE_SECTIONS)[number]['id'];
+const SECTION_KEY = 'tj.notes.section';
+const loadSection = (): NoteSection => {
+  try {
+    return localStorage.getItem(SECTION_KEY) === 'weekly' ? 'weekly' : 'notes';
+  } catch {
+    return 'notes';
+  }
+};
+
+/** "23–29 Kas 2026" → bu yılın haftalarında yıl yazılmaz: "23–29 Kas" */
+const shortWeekLabel = (weekStart: string) => {
+  const label = weekLabel(weekStart);
+  const year = ` ${new Date().getFullYear()}`;
+  return label.endsWith(year) ? label.slice(0, -year.length) : label;
+};
 
 // Not ekranları (liste / okuma / düzenleme) arası geçiş: eski ekran önce yumuşakça çıkar, yenisi hafif yükselerek girer.
 const noteViewMotion = PANE;
 
-const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote }: NotesViewProps) {
+const NotesView = memo(function NotesView({
+  notes,
+  onSaveNote,
+  onDeleteNote,
+  trades = [],
+  weeklyEntries = [],
+  weeklyScope = '',
+  weeklyScopeName = 'Tüm hesaplar',
+  onSaveWeekly,
+  weeklyRequest,
+  weeklyDue = false,
+}: NotesViewProps) {
+  const [section, setSectionState] = useState<NoteSection>(loadSection);
+  const setSection = (next: NoteSection) => {
+    setSectionState(next);
+    try {
+      localStorage.setItem(SECTION_KEY, next);
+    } catch {
+      /* depolama kapalı olabilir */
+    }
+  };
+  // Haftalık bölümde açık hafta (NY Pazartesi'si)
+  const [weeklyWeek, setWeeklyWeek] = useState<string>(() => currentWeekStart());
+  React.useEffect(() => {
+    if (!weeklyRequest) return;
+    setSection('weekly');
+    setWeeklyWeek(weeklyRequest.week);
+  }, [weeklyRequest?.nonce]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Başka bir hesap kapsamının değerlendirmesi bu kapsamda gösterilmez
+  const scopedWeekly = useMemo(
+    () => weeklyEntries.filter((e) => isWeeklyEntry(e) && weeklyEntryScope(e) === weeklyScope),
+    [weeklyEntries, weeklyScope],
+  );
+
   const [activeNote, setActiveNote] = useState<Note | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [editTitle, setEditTitle] = useState('');
@@ -188,7 +255,71 @@ const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote }: N
   };
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-4">
+    <div className="w-full max-w-6xl mx-auto space-y-3">
+      {/* Notlar alt menüsü: Detaylı Analiz'deki alt menüyle aynı görünüm (kayan gösterge, ok tuşları) */}
+      <div
+        role="tablist"
+        aria-label="Notlar bölümleri"
+        className="grid grid-cols-2 gap-1 bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
+        onKeyDown={(e) => {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+          const els = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+          const idx = els.findIndex((el) => el === document.activeElement);
+          if (idx < 0) return;
+          e.preventDefault();
+          const next = e.key === 'Home' ? 0 : e.key === 'End' ? els.length - 1 : (idx + (e.key === 'ArrowRight' ? 1 : -1) + els.length) % els.length;
+          els[next].focus();
+          els[next].click();
+        }}
+      >
+        {NOTE_SECTIONS.map((sec) => {
+          const Icon = sec.icon;
+          const active = section === sec.id;
+          return (
+            <button
+              key={sec.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              tabIndex={active ? 0 : -1}
+              onClick={() => setSection(sec.id)}
+              className={`relative min-w-0 px-2 py-2 text-xs font-bold rounded-xl transition-ui duration-150 cursor-pointer select-none ${
+                active ? 'text-blue-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
+              }`}
+            >
+              {active && (
+                <motion.div
+                  layoutId="activeNotesSectionIndicator"
+                  className="absolute inset-0 bg-blue-500/15 rounded-xl border border-blue-500/30 shadow-xs"
+                  transition={SPRING.indicator}
+                />
+              )}
+              <span className="relative z-10 flex items-center justify-center gap-1.5 min-w-0">
+                <Icon size={14} className={`shrink-0 ${active ? 'text-blue-400' : 'text-zinc-500'}`} />
+                <span className="truncate sm:hidden">{sec.short}</span>
+                <span className="truncate hidden sm:inline">{sec.label}</span>
+                {sec.id === 'weekly' && weeklyDue && (
+                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" title="Bu haftanın değerlendirmesi bekliyor" aria-label="bekliyor" />
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {section === 'weekly' ? (
+        <div key="weekly-section" className="pane-content-in">
+          <WeeklySection
+            trades={trades}
+            entries={scopedWeekly}
+            scope={weeklyScope}
+            scopeName={weeklyScopeName}
+            week={weeklyWeek}
+            onChangeWeek={setWeeklyWeek}
+            onSave={(e) => onSaveWeekly?.(e)}
+          />
+        </div>
+      ) : (
       <AnimatePresence mode="wait" initial={false}>
         {isEditing ? (
           // EDIT / CREATE MODE
@@ -696,6 +827,7 @@ const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote }: N
           </motion.div>
         )}
       </AnimatePresence>
+      )}
 
       {/* DELETE CONFIRMATION MODAL */}
       {createPortal(
@@ -756,5 +888,128 @@ const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote }: N
     </div>
   );
 });
+
+/** Haftalık Değerlendirme bölümü: yazılan haftalar (hızlı geçiş + dışa aktarma) ve haftanın paneli */
+const WeeklySection = memo(function WeeklySection({
+  trades,
+  entries,
+  scope,
+  scopeName,
+  week,
+  onChangeWeek,
+  onSave,
+}: {
+  trades: Trade[];
+  entries: JournalEntry[];
+  scope: string;
+  scopeName: string;
+  week: string;
+  onChangeWeek: (week: string) => void;
+  onSave: (entry: JournalEntry) => void;
+}) {
+  // Bu kapsamda cevabı yazılmış haftalar, en yeni önce
+  const written = useMemo(
+    () => entries.filter((e) => isAnswered(e.weekly)).sort((a, b) => (b.date || '').localeCompare(a.date || '')),
+    [entries],
+  );
+  return (
+    <div className="space-y-3">
+      {written.length > 0 && (
+        <div className="relative z-20 flex items-center gap-2 bg-zinc-950/60 border border-zinc-800/80 rounded-2xl px-3 py-2 shadow-sm">
+          <span className="heading-3 text-zinc-500 shrink-0 max-sm:hidden">{smartUpper('Yazılan haftalar')}</span>
+          <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+            {written.map((e) => {
+              const active = e.date === week;
+              const focus = e.weekly?.focus?.trim();
+              return (
+                <button
+                  key={e.id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => onChangeWeek(e.date)}
+                  title={focus ? `Odak: ${focus}` : undefined}
+                  className={`h-7 px-2.5 shrink-0 rounded-lg border text-label font-bold tabular-nums whitespace-nowrap transition-ui cursor-pointer ${
+                    active ? 'bg-blue-500/15 border-blue-500/40 text-blue-200' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'
+                  }`}
+                >
+                  {shortWeekLabel(e.date)}
+                </button>
+              );
+            })}
+          </div>
+          <WeeklyExportMenu entries={written} />
+        </div>
+      )}
+      <div className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
+        <WeeklyReview trades={trades} entries={entries} weekStart={week} onChangeWeek={onChangeWeek} onSave={onSave} scope={scope} scopeName={scopeName} />
+      </div>
+    </div>
+  );
+});
+
+/** Yazılan haftalık değerlendirmeleri Excel / CSV olarak indirir */
+function WeeklyExportMenu({ entries }: { entries: JournalEntry[] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+  const run = (kind: 'excel' | 'csv') => {
+    const name = `Haftalik_Degerlendirmeler_${localDateKey()}_[${entries.length}_hafta]`;
+    try {
+      if (kind === 'excel') {
+        void toast.promise(exportWeeklyToExcel(entries, name), {
+          loading: 'Excel hazırlanıyor…',
+          success: `Excel tablosu (.xlsx) indirildi (${entries.length} hafta).`,
+          error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+        });
+      } else {
+        exportWeeklyToCSV(entries, name);
+        toast.success(`CSV dosyası (.csv) indirildi (${entries.length} hafta).`);
+      }
+      setOpen(false);
+    } catch (e: any) {
+      toast.error(e?.message || 'Hata oluştu.');
+    }
+  };
+  const item = 'w-full px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer';
+  return (
+    <div className="relative shrink-0" ref={ref}>
+      <button
+        type="button"
+        aria-label="Haftalık değerlendirmeleri dışa aktar"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={`h-7 w-7 rounded-lg border flex items-center justify-center transition-ui cursor-pointer ${
+          open ? 'bg-emerald-500/20 border-emerald-500/40 text-emerald-300' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
+        }`}
+      >
+        <Download size={12} />
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            key="weekly-export-menu"
+            {...POPOVER}
+            className="origin-top-right absolute top-9 right-0 z-50 w-52 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5"
+          >
+            <div className="px-2.5 pt-1 pb-1.5 text-label font-bold uppercase tracking-wider text-zinc-500">{entries.length} hafta</div>
+            <button type="button" onClick={() => run('excel')} className={item}>
+              <FileSpreadsheet size={12} className="text-emerald-400 shrink-0" /> Excel (.xlsx)
+            </button>
+            <button type="button" onClick={() => run('csv')} className={item}>
+              <FileText size={12} className="text-blue-400 shrink-0" /> CSV (.csv)
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 export default NotesView;

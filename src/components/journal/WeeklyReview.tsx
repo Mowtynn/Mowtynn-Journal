@@ -13,8 +13,9 @@ import {
 } from "../../lib/weeklyReview";
 
 /**
- * Haftalık değerlendirme (Günlük sekmesi sağ panel). Üst yarı işlemlerden otomatik hesaplanır (NY haftası),
- * alt yarı üç kısa soru. Kayıt sabit kimlikli günlük kaydıdır (weekly-<pazartesi>); istatistik saklanmaz.
+ * Haftalık değerlendirme (Notlar › Haftalık Değerlendirme). Üst yarı işlemlerden otomatik hesaplanır (NY haftası),
+ * alt yarı üç kısa soru. Kayıt sabit kimlikli kayıttır (weekly-<pazartesi>); istatistik saklanmaz.
+ * Panel içeriği kadar uzar (sabit yükseklik istemez); masaüstünde iki sütun aynı yükseklikte biter.
  */
 
 const DAY_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
@@ -47,7 +48,8 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   weekStart: string;
   onChangeWeek: (weekStart: string) => void;
   onSave: (entry: JournalEntry) => void;
-  onClose: () => void;
+  /** Verilirse başlıkta kapat düğmesi görünür */
+  onClose?: () => void;
 }) {
   const review = useMemo(() => computeWeekReview(trades, weekStart), [trades, weekStart]);
   const entry = findWeeklyEntry(entries, weekStart, scope);
@@ -80,7 +82,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   const tile = "bg-zinc-950/60 border border-zinc-800/70 rounded-xl px-3 py-2 min-w-0";
 
   return (
-    <div className="flex-1 flex flex-col min-h-0">
+    <div className="flex flex-col">
       {/* Başlık + hafta gezinme */}
       <div className="px-4 sm:px-5 py-3 border-b border-zinc-800/80 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -88,7 +90,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             <CalendarRange size={16} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-sm font-bold uppercase tracking-wide text-zinc-100 leading-none">Haftalık değerlendirme</h2>
+            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide text-zinc-100 leading-none">Haftalık değerlendirme</h2>
             <p className="text-label text-zinc-500 font-sans mt-1 sm:truncate">
               {review.label} · <span className="text-zinc-300 font-semibold">{scopeName}</span>
               {isAnswered(entry?.weekly) ? " · yazıldı" : ""}
@@ -117,15 +119,19 @@ export const WeeklyReview = React.memo(function WeeklyReview({
           >
             <ChevronRight size={16} />
           </button>
-          <span className="w-px h-6 bg-zinc-800 mx-1" aria-hidden />
-          <button type="button" className="btn-icon" aria-label="Kapat" onClick={onClose}>
-            <X size={16} />
-          </button>
+          {onClose && (
+            <>
+              <span className="w-px h-6 bg-zinc-800 mx-1" aria-hidden />
+              <button type="button" className="btn-icon" aria-label="Kapat" onClick={onClose}>
+                <X size={16} />
+              </button>
+            </>
+          )}
         </div>
       </div>
 
-      {/* Masaüstünde tek ekran: üstte özet, altta solda Kurallarım/kurulumlar, sağda sorular. Telefonda tek sütun ve kaydırma. */}
-      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar p-3.5 sm:p-4 flex flex-col gap-3">
+      {/* Üstte özet; altta solda Kurallarım / kurulumlar, sağda sorular (telefonda tek sütun) */}
+      <div className="p-3.5 sm:p-4 flex flex-col gap-3">
         {/* Otomatik özet */}
         <section className={`${card} shrink-0`}>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
@@ -183,9 +189,9 @@ export const WeeklyReview = React.memo(function WeeklyReview({
           </div>
         </section>
 
-        <div className="lg:flex-1 lg:min-h-0 grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {/* Sol: Kurallarım + kurulumlar (uzun ihlal listesi yalnızca bu sütunda kayar) */}
-          <div className="flex flex-col gap-3 lg:min-h-0 lg:overflow-y-auto custom-scrollbar">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          {/* Sol: Kurallarım + kurulumlar */}
+          <div className="flex flex-col gap-3">
             {t.n === 0 ? (
               <div className={`${card} flex-1 flex items-center justify-center text-center text-xs text-zinc-500`}>
                 {isFuture ? "Bu hafta henüz başlamadı." : "Bu hafta işlem yok. Yine de haftayı değerlendirebilirsin."}
@@ -260,8 +266,8 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             )}
           </div>
 
-          {/* Sağ: üç soru — kutular kalan yüksekliği paylaşır */}
-          <section className={`${card} flex flex-col gap-2.5 lg:min-h-0`}>
+          {/* Sağ: üç soru; masaüstünde sol sütun daha uzunsa kutular kalan yüksekliği paylaşır */}
+          <section className={`${card} flex flex-col gap-2.5`}>
             {prevFocus && (
               <div className="flex items-center gap-2 rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-1.5 min-w-0 shrink-0">
                 <Target size={13} className="text-blue-300 shrink-0" />
@@ -270,7 +276,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </div>
             )}
             {QUESTIONS.map((q) => (
-              <label key={q.key} className="flex flex-col gap-1.5 lg:flex-1 lg:min-h-0">
+              <label key={q.key} className="flex flex-col gap-1.5 lg:flex-1">
                 <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 shrink-0">
                   <span className="text-label font-bold text-zinc-300 uppercase tracking-wide">{smartUpper(q.label)}</span>
                   {q.key === "focus" && <span className="text-label text-zinc-500">Haftaya burada hatırlatılır</span>}
