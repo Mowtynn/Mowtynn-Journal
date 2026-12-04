@@ -4,7 +4,6 @@ import { normalizeTrade, normalizeTrades } from '../src/lib/tradeModel';
 import { calculateComprehensiveStats } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
 import { computeEdge, analyzeAsia, setGlobalTradeOrder, computeCoverage } from '../src/lib/asiaAnalytics';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { computeEdgeSummary, validateOutOfSample } from '../src/lib/edgeSummary';
 import { buildSetupScorecard, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { computeEdgeDrift } from '../src/lib/edgeDrift';
@@ -39,7 +38,6 @@ test('20.000 işlem: tüm analizler makul sürede biter', () => {
   computeDeepMetrics(trades);
   computeEdge(trades);
   computeEdgeDrift(trades);
-  calculateStrategyAnalytics(trades);
   buildSetupScorecard(trades, DEFAULT_SETUP_DIMENSIONS);
   computeCoverage(trades);
   analyzeAsia(trades, { pair: 'ALL', minSample: 5 });
@@ -58,7 +56,6 @@ test('aynı kimlikli işlemler: sıra indeksi ve analizler çökmez', () => {
   const dup = [...base, ...base.slice(0, 10).map((t) => ({ ...t, rr: 0, status: 'BREAKEVEN' as const }))];
   setGlobalTradeOrder(dup);
   assert.doesNotThrow(() => {
-    calculateStrategyAnalytics(dup);
     computeEdgeSummary(dup, undefined, NOW);
     buildSetupScorecard(dup, DEFAULT_SETUP_DIMENSIONS);
   });

@@ -1,9 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { signalStrength } from '../src/lib/setupScorecard';
 import { edgeFromR } from '../src/lib/asiaAnalytics';
-import { trade, NOW } from './fixtures';
 
 
 test('bulgu güveni: olumlu bulgu 30 işlemden önce kesin sayılmaz; açık sızıntı beklemez', () => {
@@ -14,11 +12,4 @@ test('bulgu güveni: olumlu bulgu 30 işlemden önce kesin sayılmaz; açık sı
   assert.equal(signalStrength({ ...leak, expHi: -0.5 }), 'CONFIRMED');
   const mixed = edgeFromR([-1, 2, -1, -1, 1], ['LOSS', 'WIN', 'LOSS', 'LOSS', 'WIN']);
   assert.equal(signalStrength(mixed), 'EARLY');
-});
-
-test('tilt: birkaç işlemlik dalgalanma "YÜKSEK" sayılmaz', () => {
-  // 5 kayıp sonrası işlemin 1'i kazanç (%20) — genel oran ~%50; aralık geniş, kesin değil
-  const seq = ['W', 'L', 'W', 'L', 'L', 'W', 'L', 'L', 'W', 'L', 'W', 'W', 'W'];
-  const list = seq.map((s, i) => trade({ id: 't' + i, status: s === 'W' ? 'WIN' : 'LOSS', rr: s === 'W' ? 1 : -1, createdAt: NOW - (seq.length - i) * 3600000 }));
-  assert.notEqual(calculateStrategyAnalytics(list).streakStats.postLossTiltRisk, 'YÜKSEK');
 });

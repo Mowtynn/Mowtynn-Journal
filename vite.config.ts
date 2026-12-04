@@ -86,7 +86,7 @@ export default defineConfig(() => {
         output: {
           manualChunks(id) {
             if (!id.includes('node_modules')) return;
-            // Not: önceki `id.includes('react')` kontrolü lucide-react, react-virtuoso,
+            // Not: önceki `id.includes('react')` kontrolü lucide-react,
             // react-hot-toast gibi paketleri de vendor-react içine çekiyordu. Artık yalnızca çekirdek paketler.
             if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
             if (/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) return 'vendor-motion';

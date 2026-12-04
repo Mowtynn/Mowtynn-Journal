@@ -7,7 +7,6 @@ import { buildSetupScorecard, SETUP_DIMENSIONS } from '../src/lib/setupScorecard
 import { computeEdgeDrift } from '../src/lib/edgeDrift';
 import { simulateRule } from '../src/lib/ruleSimulator';
 import { analyzeAsia, computeEdge } from '../src/lib/asiaAnalytics';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { computeTradeInsight } from '../src/lib/tradeInsight';
 import { computeWeekReview, currentWeekStart } from '../src/lib/weeklyReview';
 import { trade, NOW, DAY } from './fixtures';
@@ -79,7 +78,6 @@ for (const size of [0, 1, 2, 7, 60, 400]) {
     finiteDeep(simulateRule(trades, []), 'rule');
     finiteDeep(analyzeAsia(trades, { pair: 'ALL', minSample: 3 }), 'asia');
     finiteDeep(computeEdge(trades), 'edge');
-    finiteDeep(calculateStrategyAnalytics(trades), 'strategy');
     finiteDeep(computeWeekReview(trades, currentWeekStart(NOW)), 'week');
     if (trades.length) finiteDeep(computeTradeInsight(trades[0], trades), 'insight');
   });

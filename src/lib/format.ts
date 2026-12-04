@@ -27,12 +27,6 @@ export const rsigned = (v: number, d = 2): string => {
 /** İşaretli R: "+2R", "+2.1R", "-1R", "0R" */
 export const formatR = (v: number, d = 2): string => `${rsigned(v, d)}R`;
 
-/** Yüzde: "%55.4"; eksi değerde işaret başta ("-%12.5") */
-export const formatPct = (v: number, d = 1): string => {
-  const s = fixed(Math.abs(Number.isFinite(v) ? v : 0), d);
-  return `${Number.isFinite(v) && v < 0 && Number(s) !== 0 ? '-' : ''}%${s}`;
-};
-
 const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 /** "2026-11-11" → "11 Kas 2026" (diğer ekranlardaki tarih biçimi); tanınmayan metin aynen döner */
 export const formatDateKey = (key: string): string => {

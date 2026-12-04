@@ -1,4 +1,5 @@
-import { byEntryTime, tradeConfirmations } from './tradeModel';
+import { byEntryTime } from './tradeModel';
+import { SETUP_FIELDS } from './tradeCompleteness';
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
 import { calculateProfitFactor, toRR } from './statMath';
@@ -400,23 +401,28 @@ export function ddStateBucket(t: Pick<Trade, 'id'>): string | null {
   return ddBefore.get(t.id) ?? null;
 }
 
-/**
- * Veri eksiği panosu: formdaki her girdinin doluluk oranı (form sırasıyla) ve o girdinin açtığı analiz.
- * Yalnızca belirli işlemlerde sorulan alanlar kendi paydasıyla ölçülür (asked).
- */
+/** Her kurulum alanının açtığı analiz (veri eksiği panosunda gösterilir) */
+const COVERAGE_UNLOCKS: Record<string, string> = {
+  asiaRange: 'Range / Trend kıyası',
+  trend: 'Continuation / Reversal kıyası, reversal maliyeti',
+  sweepTime: 'POI Sweep saati (30 dk), POI Sweep saati × parite tablosu',
+  session: 'Session ve Session × Yön kıyası; POI Sweep saatinden otomatik gelir, formda değiştirilebilir',
+  poiTimeframe: 'POI zaman dilimine göre edge, Kurulum Karnesi boyutu',
+  premiumDiscount: 'Confirmations × Yön kıyası',
+};
+
+/** Veri eksiği panosu: formdaki her kurulum alanının doluluk oranı (form sırasıyla) ve o alanın açtığı analiz */
 export function computeCoverage(trades: Trade[]): CoverageRow[] {
-  const defs: Array<{ field: string; label: string; unlocks: string; ok: (t: Trade) => boolean; asked?: (t: Trade) => boolean }> = [
-    { field: 'asiaRange', label: 'Asia Range', unlocks: 'Range / Trend kıyası', ok: (t) => !!t.asiaRange },
-    { field: 'trend', label: 'İşlem Tipi', unlocks: 'Continuation / Reversal kıyası, reversal maliyeti', ok: (t) => !!t.trend },
-    { field: 'sweepTime', label: 'POI Sweep Time', unlocks: 'POI Sweep saati (30 dk), POI Sweep saati × parite tablosu', ok: (t) => !!t.sweepTime },
-    { field: 'session', label: 'Session', unlocks: 'Session ve Session × Yön kıyası; POI Sweep saatinden otomatik gelir, formda değiştirilebilir', ok: (t) => !!t.session },
-    { field: 'poiTimeframe', label: 'POI Timeframe', unlocks: 'POI zaman dilimine göre edge, Kurulum Karnesi boyutu', ok: (t) => !!t.poiTimeframe },
-    { field: 'premiumDiscount', label: 'Confirmations', unlocks: 'Confirmations × Yön kıyası', ok: (t) => tradeConfirmations(t).length > 0 },
-  ];
-  return defs.map((d) => {
-    const pool = d.asked ? trades.filter(d.asked) : trades;
-    const filled = pool.filter(d.ok).length;
-    return { field: d.field, label: d.label, filled, base: pool.length, pct: pool.length > 0 ? Math.round((filled / pool.length) * 100) : 0, unlocks: d.unlocks };
+  return SETUP_FIELDS.map((d) => {
+    const filled = trades.filter(d.filled).length;
+    return {
+      field: d.field,
+      label: d.label,
+      filled,
+      base: trades.length,
+      pct: trades.length > 0 ? Math.round((filled / trades.length) * 100) : 0,
+      unlocks: COVERAGE_UNLOCKS[d.field] || '',
+    };
   });
 }
 

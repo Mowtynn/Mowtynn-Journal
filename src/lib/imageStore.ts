@@ -1,4 +1,4 @@
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 
 /**
@@ -95,17 +95,6 @@ export function loadImage(ref: string): Promise<string | null> {
     memory.set(ref, p);
   }
   return p;
-}
-
-/** Artık kullanılmayan görselleri siler (yalnızca bu sistemin referansları; diğer değerler atlanır) */
-export async function deleteImages(refs: Iterable<string>): Promise<void> {
-  const ids = Array.from(new Set(Array.from(refs).filter(isImageRef)));
-  await Promise.all(
-    ids.map((ref) => {
-      memory.delete(ref);
-      return deleteDoc(doc(db, COLLECTION, ref.slice(IMAGE_REF_PREFIX.length))).catch(() => undefined);
-    }),
-  );
 }
 
 /** Kullanıcının tüm görsellerini siler ("Verileri sıfırla"). Silinen belge sayısını döner. */

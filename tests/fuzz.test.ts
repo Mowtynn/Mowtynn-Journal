@@ -4,7 +4,6 @@ import { normalizeTrade } from '../src/lib/tradeModel';
 import { calculateComprehensiveStats, breakevenWinRateOf } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
 import { computeEdge, analyzeAsia, computeCoverage, setGlobalTradeOrder } from '../src/lib/asiaAnalytics';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { computeEdgeSummary, validateOutOfSample, edgeReportRows } from '../src/lib/edgeSummary';
 import { buildSetupScorecard, SETUP_DIMENSIONS, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { simulateRule, ruleOptions } from '../src/lib/ruleSimulator';
@@ -99,7 +98,6 @@ for (const weird of [false, true]) {
       const e = computeEdge(trades);
       assertFinite(e, 'edge');
       if (e.n > 1) assert.ok(e.expLo <= e.expectancy + 1e-9 && e.expectancy <= e.expHi + 1e-9);
-      assertFinite(calculateStrategyAnalytics(trades), 'strategy');
       assertFinite(computeEdgeSummary(trades, undefined, NOW), 'summary');
       assertFinite(validateOutOfSample(trades), 'oos');
       edgeReportRows(trades);
@@ -128,8 +126,6 @@ for (const weird of [false, true]) {
       assert.equal(wk.totals.n, wk.trades.length);
       assert.ok(near(wk.totals.netR, wk.trades.reduce((a, t) => a + (t.rr || 0), 0)));
       assert.equal(wk.days.reduce((a, d: any) => a + (d.n ?? d.count ?? 0), 0), wk.totals.n, 'hafta günleri toplamı');
-      const sa = calculateStrategyAnalytics(trades);
-      assertFinite(sa, 'sa');
       assertFinite(computeEdgeDrift(trades), 'drift');
       assertFinite(computeCoverage(trades), 'coverage');
       assertFinite(analyzeAsia(trades, { pair: 'ALL', minSample: 5 }), 'asia', /profitFactor|pf/i);

@@ -77,6 +77,7 @@ interface DeepAnalysisProps {
 const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
   trades,
   onEdit,
+  onDelete,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   poiTimeframes = [],
 }: DeepAnalysisProps) {
@@ -646,6 +647,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
           if (onEdit) onEdit(trade);
           setSelectedEquityPoint(null);
         }}
+        onDelete={onDelete}
         definitionTitles={definitionTitles}
       />
 

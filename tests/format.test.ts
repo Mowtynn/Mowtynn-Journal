@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixed, signed, formatR, rnum, rsigned, formatPct, formatMoney, trPossessive, formatDateKey } from '../src/lib/format';
+import { fixed, signed, formatR, rnum, rsigned, formatMoney, trPossessive, formatDateKey } from '../src/lib/format';
 import { roundR, normalizeTrade } from '../src/lib/tradeModel';
 
 test('biçim: R değeri işaretli, gereksiz sıfırsız, eksi sıfır yok', () => {
@@ -35,10 +35,7 @@ test('işlem R tek ondalığa yuvarlanır: 2.08 → 2.1, 2.04 → 2, yarımda s�
   assert.equal(be.status, 'BREAKEVEN');
 });
 
-test('biçim: yüzde ve dolar', () => {
-  assert.equal(formatPct(55.44), '%55.4');
-  assert.equal(formatPct(-12.5), '-%12.5');
-  assert.equal(formatPct(-0.01), '%0.0');
+test('biçim: dolar', () => {
   assert.equal(formatMoney(55517.5), '$55,517.50');
   assert.equal(formatMoney(-540), '-$540');
   assert.equal(formatMoney(0), '$0');

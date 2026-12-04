@@ -45,10 +45,11 @@ test('saat geri alınınca (kasım) iki kez yaşanan 01:30 → ilk geçiş (EDT)
 });
 
 test('yeni işlem tarihi: gün ve saat Türkiye takviminden, kayıt seçilen güne düşer', async () => {
-  const { newTradeDateInput, istanbulDateKey, nyInputToTs, nyDateKey, istanbulWallDate } = await import('../src/lib/tradingTime');
+  const { newTradeDateInput, nyInputToTs, nyDateKey, istanbulWallDate } = await import('../src/lib/tradingTime');
   // 15 Kasım 2026 01:30 Türkiye = 14 Kasım 17:30 NY: form 15 Kasım'ı gösterir
   const ts = Date.UTC(2026, 10, 14, 22, 30);
-  assert.equal(istanbulDateKey(ts), '2026-11-15');
+  const tr = istanbulWallDate(ts);
+  assert.deepEqual([tr.getFullYear(), tr.getMonth() + 1, tr.getDate()], [2026, 11, 15]);
   const v = newTradeDateInput(ts);
   assert.equal(v, '2026-11-15T01:30');
   // Kaydedilen an seçilen tarihli NY gününe düşer (listede / takvimde / gün analizinde seçilen gün)

@@ -4,7 +4,6 @@ import { normalizeTrade } from '../src/lib/tradeModel';
 import { calculateComprehensiveStats, breakevenWinRateOf } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
 import { computeEdge, edgeFromR, tCrit95, analyzeAsia, computeCoverage, setGlobalTradeOrder } from '../src/lib/asiaAnalytics';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { computeEdgeSummary, validateOutOfSample } from '../src/lib/edgeSummary';
 import { buildSetupScorecard, SETUP_DIMENSIONS, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { simulateRule, ruleOptions } from '../src/lib/ruleSimulator';
@@ -118,7 +117,6 @@ function snapshot(trades: Trade[]) {
     deep: computeDeepMetrics(trades),
     edge: computeEdge(trades),
     drift: computeEdgeDrift(trades),
-    strategy: calculateStrategyAnalytics(trades),
     card: buildSetupScorecard(trades, DEFAULT_SETUP_DIMENSIONS),
     summary: computeEdgeSummary(trades, undefined, NOW),
     oos: validateOutOfSample(trades),

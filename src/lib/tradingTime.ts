@@ -181,11 +181,6 @@ function istanbulParts(ts: number): { date: string; hour: number; minute: number
   return { date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, hour: d.getHours(), minute: d.getMinutes() };
 }
 
-/** Türkiye (Europe/Istanbul) takvim günü "YYYY-MM-DD"; dönüşüm olmazsa yerel gün */
-export function istanbulDateKey(ts: number): string {
-  return istanbulParts(ts).date;
-}
-
 /** Yerel alanları Türkiye duvar saatine eşit bir Date (getDate/getDay/getHours Türkiye değerlerini verir) */
 export function istanbulWallDate(ts: number): Date {
   const p = istanbulParts(ts);
@@ -253,8 +248,6 @@ export function nyWallDate(ts: number): Date {
   return new Date(y, m - 1, d, p.hour, p.minute);
 }
 
-/** Şu an, NY duvar saatiyle (yerel alanlarda okunur). "Bugün" için trNow kullanılır. */
-export const nyNow = (): Date => nyWallDate(Date.now());
 
 /** NY takvim günü "YYYY-MM-DD" */
 export function nyDateKey(ts: number): string {

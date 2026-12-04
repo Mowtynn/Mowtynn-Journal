@@ -1,30 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { trade } from './fixtures';
 
 const DAY = 86400000;
 const D0 = Date.UTC(2026, 5, 1, 7, 0);
-
-test('tilt: "kayıp sonrası" yalnızca aynı NY günündeki sonraki işlem; ertesi günün işlemi sayılmaz', () => {
-  // Her gün tek işlem: önceki gün kaybetmek tilt sayılmaz
-  const daily = Array.from({ length: 40 }, (_, i) => trade({ id: 'd' + i, status: i % 2 ? 'LOSS' : 'WIN', rr: i % 2 ? -1 : 2, createdAt: D0 + i * DAY }));
-  const a = calculateStrategyAnalytics(daily).streakStats;
-  assert.equal(a.postLossTotal, 0);
-  assert.equal(a.postWinTotal, 0);
-  assert.equal(a.postLossTiltRisk, 'DÜŞÜK');
-  assert.equal(a.maxLossStreak, 1, 'seri tüm geçmişten sayılır');
-  // Aynı gün: kayıp → ikinci işlem
-  const sameDay = Array.from({ length: 10 }, (_, i) => [
-    trade({ id: 's' + i + 'a', status: 'LOSS', rr: -1, createdAt: D0 + i * DAY }),
-    trade({ id: 's' + i + 'b', status: i < 3 ? 'WIN' : 'LOSS', rr: i < 3 ? 2 : -1, createdAt: D0 + i * DAY + 3600000 }),
-  ]).flat();
-  const b = calculateStrategyAnalytics(sameDay).streakStats;
-  assert.equal(b.postLossTotal, 10);
-  assert.equal(b.postLossWinRate, 30);
-  assert.equal(b.postLossAvgR, -0.1);
-  assert.equal(b.firstTradeAvgR, -1);
-});
 
 test('güven aralığı: aynı sonuçlu birkaç işlem (5 × −1R) "kesin sızıntı" sayılmaz; uzun seri sayılır', async () => {
   const { edgeFromR } = await import('../src/lib/asiaAnalytics');

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { edgeFromR, analyzeAsia, computeEdge, setGlobalTradeOrder, tCrit95 } from '../src/lib/asiaAnalytics';
 import { calculateComprehensiveStats } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
-import { calculateStrategyAnalytics } from '../src/lib/strategyAnalytics';
 import { buildSetupScorecard, SETUP_DIMENSIONS, dimensionValue, UNSPECIFIED } from '../src/lib/setupScorecard';
 import { computeEdgeSummary, scanPairs } from '../src/lib/edgeSummary';
 import { simulateRule } from '../src/lib/ruleSimulator';
@@ -151,13 +150,5 @@ test('zamanla değişim: z değeri iki ortalamanın Welch standart hatasıyla', 
   close(d.z, z, 0.01, 'z');
   assert.equal(d.direction, 'WEAKENING');
   assert.equal(d.strength, 'CONFIRMED');
-});
-
-test('strateji laboratuvarı (Psikoloji) seri ve kayıp sonrası değerleri sınırlar içinde', () => {
-  const trades = dataset(150);
-  setGlobalTradeOrder(trades); // uygulamadaki gibi: etiketler tüm işlemlerden bir kez indekslenir
-  const s = calculateStrategyAnalytics(trades);
-  // Seri: en uzun seriler toplamı aşmaz, kayıp sonrası WR 0–100
-  assert.ok(s.streakStats.maxLossStreak <= s.totalTrades && s.streakStats.postLossWinRate >= 0 && s.streakStats.postLossWinRate <= 100);
 });
 

@@ -484,11 +484,16 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
           setSelectedTrade(null);
           onClose();
         }}
-        onDelete={(id) => {
-          if (onDelete) onDelete(id);
-          setSelectedTrade(null);
-          onClose();
-        }}
+        // Silme yalnızca çağıran taraf bir silme işlevi verdiyse sunulur (yoksa detayda işe yaramayan "Sil" görünmez)
+        onDelete={
+          onDelete
+            ? (id) => {
+                onDelete(id);
+                setSelectedTrade(null);
+                onClose();
+              }
+            : undefined
+        }
         definitionTitles={definitionTitles}
       />
     </>,

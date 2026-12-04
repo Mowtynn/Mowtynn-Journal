@@ -1,84 +1,43 @@
-import { SPRING, POPOVER, MODAL_BACKDROP, MODAL_PANEL } from './lib/motion';
 import { AllTradesContext } from "./lib/allTradesContext";
-import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTransition, type ReactNode, type Dispatch, type SetStateAction } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTransition, type Dispatch, type SetStateAction } from "react";
 import { createPortal, flushSync } from "react-dom";
-import { Trade, Note, JournalEntry, DefinitionTitles, AccountCategory, Payout } from "./types";
-import { loadPayouts, sanitizePayouts, payoutsFromLegacyAccounts, mergePayouts, PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
-import { calculateComprehensiveStats } from "./lib/stats";
-import { edgeOfTrades } from "./lib/asiaAnalytics";
-import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
-import {
-  DEFAULT_SESSIONS,
-  DEFAULT_ASSETS,
-  DEFAULT_TREND_TYPES,
-  DEFAULT_POI_TIMEFRAMES,
-  DEFAULT_PREMIUM_DISCOUNTS,
-  DEFAULT_DEFINITION_TITLES,
-  sanitizeDefinitionTitles,
-  getTradeAccountKind,
-  titleCaseList,
-} from "./constants/constants";
-
-import { computeEdgeDrift } from "./lib/edgeDrift";
-import { loadRequiredFields, applyRequiredFieldsFromCloud, REQUIRED_FIELDS_EVENT } from "./lib/requiredFields";
-import { setGlobalTradeOrder } from "./lib/asiaAnalytics";
-import StatsDashboard from "./components/StatsDashboard";
-import TradeList from "./components/TradeList";
-import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
-import { PaneLoader } from "./components/common/Deferred";
-import { useBodyScrollLock } from "./hooks/useBodyScrollLock";
-import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
-import { AccountSwitcher } from "./components/AccountSwitcher";
-import { PWAInstallButton } from "./components/PWAInstallButton";
-import { useLocalStorageState } from "./hooks/useLocalStorageState";
-import { normalizeTrade, normalizeTrades, isValidTrade, canonicalAsset, canonicalAssetList, tradeConfirmations } from "./lib/tradeModel";
-import { useExitMount } from "./hooks/useExitMount";
-import { useAppStore } from "./store/useAppStore";
-import { Toaster, toast } from "react-hot-toast";
-
-
-
-import {
-  Plus,
-  CalendarRange,
-  LayoutDashboard,
-  BarChart3,
-  Cloud,
-  LogOut,
-  LogIn,
-  FileText,
-  AlertTriangle,
-  Filter,
-  SlidersHorizontal,
-  Settings,
-  Pencil,
-  Check,
-  X,
-  Database,
-  User as UserIcon,
-  Wallet,
-} from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
-import { auth, db, logout } from "./lib/firebase";
-import {
-  collection,
-  query,
-  where,
-  onSnapshot,
-  doc,
-  setDoc,
-  deleteDoc,
-  writeBatch,
-  getDocs,
-  waitForPendingWrites,
-} from "firebase/firestore";
+import { Plus, CalendarRange } from "lucide-react";
+import { toast } from "react-hot-toast";
+import { collection, query, where, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, waitForPendingWrites } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
+import { Trade, Note, JournalEntry, AccountCategory } from "./types";
+import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
+import { calculateComprehensiveStats } from "./lib/stats";
+import { edgeOfTrades, setGlobalTradeOrder } from "./lib/asiaAnalytics";
+import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
+import { getTradeAccountKind } from "./constants/constants";
+import { computeEdgeDrift } from "./lib/edgeDrift";
+import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
+import { normalizeTrade, normalizeTrades, isValidTrade, tradeConfirmations } from "./lib/tradeModel";
+import { auth, db, logout } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
 import { weeklyReviewDue } from "./lib/weeklyReview";
 import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
+import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
+import { writeSettings } from "./lib/cloudSettings";
+import { useSettings } from "./hooks/useSettings";
+import { useExitMount } from "./hooks/useExitMount";
+import { useLocalStorageState } from "./hooks/useLocalStorageState";
+import { useAppStore } from "./store/useAppStore";
+import StatsDashboard from "./components/StatsDashboard";
+import TradeList from "./components/TradeList";
+import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
+import { PaneLoader } from "./components/common/Deferred";
+import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
 import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
+import { AppHeader } from "./components/app/AppHeader";
+import { AppToaster } from "./components/app/AppToaster";
+import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
+import { DateLimitNote } from "./components/app/DateLimitNote";
+import { MainTabs, type MainTab } from "./components/app/MainTabs";
+import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
 // Kalanlar tarayıcı boşta kaldıkça arka planda indirilir (preloadWhenIdle), açılınca beklemeden gelir.
@@ -90,7 +49,6 @@ const GlobalFilterModal = lazyWithPreload(() => named(import("./components/Globa
 const AuthModal = lazyWithPreload(() => named(import("./components/AuthModal"), "AuthModal"));
 const DefinitionsManagerModal = lazyWithPreload(() => import("./components/DefinitionsManagerModal"));
 const TradeDetailModal = lazyWithPreload(() => import("./components/TradeDetailModal"));
-const BackupRescue = lazyWithPreload(() => import("./components/BackupRescue"));
 
 /** Boşta önden indirme sırası: en sık açılanlar önce (işlem formu ve detay açılışta hemen indirilir) */
 const IDLE_PRELOAD = [
@@ -99,166 +57,17 @@ const IDLE_PRELOAD = [
   // Detaylı Analiz'in iç parçaları (metrikler + strateji laboratuvarı)
   () => DeepAnalysis.preload().then((m) => (m as { preloadDeepAnalysisParts?: () => Promise<unknown> }).preloadDeepAnalysisParts?.()),
   PropView.preload,
-  BackupRescue.preload,
+  preloadDataDialog,
   NotesView.preload,
   DefinitionsManagerModal.preload,
 ];
 
-const paneFallback = <PaneLoader minHeight={420} />;
-
-const DATE_LIMIT_LABELS: Record<string, string> = { "1w": "Son 1 hafta", "1m": "Son 1 ay", "3m": "Son 3 ay", "6m": "Son 6 ay", "1y": "Son 1 yıl" };
-
-/** Tarih aralığı daraltılmışsa görünür not: üst menüdeki hesap sayıları tüm zamanları sayar, panel daha az gösterebilir */
-const DateLimitNote = ({ limit, shown, onReset }: { limit: string; shown: number; onReset: () => void }) =>
-  limit === DEFAULT_DATE_LIMIT ? null : (
-    <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3 py-2 text-label text-amber-200/90">
-      <span className="flex items-center gap-1.5 min-w-0">
-        <CalendarRange size={13} className="text-amber-300 shrink-0" />
-        <span className="truncate">
-          {DATE_LIMIT_LABELS[limit] || "Seçili aralık"} gösteriliyor · {shown} işlem
-        </span>
-      </span>
-      <button type="button" onClick={onReset} className="shrink-0 font-bold text-amber-200 hover:text-white transition-colors cursor-pointer">
-        Tüm zamanları göster
-      </button>
-    </div>
-  );
-
-// Sekme panelleri: İLK AÇILDIKLARINDA kurulur ve sonra bellekte kalır; yalnızca gizlenir/gösterilir (giriş animasyonu CSS'te: .tab-pane).
-// İlk açılışta önce "Yükleniyor" işareti çizilir (tıklama anında tepki), ağır içerik bir sonraki karede
-// kesintiye uğratılabilir bir güncellemeyle kurulur; böylece sekme düğmesi takılmaz.
-// Gizliyken alt ağaç dondurulur: son aktif render'ın elemanı yeniden kullanıldığından React gizli sekmeyi
-// Firestore anlık güncellemelerinde / modal açılışında yeniden render etmez. Sekme açılınca güncel veriyle çizilir.
-const TabPane = ({ active, warm = false, className = "", children }: { active: boolean; warm?: boolean; className?: string; children: ReactNode }) => {
-  // Açılıştaki sekme beklemeden çizilir; diğerleri tarayıcı boşta kalınca (warm) arka planda, gizli olarak kurulur.
-  // Böylece sekmeye ilk geçişte "Yükleniyor" görünmez, içerik hazır bekler.
-  const [ready, setReady] = useState(active);
-  useEffect(() => {
-    if (ready || !(active || warm)) return;
-    let t = 0;
-    let raf = 0;
-    if (active) {
-      // Tıklanan sekme: önce "Yükleniyor" çizilsin (anında tepki), içerik bir sonraki karede
-      raf = requestAnimationFrame(() => {
-        t = window.setTimeout(() => startTransition(() => setReady(true)), 0);
-      });
-    } else {
-      // Arka planda hazırlık: kare beklemez (sayfa arka plandayken de ilerler)
-      t = window.setTimeout(() => startTransition(() => setReady(true)), 0);
-    }
-    return () => {
-      cancelAnimationFrame(raf);
-      window.clearTimeout(t);
-    };
-  }, [active, warm, ready]);
-  const frozen = useRef<ReactNode>(null);
-  // Aktifken her render güncel içeriği alır; arka planda ilk kurulumda bir kez alınır, sonra sekme açılana kadar dondurulur
-  if (ready && (active || frozen.current === null)) frozen.current = children;
-  return (
-    <div hidden={!active} className="tab-pane">
-      {ready ? (
-        <Suspense fallback={active ? paneFallback : null}>
-          {/* Düzen sınıfları (gap vb.) içerik sarmalayıcısına uygulanır; dış kap yalnızca göster/gizle yapar */}
-          <div className={`pane-content-in ${className}`}>{frozen.current}</div>
-        </Suspense>
-      ) : active ? (
-        paneFallback
-      ) : null}
-    </div>
-  );
-};
-
-// Utility to recursively clean undefined, NaN, and invalid values before saving to Firestore
-/** localStorage'daki dizi kaydını güvenle okur: yoksa ya da bozuksa null. Her anahtar ayrı; biri bozuksa diğerleri etkilenmez. */
-const readStoredArray = (key: string): unknown[] | null => {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v : null;
-  } catch {
-    return null;
-  }
-};
-/** Ayar belgesindeki tanım listeleri ↔ yerel anahtarları */
-const SETTINGS_LIST_KEYS: [string, string][] = [
-  ["sessions", "trading_sessions_list"],
-  ["assets", "trading_assets_list"],
-  ["trendTypes", "trading_trend_types_list"],
-  ["poiTimeframes", "trading_poi_timeframes_list"],
-  ["premiumDiscounts", "trading_premium_discounts_list"],
-  ["requiredFields", "tj_required_fields"],
-];
-/** Cihazdaki işlem/not/günlük verisinin hangi hesaba ait olduğu (hesaplar arası karışmayı önler) */
-const DATA_OWNER_KEY = "tj_data_owner";
-const reviveNotes = (v: unknown): Note[] => normalizeNotes(v);
-const reviveJournals = (v: unknown): JournalEntry[] => normalizeJournals(v);
-const onlyStrings = (v: unknown[]) => v.filter((x): x is string => typeof x === "string");
-
-const cleanForFirestore = <T extends Record<string, any>>(obj: T): T => {
-  const result: any = {};
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key)) {
-      const val = obj[key];
-      if (val === undefined) continue;
-      if (typeof val === 'number' && isNaN(val)) continue;
-      if (typeof val === 'function') continue;
-      if (Array.isArray(val)) {
-        // Dizilerdeki nesneler de temizlenir (ör. prop hesapları); Firestore tanımsız alanı kabul etmez
-        result[key] = val
-          .filter((v) => v !== undefined && !(typeof v === 'number' && isNaN(v)))
-          .map((v) => (v && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v) ? cleanForFirestore(v) : v));
-      } else if (val && typeof val === 'object' && !((val as any) instanceof Date)) {
-        result[key] = cleanForFirestore(val);
-      } else {
-        result[key] = val;
-      }
-    }
-  }
-  return result;
-};
-
-// Yedekteki ayarları yalnızca bilinen alanlarla ve doğrulanmış biçimde alır (bozuk/yabancı alanlar buluta yazılmaz).
-const sanitizeImportedSettings = (raw: any) => {
-  if (!raw || typeof raw !== "object") return null;
-  const strList = (v: any): string[] | undefined => {
-    if (!Array.isArray(v)) return undefined;
-    const out: string[] = [];
-    v.forEach((x) => {
-      if (typeof x !== "string") return;
-      const t = x.trim();
-      if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t);
-    });
-    return out;
-  };
-  const out: Record<string, any> = {};
-  const listKeys = [
-    "sessions", "assets",
-    "trendTypes", "premiumDiscounts", "poiTimeframes",
-  ];
-  listKeys.forEach((k) => {
-    const v = strList(raw[k]);
-    if (v) out[k] = v;
-  });
-  if (raw.definitionTitles && typeof raw.definitionTitles === "object") {
-    out.definitionTitles = sanitizeDefinitionTitles(raw.definitionTitles);
-  }
-  // Payout'lar; eski yedeklerde yalnızca prop hesapları varsa içlerindeki payout'lar taşınır
-  if (Array.isArray(raw.payouts)) out.payouts = sanitizePayouts(raw.payouts);
-  else if (Array.isArray(raw.propAccounts)) {
-    const legacy = payoutsFromLegacyAccounts(raw.propAccounts);
-    if (legacy.length) out.payouts = legacy;
-  }
-  return Object.keys(out).length > 0 ? out : null;
-};
-
-
 export default function App() {
   const isClearingRef = useRef(false);
-  // Trade Ledger Database State
-  const [trades, setTrades] = useLocalStorageState<Trade[]>("trading_journal_db", [], 300, false, null, normalizeTrades);
-  const [notes, setNotes] = useLocalStorageState<Note[]>("trading_journal_notes", [], 300, false, null, reviveNotes);
-  const [journals, setJournals] = useLocalStorageState<JournalEntry[]>("trading_journal_journals", [], 300, false, null, reviveJournals);
+  // Kayıtlar: işlemler, notlar, haftalık değerlendirmeler (cihazda; oturum açıksa bulutla eşitlenir)
+  const [trades, setTrades] = useLocalStorageState<Trade[]>(TRADES_KEY, [], 300, false, null, normalizeTrades);
+  const [notes, setNotes] = useLocalStorageState<Note[]>(NOTES_KEY, [], 300, false, null, normalizeNotes);
+  const [journals, setJournals] = useLocalStorageState<JournalEntry[]>(JOURNALS_KEY, [], 300, false, null, normalizeJournals);
 
   // Callback'ler listeye bağımlı olmasın: her zaman güncel listeyi ref'ten okurlar. Böylece kaydet/sil
   // fonksiyonlarının kimliği veri değişince değişmez ve alt ekranlar gereksiz yere yeniden çizilmez.
@@ -271,44 +80,48 @@ export default function App() {
   // Buluta yazımı süren kayıtlar: bu sürede gelen bir snapshot, henüz buluta ulaşmamış yeni kaydı listeden silmesin
   const pendingWriteIdsRef = useRef<Set<string>>(new Set());
   const [user, setUser] = useState<User | null>(null);
-  const [displayNameOverride, setDisplayNameOverride] = useState<string | null>(null);
-  const displayName = displayNameOverride ?? user?.displayName ?? null;
-  const [, setIsAuthInitializing] = useState(false);
-  const [indexErrorUrl] = useState<string | null>(null);
+
+  // Ayarlar: tanım listeleri, form başlıkları, payout'lar, profil adı (cihaz + bulut ayar belgesi)
+  const {
+    sessions,
+    assets,
+    trendTypes,
+    poiTimeframes,
+    premiumDiscounts,
+    definitionTitles,
+    payouts,
+    persistSessions,
+    persistAssets,
+    persistTrendTypes,
+    persistPoiTimeframes,
+    persistPremiumDiscounts,
+    persistDefinitionTitles,
+    persistPayouts,
+    setPayouts,
+    learnFromTrade,
+    applyImported,
+    resetAll: resetSettings,
+    profileName,
+    setProfileName,
+  } = useSettings(user);
+  const displayName = profileName ?? user?.displayName ?? null;
+
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isGlobalFilterModalOpen, setIsGlobalFilterModalOpen] = useState(false);
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-  // Veri & Yedekleme: her sayfanın altında duran blok yerine ayarlar menüsünden açılan pencere
+  // Veri & Yedekleme: ayarlar menüsünden açılan pencere
   const [isDataOpen, setIsDataOpen] = useState(false);
-  useBodyScrollLock(isDataOpen);
-  const settingsRef = useRef<HTMLDivElement>(null);
-  const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const profileRef = useRef<HTMLDivElement>(null);
-  const [isEditingUsername, setIsEditingUsername] = useState(false);
-  const [tempUsername, setTempUsername] = useState("");
 
-  // Navigation tabs state
-  const [currentTab, setCurrentTab] = useState<
-    | "dashboard"
-    | "deep-analysis"
-    | "notes"
-    | "prop"
-  >("dashboard");
+  // Ana bölüm sekmesi
+  const [currentTab, setCurrentTab] = useState<MainTab>("dashboard");
 
-  const handleTabChange = useCallback((tab: typeof currentTab) => {
+  const handleTabChange = useCallback((tab: MainTab) => {
     setCurrentTab(tab);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
   // Hesap kapsamı (üst çubuk): PROP ya da HESAPSIZ. Uygulama her açılışta PROP ile başlar; seçim oturum içinde tutulur.
   const [activeAccountCategory, setActiveAccountCategory] = useState<AccountCategory>("PROP");
-  useEffect(() => {
-    // Eski sürümlerin kalıcı kapsam kaydı artık kullanılmıyor
-    try {
-      localStorage.removeItem("tj_active_account_category");
-      localStorage.removeItem("tj_active_account_id");
-    } catch (e) {}
-  }, []);
 
   const handleAccountScopeChange = useCallback((category: AccountCategory) => {
     setActiveAccountCategory(category);
@@ -344,7 +157,7 @@ export default function App() {
     return counts;
   }, [trades]);
 
-    const {
+  const {
     globalSelectedAssets,
     setGlobalSelectedAssets,
     globalSelectedSessions,
@@ -360,10 +173,6 @@ export default function App() {
     globalExtra,
     setGlobalExtra,
   } = useAppStore();
-
-  useEffect(() => {
-    document.title = "Trading Journal";
-  }, [false]);
 
   const [isPlatformMenuOpen, setIsPlatformMenuOpen] = useState(false);
   // Koşullu `{open && <Modal/>}` çıkış animasyonunu keser: kapanış animasyonu bitene kadar bağlı tut
@@ -406,271 +215,22 @@ export default function App() {
     };
   }, []);
 
-  // Üst navigasyon çubuğu yüksekliği: pencere katmanları bunun altından başlar, çubuk hep görünür kalır
-  const headerRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const root = document.documentElement;
-    const sync = () => root.style.setProperty('--nav-h', `${Math.round(el.getBoundingClientRect().height)}px`);
-    sync();
-    if (typeof ResizeObserver === 'undefined') {
-      window.addEventListener('resize', sync);
-      return () => window.removeEventListener('resize', sync);
-    }
-    const ro = new ResizeObserver(sync);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  const [sessions, setSessions] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("trading_sessions_list");
-      if (stored) { const v = JSON.parse(stored); if (Array.isArray(v)) return titleCaseList(v); }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_SESSIONS;
-  });
-
-  const persistSessions = useCallback((incoming: string[], syncCloud = true) => {
-    // Her kelimenin ilk harfi büyük (Asia Range, Entry Model); harf farkıyla tekrar edenler tek kalır
-    const updated = titleCaseList(incoming);
-    setSessions(updated);
-    try {
-      localStorage.setItem("trading_sessions_list", JSON.stringify(updated));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ sessions: updated, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  const [assets, setAssets] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("trading_assets_list");
-      // Pariteler tek biçimde (EUR/USD → EURUSD); aynı paritenin iki yazımı tek kayda iner
-      if (stored) return canonicalAssetList(JSON.parse(stored));
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_ASSETS;
-  });
-
-  const persistAssets = useCallback((incoming: string[], syncCloud = true) => {
-    const updated = canonicalAssetList(incoming);
-    setAssets(updated);
-    try {
-      localStorage.setItem("trading_assets_list", JSON.stringify(updated));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ assets: updated, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  // Eski yazımlı (EUR/USD) parite listesi bir kez tek biçimle kayda (ve oturum açıksa buluta) yazılır
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem("trading_assets_list");
-      if (!raw) return;
-      const clean = canonicalAssetList(JSON.parse(raw));
-      if (JSON.stringify(clean) !== raw) persistAssets(clean, !!user);
-    } catch (e) { /* bozuk kayıt: varsayılan liste kullanılır */ }
-  }, [persistAssets, user]);
-
-  const [trendTypes, setTrendTypes] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("trading_trend_types_list");
-      if (stored) { const v = JSON.parse(stored); if (Array.isArray(v)) return titleCaseList(v); }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_TREND_TYPES;
-  });
-
-  const persistTrendTypes = useCallback((incoming: string[], syncCloud = true) => {
-    // Her kelimenin ilk harfi büyük (Asia Range, Entry Model); harf farkıyla tekrar edenler tek kalır
-    const updated = titleCaseList(incoming);
-    setTrendTypes(updated);
-    try {
-      localStorage.setItem("trading_trend_types_list", JSON.stringify(updated));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ trendTypes: updated, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  // POI Timeframe listesi (Tanımlamalar): sweep edilen POI'nin zaman dilimi
-  const [poiTimeframes, setPoiTimeframes] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("trading_poi_timeframes_list");
-      if (stored) { const v = JSON.parse(stored); if (Array.isArray(v)) return titleCaseList(v); }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_POI_TIMEFRAMES;
-  });
-
-  const persistPoiTimeframes = useCallback((incoming: string[], syncCloud = true) => {
-    const updated = titleCaseList(incoming);
-    setPoiTimeframes(updated);
-    try {
-      localStorage.setItem("trading_poi_timeframes_list", JSON.stringify(updated));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ poiTimeframes: updated, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  const [premiumDiscounts, setPremiumDiscounts] = useState<string[]>(() => {
-    try {
-      const stored = localStorage.getItem("trading_premium_discounts_list");
-      if (stored) { const v = JSON.parse(stored); if (Array.isArray(v)) return titleCaseList(v); }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_PREMIUM_DISCOUNTS;
-  });
-
-  const persistPremiumDiscounts = useCallback((incoming: string[], syncCloud = true) => {
-    // Her kelimenin ilk harfi büyük (Asia Range, Entry Model); harf farkıyla tekrar edenler tek kalır
-    const updated = titleCaseList(incoming);
-    setPremiumDiscounts(updated);
-    try {
-      localStorage.setItem("trading_premium_discounts_list", JSON.stringify(updated));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ premiumDiscounts: updated, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  // Zorunlu alan ayarı değişince buluta yazılır (Tanımlamalar > Zorunlu Alanlar)
-  useEffect(() => {
-    if (!user) return;
-    const onChange = () => {
-      setDoc(doc(db, "settings", user.uid), cleanForFirestore({ requiredFields: loadRequiredFields(), userId: user.uid }), { merge: true })
-        .catch(err => reportCloudError("ayar kaydı", err, "Zorunlu alan ayarı buluta kaydedilemedi; cihazda tutuluyor."));
-    };
-    window.addEventListener(REQUIRED_FIELDS_EVENT, onChange);
-    return () => window.removeEventListener(REQUIRED_FIELDS_EVENT, onChange);
-  }, [user]);
-
-  // Payout'lar (Prop sekmesi): yerelde + bulut ayar belgesinde. İlk açılışta eski prop hesaplarındaki payout'lar taşınır.
-  const [payoutInit] = useState(loadPayouts);
-  const [payouts, setPayouts] = useState<Payout[]>(payoutInit.list);
-  const persistPayouts = useCallback((updated: Payout[], syncCloud = true) => {
-    const clean = sanitizePayouts(updated);
-    setPayouts(clean);
-    try {
-      localStorage.setItem(PAYOUTS_KEY, JSON.stringify(clean));
-    } catch (e) {
-      console.error(e);
-    }
-    if (syncCloud && user) {
-      setDoc(doc(db, "settings", user.uid), cleanForFirestore({ payouts: clean, userId: user.uid }), { merge: true })
-        .catch((err) => reportCloudError("payout kaydı", err, "Payout'lar buluta kaydedilemedi; cihazda tutuluyor."));
-    }
-  }, [user]);
-  useEffect(() => {
-    // Eski hesaplardan taşınan liste cihaza yazılır (bulut, ilk ayar senkronunda tamamlanır)
-    if (!payoutInit.migrated) return;
-    try {
-      localStorage.setItem(PAYOUTS_KEY, JSON.stringify(payoutInit.list));
-    } catch (e) {}
-  }, [payoutInit]);
-
   // Kaydedilen işlem seçili kapsamın dışında kalıyorsa kullanıcıya nerede göreceği söylenir
   const scopeRef = useRef(activeAccountCategory);
   scopeRef.current = activeAccountCategory;
   const activeScopeKey = scopeKey(activeAccountCategory);
   const activeScopeName = scopeLabel(activeAccountCategory);
-  // Günlük ve haftalık değerlendirme yalnızca hesap kapsamına uyar (tarih/parite filtreleri haftayı bozmasın)
+  // Haftalık değerlendirme ve boş alan hatırlatması yalnızca hesap kapsamına uyar (tarih/parite filtreleri bunları daraltmaz)
   const scopedTrades = useMemo(
     () => scopeTrades(trades, activeAccountCategory),
     [trades, activeAccountCategory],
   );
   // "Son kurulumu kopyala": dizi sırasına güvenmeden en son girilen işlem
   const latestTrade = useMemo(() => trades.reduce<Trade | null>((m, t) => (!m || t.createdAt > m.createdAt ? t : m), null), [trades]);
-  const [definitionTitles, setDefinitionTitles] = useState<DefinitionTitles>(() => {
-    try {
-      const stored = localStorage.getItem("trading_definition_titles");
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        return sanitizeDefinitionTitles(parsed);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-    return DEFAULT_DEFINITION_TITLES;
-  });
-
-  const persistDefinitionTitles = useCallback((updated: DefinitionTitles, syncCloud = true) => {
-    const sanitized = sanitizeDefinitionTitles(updated);
-    setDefinitionTitles(sanitized);
-    try {
-      localStorage.setItem("trading_definition_titles", JSON.stringify(sanitized));
-      if (syncCloud && user) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ definitionTitles: sanitized, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("ayar kaydı", err, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, [user]);
-
-  // Synchronize custom inputs revision
-  useEffect(() => {
-    try {
-      // Kaldırılan özelliklerin (Liquidity Sweep, Konsept, AI Co-Pilot, sertifikalar, platformlar) eski anahtarları
-      [
-        "trading_concepts_list", "trading_liquidity_sweeps_list",
-        "ai_copilot_persona", "ai_copilot_messages", "ai_copilot_last_cleared", "ai_copilot_last_trades_count",
-        "ai_copilot_last_journals_count", "ai_copilot_saved_notes",
-        "trading_journal_certificates",
-        // R tabanlı model: platform listesi / kategorileri kalktı (hesap seçimi Prop hesaplarından gelir)
-        "trading_platforms_list", "tj_platform_categories", "last_used_trade_platform", "tj_ui_theme",
-        // Entry Time tanım listesi kaldırıldı
-        "trading_entry_hours_list",
-      ].forEach((k) => localStorage.removeItem(k));
-    } catch (e) {}
-    try {
-      // Başlık göçleri (TP Target → Target, Premium / Discount → Confirmations…) kayda da yazılır:
-      // ekran ile kayıt aynı kalır, eski adlar başka cihaza/yedeğe taşınmaz
-      const storedTitles = localStorage.getItem("trading_definition_titles");
-      if (storedTitles) {
-        const clean = JSON.stringify(sanitizeDefinitionTitles(JSON.parse(storedTitles)));
-        if (clean !== storedTitles) localStorage.setItem("trading_definition_titles", clean);
-      }
-    } catch (e) {}
-    try {
-      const DEFINITIONS_REVISION = "2026_10_inputs_v3";
-      const currentRev = localStorage.getItem("trading_definitions_revision");
-      if (currentRev !== DEFINITIONS_REVISION) {
-        // Eski sürümler burada kullanıcının listelerini varsayılana çeviriyordu (veri kaybı). Artık yalnızca sürüm işaretlenir
-        // ve başlık adı göçü yapılır; kullanıcının kendi tanımlamalarına dokunulmaz.
-        localStorage.setItem("trading_definitions_revision", DEFINITIONS_REVISION);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  }, []);
-
-  // Settings menu state
+  // Düzenlenen / detayı açık işlem
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
+  const editingTradeRef = useRef(editingTrade);
+  editingTradeRef.current = editingTrade;
   const [detailedTrade, setDetailedTrade] = useState<Trade | null>(null);
   const detailMounted = useExitMount(!!detailedTrade);
 
@@ -784,29 +344,19 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [isFormOpen]);
 
-  // Authentication & Load database from localStorage or Firestore
-
+  // Oturum: cihazdaki kayıtlar hemen yüklenir (Firebase beklenmez); oturum açılınca bulut dinleyicileri kurulur
   useEffect(() => {
-    const loadLocal = () => {
-      // Okunan her yolda aynı model onarımı (parite tek biçim, eski alanlar, bozuk R) uygulanır.
-      // Anahtarlar ayrı okunur: bozuk bir not kaydı işlemlerin yüklenmesini engellemez.
-      const storedTrades = readStoredArray("trading_journal_db");
-      setTrades(storedTrades ? normalizeTrades(storedTrades) : []);
-      const storedNotes = readStoredArray("trading_journal_notes");
-      setNotes(storedNotes ? normalizeNotes(storedNotes) : []);
-      const storedJournals = readStoredArray("trading_journal_journals");
-      setJournals(storedJournals ? normalizeJournals(storedJournals) : []);
-      setIsLoading(false);
-    };
+    // Okunan her yolda aynı model onarımı (parite tek biçim, eski alanlar, bozuk R) uygulanır.
+    // Anahtarlar ayrı okunur: bozuk bir not kaydı işlemlerin yüklenmesini engellemez.
+    const storedTrades = readStoredArray(TRADES_KEY);
+    setTrades(storedTrades ? normalizeTrades(storedTrades) : []);
+    const storedNotes = readStoredArray(NOTES_KEY);
+    setNotes(storedNotes ? normalizeNotes(storedNotes) : []);
+    const storedJournals = readStoredArray(JOURNALS_KEY);
+    setJournals(storedJournals ? normalizeJournals(storedJournals) : []);
+    setIsLoading(false);
 
-    // INSTANT CACHE LOAD: Preload immediately to avoid waiting for Firebase Auth or Firestore
-    loadLocal();
-
-    let unsubscribeNotes: (() => void) | undefined;
-    let unsubscribeJournals: (() => void) | undefined;
-    let unsubscribeSettings: (() => void) | undefined;
-
-    const unsubscribeAuth = onAuthStateChanged(auth, (currentUser) => {
+    return onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         // Cihazda BAŞKA bir hesabın verisi kaldıysa (çıkış yapılmadan hesap değişti) yeni hesaba aktarılmaz.
         // Sahibi olmayan veri (misafir modu) ilk girişte bu hesaba aktarılır — bilinçli davranış.
@@ -816,7 +366,7 @@ export default function App() {
         } catch (e) {}
         if (owner && owner !== currentUser.uid) {
           try {
-            ["trading_journal_db", "trading_journal_notes", "trading_journal_journals", PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY].forEach((k) => localStorage.removeItem(k));
+            [...RECORD_KEYS, PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY].forEach((k) => localStorage.removeItem(k));
           } catch (e) {}
           tradesRef.current = [];
           notesRef.current = [];
@@ -830,124 +380,18 @@ export default function App() {
           localStorage.setItem(DATA_OWNER_KEY, currentUser.uid);
         } catch (e) {}
       }
-      setDisplayNameOverride(null);
       setUser(currentUser);
-      setIsAuthInitializing(false);
-
-      if (unsubscribeNotes) {
-        unsubscribeNotes();
-        unsubscribeNotes = undefined;
-      }
-      if (unsubscribeJournals) {
-        unsubscribeJournals();
-        unsubscribeJournals = undefined;
-      }
-      if (unsubscribeSettings) {
-        unsubscribeSettings();
-        unsubscribeSettings = undefined;
-      }
-
-      if (currentUser) {
-        // Sync settings
-        let settingsInitialSyncDone = false;
-        unsubscribeSettings = onSnapshot(
-          doc(db, "settings", currentUser.uid),
-          (docSnap) => {
-            // İlk SUNUCU okumasında bulutta hiç olmayan ayarlar (misafirken ya da çevrimdışıyken yapılmış
-            // tanım listeleri, prop hesapları) buluta tamamlanır; böylece diğer cihazlar da görür.
-            if (!settingsInitialSyncDone && !docSnap.metadata.fromCache) {
-              settingsInitialSyncDone = true;
-              const cloudData = docSnap.exists() ? docSnap.data() : {};
-              const missing: Record<string, unknown> = {};
-              SETTINGS_LIST_KEYS.forEach(([field, key]) => {
-                if (Array.isArray(cloudData[field])) return;
-                const local = readStoredArray(key);
-                if (local && local.length) missing[field] = onlyStrings(local).slice(0, 500); // bulut kuralı sınırı
-              });
-              if (!Array.isArray(cloudData.payouts)) {
-                // Bulutta payout listesi yoksa: cihazdakiler + buluttaki eski prop hesaplarının payout'ları birleşip yazılır
-                const local = loadPayouts().list;
-                const legacy = payoutsFromLegacyAccounts(cloudData.propAccounts);
-                const merged = legacy.length ? mergePayouts(local, legacy) : local;
-                if (merged.length) {
-                  missing.payouts = merged;
-                  if (merged.length !== local.length) persistPayouts(merged, false);
-                }
-              }
-              if (Object.keys(missing).length) {
-                setDoc(doc(db, "settings", currentUser.uid), cleanForFirestore({ ...missing, userId: currentUser.uid }), { merge: true }).catch((e) =>
-                  reportCloudError("yerel ayarları buluta aktarma", e, "Bazı yerel ayarlar buluta aktarılamadı; cihazda tutuluyor."),
-                );
-              }
-            }
-            if (docSnap.exists()) {
-              const data = docSnap.data();
-              // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa state güncellenmez (gereksiz çizim yok)
-              const applyList = (value: unknown, storageKey: string, apply: (l: string[], sync: boolean) => void) => {
-                if (!Array.isArray(value)) return;
-                try {
-                  if (localStorage.getItem(storageKey) === JSON.stringify(value)) return;
-                } catch (e) {}
-                apply(value as string[], false);
-              };
-              applyList(data.sessions, "trading_sessions_list", persistSessions);
-              // Buluttaki eski yazımlar (EUR/USD) tek biçime çevrilip buluta da geri yazılır
-              // (bu dinleyici ilk çizimde kurulduğu için kullanıcıyı persistAssets'ten değil doğrudan currentUser'dan alır)
-              applyList(data.assets, "trading_assets_list", (l) => {
-                persistAssets(l, false);
-                const canon = canonicalAssetList(l);
-                if (JSON.stringify(canon) !== JSON.stringify(l)) {
-                  setDoc(doc(db, "settings", currentUser.uid), cleanForFirestore({ assets: canon, userId: currentUser.uid }), { merge: true }).catch((e) =>
-                    reportCloudError("ayar kaydı", e, "Tanımlamalar buluta kaydedilemedi; cihazda tutuluyor."),
-                  );
-                }
-              });
-              applyList(data.trendTypes, "trading_trend_types_list", persistTrendTypes);
-              applyList(data.poiTimeframes, "trading_poi_timeframes_list", persistPoiTimeframes);
-              applyList(data.premiumDiscounts, "trading_premium_discounts_list", persistPremiumDiscounts);
-              // Zorunlu alanlar: buluttaki ayar cihaza yazılır (olay tetiklenmez; döngü olmasın)
-              if (Array.isArray(data.requiredFields)) applyRequiredFieldsFromCloud(data.requiredFields);
-              if (data.definitionTitles) persistDefinitionTitles(data.definitionTitles, false);
-              if (Array.isArray(data.payouts)) {
-                try {
-                  if (localStorage.getItem(PAYOUTS_KEY) !== JSON.stringify(data.payouts)) persistPayouts(data.payouts, false);
-                } catch (e) {}
-              }
-              // Ad ayrı tutulur: Firebase User nesnesini kopyalamak (spread) yöntemlerini kaybettirir ve
-              // tüm bulut dinleyicilerini yeniden kurdururdu.
-              if (typeof data.displayName === "string" && data.displayName.trim()) setDisplayNameOverride(data.displayName);
-            }
-          },
-          (err) => reportCloudError("ayarları okuma", err, "Ayarlar buluttan okunamadı; cihazdaki kopya kullanılıyor.")
-        );
-      } else {
-        // Not logged in: Just stop showing loading. We keep local data so they can use it offline!
-        setIsLoading(false);
-      }
-
     });
-    return () => {
-      unsubscribeAuth();
-      if (unsubscribeNotes) {
-        unsubscribeNotes();
-      }
-      if (unsubscribeJournals) {
-        unsubscribeJournals();
-      }
-      if (unsubscribeSettings) {
-        unsubscribeSettings();
-      }
-    };
   }, []);
 
-  // Sync trades, notes, and journals directly using fast single-field index
+  // Bulut kayıtları (işlemler, notlar, haftalık değerlendirmeler): kullanıcı alanına göre tek alanlı sorgu
   useEffect(() => {
     let unsubscribeTrades: (() => void) | undefined;
     let unsubscribeNotes: (() => void) | undefined;
     let unsubscribeJournals: (() => void) | undefined;
 
     if (user) {
-      if (trades.length === 0) {
+      if (tradesRef.current.length === 0) {
         setIsLoading(true);
       }
 
@@ -997,10 +441,9 @@ export default function App() {
         }
       );
 
-      // --- NOTES / JOURNALS / CERTIFICATES ---
-      // Üçü de aynı kuralla senkronlanır: yerelde olup bulutta olmayan kayıtlar yalnızca ilk sunucu
-      // snapshot'ında yüklenir; sonrasında bulut tek doğru kaynaktır. (Eskiden her snapshot'ta yeniden
-      // yüklendiği için başka cihazda silinen not/günlük/sertifika geri geliyordu.)
+      // --- NOTLAR / HAFTALIK DEĞERLENDİRMELER ---
+      // İkisi de aynı kuralla senkronlanır: yerelde olup bulutta olmayan kayıtlar yalnızca ilk sunucu
+      // snapshot'ında yüklenir; sonrasında bulut tek doğru kaynaktır (başka cihazda silinen kayıt geri gelmez).
       const watchCollection = <T extends { id: string }>(
         colName: string,
         getLocal: () => T[],
@@ -1035,7 +478,7 @@ export default function App() {
             setLocal((prev) => mergeCloudSnapshot(cloud, prev, opts).list);
           },
           (err) => {
-            reportCloudError(`${colName} okuma`, err, "Notlar/günlükler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
+            reportCloudError(`${colName} okuma`, err, "Notlar / haftalık değerlendirmeler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
             onError?.();
           },
         );
@@ -1053,50 +496,18 @@ export default function App() {
     };
   }, [user]);
 
-  // Synchronize state across tabs and local events
+  // Diğer sekmede değişen kayıtlar alınır (tanım listeleri, başlıklar ve payout'lar useSettings'te eşitlenir)
   useEffect(() => {
     const handleStorageChange = () => {
-      const tradesRaw = readStoredArray("trading_journal_db");
+      const tradesRaw = readStoredArray(TRADES_KEY);
       if (tradesRaw) setTrades(normalizeTrades(tradesRaw));
-      const notesRaw = readStoredArray("trading_journal_notes");
+      const notesRaw = readStoredArray(NOTES_KEY);
       if (notesRaw) setNotes(normalizeNotes(notesRaw));
-      const journalsRaw = readStoredArray("trading_journal_journals");
+      const journalsRaw = readStoredArray(JOURNALS_KEY);
       if (journalsRaw) setJournals(normalizeJournals(journalsRaw));
-      const simple: [string, (v: string[]) => void][] = [
-        ["trading_sessions_list", setSessions],
-        ["trading_assets_list", (v) => setAssets(canonicalAssetList(v))],
-      ];
-      simple.forEach(([key, set]) => {
-        const v = readStoredArray(key);
-        if (v) set(onlyStrings(v));
-      });
-      // Diğer sekmede değişen tanım listeleri, başlıklar ve Prop hesapları da eşitlenir
-      // (aksi halde bu sekme eski listeyle üzerine yazabilir). Her anahtar ayrı korunur.
-      const lists: [string, (v: string[]) => void][] = [
-        ["trading_trend_types_list", setTrendTypes],
-        ["trading_poi_timeframes_list", setPoiTimeframes],
-        ["trading_premium_discounts_list", setPremiumDiscounts],
-      ];
-      lists.forEach(([key, set]) => {
-        try {
-          const raw = localStorage.getItem(key);
-          const v = raw ? JSON.parse(raw) : null;
-          if (Array.isArray(v)) set(v.filter((x) => typeof x === "string"));
-        } catch (e) { /* bozuk kayıt: mevcut liste korunur */ }
-      });
-      try {
-        const raw = localStorage.getItem("trading_definition_titles");
-        if (raw) setDefinitionTitles(sanitizeDefinitionTitles(JSON.parse(raw)));
-      } catch (e) { /* korunur */ }
-      try {
-        setPayouts(loadPayouts().list);
-      } catch (e) { /* korunur */ }
     };
-
     window.addEventListener("storage", handleStorageChange);
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-    };
+    return () => window.removeEventListener("storage", handleStorageChange);
   }, []);
 
   const handleLogout = useCallback(async () => {
@@ -1115,41 +526,35 @@ export default function App() {
       setJournals([]);
       setPayouts([]);
       try {
-        localStorage.removeItem("trading_journal_db");
-        localStorage.removeItem("trading_journal_notes");
-        localStorage.removeItem("trading_journal_journals");
-        localStorage.removeItem(PAYOUTS_KEY);
-        localStorage.removeItem(LEGACY_PROP_ACCOUNTS_KEY);
-        localStorage.removeItem(DATA_OWNER_KEY);
+        [...RECORD_KEYS, PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, DATA_OWNER_KEY].forEach((k) => localStorage.removeItem(k));
       } catch (e) {}
     } catch (err) {
       console.error("Logout error:", err);
     }
-  }, []);
+  }, [setTrades, setNotes, setJournals, setPayouts]);
 
-  const handleUpdateUsername = useCallback(async (newUsername: string) => {
-    if (!user) return;
+  /** Profil adı: Firebase profili + ayar belgesi (diğer cihazlar da görür). Başarılıysa true. */
+  const handleUpdateUsername = useCallback(async (newUsername: string): Promise<boolean> => {
+    if (!user) return false;
     const trimmed = newUsername.trim();
     if (!trimmed) {
       toast.error("Kullanıcı adı boş olamaz.");
-      return;
+      return false;
     }
     try {
       await updateProfile(user, { displayName: trimmed });
-      setDisplayNameOverride(trimmed);
-      await setDoc(doc(db, "settings", user.uid), cleanForFirestore({
-        displayName: trimmed,
-        userId: user.uid
-      }), { merge: true });
+      setProfileName(trimmed);
+      await writeSettings(user.uid, { displayName: trimmed });
       toast.success("Kullanıcı adı başarıyla güncellendi!");
-      setIsEditingUsername(false);
+      return true;
     } catch (err) {
       console.error("Kullanıcı adı güncellenirken hata oluştu:", err);
       toast.error("Kullanıcı adı güncellenemedi.");
+      return false;
     }
-  }, [user]);
+  }, [user, setProfileName]);
 
-  // Create or Update single trade
+  // İşlem kaydet (yeni ya da düzenleme)
   const handleSaveTrade = useCallback(
     async (
       tradeData: Omit<Trade, "id" | "createdAt"> & {
@@ -1157,7 +562,7 @@ export default function App() {
         createdAt?: number;
       },
     ) => {
-      const prepared = prepareTradeSave(trades, tradeData, Date.now(), () => `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
+      const prepared = prepareTradeSave(tradesRef.current, tradeData, Date.now(), () => `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       const { isNew } = prepared;
       const finalTradeId = prepared.trade.id;
       const existingTrade = prepared.previous;
@@ -1200,35 +605,8 @@ export default function App() {
           .finally(() => pendingWriteIdsRef.current.delete(finalTradeId));
       }
 
-      // Yeni girilen parite, seans, PD Array vb. değerleri tanımlama listelerine eklenir
-      let settingsUpdates: any = null;
-
-      const tradeAsset = canonicalAsset(tradeData.asset);
-      if (tradeAsset && !assets.some(a => canonicalAsset(a) === tradeAsset)) {
-        const newAssets = [...assets, tradeAsset];
-        persistAssets(newAssets, false);
-        settingsUpdates = { ...settingsUpdates, assets: newAssets };
-      }
-      if (tradeData.session && !sessions.includes(tradeData.session)) {
-        const newSessions = [...sessions, tradeData.session];
-        persistSessions(newSessions, false);
-        settingsUpdates = { ...settingsUpdates, sessions: titleCaseList(newSessions) };
-      }
-      if (tradeData.trend && !trendTypes.includes(tradeData.trend)) {
-        const newTrends = [...trendTypes, tradeData.trend];
-        persistTrendTypes(newTrends, false);
-        settingsUpdates = { ...settingsUpdates, trendTypes: titleCaseList(newTrends) };
-      }
-      if (tradeData.poiTimeframe && !poiTimeframes.includes(tradeData.poiTimeframe)) {
-        const newTfs = [...poiTimeframes, tradeData.poiTimeframe];
-        persistPoiTimeframes(newTfs, false);
-        settingsUpdates = { ...settingsUpdates, poiTimeframes: titleCaseList(newTfs) };
-      }
-
-      if (user && settingsUpdates) {
-        setDoc(doc(db, "settings", user.uid), cleanForFirestore({ ...settingsUpdates, userId: user.uid }), { merge: true })
-          .catch(err => reportCloudError("tanım listesi güncelleme", err, "Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor."));
-      }
+      // Yeni girilen parite, session, işlem tipi ve POI zaman dilimi tanım listelerine eklenir
+      learnFromTrade(tradeData);
 
       if (!inScope(initialTrade, scopeRef.current)) {
         const where = getTradeAccountKind(initialTrade) === "DEMO" ? "HESAPSIZ" : "PROP";
@@ -1239,18 +617,7 @@ export default function App() {
       setEditingTrade(null);
       setIsFormOpen(false);
     },
-    [
-      user,
-      trades,
-      assets,
-      sessions,
-      trendTypes,
-      poiTimeframes,
-      persistAssets,
-      persistSessions,
-      persistTrendTypes,
-      persistPoiTimeframes,
-    ],
+    [user, learnFromTrade],
   );
 
   // Start Edit Mode action
@@ -1280,10 +647,24 @@ export default function App() {
     handleCancelEdit();
   }, [handleCancelEdit]);
 
-  // Kararlı kapatma fonksiyonları: pencereler React.memo ile korunur, her App çiziminde yeniden çizilmez
+  // Kararlı aç / kapat fonksiyonları: üst çubuk ve pencereler React.memo ile korunur, her App çiziminde yeniden çizilmez
   const closeGlobalFilter = useCallback(() => setIsGlobalFilterModalOpen(false), []);
   const closePlatformMenu = useCallback(() => setIsPlatformMenuOpen(false), []);
   const closeAuthModal = useCallback(() => setIsAuthModalOpen(false), []);
+  const closeDataDialog = useCallback(() => setIsDataOpen(false), []);
+  const openGlobalFilter = useCallback(() => setIsGlobalFilterModalOpen(true), []);
+  const openPlatformMenu = useCallback(() => setIsPlatformMenuOpen(true), []);
+  const openAuthModal = useCallback(() => setIsAuthModalOpen(true), []);
+  const openDataDialog = useCallback(() => setIsDataOpen(true), []);
+  const editFromDataDialog = useCallback((t: Trade) => {
+    setIsDataOpen(false);
+    handleStartEdit(t);
+  }, [handleStartEdit]);
+  // Marka: ana paneldeyse başa kayar, değilse ana panele döner
+  const goHome = useCallback(() => {
+    if (currentTab !== "dashboard") handleTabChange("dashboard");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [currentTab, handleTabChange]);
 
   const handleCloseTradeDetail = useCallback(() => {
     setDetailedTrade(null);
@@ -1302,7 +683,7 @@ export default function App() {
     return detailNavIds.map((id) => byId.get(id)).filter((t): t is Trade => !!t);
   }, [detailNavIds, trades]);
 
-  // ESC key listener for overlays and modals in App
+  // Escape: açık menü / pencere öncelik sırasıyla kapanır (her basışta biri)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -1328,47 +709,15 @@ export default function App() {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isSettingsOpen, isDataOpen, isFormOpen, isPlatformMenuOpen, detailedTrade, isGlobalFilterModalOpen, isAuthModalOpen, requestCloseForm, handleCloseTradeDetail]);
+  }, [isSettingsOpen, isDataOpen, isFormOpen, isPlatformMenuOpen, detailedTrade, isGlobalFilterModalOpen, isAuthModalOpen, requestCloseForm]);
 
-  // Close settings dropdown when clicking anywhere outside
-  useEffect(() => {
-    if (!isSettingsOpen) return;
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (settingsRef.current && !settingsRef.current.contains(e.target as Node)) {
-        setIsSettingsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside, true);
-    document.addEventListener("touchstart", handleClickOutside, { passive: true, capture: true });
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside, true);
-      document.removeEventListener("touchstart", handleClickOutside, true);
-    };
-  }, [isSettingsOpen]);
-
-  // Close profile dropdown when clicking anywhere outside
-  useEffect(() => {
-    if (!isProfileOpen) return;
-    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
-      if (profileRef.current && !profileRef.current.contains(e.target as Node)) {
-        setIsProfileOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside, true);
-    document.addEventListener("touchstart", handleClickOutside, { passive: true, capture: true });
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside, true);
-      document.removeEventListener("touchstart", handleClickOutside, true);
-    };
-  }, [isProfileOpen]);
-
-  // Delete single trade
+  // İşlem sil
   const handleDeleteTrade = useCallback(
     async (id: string) => {
       // Silinecek kayıt, setState güncelleyicisinin içinden DEĞİL, mevcut listeden okunur:
       // güncelleyici gecikmeli çalışabildiğinden önceki sürümde bulut silme çağrısı hiç yapılmıyordu
       // ve silinen işlem bir sonraki senkronizasyonda geri geliyordu.
-      const deletedTrade = trades.find((t) => t.id === id);
+      const deletedTrade = tradesRef.current.find((t) => t.id === id);
 
       setTrades((prevTrades) => removeById(prevTrades, id));
 
@@ -1382,16 +731,13 @@ export default function App() {
 
       toast.success("İşlem başarıyla silindi.");
       setDetailedTrade((prev) => (prev?.id === id ? null : prev));
-      // Cancel editing if matches
-      setEditingTrade((prev) => {
-        if (prev?.id === id) {
-          setIsFormOpen(false);
-          return null;
-        }
-        return prev;
-      });
+      // Düzenlenmekte olan işlem silindiyse form da kapanır
+      if (editingTradeRef.current?.id === id) {
+        setEditingTrade(null);
+        setIsFormOpen(false);
+      }
     },
-    [user, trades]
+    [user, setTrades]
   );
 
   // Tanımlamalar'da bir öğe yeniden adlandırılınca, ona bağlı tüm işlemlerdeki değer de güncellenir
@@ -1416,7 +762,7 @@ export default function App() {
       };
 
       const changed: Trade[] = [];
-      trades.forEach((t) => {
+      tradesRef.current.forEach((t) => {
         const patch = patchFor(t);
         if (patch) changed.push({ ...t, ...patch });
       });
@@ -1446,7 +792,7 @@ export default function App() {
       }
       return changed.length;
     },
-    [user, trades, setTrades]
+    [user, setTrades]
   );
 
   // Set Notes
@@ -1547,7 +893,7 @@ export default function App() {
           toast.error(`${skippedTrades} işlem eksik/bozuk olduğu için atlandı (parite, yön, sonuç veya tarih).`);
         }
         const importedSettings = sanitizeImportedSettings(rawImportedSettings);
-        // Not / günlük: kimliği olmayan bozuk öğeler atlanır (bulut yazımı ve liste çökmesin)
+        // Not / haftalık değerlendirme: kimliği olmayan bozuk öğeler atlanır (bulut yazımı ve liste çökmesin)
         importedNotes = normalizeNotes(importedNotes);
         importedJournals = normalizeJournals(importedJournals);
         if (user) {
@@ -1610,7 +956,7 @@ export default function App() {
           if (importedSettings) {
             // Payout'lar mevcut listeyle birleştirilerek aşağıda persistPayouts ile yazılır
             const { payouts: _po, ...cloudSettings } = importedSettings;
-            await setDoc(doc(db, "settings", user.uid), cleanForFirestore({ ...cloudSettings, userId: user.uid }), { merge: true });
+            await writeSettings(user.uid, cloudSettings);
           }
         }
 
@@ -1636,17 +982,8 @@ export default function App() {
           });
         }
 
-        if (importedSettings) {
-          const sync = !!user;
-          if (importedSettings.sessions) persistSessions(importedSettings.sessions, sync);
-          if (importedSettings.assets) persistAssets(importedSettings.assets, sync);
-          if (importedSettings.trendTypes) persistTrendTypes(importedSettings.trendTypes, sync);
-          if (importedSettings.poiTimeframes) persistPoiTimeframes(importedSettings.poiTimeframes, sync);
-          if (importedSettings.premiumDiscounts) persistPremiumDiscounts(importedSettings.premiumDiscounts, sync);
-          if (importedSettings.definitionTitles) persistDefinitionTitles(importedSettings.definitionTitles, sync);
-          // id'ye göre birleştir: yedekteki payout aynı id'li yerel kaydın yerine geçer
-          if (importedSettings.payouts) persistPayouts(mergePayouts(payouts, importedSettings.payouts), sync);
-        }
+        // Tanımlar, başlıklar ve payout'lar (payout'lar id'ye göre birleşir: yedekteki kayıt aynı id'li yerel kaydın yerine geçer)
+        if (importedSettings) applyImported(importedSettings, !!user);
 
         toast.success(
           `Yedek başarıyla yüklendi: ${importedTrades.length} işlem, ${importedNotes.length} not, ${importedJournals.length} haftalık değerlendirme${importedSettings ? " ve tanımlamalar" : ""}.`
@@ -1658,23 +995,10 @@ export default function App() {
         return false;
       }
     },
-    [
-      user,
-      persistSessions,
-      persistAssets,
-      persistTrendTypes,
-      persistPoiTimeframes,
-      persistPremiumDiscounts,
-      persistDefinitionTitles,
-      persistPayouts,
-      payouts,
-      setTrades,
-      setNotes,
-      setJournals,
-    ],
+    [user, applyImported, setTrades, setNotes, setJournals],
   );
 
-  // Clear all database & project data
+  // Verileri sıfırla: bulut + cihaz kayıtları ve ayarlar (giriş ve site şifresi oturumu korunur)
   const handleClearAll = useCallback(async (): Promise<boolean> => {
     isClearingRef.current = true;
     try {
@@ -1758,20 +1082,12 @@ export default function App() {
         console.error("Failed to clear browser storage", e);
       }
 
-      // 3. Uygulama durumu varsayılana döner
+      // 3. Uygulama durumu varsayılana döner (tanım listeleri, başlıklar; payout yok)
       setTrades([]);
       setNotes([]);
       setJournals([]);
-      persistPayouts([], !!user);
-
+      resetSettings(!!user);
       handleAccountScopeChange('PROP');
-
-      persistSessions(DEFAULT_SESSIONS, !!user);
-      persistAssets(DEFAULT_ASSETS, !!user);
-      persistTrendTypes(DEFAULT_TREND_TYPES, !!user);
-      persistPoiTimeframes(DEFAULT_POI_TIMEFRAMES, !!user);
-      persistPremiumDiscounts(DEFAULT_PREMIUM_DISCOUNTS, !!user);
-      persistDefinitionTitles(DEFAULT_DEFINITION_TITLES, !!user);
 
       setGlobalSelectedAssets([]);
       setGlobalSelectedSessions([]);
@@ -1811,13 +1127,8 @@ export default function App() {
     setTrades,
     setNotes,
     setJournals,
-    persistPayouts,
-    persistSessions,
-    persistAssets,
-    persistTrendTypes,
-    persistPoiTimeframes,
-    persistPremiumDiscounts,
-    persistDefinitionTitles,
+    resetSettings,
+    handleAccountScopeChange,
   ]);
 
   // "Günün kaçıncı işlemi" ve Asia Range büyüklüğü hesaplardan bağımsız, tüm işlemler üzerinden bir kez indekslenir.
@@ -1967,7 +1278,10 @@ export default function App() {
                       </span>
                     </button>
 
-                    {/* WORKSPACE DOUBLE GRID - NOW SINGLE-COLUMN EXPANDED FOR UTMOST PRECISION */}
+                    {/* Kurulum alanı boş işlemler (gizlenebilir; yeni eksik işlem olursa yeniden görünür) */}
+                    <IncompleteTradesBar trades={scopedTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
+
+                    {/* İşlem listesi */}
                     <div className="w-full space-y-3">
                       <SectionErrorBoundary sectionName="İşlem Listesi">
                         <TradeList
@@ -2023,463 +1337,31 @@ export default function App() {
   return (
     <AllTradesContext.Provider value={trades}>
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-blue-400/30 selection:text-white">
-      <Toaster 
-        position="bottom-right" 
-        // Telefonda / PWA'da bildirimler ana ekran çubuğunun ve yan çentiğin altında kalmasın
-        containerStyle={{ zIndex: 999999, bottom: 'max(16px, env(safe-area-inset-bottom))', right: 'max(16px, env(safe-area-inset-right))' }}
-        toastOptions={{ 
-          style: {
-            background: '#131720',
-            color: '#C5CBD6',
-            border: '1px solid #2A2F3A',
-            borderRadius: '12px',
-            fontSize: '13px',
-            fontFamily: 'var(--font-sans)',
-            fontWeight: 500,
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
-            padding: '12px 18px',
-            maxWidth: '380px',
-          },
-          success: {
-            style: {
-              borderLeft: '4px solid #2FA376',
-              background: '#131720',
-              color: '#c5cbd6',
-            },
-            iconTheme: {
-              primary: '#2FA376',
-              secondary: '#131720',
-            }
-          },
-          error: {
-            style: {
-              borderLeft: '4px solid #D65A5A',
-              background: '#131720',
-              color: '#c5cbd6',
-            },
-            iconTheme: {
-              primary: '#D65A5A',
-              secondary: '#131720',
-            }
-          },
-          loading: {
-            style: {
-              borderLeft: '4px solid #3b82f6',
-              background: '#131720',
-              color: '#C5CBD6',
-            },
-          }
-        }} 
+      <AppToaster />
+      <AppHeader
+        onHome={goHome}
+        activeAccountCategory={activeAccountCategory}
+        onAccountScopeChange={handleAccountScopeChange}
+        accountCategoryCounts={accountCategoryCounts}
+        activeFilterCount={activeFilterCount}
+        settingsOpen={isSettingsOpen}
+        onSettingsOpenChange={setIsSettingsOpen}
+        onOpenFilters={openGlobalFilter}
+        onOpenData={openDataDialog}
+        onOpenDefinitions={openPlatformMenu}
+        user={user}
+        displayName={displayName}
+        onUpdateUsername={handleUpdateUsername}
+        onLogin={openAuthModal}
+        onLogout={handleLogout}
       />
-      {/* 1. MODERN COMPACT NAVBAR */}
-      <header ref={headerRef} className="border-b border-border-subtle bg-bg-base sticky top-0 z-40">
-        <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 sm:py-2 flex flex-row items-center justify-between gap-2 relative">
-          
-          <div className="flex items-center gap-3 z-10">
-            {/* Brand */}
-            <div 
-              className="flex items-center gap-2 cursor-pointer group select-none transition-transform duration-150 ease-out active:scale-[0.98]"
-              onClick={() => {
-                if (currentTab === "dashboard") {
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                } else {
-                  handleTabChange("dashboard");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }
-              }}
-            >
-              <div className="max-[400px]:hidden h-7 w-7 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/15 group-hover:scale-105">
-                TJ
-              </div>
-              <div className="flex items-baseline gap-2">
-                <h1 className="page-title !text-sm !tracking-wide !whitespace-nowrap">
-                  TRADING JOURNAL
-                </h1>
-                <span className="hidden sm:inline text-label font-medium tracking-normal text-zinc-400 italic whitespace-nowrap">
-                  by Mowtynn
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end min-w-0 select-none gap-1.5 ml-auto z-10">
-            {/* PWA Install Button (Compact) */}
-            <PWAInstallButton className="hidden sm:flex" />
-
-            {/* Hesap türü (PROP / HESAPSIZ) */}
-            <AccountSwitcher
-              activeCategory={activeAccountCategory}
-              onSelect={handleAccountScopeChange}
-              counts={accountCategoryCounts}
-            />
-
-            {/* Ayarlar (Settings) Dropdown Menu - Compact */}
-            <div ref={settingsRef} className="relative">
-              <button
-                type="button"
-                id="header-settings-button"
-                aria-label="Ayarlar"
-                aria-expanded={isSettingsOpen}
-                onClick={() => setIsSettingsOpen(!isSettingsOpen)}
-                className={`relative w-7 h-7 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs ${
-                  isSettingsOpen
-                    ? "bg-zinc-800 border-zinc-600 text-blue-400 ring-1 ring-blue-500/30"
-                    : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300"
-                }`}
-              >
-                <Settings size={13} className={`transition-transform duration-200 ${isSettingsOpen ? 'rotate-45 text-blue-400' : ''}`} />
-                {activeFilterCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full text-label font-sans font-black bg-blue-500 text-black shadow-xs flex items-center justify-center leading-none">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </button>
-
-              {/* Dropdown Menu */}
-              <AnimatePresence>
-                {isSettingsOpen && (
-                  <motion.div 
-                    key="settings-dropdown-panel"
-                    {...POPOVER}
-                    className="origin-top-right absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-24px)] bg-zinc-900 border border-zinc-700/60 rounded-2xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 text-xs"
-                  >
-                      {/* Filtreleme Menü Öğesi */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSettingsOpen(false);
-                          setIsGlobalFilterModalOpen(true);
-                        }}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left group cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5">
-                          <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                            <Filter size={13} />
-                          </div>
-                          <span className="font-medium text-xs">Filtreleme Menüsü</span>
-                        </div>
-                        {activeFilterCount > 0 ? (
-                          <span className="px-1.5 py-0.5 rounded-full text-label font-sans font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                            {activeFilterCount} aktif
-                          </span>
-                        ) : (
-                          <span className="text-label text-zinc-500 font-sans">Tümü</span>
-                        )}
-                      </button>
-
-
-                      {/* Veri & Yedekleme */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSettingsOpen(false);
-                          setIsDataOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                      >
-                        <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                          <Database size={13} />
-                        </div>
-                        <span>Veri & Yedekleme</span>
-                      </button>
-
-                      {/* Tanımlamaları Yönet Öğesi */}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsSettingsOpen(false);
-                          setIsPlatformMenuOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                      >
-                        <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                          <SlidersHorizontal size={13} />
-                        </div>
-                        <span>Tanımlamaları Yönet</span>
-                      </button>
-
-                      {/* PWA Install Entry in Settings */}
-                      <div className="pt-1 border-t border-zinc-800/80">
-                        <PWAInstallButton variant="full" className="w-full justify-center h-7.5" />
-                      </div>
-                    </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            {/* Profil (Profile) Dropdown Menu */}
-            <div ref={profileRef} className="relative">
-              <button
-                type="button"
-                aria-label="Hesap"
-                aria-expanded={isProfileOpen}
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
-                className={`relative w-7 h-7 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs overflow-hidden shrink-0 ${
-                  isProfileOpen
-                    ? "bg-zinc-800 border-zinc-600 ring-1 ring-blue-500/30 text-blue-400"
-                    : "bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300"
-                }`}
-              >
-                {user ? (
-                  user.photoURL ? (
-                    <img decoding="async"
-                      src={user.photoURL}
-                      alt="Profil"
-                      referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover select-none"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-300 font-bold text-label select-none uppercase">
-                      {displayName ? displayName.slice(0, 2) : (user.email ? user.email.slice(0, 2) : "U")}
-                    </div>
-                  )
-                ) : (
-                  <UserIcon size={13} className="text-zinc-400" />
-                )}
-              </button>
-
-              {/* Profile Dropdown Panel */}
-              <AnimatePresence>
-                {isProfileOpen && (
-                  <motion.div 
-                    key="profile-dropdown-panel"
-                    {...POPOVER}
-                    className="origin-top-right absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-24px)] bg-zinc-900 border border-zinc-700/60 rounded-2xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 text-xs"
-                  >
-                    {/* Bulut Veritabanı ve Hesap Durumu */}
-                    {user ? (
-                      isEditingUsername ? (
-                        <div className="w-full px-3 py-2.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 text-zinc-200">
-                          <div className="flex items-center gap-2 mb-2">
-                            <div className="p-1 rounded bg-emerald-500/10 text-emerald-400">
-                              <Cloud size={12} />
-                            </div>
-                            <span className="font-semibold text-xs text-zinc-200">Kullanıcı Adı Düzenle</span>
-                          </div>
-                          <div className="flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              value={tempUsername}
-                              onChange={(e) => setTempUsername(e.target.value)}
-                              placeholder="Kullanıcı adı..."
-                              className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-emerald-500/50"
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter") {
-                                  handleUpdateUsername(tempUsername);
-                                } else if (e.key === "Escape") {
-                                  setIsEditingUsername(false);
-                                }
-                              }}
-                              autoFocus
-                            />
-                            <button aria-label="Onayla"
-                              onClick={() => handleUpdateUsername(tempUsername)}
-                              className="p-1 rounded-md bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition border border-emerald-500/20 cursor-pointer"
-                            >
-                              <Check size={12} />
-                            </button>
-                            <button aria-label="Vazgeç"
-                              onClick={() => setIsEditingUsername(false)}
-                              className="p-1 rounded-md bg-zinc-800 text-zinc-400 hover:bg-zinc-700 transition border border-zinc-700 cursor-pointer"
-                            >
-                              <X size={12} />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/40 border border-zinc-800/80 text-zinc-200">
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="p-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                              <Cloud size={13} />
-                            </div>
-                            <div className="flex flex-col min-w-0">
-                              <span className="font-semibold text-xs text-zinc-200">Bulut Veritabanı</span>
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <span 
-                                  className="text-label text-zinc-400 font-sans truncate max-w-[110px]" 
-                                >
-                                  {displayName || user.email || "Bağlı Hesap"}
-                                </span>
-                                <button aria-label="Düzenle"
-                                  type="button"
-                                  onClick={() => {
-                                    setTempUsername(displayName || "");
-                                    setIsEditingUsername(true);
-                                  }}
-                                  className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 shrink-0 transition cursor-pointer"
-                                >
-                                  <Pencil size={10} />
-                                </button>
-                              </div>
-                            </div>
-                          </div>
-                          <span className="flex items-center gap-1 text-label font-sans font-bold px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            Aktif
-                          </span>
-                        </div>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          setIsAuthModalOpen(true);
-                        }}
-                        className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left group cursor-pointer"
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="p-1 rounded-lg bg-zinc-800 text-zinc-400 border border-zinc-700/50 shrink-0 group-hover:border-zinc-600 transition-colors">
-                            <Cloud size={13} />
-                          </div>
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-medium text-xs text-zinc-200">Bulut Veritabanı</span>
-                            <span className="text-label text-zinc-400 font-sans truncate">
-                              Çevrimdışı (Yerel Mod)
-                            </span>
-                          </div>
-                        </div>
-                        <span className="text-label font-sans font-medium px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-400 border border-zinc-700/50 shrink-0 group-hover:border-zinc-600 transition-colors">
-                          Giriş Yap
-                        </span>
-                      </button>
-                    )}
-
-                    <div className="h-px bg-zinc-700/40 my-0.5" />
-
-                    {/* Çıkış Yap / Giriş Yap */}
-                    {user ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          handleLogout();
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-400 hover:text-rose-300 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                      >
-                        <div className="p-1 rounded-lg bg-rose-500/10 text-rose-400">
-                          <LogOut size={13} />
-                        </div>
-                        <span>Oturumu Kapat</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setIsProfileOpen(false);
-                          setIsAuthModalOpen(true);
-                        }}
-                        className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-blue-600/20 text-blue-400 hover:text-blue-300 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                      >
-                        <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                          <LogIn size={13} />
-                        </div>
-                        <span>Giriş Yap / Kaydol</span>
-                      </button>
-                    )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        </div>
-      </header>
 
       <main className="w-full">
-        {indexErrorUrl && (
-          <div className="max-w-6xl mx-auto px-4 pt-4">
-            <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-amber-200">
-              <div className="flex items-center gap-2">
-                <AlertTriangle size={16} className="text-amber-400 shrink-0" />
-                <span>
-                  <strong>Veritabanı Endeksi Gerekli:</strong> Seçilen tarih filtresini doğrudan veritabanında optimize etmek için bir Firestore endeksi oluşturulmalıdır. Şu an sistem otomatik olarak tüm veriyi çekip tarayıcıda filtrelemektedir (sorunsuz çalışır).
-                </span>
-              </div>
-              <a
-                href={indexErrorUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                referrerPolicy="no-referrer"
-                className="bg-amber-500 hover:bg-amber-400 text-zinc-900 font-bold px-3 py-1.5 rounded-xl text-label transition-colors duration-200 ease-out whitespace-nowrap"
-              >
-                Endeks Oluştur (Tek Tık)
-              </a>
-            </div>
-          </div>
-        )}
-
-        {/* VIEW TAB SELECTOR */}
-        <div className="max-w-6xl mx-auto px-4 pt-3 mb-1">
-          <div
-            id="navigation-tabs"
-            role="tablist"
-            aria-label="Ana bölümler"
-            className="flex items-center gap-1 w-fit max-w-full overflow-x-auto whitespace-nowrap no-scrollbar bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
-            onKeyDown={(e) => {
-              if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
-              const tabsEls = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-              const idx = tabsEls.findIndex((el) => el === document.activeElement);
-              if (idx < 0) return;
-              e.preventDefault();
-              const next =
-                e.key === "Home" ? 0 :
-                e.key === "End" ? tabsEls.length - 1 :
-                (idx + (e.key === "ArrowRight" ? 1 : -1) + tabsEls.length) % tabsEls.length;
-              tabsEls[next].focus();
-              tabsEls[next].click();
-            }}
-          >
-            {[
-              { id: "dashboard", label: "ANA PANEL", icon: LayoutDashboard },
-              { id: "deep-analysis", label: "DETAYLI ANALİZ", icon: BarChart3 },
-              { id: "notes", label: "NOTLAR", icon: FileText },
-              { id: "prop", label: "PROP", icon: Wallet },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = currentTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isActive}
-                  tabIndex={isActive ? 0 : -1}
-                  onClick={() => handleTabChange(tab.id as any)}
-                  className={`relative px-3 py-1.5 text-xs font-bold tracking-wide rounded-xl transition-ui duration-150 flex items-center gap-2 cursor-pointer select-none shrink-0 ${
-                    isActive
-                      ? "text-blue-400"
-                      : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="activeNavTabIndicator"
-                      className="absolute inset-0 bg-blue-500/15 rounded-xl border border-blue-500/30 shadow-xs"
-                      transition={SPRING.indicator}
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center gap-2">
-                    <Icon size={14} className={isActive ? "text-blue-400" : "text-zinc-500"} />
-                    {tab.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
+        <MainTabs current={currentTab} onChange={handleTabChange} />
 
         <div className="max-w-6xl mx-auto px-4 py-3 space-y-3.5 flex flex-col w-full">
           {isLoading ? (
-            <div className="w-full space-y-3">
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                 <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse"></div>
-                 <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse"></div>
-                 <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse"></div>
-                 <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse"></div>
-              </div>
-              <div className="h-[60px] bg-zinc-800/50 rounded-2xl animate-pulse w-full"></div>
-              <div className="h-[380px] bg-zinc-900 rounded-2xl border border-zinc-800 animate-pulse w-full"></div>
-            </div>
+            <PanesSkeleton />
           ) : (
             <div ref={scopeAnimRef}>{mainPanes}</div>
           )}
@@ -2518,47 +1400,18 @@ export default function App() {
         </div>
       </main>
 
-      {/* VERİ & YEDEKLEME penceresi (ayarlar menüsünden) */}
-      <AnimatePresence>
-      {isDataOpen && (
-        <motion.div
-          key="data-dialog"
-          {...MODAL_BACKDROP}
-          className="fixed inset-0 modal-layer modal-dim z-[1500] overflow-y-auto p-3 sm:p-6 flex items-start justify-center"
-          onClick={() => setIsDataOpen(false)}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Veri ve Yedekleme"
-        >
-          <motion.div {...MODAL_PANEL} className="relative w-full max-w-5xl my-auto" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              aria-label="Kapat"
-              onClick={() => setIsDataOpen(false)}
-              className="btn-icon absolute top-3 right-3 z-10 w-8 h-8"
-            >
-              <X size={16} />
-            </button>
-            <SectionErrorBoundary sectionName="Yedekleme">
-              <Suspense fallback={<PaneLoader minHeight={320} />}>
-                <BackupRescue
-                  trades={trades}
-                  notes={notes}
-                  journals={journals}
-                  settings={backupSettings}
-                  onImportTrades={handleImportTrades}
-                  onClearAll={handleClearAll}
-                  onEditTrade={(t) => {
-                    setIsDataOpen(false);
-                    handleStartEdit(t);
-                  }}
-                />
-              </Suspense>
-            </SectionErrorBoundary>
-          </motion.div>
-        </motion.div>
-      )}
-      </AnimatePresence>
+      {/* Veri & Yedekleme penceresi (ayarlar menüsünden) */}
+      <DataDialog
+        open={isDataOpen}
+        onClose={closeDataDialog}
+        trades={trades}
+        notes={notes}
+        journals={journals}
+        settings={backupSettings}
+        onImportTrades={handleImportTrades}
+        onClearAll={handleClearAll}
+        onEditTrade={editFromDataDialog}
+      />
 
       {platformMenuMounted && (
         <SectionErrorBoundary sectionName="Tanımlamalar" fallback={null} notify>

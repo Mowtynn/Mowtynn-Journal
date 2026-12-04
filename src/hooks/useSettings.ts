@@ -1,0 +1,402 @@
+/**
+ * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, POI Timeframe, Confirmations), form başlıkları,
+ * zorunlu alanlar, payout'lar ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
+ * belgesinde (settings/{uid}) tutulur; belge canlı dinlenir, diğer sekmedeki değişiklikler de eşitlenir.
+ *
+ * Kaydetme fonksiyonları kararlıdır (kimlikleri değişmez): oturumdaki kullanıcı ve güncel listeler
+ * ref'ten okunur. Aynı değer yeniden gelince (kendi yazımımızın bulut yankısı) durum değişmez, ekran yeniden çizilmez.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onSnapshot } from 'firebase/firestore';
+import type { User } from 'firebase/auth';
+import type { DefinitionTitles, Payout } from '../types';
+import {
+  DEFAULT_ASSETS,
+  DEFAULT_DEFINITION_TITLES,
+  DEFAULT_POI_TIMEFRAMES,
+  DEFAULT_PREMIUM_DISCOUNTS,
+  DEFAULT_SESSIONS,
+  DEFAULT_TREND_TYPES,
+  sanitizeDefinitionTitles,
+  titleCaseList,
+} from '../constants/constants';
+import { canonicalAsset, canonicalAssetList } from '../lib/tradeModel';
+import { loadPayouts, mergePayouts, payoutsFromLegacyAccounts, sanitizePayouts, PAYOUTS_KEY } from '../lib/payouts';
+import { applyRequiredFieldsFromCloud, loadRequiredFields, REQUIRED_FIELDS_EVENT } from '../lib/requiredFields';
+import {
+  DEFINITION_LIST_KEYS,
+  DEFINITION_LIST_NAMES,
+  DEFINITION_TITLES_KEY,
+  SETTINGS_LIST_KEYS,
+  onlyStrings,
+  readStoredArray,
+  type DefinitionListName,
+  type ImportedSettings,
+} from '../lib/appStorage';
+import { saveSettings, settingsDoc } from '../lib/cloudSettings';
+import { reportCloudError } from '../lib/cloudErrors';
+
+type Lists = Record<DefinitionListName, string[]>;
+
+const LIST_DEFAULTS: Lists = {
+  sessions: DEFAULT_SESSIONS,
+  assets: DEFAULT_ASSETS,
+  trendTypes: DEFAULT_TREND_TYPES,
+  poiTimeframes: DEFAULT_POI_TIMEFRAMES,
+  premiumDiscounts: DEFAULT_PREMIUM_DISCOUNTS,
+};
+
+// Pariteler tek biçimde (EUR/USD → EURUSD); diğer listelerde her kelimenin ilk harfi büyük (Asia Range, Entry Model).
+// İkisinde de harf farkıyla tekrar edenler tek kalır.
+const normalizeList = (name: DefinitionListName, list: unknown): string[] =>
+  name === 'assets' ? canonicalAssetList(list) : titleCaseList(list);
+
+const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
+
+const loadList = (name: DefinitionListName): string[] => {
+  try {
+    const raw = localStorage.getItem(DEFINITION_LIST_KEYS[name]);
+    if (raw) {
+      const v = JSON.parse(raw);
+      if (Array.isArray(v)) return normalizeList(name, v);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+  return LIST_DEFAULTS[name];
+};
+
+const loadTitles = (): DefinitionTitles => {
+  try {
+    const stored = localStorage.getItem(DEFINITION_TITLES_KEY);
+    if (stored) return sanitizeDefinitionTitles(JSON.parse(stored));
+  } catch (e) {
+    console.error(e);
+  }
+  return DEFAULT_DEFINITION_TITLES;
+};
+
+const DEFINITIONS_REVISION_KEY = 'trading_definitions_revision';
+const DEFINITIONS_REVISION = '2026_10_inputs_v3';
+
+/** Kaldırılan özelliklerin eski anahtarları ve başlık adı göçleri (açılışta bir kez) */
+function migrateLegacyKeys() {
+  try {
+    [
+      // Liquidity Sweep, Konsept, AI Co-Pilot, sertifikalar
+      'trading_concepts_list', 'trading_liquidity_sweeps_list',
+      'ai_copilot_persona', 'ai_copilot_messages', 'ai_copilot_last_cleared', 'ai_copilot_last_trades_count',
+      'ai_copilot_last_journals_count', 'ai_copilot_saved_notes',
+      'trading_journal_certificates',
+      // R tabanlı model: platform listesi / kategorileri kalktı (hesap seçimi Prop / Hesapsız)
+      'trading_platforms_list', 'tj_platform_categories', 'last_used_trade_platform', 'tj_ui_theme',
+      // Entry Time tanım listesi kaldırıldı
+      'trading_entry_hours_list',
+      // Eski sürümlerin kalıcı hesap kapsamı kaydı (uygulama her açılışta PROP ile başlar)
+      'tj_active_account_category', 'tj_active_account_id',
+    ].forEach((k) => localStorage.removeItem(k));
+  } catch {
+    /* depolama kapalı */
+  }
+  try {
+    // Tanım sürümü işareti: eski sürümler bu işaret farklıysa kullanıcının listelerini varsayılana çeviriyordu.
+    // Artık yalnızca işaretlenir; önbellekte kalmış eski bir sürüm açılırsa listelere dokunmasın diye yazılmaya devam eder.
+    if (localStorage.getItem(DEFINITIONS_REVISION_KEY) !== DEFINITIONS_REVISION) localStorage.setItem(DEFINITIONS_REVISION_KEY, DEFINITIONS_REVISION);
+  } catch {
+    /* depolama kapalı */
+  }
+  try {
+    // Başlık göçleri (TP Target → Target, Premium / Discount → Confirmations…) kayda da yazılır:
+    // ekran ile kayıt aynı kalır, eski adlar başka cihaza / yedeğe taşınmaz
+    const stored = localStorage.getItem(DEFINITION_TITLES_KEY);
+    if (stored) {
+      const clean = JSON.stringify(sanitizeDefinitionTitles(JSON.parse(stored)));
+      if (clean !== stored) localStorage.setItem(DEFINITION_TITLES_KEY, clean);
+    }
+  } catch {
+    /* bozuk kayıt: varsayılan başlıklar kullanılır */
+  }
+}
+
+export function useSettings(user: User | null) {
+  const userRef = useRef(user);
+  userRef.current = user;
+
+  /* ---------------- Tanım listeleri ---------------- */
+  const [lists, setLists] = useState<Lists>(
+    () => Object.fromEntries(DEFINITION_LIST_NAMES.map((n) => [n, loadList(n)])) as Lists,
+  );
+  // Art arda iki kayıt (çizim araya girmeden) birbirinin eklediğini ezmesin: ref yazım anında güncellenir
+  const listsRef = useRef(lists);
+  listsRef.current = lists;
+
+  /** Listeyi biçimler, cihaza ve (istenirse) buluta yazar; kaydedilen listeyi döndürür */
+  const persistList = useCallback((name: DefinitionListName, incoming: unknown, syncCloud = true): string[] => {
+    const updated = normalizeList(name, incoming);
+    listsRef.current = { ...listsRef.current, [name]: updated };
+    setLists((prev) => (sameJson(prev[name], updated) ? prev : { ...prev, [name]: updated }));
+    try {
+      localStorage.setItem(DEFINITION_LIST_KEYS[name], JSON.stringify(updated));
+    } catch (e) {
+      console.error(e);
+    }
+    const u = userRef.current;
+    if (syncCloud && u) saveSettings(u.uid, { [name]: updated });
+    return updated;
+  }, []);
+
+  // Tanımlamalar penceresinin beklediği liste başına kaydetme fonksiyonları
+  const listPersisters = useMemo(() => {
+    const make = (name: DefinitionListName) => (incoming: string[], syncCloud = true) => {
+      persistList(name, incoming, syncCloud);
+    };
+    return {
+      persistSessions: make('sessions'),
+      persistAssets: make('assets'),
+      persistTrendTypes: make('trendTypes'),
+      persistPoiTimeframes: make('poiTimeframes'),
+      persistPremiumDiscounts: make('premiumDiscounts'),
+    };
+  }, [persistList]);
+
+  // Eski yazımlı (EUR/USD) parite listesi bir kez tek biçimle kayda (ve oturum açıksa buluta) yazılır
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(DEFINITION_LIST_KEYS.assets);
+      if (!raw) return;
+      const v = JSON.parse(raw);
+      if (!Array.isArray(v)) return;
+      const clean = canonicalAssetList(v);
+      if (JSON.stringify(clean) !== raw) persistList('assets', clean, !!user);
+    } catch {
+      /* bozuk kayıt: varsayılan liste kullanılır */
+    }
+  }, [persistList, user]);
+
+  /**
+   * İşlemde kullanılan yeni parite / session / işlem tipi / POI zaman dilimi tanım listelerine eklenir
+   * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir). Değişen listeler tek bulut yazımıyla gider.
+   */
+  const learnFromTrade = useCallback(
+    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string }) => {
+      const patch: Partial<Lists> = {};
+      const asset = canonicalAsset(t.asset);
+      if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
+        patch.assets = persistList('assets', [...listsRef.current.assets, asset], false);
+      }
+      const add = (name: Exclude<DefinitionListName, 'assets' | 'premiumDiscounts'>, value?: string) => {
+        if (value && !listsRef.current[name].includes(value)) patch[name] = persistList(name, [...listsRef.current[name], value], false);
+      };
+      add('sessions', t.session);
+      add('trendTypes', t.trend);
+      add('poiTimeframes', t.poiTimeframe);
+      const u = userRef.current;
+      if (u && Object.keys(patch).length) {
+        saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');
+      }
+    },
+    [persistList],
+  );
+
+  /* ---------------- Form başlıkları ---------------- */
+  const [definitionTitles, setDefinitionTitles] = useState<DefinitionTitles>(loadTitles);
+  const persistDefinitionTitles = useCallback((updated: DefinitionTitles, syncCloud = true) => {
+    const sanitized = sanitizeDefinitionTitles(updated);
+    setDefinitionTitles((prev) => (sameJson(prev, sanitized) ? prev : sanitized));
+    try {
+      localStorage.setItem(DEFINITION_TITLES_KEY, JSON.stringify(sanitized));
+    } catch (e) {
+      console.error(e);
+    }
+    const u = userRef.current;
+    if (syncCloud && u) saveSettings(u.uid, { definitionTitles: sanitized });
+  }, []);
+
+  useEffect(migrateLegacyKeys, []);
+
+  /* ---------------- Payout'lar (Prop sekmesi) ---------------- */
+  // İlk açılışta eski prop hesaplarındaki payout'lar taşınır
+  const [payoutInit] = useState(loadPayouts);
+  const [payouts, setPayouts] = useState<Payout[]>(payoutInit.list);
+  const payoutsRef = useRef(payouts);
+  payoutsRef.current = payouts;
+  const persistPayouts = useCallback((updated: Payout[], syncCloud = true) => {
+    const clean = sanitizePayouts(updated);
+    payoutsRef.current = clean;
+    setPayouts((prev) => (sameJson(prev, clean) ? prev : clean));
+    try {
+      localStorage.setItem(PAYOUTS_KEY, JSON.stringify(clean));
+    } catch (e) {
+      console.error(e);
+    }
+    const u = userRef.current;
+    if (syncCloud && u) saveSettings(u.uid, { payouts: clean }, 'payout kaydı', "Payout'lar buluta kaydedilemedi; cihazda tutuluyor.");
+  }, []);
+  useEffect(() => {
+    // Eski hesaplardan taşınan liste cihaza yazılır (bulut, ilk ayar senkronunda tamamlanır)
+    if (!payoutInit.migrated) return;
+    try {
+      localStorage.setItem(PAYOUTS_KEY, JSON.stringify(payoutInit.list));
+    } catch {
+      /* depolama kapalı */
+    }
+  }, [payoutInit]);
+
+  /* ---------------- Toplu işlemler ---------------- */
+  /** Yedekten gelen (doğrulanmış) ayarlar; payout'lar mevcut listeyle kimliğe göre birleşir */
+  const applyImported = useCallback(
+    (s: ImportedSettings, syncCloud: boolean) => {
+      DEFINITION_LIST_NAMES.forEach((name) => {
+        const v = s[name];
+        if (v) persistList(name, v, syncCloud);
+      });
+      if (s.definitionTitles) persistDefinitionTitles(s.definitionTitles, syncCloud);
+      if (s.payouts) persistPayouts(mergePayouts(payoutsRef.current, s.payouts), syncCloud);
+    },
+    [persistList, persistDefinitionTitles, persistPayouts],
+  );
+
+  /** "Verileri sıfırla": varsayılan listeler ve başlıklar, payout yok */
+  const resetAll = useCallback(
+    (syncCloud: boolean) => {
+      DEFINITION_LIST_NAMES.forEach((name) => persistList(name, LIST_DEFAULTS[name], syncCloud));
+      persistDefinitionTitles(DEFAULT_DEFINITION_TITLES, syncCloud);
+      persistPayouts([], syncCloud);
+    },
+    [persistList, persistDefinitionTitles, persistPayouts],
+  );
+
+  /* ---------------- Diğer sekmeyle eşitleme ---------------- */
+  // Diğer sekmede değişen listeler, başlıklar ve payout'lar alınır (aksi halde bu sekme eski listeyle üzerine yazabilir).
+  // Her anahtar ayrı korunur: biri bozuksa diğerleri yine eşitlenir.
+  useEffect(() => {
+    const onStorage = () => {
+      const next = { ...listsRef.current };
+      let changed = false;
+      DEFINITION_LIST_NAMES.forEach((name) => {
+        const v = readStoredArray(DEFINITION_LIST_KEYS[name]);
+        if (!v) return;
+        const list = normalizeList(name, onlyStrings(v));
+        if (!sameJson(next[name], list)) {
+          next[name] = list;
+          changed = true;
+        }
+      });
+      if (changed) {
+        listsRef.current = next;
+        setLists(next);
+      }
+      try {
+        const raw = localStorage.getItem(DEFINITION_TITLES_KEY);
+        if (raw) {
+          const titles = sanitizeDefinitionTitles(JSON.parse(raw));
+          setDefinitionTitles((prev) => (sameJson(prev, titles) ? prev : titles));
+        }
+      } catch {
+        /* bozuk kayıt: mevcut başlıklar korunur */
+      }
+      const list = loadPayouts().list;
+      payoutsRef.current = list;
+      setPayouts((prev) => (sameJson(prev, list) ? prev : list));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
+
+  /* ---------------- Bulut ayar belgesi ---------------- */
+  // Zorunlu alan ayarı değişince buluta yazılır (Tanımlamalar > Zorunlu Alanlar)
+  useEffect(() => {
+    if (!user) return;
+    const onChange = () =>
+      saveSettings(user.uid, { requiredFields: loadRequiredFields() }, 'ayar kaydı', 'Zorunlu alan ayarı buluta kaydedilemedi; cihazda tutuluyor.');
+    window.addEventListener(REQUIRED_FIELDS_EVENT, onChange);
+    return () => window.removeEventListener(REQUIRED_FIELDS_EVENT, onChange);
+  }, [user]);
+
+  // Profil adı ayar belgesinden gelir (Firebase kullanıcı nesnesi kopyalanmaz); hangi hesaba ait olduğu tutulur
+  const [cloudName, setCloudName] = useState<{ uid: string; name: string } | null>(null);
+  const profileName = user && cloudName?.uid === user.uid ? cloudName.name : null;
+  const setProfileName = useCallback((name: string) => {
+    const u = userRef.current;
+    if (u) setCloudName({ uid: u.uid, name });
+  }, []);
+
+  useEffect(() => {
+    if (!user) return;
+    const uid = user.uid;
+    let initialSyncDone = false;
+    return onSnapshot(
+      settingsDoc(uid),
+      (snap) => {
+        // İlk SUNUCU okumasında bulutta hiç olmayan ayarlar (misafirken ya da çevrimdışıyken yapılmış tanım listeleri,
+        // payout'lar) buluta tamamlanır; böylece diğer cihazlar da görür.
+        if (!initialSyncDone && !snap.metadata.fromCache) {
+          initialSyncDone = true;
+          const cloud: Record<string, unknown> = snap.exists() ? snap.data() : {};
+          const missing: Record<string, unknown> = {};
+          SETTINGS_LIST_KEYS.forEach(([field, key]) => {
+            if (Array.isArray(cloud[field])) return;
+            const local = readStoredArray(key);
+            if (local && local.length) missing[field] = onlyStrings(local).slice(0, 500); // bulut kuralı sınırı
+          });
+          if (!Array.isArray(cloud.payouts)) {
+            // Bulutta payout listesi yoksa: cihazdakiler + buluttaki eski prop hesaplarının payout'ları birleşip yazılır
+            const local = loadPayouts().list;
+            const legacy = payoutsFromLegacyAccounts(cloud.propAccounts);
+            const merged = legacy.length ? mergePayouts(local, legacy) : local;
+            if (merged.length) {
+              missing.payouts = merged;
+              if (merged.length !== local.length) persistPayouts(merged, false);
+            }
+          }
+          if (Object.keys(missing).length) {
+            saveSettings(uid, missing, 'yerel ayarları buluta aktarma', 'Bazı yerel ayarlar buluta aktarılamadı; cihazda tutuluyor.');
+          }
+        }
+        if (!snap.exists()) return;
+        const data = snap.data();
+        // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa yeniden yazılmaz
+        DEFINITION_LIST_NAMES.forEach((name) => {
+          const value = data[name];
+          if (!Array.isArray(value)) return;
+          try {
+            if (localStorage.getItem(DEFINITION_LIST_KEYS[name]) === JSON.stringify(value)) return;
+          } catch {
+            /* depolama kapalı: yine uygulanır */
+          }
+          const applied = persistList(name, value, false);
+          // Buluttaki eski parite yazımları (EUR/USD) tek biçime çevrilip buluta da geri yazılır
+          if (name === 'assets' && !sameJson(applied, value)) saveSettings(uid, { assets: applied });
+        });
+        // Zorunlu alanlar: buluttaki ayar cihaza yazılır (olay tetiklenmez; döngü olmasın)
+        if (Array.isArray(data.requiredFields)) applyRequiredFieldsFromCloud(data.requiredFields);
+        if (data.definitionTitles) persistDefinitionTitles(data.definitionTitles, false);
+        if (Array.isArray(data.payouts)) {
+          try {
+            if (localStorage.getItem(PAYOUTS_KEY) !== JSON.stringify(data.payouts)) persistPayouts(data.payouts, false);
+          } catch {
+            /* depolama kapalı */
+          }
+        }
+        if (typeof data.displayName === 'string' && data.displayName.trim()) setCloudName({ uid, name: data.displayName });
+      },
+      (err) => reportCloudError('ayarları okuma', err, 'Ayarlar buluttan okunamadı; cihazdaki kopya kullanılıyor.'),
+    );
+  }, [user, persistList, persistDefinitionTitles, persistPayouts]);
+
+  return {
+    ...lists,
+    definitionTitles,
+    payouts,
+    ...listPersisters,
+    persistDefinitionTitles,
+    persistPayouts,
+    /** Çıkışta / hesap değişiminde payout'lar ekrandan da kalkar (cihaz kaydı çağıran tarafından silinir) */
+    setPayouts,
+    learnFromTrade,
+    applyImported,
+    resetAll,
+    profileName,
+    setProfileName,
+  };
+}
