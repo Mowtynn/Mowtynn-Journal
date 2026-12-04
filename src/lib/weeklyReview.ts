@@ -1,4 +1,4 @@
-import type { JournalEntry, Trade, WeeklyAnswers } from '../types';
+import type { FocusKept, JournalEntry, Trade, WeeklyAnswers } from '../types';
 import { byEntryTime } from './tradeModel';
 import { nyDateKey, getNyParts } from './tradingTime';
 import { dimensionValue, DEFAULT_SETUP_DIMENSIONS, UNSPECIFIED } from './setupScorecard';
@@ -137,6 +137,16 @@ const setupLabel = (t: Trade) => {
   return parts.length ? parts.join(' · ') : '';
 };
 
+/** Yalnızca haftanın toplamları (geçmiş haftalar listesi için hafif hesap: kural taraması yapmaz) */
+export function weekTotals(allTrades: Trade[], weekStart: string): WeekTotals {
+  const days = new Set(weekDays(weekStart));
+  return totals(allTrades.filter((t) => days.has(nyDateKey(t.createdAt))));
+}
+
+/** Haftalık değerlendirmeler alt sekmesinde ve Ana Panel'de gösterilen odak: bir önceki haftanın kaydında yazılan */
+export const focusForWeek = (entries: JournalEntry[], weekStart: string, scope = '') =>
+  findWeeklyEntry(entries, addDays(weekStart, -7), scope)?.weekly?.focus?.trim() || '';
+
 /** Haftanın tüm istatistikleri. Kurallarım'daki ALMA kuralları yalnızca haftadan önceki işlemlerden çıkarılır. */
 export function computeWeekReview(allTrades: Trade[], weekStart: string): WeekReview {
   const days = weekDays(weekStart);
@@ -209,21 +219,28 @@ export const findWeeklyEntry = (entries: JournalEntry[], weekStart: string, scop
 
 export const isAnswered = (a?: WeeklyAnswers | null) => !!a && !!(a.good.trim() || a.avoid.trim() || a.focus.trim());
 
-/** Günlük kaydı: cevaplar yapısal alanda; içerik metni aramada ve dışa aktarımda okunur kalsın diye cevaplardan üretilir */
+/**
+ * Haftalık kayıt: cevaplar yapısal alanda; içerik metni aramada ve dışa aktarımda okunur kalsın diye cevaplardan üretilir.
+ * focusKept verilmezse kayıttaki değer korunur; null verilirse kaldırılır.
+ */
 export function buildWeeklyEntry(
   weekStart: string,
   answers: WeeklyAnswers,
   existing?: JournalEntry,
   scope = '',
   scopeName = '',
+  focusKept?: FocusKept | null,
 ): JournalEntry {
+  const { focusKept: previousKept, ...rest } = existing || ({} as Partial<JournalEntry>);
+  const kept = focusKept === undefined ? previousKept : focusKept ?? undefined;
   const content = [
     `Bu hafta neyi iyi yaptım?\n${answers.good.trim() || '—'}`,
     `Neyi tekrar etmemeliyim?\n${answers.avoid.trim() || '—'}`,
     `Gelecek haftanın tek odağı\n${answers.focus.trim() || '—'}`,
   ].join('\n\n');
   return {
-    ...(existing || {}),
+    ...rest,
+    ...(kept ? { focusKept: kept } : {}),
     id: weeklyEntryId(weekStart, scope),
     date: weekStart,
     title: `Haftalık değerlendirme · ${scopeName ? `${scopeName} · ` : ''}${weekLabel(weekStart)}`,

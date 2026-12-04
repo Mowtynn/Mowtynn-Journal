@@ -1,4 +1,5 @@
-import type { JournalEntry, Note, Trade } from '../types';
+import type { FocusKept, JournalEntry, Note, Trade } from '../types';
+import { FOCUS_KEPT_VALUES } from '../types';
 import { titleCase } from '../constants/constants';
 
 /**
@@ -154,6 +155,7 @@ export function normalizeJournal(raw: unknown): JournalEntry | null {
     tags: Array.isArray(r.tags) ? r.tags.filter((x): x is string => typeof x === 'string') : undefined,
     isFavorite: r.isFavorite === true ? true : undefined,
     weekly: w ? { good: str(w.good), avoid: str(w.avoid), focus: str(w.focus) } : undefined,
+    focusKept: FOCUS_KEPT_VALUES.includes(r.focusKept as FocusKept) ? (r.focusKept as FocusKept) : undefined,
     createdAt: createdAt || updatedAt,
     updatedAt,
   });

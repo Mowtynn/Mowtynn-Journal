@@ -70,7 +70,7 @@ test('özet sayfası: proje tanımlarıyla aynı; kayıp yoksa PF ∞', () => {
 
 test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cevap ve kayıt saati yoksa "-"', () => {
   const rows = prepareWeeklyExportRows([
-    { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' } },
+    { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' }, focusKept: 'partly' },
     { id: 'weekly-2026-10-19', date: '2026-10-19', title: '', content: '', createdAt: 0, updatedAt: 0 },
   ]);
   assert.deepEqual(rows.map((r) => r['Hafta Başı (Pzt)']), ['2026-10-19', '2026-10-12']);
@@ -79,6 +79,8 @@ test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cev
   assert.equal(rows[0]['Son Güncelleme'], '-');
   assert.equal(rows[1]['Neyi iyi yaptım?'], 'plan');
   assert.equal(rows[1]['Gelecek haftanın odağı'], '2 işlem');
+  assert.equal(rows[0]['Haftanın odağına uyum'], '-');
+  assert.equal(rows[1]['Haftanın odağına uyum'], 'Kısmen');
 });
 
 test('dışa aktarım: yeni girdiler ve türetilmiş analiz sütunları eksiksiz', async () => {

@@ -98,6 +98,7 @@ service cloud.firestore {
         && optBool(d, 'isFavorite')
         && optNum(d, 'createdAt') && optNum(d, 'updatedAt')
         && (!('mood' in d) || d.mood == null || d.mood in ['excellent', 'good', 'neutral', 'bad', 'terrible'])
+        && (!('focusKept' in d) || d.focusKept == null || d.focusKept in ['yes', 'partly', 'no'])
         && validWeekly(d);
     }
 

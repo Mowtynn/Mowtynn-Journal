@@ -1,33 +1,54 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { formatR, rnum, rsigned } from "../../lib/format";
 import { smartUpper } from '../../constants/constants';
-import { ChevronLeft, ChevronRight, X, CalendarRange, ShieldCheck, ShieldAlert, Trophy, TrendingDown, Target, Save, Check } from "lucide-react";
-import type { JournalEntry, Trade, WeeklyAnswers } from "../../types";
+import { ChevronLeft, ChevronRight, X, CalendarRange, ShieldCheck, ShieldAlert, Trophy, TrendingDown, Target, ListChecks } from "lucide-react";
+import type { DefinitionTitles, FocusKept, JournalEntry, Trade, WeeklyAnswers } from "../../types";
 import {
   addDays,
   buildWeeklyEntry,
   computeWeekReview,
   currentWeekStart,
   findWeeklyEntry,
+  focusForWeek,
   isAnswered,
 } from "../../lib/weeklyReview";
+import { nyDateKey } from "../../lib/tradingTime";
+import { useAutosave } from "../../hooks/useAutosave";
+import { lazyWithPreload, named } from "../../lib/lazyWithPreload";
+import { SaveStatus } from "../common/SaveStatus";
 
 /**
- * Haftalık değerlendirme (Notlar › Haftalık Değerlendirme). Üst yarı işlemlerden otomatik hesaplanır (NY haftası),
- * alt yarı üç kısa soru. Kayıt sabit kimlikli kayıttır (weekly-<pazartesi>); istatistik saklanmaz.
- * Panel içeriği kadar uzar (sabit yükseklik istemez); masaüstünde iki sütun aynı yükseklikte biter.
+ * Haftalık değerlendirme (Notlar › Haftalık Değerlendirme). Üstte işlemlerden hesaplanan özet (NY haftası), altta
+ * üç kısa soru. Cevaplar yazarken kendiliğinden kaydedilir (hafta / sekme değişince yazılan kaybolmaz). Kayıt sabit
+ * kimliklidir (weekly-<pazartesi>); istatistik saklanmaz. Bileşen haftaya göre anahtarlanır: her hafta kendi taslağıdır.
  */
 
+// İşlem listesi penceresi yalnızca bir güne / haftanın işlemlerine tıklanınca indirilir
+const TradeHistoryModal = lazyWithPreload(() => named(import("../TradeHistoryModal"), "TradeHistoryModal"));
+
 const DAY_SHORT = ["Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz"];
+const DAY_FULL = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"];
+const MONTHS = ["Oca", "Şub", "Mar", "Nis", "May", "Haz", "Tem", "Ağu", "Eyl", "Eki", "Kas", "Ara"];
 const EMPTY: WeeklyAnswers = { good: "", avoid: "", focus: "" };
 
 const fmtR = (v: number, d = 2) => formatR(v, d);
 const tone = (v: number) => (v > 0 ? "text-emerald-400" : v < 0 ? "text-rose-400" : "text-zinc-300");
+const dayTitle = (key: string, index: number) => {
+  const [, m, d] = key.split("-").map(Number);
+  return `${DAY_FULL[index]} · ${d} ${MONTHS[m - 1]}`;
+};
+const sameAnswers = (a: WeeklyAnswers, b: WeeklyAnswers) => a.good === b.good && a.avoid === b.avoid && a.focus === b.focus;
 
 const QUESTIONS: { key: keyof WeeklyAnswers; label: string; placeholder: string }[] = [
   { key: "good", label: "Bu hafta neyi iyi yaptım?", placeholder: "Plana sadık kaldığım, iyi yönettiğim işlemler…" },
-  { key: "avoid", label: "Neyi tekrar etmemeliyim?", placeholder: "Kural ihlalleri, erken çıkışlar, FOMO…" },
+  { key: "avoid", label: "Neyi tekrar etmemeliyim?", placeholder: "Erken çıkışlar, plansız işlemler, FOMO…" },
   { key: "focus", label: "Gelecek haftanın tek odağı", placeholder: "Tek, ölçülebilir bir hedef (ör. günde en fazla 2 işlem)" },
+];
+
+const KEPT: { value: FocusKept; label: string; on: string }[] = [
+  { value: "yes", label: "Uydum", on: "bg-emerald-500/15 border-emerald-500/40 text-emerald-200" },
+  { value: "partly", label: "Kısmen", on: "bg-amber-500/15 border-amber-500/40 text-amber-200" },
+  { value: "no", label: "Uymadım", on: "bg-rose-500/15 border-rose-500/40 text-rose-200" },
 ];
 
 export const WeeklyReview = React.memo(function WeeklyReview({
@@ -39,6 +60,9 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   onClose,
   scope = "",
   scopeName = "Tüm hesaplar",
+  onEditTrade,
+  onDeleteTrade,
+  definitionTitles,
 }: {
   /** Üst çubuktaki hesap kapsamının anahtarı ve adı: her kapsamın değerlendirmesi ayrı tutulur */
   scope?: string;
@@ -47,27 +71,60 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   entries: JournalEntry[];
   weekStart: string;
   onChangeWeek: (weekStart: string) => void;
+  /** Sessiz kayıt (otomatik kayıt bildirim göstermez) */
   onSave: (entry: JournalEntry) => void;
   /** Verilirse başlıkta kapat düğmesi görünür */
   onClose?: () => void;
+  onEditTrade?: (trade: Trade) => void;
+  onDeleteTrade?: (id: string) => void;
+  definitionTitles?: DefinitionTitles;
 }) {
   const review = useMemo(() => computeWeekReview(trades, weekStart), [trades, weekStart]);
   const entry = findWeeklyEntry(entries, weekStart, scope);
-  const prevFocus = findWeeklyEntry(entries, addDays(weekStart, -7), scope)?.weekly?.focus?.trim() || "";
+  const prevFocus = focusForWeek(entries, weekStart, scope);
   const thisWeek = currentWeekStart();
   const isFuture = weekStart > thisWeek;
 
-  const saved = entry?.weekly ?? EMPTY;
-  const [answers, setAnswers] = useState<WeeklyAnswers>(saved);
-  // Hafta değişince ya da kayıt başka cihazdan güncellenince taslak kayıtlı cevaplara döner
-  useEffect(() => {
-    setAnswers(entry?.weekly ?? EMPTY);
-  }, [weekStart, scope, entry?.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  /* ---------- Cevaplar: yazarken kaydedilir ---------- */
+  const autosave = useAutosave(1000);
+  const [answers, setAnswers] = useState<WeeklyAnswers>(entry?.weekly ?? EMPTY);
+  const latest = useRef(answers);
+  const sent = useRef<WeeklyAnswers | null>(null);
+  const entryRef = useRef(entry);
+  entryRef.current = entry;
 
-  const dirty = answers.good !== saved.good || answers.avoid !== saved.avoid || answers.focus !== saved.focus;
-  const save = () => {
-    if (!dirty) return;
-    onSave(buildWeeklyEntry(weekStart, answers, entry, scope, scope ? scopeName : ""));
+  const write = (a: WeeklyAnswers, focusKept?: FocusKept | null) => {
+    sent.current = a;
+    onSave(buildWeeklyEntry(weekStart, a, entryRef.current, scope, scope ? scopeName : "", focusKept));
+  };
+  const change = (key: keyof WeeklyAnswers, value: string) => {
+    const next = { ...latest.current, [key]: value };
+    latest.current = next;
+    setAnswers(next);
+    autosave.schedule(() => write(next));
+  };
+  const setKept = (value: FocusKept) => {
+    write(latest.current, entryRef.current?.focusKept === value ? null : value);
+    autosave.markSaved();
+  };
+
+  // Başka cihazdan gelen kayıt: yerelde bekleyen yazı yoksa alınır (kendi kaydımızın yankısı yok sayılır)
+  useEffect(() => {
+    const incoming = entry?.weekly ?? EMPTY;
+    if (sent.current && sameAnswers(sent.current, incoming)) return;
+    if (autosave.isPending()) return;
+    latest.current = incoming;
+    setAnswers(incoming);
+  }, [entry?.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* ---------- Gün / hafta işlemleri ---------- */
+  const [list, setList] = useState<{ title: string; trades: Trade[] } | null>(null);
+  const [listMounted, setListMounted] = useState(false);
+  const openList = (title: string, items: Trade[]) => {
+    if (!items.length) return;
+    void TradeHistoryModal.preload();
+    setListMounted(true);
+    setList({ title, trades: items });
   };
 
   const t = review.totals;
@@ -130,14 +187,12 @@ export const WeeklyReview = React.memo(function WeeklyReview({
         </div>
       </div>
 
-      {/* Üstte özet; altta solda Kurallarım / kurulumlar, sağda sorular (telefonda tek sütun) */}
       <div className="p-3.5 sm:p-4 flex flex-col gap-3">
-        {/* Otomatik özet */}
+        {/* Otomatik özet: işlem sayısına ve günlere tıklayınca o işlemler açılır */}
         <section className={`${card} shrink-0`}>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
             <div className={tile}>
               <p className="heading-3">Net R</p>
-              {/* Geçen haftaya göre fark değerin yanında: alt satır dar kutuda kesilmesin */}
               <div className="flex items-baseline justify-between gap-2">
                 <p className={`text-lg font-bold tabular-nums leading-tight ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
                 {p.n > 0 && (
@@ -148,13 +203,22 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </div>
               <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? `geçen hafta ${fmtR(p.netR)}` : "geçen hafta işlem yok"}</p>
             </div>
-            <div className={tile}>
-              <p className="heading-3">İşlem</p>
+            <button
+              type="button"
+              disabled={!t.n}
+              onClick={() => openList(`${review.label} · ${t.n} işlem`, review.trades)}
+              aria-label={t.n ? `Haftanın ${t.n} işlemini listele` : "Bu hafta işlem yok"}
+              className={`${tile} text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70 group`}
+            >
+              <p className="heading-3 flex items-center justify-between gap-1">
+                İşlem
+                {t.n > 0 && <ListChecks size={12} className="text-zinc-600 group-hover:text-zinc-300 transition-colors" aria-hidden />}
+              </p>
               <p className="text-lg font-bold tabular-nums leading-tight text-zinc-100">{t.n}</p>
               <p className="text-label text-zinc-500 tabular-nums truncate">
                 {t.wins}W · {t.losses}L{t.breakevens ? ` · ${t.breakevens}BE` : ""}
               </p>
-            </div>
+            </button>
             <div className={tile}>
               <p className="heading-3">Kazanma oranı</p>
               <p className="text-lg font-bold tabular-nums leading-tight text-blue-300">{t.n ? `%${t.winRate.toFixed(0)}` : "—"}</p>
@@ -167,10 +231,16 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             </div>
           </div>
 
-          {/* Gün gün R şeridi */}
           <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
             {shownDays.map((d) => (
-              <div key={d.key} className="rounded-lg border border-zinc-800/70 bg-zinc-950/40 px-2 py-1.5 min-w-0">
+              <button
+                key={d.key}
+                type="button"
+                disabled={!d.n}
+                onClick={() => openList(`${dayTitle(d.key, d.index)} · ${d.n} işlem`, review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
+                aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} işlem, ${fmtR(d.netR)}. İşlemleri listele` : `${DAY_FULL[d.index]}: işlem yok`}
+                className="rounded-lg border border-zinc-800/70 bg-zinc-950/40 px-2 py-1.5 min-w-0 text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70"
+              >
                 <div className="flex items-baseline justify-between gap-1">
                   <span className="text-label font-bold text-zinc-500">{DAY_SHORT[d.index]}</span>
                   <span className="text-label text-zinc-600 tabular-nums">{d.n || ""}</span>
@@ -184,56 +254,126 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                     <div className={`h-full rounded-full ${d.netR >= 0 ? "bg-emerald-500/70" : "bg-rose-500/70"}`} style={{ width: `${Math.max(6, (Math.abs(d.netR) / maxAbs) * 100)}%` }} />
                   )}
                 </div>
-              </div>
+              </button>
             ))}
           </div>
         </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-          {/* Sol: Kurallarım + kurulumlar */}
-          <div className="flex flex-col gap-3">
+        {/* Sorular önde (telefonda özetin hemen altında); destek kartları yanda */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 items-start">
+          <section className={`${card} lg:col-span-3 flex flex-col gap-3`}>
+            {prevFocus && !isFuture && (
+              <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-2.5 flex flex-col gap-2">
+                <div className="flex items-start gap-2 min-w-0">
+                  <Target size={14} className="text-blue-300 shrink-0 mt-0.5" />
+                  <div className="min-w-0">
+                    <p className="text-label font-bold text-blue-300">Bu haftanın odağı</p>
+                    <p className="text-sm text-zinc-100 leading-snug break-words">{prevFocus}</p>
+                  </div>
+                </div>
+                <div role="radiogroup" aria-label="Bu haftanın odağına uydun mu?" className="flex flex-wrap items-center gap-1.5 sm:pl-[22px]">
+                  <span className="text-label text-zinc-400 mr-0.5">Uydun mu?</span>
+                  {KEPT.map((k) => {
+                    const on = entry?.focusKept === k.value;
+                    return (
+                      <button
+                        key={k.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setKept(k.value)}
+                        className={`h-7 px-2 sm:px-2.5 rounded-lg border text-label font-bold transition-colors cursor-pointer ${
+                          on ? k.on : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                        }`}
+                      >
+                        {k.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            {QUESTIONS.map((q) => (
+              <label key={q.key} className="flex flex-col gap-1.5">
+                <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                  <span className="text-label font-bold text-zinc-300 uppercase tracking-wide">{smartUpper(q.label)}</span>
+                  {q.key === "focus" && <span className="text-label text-zinc-500">Gelecek hafta Ana Panel'de görünür</span>}
+                </span>
+                <textarea
+                  value={answers[q.key]}
+                  onChange={(e) => change(q.key, e.target.value)}
+                  onBlur={() => autosave.flush()}
+                  onKeyDown={(e) => {
+                    if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key.toLowerCase() === "s")) {
+                      e.preventDefault();
+                      autosave.flush();
+                    }
+                  }}
+                  placeholder={q.placeholder}
+                  rows={q.key === "focus" ? 2 : 3}
+                  maxLength={5000}
+                  className="w-full min-h-[3rem] bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-2.5 py-2 text-[13px] text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-y leading-relaxed custom-scrollbar"
+                />
+              </label>
+            ))}
+            <div className="flex items-center justify-between gap-2 min-h-5">
+              <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle="Yazdıkların kendiliğinden kaydedilir" />
+              <span className="text-label text-zinc-600 hidden sm:inline">Ctrl + Enter ile hemen kaydet</span>
+            </div>
+          </section>
+
+          <div className="lg:col-span-2 flex flex-col gap-3">
             {t.n === 0 ? (
-              <div className={`${card} flex-1 flex items-center justify-center text-center text-xs text-zinc-500`}>
+              <div className={`${card} text-center text-xs text-zinc-500 py-6`}>
                 {isFuture ? "Bu hafta henüz başlamadı." : "Bu hafta işlem yok. Yine de haftayı değerlendirebilirsin."}
               </div>
             ) : (
               <>
-                <section className={`${card} flex flex-col gap-2`}>
-                  <h4 className="heading-2">
-                    <ShieldCheck size={12} /> Kurallarım
-                    <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal">
-                      Verinden çıkan ALMA kuralları
-                    </span>
-                  </h4>
-                  {review.violations.length === 0 ? (
-                    review.avoidRules.length === 0 ? (
-                      <div className="rounded-xl border border-zinc-800/70 bg-zinc-950/40 px-3 py-2 text-xs text-zinc-400">
-                        Henüz kesinleşmiş ALMA kuralı yok ({review.priorTrades} önceki işlem incelendi). Kurallar, bir grup %95 güvenle kaybettirdiğinde otomatik oluşur.
-                      </div>
-                    ) : (
-                      <div className="flex flex-col gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/5 px-3 py-2">
-                        <span className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                          <ShieldCheck size={14} className="shrink-0" /> {review.avoidRules.length} ALMA kuralı var, bu hafta hiçbirine girmedin
-                        </span>
-                        <span className="text-label text-zinc-400 leading-snug">{review.avoidRules.join(' · ')}</span>
-                      </div>
-                    )
-                  ) : (
+                {review.violations.length > 0 ? (
+                  <section className={`${card} flex flex-col gap-2`}>
+                    <h4 className="heading-2">
+                      <ShieldAlert size={12} /> Kurallarım
+                      <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal">Verinden çıkan ALMA kuralları</span>
+                    </h4>
                     <ul className="flex flex-col gap-1.5">
                       {review.violations.map((v) => (
-                        <li key={v.id} className="flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 py-1.5">
-                          <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-200 min-w-0">
-                            <ShieldAlert size={13} className="text-rose-300 shrink-0" />
-                            <span className="truncate">{v.title}</span>
-                          </span>
-                          <span className="text-label font-bold tabular-nums text-zinc-400 shrink-0">
-                            {v.count}× · <span className={tone(v.costR)}>{fmtR(v.costR)}</span>
-                          </span>
+                        <li key={v.id}>
+                          <button
+                            type="button"
+                            onClick={() => openList(`${v.title} · ${v.count} işlem`, review.trades.filter((x) => v.tradeIds.includes(x.id)))}
+                            className="w-full flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/5 hover:bg-rose-500/10 px-3 py-1.5 text-left cursor-pointer transition-colors"
+                          >
+                            <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-200 min-w-0">
+                              <ShieldAlert size={13} className="text-rose-300 shrink-0" />
+                              <span className="truncate">{v.title}</span>
+                            </span>
+                            <span className="text-label font-bold tabular-nums text-zinc-400 shrink-0">
+                              {v.count}× · <span className={tone(v.costR)}>{fmtR(v.costR)}</span>
+                            </span>
+                          </button>
                         </li>
                       ))}
                     </ul>
-                  )}
-                </section>
+                  </section>
+                ) : review.avoidRules.length > 0 ? (
+                  <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 flex flex-col gap-1">
+                    <span className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                      <ShieldCheck size={14} className="shrink-0" /> {review.avoidRules.length} ALMA kuralı var, bu hafta hiçbirine girmedin
+                    </span>
+                    <span className="text-label text-zinc-400 leading-snug">{review.avoidRules.join(" · ")}</span>
+                  </div>
+                ) : (
+                  // Kural yokken tek satır: yer sorulara kalır
+                  <p
+                    className="flex items-center gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs text-zinc-500"
+                    title="Bir kurulum grubu %95 güvenle kaybettirdiğinde verinden otomatik bir ALMA kuralı oluşur."
+                  >
+                    <ShieldCheck size={14} className="shrink-0 text-zinc-600" />
+                    <span>
+                      Verinden çıkan ALMA kuralı henüz yok <span className="text-zinc-600">· {review.priorTrades} işlem incelendi</span>
+                    </span>
+                  </p>
+                )}
 
                 <section className={`${card} flex flex-col gap-2`}>
                   <h4 className="heading-2">
@@ -257,7 +397,6 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                           </span>
                         )}
                       </div>
-                      {/* Kurulum adı kendi satırında, kesilmeden */}
                       <p className={`text-xs font-semibold leading-snug break-words ${x.row ? "text-zinc-200" : "text-zinc-500"}`}>{x.row ? x.row.label : x.empty}</p>
                     </div>
                   ))}
@@ -265,53 +404,30 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </>
             )}
           </div>
-
-          {/* Sağ: üç soru; masaüstünde sol sütun daha uzunsa kutular kalan yüksekliği paylaşır */}
-          <section className={`${card} flex flex-col gap-2.5`}>
-            {prevFocus && (
-              <div className="flex items-center gap-2 rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-1.5 min-w-0 shrink-0">
-                <Target size={13} className="text-blue-300 shrink-0" />
-                <span className="text-label font-bold uppercase tracking-wider text-blue-300 shrink-0">{smartUpper("Bu haftanın odağı")}</span>
-                <span className="text-xs text-zinc-200 truncate">{prevFocus}</span>
-              </div>
-            )}
-            {QUESTIONS.map((q) => (
-              <label key={q.key} className="flex flex-col gap-1.5 lg:flex-1">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 shrink-0">
-                  <span className="text-label font-bold text-zinc-300 uppercase tracking-wide">{smartUpper(q.label)}</span>
-                  {q.key === "focus" && <span className="text-label text-zinc-500">Haftaya burada hatırlatılır</span>}
-                </span>
-                <textarea
-                  value={answers[q.key]}
-                  onChange={(e) => setAnswers((a) => ({ ...a, [q.key]: e.target.value }))}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
-                      e.preventDefault();
-                      save();
-                    }
-                  }}
-                  placeholder={q.placeholder}
-                  rows={q.key === "focus" ? 2 : 3}
-                  maxLength={5000}
-                  className="w-full min-h-[3rem] lg:flex-1 bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-2.5 py-2 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-y lg:resize-none leading-relaxed custom-scrollbar"
-                />
-              </label>
-            ))}
-            <div className="flex items-center justify-between gap-2 shrink-0">
-              <span className="text-label text-zinc-500 truncate">Ctrl + Enter ile kaydet</span>
-              <button
-                type="button"
-                onClick={save}
-                disabled={!dirty}
-                className="h-9 px-4 shrink-0 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-ui cursor-pointer bg-blue-500/15 border border-blue-500/40 text-blue-100 hover:bg-blue-500/25 disabled:opacity-50 disabled:cursor-default disabled:hover:bg-blue-500/15"
-              >
-                {dirty ? <Save size={13} /> : <Check size={13} />}
-                {dirty ? "Kaydet" : isAnswered(entry?.weekly) ? "Kaydedildi" : "Kaydet"}
-              </button>
-            </div>
-          </section>
         </div>
       </div>
+
+      {listMounted && (
+        <Suspense fallback={null}>
+          <TradeHistoryModal
+            isOpen={!!list}
+            onClose={() => setList(null)}
+            title={list?.title || ""}
+            icon={<CalendarRange size={16} className="shrink-0" />}
+            trades={list?.trades || []}
+            onEdit={
+              onEditTrade
+                ? (trade) => {
+                    setList(null);
+                    onEditTrade(trade);
+                  }
+                : undefined
+            }
+            onDelete={onDeleteTrade}
+            definitionTitles={definitionTitles}
+          />
+        </Suspense>
+      )}
     </div>
   );
 });

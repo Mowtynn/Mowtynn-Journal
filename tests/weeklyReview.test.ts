@@ -9,7 +9,10 @@ import {
   weeklyReviewDue,
   weeklyEntryId,
   isWeeklyEntry,
+  weekTotals,
+  focusForWeek,
 } from '../src/lib/weeklyReview';
+import { normalizeJournal } from '../src/lib/recordStore';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 import type { JournalEntry } from '../src/types';
@@ -79,4 +82,33 @@ test('haftalık Kurallarım: kural yokken bunu söyler (önceki işlem sayısıy
   const r = computeWeekReview([trade({ id: 'x', status: 'WIN', rr: 2, createdAt: ny('2026-10-12T03:00') }), trade({ id: 'y', status: 'WIN', rr: 2, createdAt: ny('2026-10-20T03:00') })], '2026-10-19');
   assert.deepEqual(r.avoidRules, []);
   assert.equal(r.priorTrades, 1);
+});
+
+test('odağa uyum: kayıtta korunur, değiştirilir ya da kaldırılır; bozuk değer okunmaz', () => {
+  const answers = { good: 'plan', avoid: '', focus: 'günde 2 işlem' };
+  const first = buildWeeklyEntry('2026-11-30', answers, undefined, '', '', 'yes');
+  assert.equal(first.focusKept, 'yes');
+  // Verilmezse korunur (yazarken otomatik kayıt işareti silmez)
+  assert.equal(buildWeeklyEntry('2026-11-30', { ...answers, good: 'plan!' }, first).focusKept, 'yes');
+  assert.equal(buildWeeklyEntry('2026-11-30', answers, first, '', '', 'partly').focusKept, 'partly');
+  assert.equal('focusKept' in buildWeeklyEntry('2026-11-30', answers, first, '', '', null), false, 'null → kaldırılır');
+  // Kayıt onarımı: bilinen değerler kalır, bozuk değer düşer
+  assert.equal(normalizeJournal({ ...first, focusKept: 'no' })?.focusKept, 'no');
+  assert.equal(normalizeJournal({ ...first, focusKept: 'belki' })?.focusKept, undefined);
+});
+
+test('hafta toplamları ve haftanın odağı (bir önceki haftanın kaydından)', () => {
+  const list = [
+    trade({ id: 'a', status: 'WIN', rr: 2, createdAt: nyInputToTs('2026-11-30T09:00')! }),
+    trade({ id: 'b', status: 'LOSS', rr: -1, createdAt: nyInputToTs('2026-12-06T09:00')! }),
+    trade({ id: 'c', status: 'WIN', rr: 3, createdAt: nyInputToTs('2026-12-07T09:00')! }),
+  ];
+  const t = weekTotals(list, '2026-11-30');
+  assert.equal(t.n, 2);
+  assert.equal(t.netR, 1);
+  assert.equal(t.wins, 1);
+  const prev = { ...buildWeeklyEntry('2026-11-23', { good: '', avoid: '', focus: '  sabırlı ol ' }), createdAt: 1, updatedAt: 1 };
+  assert.equal(focusForWeek([prev], '2026-11-30'), 'sabırlı ol');
+  assert.equal(focusForWeek([prev], '2026-11-30', 'demo'), '', 'başka kapsamın odağı gösterilmez');
+  assert.equal(focusForWeek([prev], '2026-12-07'), '');
 });

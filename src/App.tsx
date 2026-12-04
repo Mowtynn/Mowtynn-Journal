@@ -17,7 +17,7 @@ import { normalizeTrade, normalizeTrades, isValidTrade, tradeConfirmations } fro
 import { auth, db, logout } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
-import { weeklyReviewDue } from "./lib/weeklyReview";
+import { weeklyReviewDue, currentWeekStart, focusForWeek } from "./lib/weeklyReview";
 import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
@@ -29,6 +29,7 @@ import { useAppStore } from "./store/useAppStore";
 import StatsDashboard from "./components/StatsDashboard";
 import TradeList from "./components/TradeList";
 import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
+import { WeeklyFocusBar } from "./components/dashboard/WeeklyFocusBar";
 import { PaneLoader } from "./components/common/Deferred";
 import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
 import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
@@ -828,9 +829,9 @@ export default function App() {
     [user]
   );
   const handleDeleteNote = useCallback(
-    async (id: string) => {
+    async (id: string, options?: { silent?: boolean }) => {
       const deletedNote = notesRef.current.find((n) => n.id === id);
-      
+
       setNotes((prev) => removeById(prev, id));
       if (user && deletedNote) {
         deleteDoc(doc(db, "notes", id)).catch((err) => {
@@ -838,7 +839,7 @@ export default function App() {
           setNotes((current) => restoreDeleted(current, deletedNote, byUpdatedDesc));
         });
       }
-      toast.success("Not başarıyla silindi.");
+      if (!options?.silent) toast.success("Not başarıyla silindi.");
     },
     [user],
   );
@@ -1219,6 +1220,10 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
   const weeklyDue = useMemo(() => weeklyReviewDue(scopedTrades, journals, Date.now(), activeScopeKey), [scopedTrades, journals, activeScopeKey, weeklyTick]);
+  // Bu haftanın odağı: geçen haftanın değerlendirmesinde yazılan (Ana Panel'in üstünde, kapatılabilir)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const thisWeekStart = useMemo(() => currentWeekStart(), [weeklyTick]);
+  const weeklyFocus = useMemo(() => focusForWeek(journals, thisWeekStart, activeScopeKey), [journals, thisWeekStart, activeScopeKey]);
   const [weeklyRequest, setWeeklyRequest] = useState<{ week: string; nonce: number } | null>(null);
   const openWeeklyReview = useCallback((week: string) => {
     setWeeklyRequest({ week, nonce: Date.now() });
@@ -1230,6 +1235,8 @@ export default function App() {
             <div className="relative">
                   <TabPane active={currentTab === "dashboard"}
                     className="flex flex-col gap-3.5">
+                    {/* Bu haftanın odağı (kendi cümlen; tıklayınca haftalık değerlendirme açılır) */}
+                    <WeeklyFocusBar focus={weeklyFocus} weekStart={thisWeekStart} onOpen={() => openWeeklyReview(thisWeekStart)} />
                     {/* Haftalık değerlendirme hatırlatması (yazılınca kaybolur) */}
                     {weeklyDue && (
                       <button
@@ -1323,6 +1330,9 @@ export default function App() {
                         onSaveWeekly={handleSaveJournal}
                         weeklyRequest={weeklyRequest}
                         weeklyDue={!!weeklyDue}
+                        onEditTrade={handleStartEdit}
+                        onDeleteTrade={handleDeleteTrade}
+                        definitionTitles={definitionTitles}
                       />
                     </SectionErrorBoundary>
                   </TabPane>
@@ -1332,7 +1342,7 @@ export default function App() {
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
-  ), [ warmLevel, globalDateLimit, setGlobalDateLimit, weeklyDue, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, setEditingTrade, setIsFormOpen, trades, trendTypes ]);
+  ), [ warmLevel, globalDateLimit, setGlobalDateLimit, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, setEditingTrade, setIsFormOpen, trades, trendTypes ]);
 
   return (
     <AllTradesContext.Provider value={trades}>

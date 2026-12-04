@@ -76,6 +76,10 @@ export interface WeeklyAnswers {
   focus: string;  // Gelecek haftanın tek odağı
 }
 
+/** Önceki değerlendirmede yazılan odağa bu hafta uyuldu mu (kullanıcının kendi işareti) */
+export type FocusKept = 'yes' | 'partly' | 'no';
+export const FOCUS_KEPT_VALUES: readonly FocusKept[] = ['yes', 'partly', 'no'];
+
 export interface JournalEntry {
   id: string;
   date: string; // YYYY-MM-DD format
@@ -86,6 +90,8 @@ export interface JournalEntry {
   isFavorite?: boolean;
   /** Haftalık değerlendirme cevapları (yalnızca haftalık kayıtta; istatistikler saklanmaz, işlemlerden hesaplanır) */
   weekly?: WeeklyAnswers;
+  /** Haftalık kayıtta: geçen haftadan gelen odağa uyum (Ayarlar belgesi değil; kayıt üst düzeyinde tutulur) */
+  focusKept?: FocusKept;
   createdAt: number;
   updatedAt: number;
 }

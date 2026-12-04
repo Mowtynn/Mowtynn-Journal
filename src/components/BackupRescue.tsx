@@ -5,7 +5,7 @@ import { Download, Upload, Database, AlertTriangle, Cloud, X, CheckCircle2, Penc
 import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'motion/react';
 import { PANE } from '../lib/motion';
-import { Trade, Note, DefinitionTitles, Payout } from '../types';
+import { Trade, Note, DefinitionTitles, Payout, FOCUS_KEPT_VALUES } from '../types';
 import { missingFields, logicProblem } from '../lib/integrity';
 import { tradeConfirmations } from '../lib/tradeModel';
 import { localDateKey } from '../utils/math';
@@ -302,6 +302,7 @@ const BackupRescue = React.memo(function BackupRescue({
             ...(item.weekly && typeof item.weekly === 'object'
               ? { weekly: { good: String(item.weekly.good ?? ''), avoid: String(item.weekly.avoid ?? ''), focus: String(item.weekly.focus ?? '') } }
               : {}),
+            ...(FOCUS_KEPT_VALUES.includes(item.focusKept) ? { focusKept: item.focusKept } : {}),
             createdAt: num(item.createdAt) ?? Date.now(),
             updatedAt: num(item.updatedAt) ?? Date.now(),
           });

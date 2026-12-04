@@ -262,6 +262,8 @@ export const exportTradesToCSV = (trades: Trade[], filename: string, options?: E
 // 🗓️ HAFTALIK DEĞERLENDİRME EXPORT
 // ==========================================
 
+const FOCUS_KEPT_LABELS = { yes: 'Uydum', partly: 'Kısmen', no: 'Uymadım' } as const;
+
 /** Haftalık değerlendirmeler (en yeni hafta üstte): yalnızca kullanıcının cevapları; istatistikler işlemlerden hesaplanır */
 export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
   [...entries]
@@ -273,6 +275,7 @@ export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
       'Neyi iyi yaptım?': e.weekly?.good?.trim() || '-',
       'Neyi tekrar etmemeliyim?': e.weekly?.avoid?.trim() || '-',
       'Gelecek haftanın odağı': e.weekly?.focus?.trim() || '-',
+      'Haftanın odağına uyum': e.focusKept ? FOCUS_KEPT_LABELS[e.focusKept] : '-',
       'Son Güncelleme': e.updatedAt ? (() => { const x = formatDateTime(e.updatedAt); return `${x.date} ${x.time}`; })() : '-',
     }));
 
