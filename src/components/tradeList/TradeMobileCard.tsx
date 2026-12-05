@@ -25,7 +25,7 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
   onOpen: (t: Trade) => void;
   onEdit?: (t: Trade) => void;
   onDelete?: (t: Trade) => void;
-  /** Günün ilk kartında: aynı günün özeti ("Aynı gün 3 işlem · gün toplamı +4R · hepsi USD long") */
+  /** Günün ilk kartında: aynı günün özeti ("Aynı gün 3 işlem · gün toplamı +4R") */
   dayNote?: string;
 }) {
   const rr = typeof trade.rr === 'number' && Number.isFinite(trade.rr) ? trade.rr : null;

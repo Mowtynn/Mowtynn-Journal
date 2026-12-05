@@ -26,7 +26,7 @@ export function TrendBadge({ trend }: { trend?: string }) {
   if (!t) return <span className="text-zinc-600">—</span>;
   const reversal = /^rev/i.test(t);
   return (
-    <span className={`${PILL} gap-1 px-2 whitespace-nowrap tracking-wide text-blue-300 bg-blue-500/10 border-blue-500/25 group-hover:border-blue-500/50`}>
+    <span lang="en" className={`${PILL} gap-1 px-2 whitespace-nowrap tracking-wide text-blue-300 bg-blue-500/10 border-blue-500/25 group-hover:border-blue-500/50`}>
       {reversal ? <Repeat2 size={12} strokeWidth={2.25} aria-hidden className="shrink-0" /> : <TrendingUp size={12} strokeWidth={2.25} aria-hidden className="shrink-0" />}
       <span>{t}</span>
     </span>

@@ -7,7 +7,6 @@ import { Edit3, Trash2 } from 'lucide-react';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
 import { formatR } from '../../lib/format';
-import { usdSideLabel } from '../../lib/usdExposure';
 import type { DaySummary } from '../../lib/dayContext';
 import { peekEnter, peekLeave, peekHide } from './ChartPeek';
 
@@ -31,9 +30,8 @@ function DayRail({ link }: { link: number }) {
 }
 
 const dayTone = (v: number) => (v > 1e-9 ? 'text-emerald-400/90' : v < -1e-9 ? 'text-rose-400/90' : 'text-zinc-400');
-/** Günün özeti (ilk satırın üstüne gelince tamamı): "3 işlem · gün toplamı +4R · hepsi USD long" */
-export const dayTitle = (d: DaySummary) =>
-  `Aynı gün ${d.n} işlem · gün toplamı ${formatR(d.netR)}${d.usdAll ? ` · hepsi ${usdSideLabel(d.usdAll)}` : ''}`;
+/** Günün özeti (ilk satırın üstüne gelince tamamı): "Aynı gün 3 işlem · gün toplamı +4R" */
+export const dayTitle = (d: DaySummary) => `Aynı gün ${d.n} işlem · gün toplamı ${formatR(d.netR)}`;
 
 export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
   trade,
@@ -83,7 +81,6 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
                 <span className="text-label text-zinc-400 font-medium leading-tight">{formattedDateOnly}</span>
                 <span className="text-label text-zinc-500 leading-tight whitespace-nowrap truncate max-w-full">
                   Gün <b className={`font-bold tabular-nums ${dayTone(dayHead.netR)}`}>{formatR(dayHead.netR)}</b>
-                  {dayHead.usdAll && <> · {usdSideLabel(dayHead.usdAll)}</>}
                 </span>
               </span>
             ) : (

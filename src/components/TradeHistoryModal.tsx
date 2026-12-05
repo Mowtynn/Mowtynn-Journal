@@ -15,6 +15,7 @@ import TradeDetailModal from "./TradeDetailModal";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
 import { localDateKey } from '../utils/math';
+import { nyWallDate } from '../lib/tradingTime';
 
 interface TradeHistoryModalProps {
   isOpen: boolean;
@@ -28,6 +29,20 @@ interface TradeHistoryModalProps {
 }
 
 const PAGE = 100;
+
+/** İşlem geçmişi sütunları (masaüstü): başlık, <col> genişlikleri ve hücreler aynı tanımdan */
+const HISTORY_COLS = [
+  { label: 'Tarih', width: '14%' },
+  { label: 'Parite', width: '14%' },
+  { label: 'Yön', width: '11%' },
+  { label: 'R', width: '11%' },
+  { label: 'Session', width: '13%' },
+  { label: 'İşlem Tipi', width: '18%' },
+  { label: 'Hesap', width: '19%' },
+] as const;
+const HCELL = 'sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 align-middle overflow-hidden';
+const historyDateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+const historyDate = (ts: number) => (Number.isFinite(ts) ? historyDateFmt.format(nyWallDate(ts)) : '—');
 
 export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
   isOpen,
@@ -378,15 +393,18 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
 
               {/* Trades Table */}
               <div className="overflow-x-auto overflow-y-auto flex-1 min-h-0 px-2 sm:px-4 pb-2 sm:pb-4 pt-3 bg-zinc-950/60">
-                <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[700px] block sm:table">
+                <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[760px] block sm:table">
+                  {/* Sütun genişlikleri tek yerden: başlık ve satırlar birebir aynı hizada */}
+                  <colgroup className="hidden sm:table-column-group">
+                    {HISTORY_COLS.map((c) => (
+                      <col key={c.label} style={{ width: c.width }} />
+                    ))}
+                  </colgroup>
                   <thead className="sticky top-0 z-20 hidden sm:table-header-group">
                     <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
-                      <th className="py-2 px-3 font-sans select-none w-[17%] min-w-[120px] text-center">Parite</th>
-                      <th className="py-2 px-2 text-center font-sans select-none w-[10%] min-w-[65px]">Yön</th>
-                      <th className="py-2 px-2 text-center font-sans select-none w-[10%] min-w-[65px]">R</th>
-                      <th className="py-2 px-2 text-center font-sans select-none w-[13%] min-w-[75px]">Session</th>
-                      <th className="py-2 px-2 text-center font-sans select-none w-[15%] min-w-[110px]">İşlem Tipi</th>
-                      <th className="py-2 px-2 text-center font-sans select-none w-[35%] min-w-[80px]">Hesap</th>
+                      {HISTORY_COLS.map((c) => (
+                        <th key={c.label} lang={c.label === 'Session' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="block sm:table-row-group">
@@ -395,17 +413,22 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                       return (
                         <React.Fragment key={key}>
                           <tr className="block sm:hidden">
-                            <td className="block pb-2" colSpan={6}>
+                            <td className="block pb-2" colSpan={HISTORY_COLS.length}>
                               <TradeMobileCard trade={t} onOpen={setSelectedTrade} />
                             </td>
                           </tr>
                           <tr onClick={() => setSelectedTrade(t)} {...peekRowProps(t)} className="group cursor-pointer select-none hidden sm:table-row align-middle">
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle px-3 rounded-l-xl border-l w-[17%] min-w-[120px] text-zinc-400 group-hover:text-zinc-100">
+                            <td className={`${HCELL} rounded-l-xl border-l`}>
                               <div>
-                                <span className="text-white font-black text-sm tracking-wide leading-none">{t.asset}</span>
+                                <span className="text-label text-zinc-400 font-medium tabular-nums group-hover:text-zinc-200">{historyDate(t.createdAt)}</span>
                               </div>
                             </td>
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle w-[10%] min-w-[65px]">
+                            <td className={HCELL}>
+                              <div>
+                                <span className="text-zinc-100 font-bold text-label uppercase tracking-wide">{t.asset}</span>
+                              </div>
+                            </td>
+                            <td className={HCELL}>
                               <div>
                                 {t.type === "LONG" ? (
                                   <span className="whitespace-nowrap inline-flex items-center justify-center w-[54px] h-[20px] px-1.5 text-label font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 group-hover:border-emerald-500/50 rounded-full uppercase tracking-wider transition-colors">LONG</span>
@@ -414,24 +437,24 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                                 )}
                               </div>
                             </td>
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle w-[10%] min-w-[65px]">
+                            <td className={HCELL}>
                               <div>
                                 <RBadge rr={t.rr} />
                               </div>
                             </td>
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle w-[13%] min-w-[75px] text-zinc-400 font-medium">
+                            <td className={HCELL}>
                               <div>
-                                <span className="inline-flex items-center justify-center min-w-[54px] max-w-[130px] h-[20px] px-2.5 text-label font-bold text-zinc-300 bg-zinc-800/80 border border-zinc-700/80 group-hover:border-zinc-500 rounded-full uppercase tracking-wider transition-colors whitespace-nowrap truncate">
+                                <span className="inline-flex items-center justify-center min-w-[54px] max-w-full h-[20px] px-2.5 text-label font-bold text-zinc-300 bg-zinc-800/80 border border-zinc-700/80 group-hover:border-zinc-500 rounded-full uppercase tracking-wider transition-colors whitespace-nowrap truncate">
                                   {t.session ? t.session : "—"}
                                 </span>
                               </div>
                             </td>
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle w-[15%] min-w-[110px]">
+                            <td className={HCELL}>
                               <div>
                                 <TrendBadge trend={t.trend} />
                               </div>
                             </td>
-                            <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle rounded-r-xl border-r w-[35%] min-w-[80px]">
+                            <td className={`${HCELL} rounded-r-xl border-r`}>
                               <div>
                                 <span className={`inline-block min-w-[54px] max-w-full h-[20px] leading-[18px] px-2.5 text-center text-label font-bold border rounded-full uppercase tracking-wider transition-colors whitespace-nowrap truncate ${ACCOUNT_KIND_BADGE[getTradeAccountKind(t)]}`}>
                                   {getTradeAccountName(t)}
@@ -444,7 +467,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                     })}
                     {sortedTrades.length > visibleCount && (
                       <tr className="block sm:table-row">
-                        <td colSpan={6} className="block sm:table-cell pt-2 text-center">
+                        <td colSpan={HISTORY_COLS.length} className="block sm:table-cell pt-2 text-center">
                           <button
                             type="button"
                             onClick={() => setVisibleCount((c) => c + PAGE)}
@@ -457,7 +480,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                     )}
                     {sortedTrades.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-8 text-center text-zinc-500 font-medium">
+                        <td colSpan={HISTORY_COLS.length} className="py-8 text-center text-zinc-500 font-medium">
                           Bu periyot için herhangi bir işlem bulunamadı.
                         </td>
                       </tr>
