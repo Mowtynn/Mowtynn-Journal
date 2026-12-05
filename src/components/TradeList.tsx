@@ -383,8 +383,11 @@ const TradeList = React.memo(function TradeList({
           <div className="relative flex-1 sm:w-56">
             <Search className="absolute left-2.5 top-2.5 text-zinc-500" size={12} />
             <input
+              id="trade-search"
               type="text"
               placeholder={"Enstrüman veya not ara..."}
+              aria-label="İşlem ara (kısayol: /)"
+              title="Kısayol: /"
               value={filter.search}
               onChange={(e) => handleFilterChange({ ...filter, search: e.target.value })}
               className="w-full h-9 sm:h-8 bg-zinc-900/80 border border-zinc-800 rounded-xl pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-700 transition duration-200 ease-out font-sans"

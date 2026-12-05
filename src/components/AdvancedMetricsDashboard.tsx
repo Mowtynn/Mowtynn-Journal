@@ -7,6 +7,8 @@ import { Target, AlertTriangle, Activity, Layers, Percent, Filter, ChevronLeft, 
 import { Trade } from '../types';
 import { HeatmapModal } from './HeatmapModal';
 import { MIN_SAMPLE } from '../lib/sampleSize';
+import { LowSampleBadge } from './common/LowSampleBadge';
+import { DayOrderPanel, RollingExpectancyPanel, PeriodComparePanel } from './analysis/EdgePanels';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { lazyWithPreload, named } from '../lib/lazyWithPreload';
 import { Deferred, PaneLoader } from './common/Deferred';
@@ -39,20 +41,6 @@ const tone = (v: number) => (v > 1e-9 ? 'text-emerald-400' : v < -1e-9 ? 'text-r
 /** Bölümdeki bütün satırlar az örneklemliyse rozet her satırda tekrarlanmaz, başlıkta bir kez görünür */
 const allLowSample = (rows: readonly { total: number }[]) => rows.length > 0 && rows.every((r) => r.total < MIN_SAMPLE);
 
-function LowSampleBadge({ all = false }: { all?: boolean }) {
-  return (
-    <span
-      title={
-        all
-          ? `Bu bölümdeki her satır ${MIN_SAMPLE} işlemin altında: sonuçlar yön gösterir, karar verdirmez`
-          : `${MIN_SAMPLE} işlemden az: sonuç yön gösterir, karar verdirmez`
-      }
-      className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide whitespace-nowrap shrink-0"
-    >
-      Az Veri
-    </span>
-  );
-}
 
 
 const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboardInner({ trades, onEdit, part = 'all' }: DashboardProps) {
@@ -68,6 +56,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
   const [isSessionFilterOpen, setIsSessionFilterOpen] = React.useState(false);
   const [isHeatmapOpen, setIsHeatmapOpen] = React.useState(false);
   const [usdList, setUsdList] = React.useState<{ title: string; trades: Trade[] } | null>(null);
+  const openList = useCallback((title: string, list: Trade[]) => setUsdList({ title, trades: list }), []);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -373,7 +362,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
       )}
 
       {/* USD YÖNÜ: parite + yönden USD long / short (aynı gün aynı yön tek karar) */}
-      <UsdPanel trades={trades} onOpen={(title, list) => setUsdList({ title, trades: list })} />
+      <UsdPanel trades={trades} onOpen={openList} />
 
       {/* PARİTE İSTATİSTİKLERİ */}
       <section className="p-3.5 sm:p-4 flex flex-col">
@@ -516,6 +505,11 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         )}
       </section>
 
+      {/* Edge'i izleme: günün işlem sırası, kayan beklenti, dönem karşılaştırması */}
+      <DayOrderPanel trades={trades} onOpen={openList} />
+      <RollingExpectancyPanel trades={trades} />
+      <PeriodComparePanel trades={trades} onOpen={openList} />
+
       {/* Strateji & Edge Geliştirme Laboratuvarı (yalnızca 'all' görünümünde) */}
       {part === 'all' && (
         <div className="w-full my-3">
@@ -541,7 +535,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         isOpen={!!usdList}
         onClose={() => setUsdList(null)}
         title={usdList?.title || ''}
-        icon={<DollarSign size={16} className="shrink-0" />}
+        icon={<ListChecks size={16} className="shrink-0" />}
         trades={usdList?.trades || []}
         onEdit={(trade) => {
           if (onEdit) onEdit(trade);

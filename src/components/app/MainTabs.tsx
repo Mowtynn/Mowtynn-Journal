@@ -5,6 +5,9 @@ import { SPRING } from '../../lib/motion';
 
 export type MainTab = 'dashboard' | 'deep-analysis' | 'notes' | 'prop';
 
+/** Sekme sırası: 1–4 kısayolları bu sırayı kullanır */
+export const MAIN_TAB_ORDER: MainTab[] = ['dashboard', 'deep-analysis', 'notes', 'prop'];
+
 const TABS: { id: MainTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'dashboard', label: 'ANA PANEL', icon: LayoutDashboard },
   { id: 'deep-analysis', label: 'DETAYLI ANALİZ', icon: BarChart3 },
@@ -12,7 +15,7 @@ const TABS: { id: MainTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'prop', label: 'PROP', icon: Wallet },
 ];
 
-/** Ana bölüm sekmeleri; ← / → / Home / End ile klavyeden gezilir */
+/** Ana bölüm sekmeleri; ← / → / Home / End ile, sayfanın herhangi bir yerinden 1–4 ile gezilir */
 export const MainTabs = React.memo(function MainTabs({ current, onChange }: { current: MainTab; onChange: (tab: MainTab) => void }) {
   return (
     <div className="max-w-6xl mx-auto px-4 pt-3 mb-1">
@@ -33,7 +36,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange }: { cu
           tabsEls[next].click();
         }}
       >
-        {TABS.map((tab) => {
+        {TABS.map((tab, i) => {
           const Icon = tab.icon;
           const isActive = current === tab.id;
           return (
@@ -43,6 +46,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange }: { cu
               role="tab"
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
+              title={`Kısayol: ${i + 1}`}
               onClick={() => onChange(tab.id)}
               className={`relative px-3 py-1.5 text-xs font-bold tracking-wide rounded-xl transition-ui duration-150 flex items-center gap-2 cursor-pointer select-none shrink-0 ${
                 isActive ? 'text-blue-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'

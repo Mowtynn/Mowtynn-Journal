@@ -10,12 +10,16 @@ import { PasswordGate } from './components/PasswordGate.tsx';
 import App from './App.tsx';
 import { reloadForNewVersion } from './lib/chunkReload.ts';
 import { startUppercaseFixer } from './lib/upperText.ts';
+import { applyReadingSize } from './lib/readingSize.ts';
 import './lib/firebase.ts'; // Eagerly initialize Firebase auth in the background
 
 // Yeni sürüm yayınlandıktan sonra eski sekmede eksik parça: bir kez yenile
 window.addEventListener('vite:preloadError', (event) => {
   if (reloadForNewVersion()) event.preventDefault();
 });
+
+// Okuma boyutu ilk çizimden önce
+applyReadingSize();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

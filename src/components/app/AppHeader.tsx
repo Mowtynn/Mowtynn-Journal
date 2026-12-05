@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, User as UserIcon, X } from 'lucide-react';
+import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, Type, User as UserIcon, X } from 'lucide-react';
+import { getReadingSize, setReadingSize, type ReadingSize } from '../../lib/readingSize';
 import type { User } from 'firebase/auth';
 import type { AccountCategory } from '../../types';
 import { POPOVER } from '../../lib/motion';
@@ -27,6 +28,7 @@ const MENU_PANEL =
   'origin-top-right absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-24px)] bg-zinc-900 border border-zinc-700/60 rounded-2xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 text-xs';
 const MENU_ITEM =
   'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left font-medium text-xs cursor-pointer';
+const KBD = 'inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-[4px] border border-zinc-700 bg-zinc-950 text-label font-bold font-sans text-zinc-300 leading-none';
 const iconButton = (open: boolean) =>
   `relative w-7 h-7 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs ${
     open ? 'bg-zinc-800 border-zinc-600 ring-1 ring-blue-500/30 text-blue-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300'
@@ -100,6 +102,12 @@ export const AppHeader = React.memo(function AppHeader({
   const [tempName, setTempName] = useState('');
   const submitName = async () => {
     if (await onUpdateUsername(tempName)) setEditingName(false);
+  };
+
+  const [reading, setReading] = useState<ReadingSize>(getReadingSize);
+  const chooseReading = (size: ReadingSize) => {
+    setReading(size);
+    setReadingSize(size);
   };
 
   const settingsItem = (action: () => void) => () => {
@@ -183,6 +191,37 @@ export const AppHeader = React.memo(function AppHeader({
                     </div>
                     <span>Tanımlamaları Yönet</span>
                   </button>
+
+                  {/* Okuma boyutu: bu cihazda saklanır; menü açık kalır (farkı hemen görmek için) */}
+                  <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-zinc-200">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
+                        <Type size={13} />
+                      </div>
+                      <span id="reading-size-label" className="font-medium text-xs truncate">Okuma boyutu</span>
+                    </div>
+                    <div role="radiogroup" aria-labelledby="reading-size-label" className="flex items-center gap-0.5 p-0.5 rounded-[9px] border border-zinc-800 bg-zinc-950/60 shrink-0">
+                      {(['normal', 'rahat'] as const).map((v) => (
+                        <button
+                          key={v}
+                          type="button"
+                          role="radio"
+                          aria-checked={reading === v}
+                          onClick={() => chooseReading(v)}
+                          className={`px-2 py-0.5 rounded-[7px] text-label font-bold transition-ui duration-150 cursor-pointer ${reading === v ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
+                        >
+                          {v === 'normal' ? 'Normal' : 'Rahat'}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <p className="hidden sm:flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pb-1 text-label text-zinc-500">
+                    <span>Kısayollar:</span>
+                    <span><kbd className={KBD}>N</kbd> yeni işlem</span>
+                    <span><kbd className={KBD}>/</kbd> ara</span>
+                    <span><kbd className={KBD}>1</kbd>–<kbd className={KBD}>4</kbd> sekme</span>
+                  </p>
 
                   <div className="pt-1 border-t border-zinc-800/80">
                     <PWAInstallButton variant="full" className="w-full justify-center h-7.5" />

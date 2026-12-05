@@ -265,7 +265,7 @@ body {
   color: var(--color-text-primary);
   line-height: 1.6;
   letter-spacing: 0.005em;
-  font-size: 14px;
+  font-size: var(--fs-body, 14px);
 }
 
 /* Base utility overrides */
@@ -738,6 +738,9 @@ input:focus-visible, textarea:focus-visible { outline: none; }
    Elle piksel boyutu (text-[10px] gibi) kullanılmaz: yeni küçük yazılar text-label ile yazılır.
    ========================================================================== */
 :root { --fs-label: 11px; --fs-secondary: 12px; --fs-body: 14px; }
+/* Okuma boyutu "Rahat" (Ayarlar): rem tabanlı yazı ve boşluklar ~%6, etiketler 11 → 12px büyür. zoom kullanılmaz
+   (konum ölçümlerini bozar); düzen aynı oranda genişler. */
+html[data-reading='rahat'] { font-size: 106.25%; --fs-label: 12px; --fs-secondary: 13px; --fs-body: 15px; }
 .text-xs { line-height: 1.45; }
 /* Tek satırlık sıkı etiketler: harfler üst üste binmesin */
 .leading-none { line-height: 1.1; }

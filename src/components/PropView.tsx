@@ -3,7 +3,8 @@ import { AnimatePresence, motion, type Transition } from 'motion/react';
 import { EASE } from '../lib/motion';
 import toast from 'react-hot-toast';
 import { Wallet, Plus, Trash2, Pencil, Check, CalendarDays, Building2, TrendingUp } from 'lucide-react';
-import type { Payout } from '../types';
+import type { Payout, Trade } from '../types';
+import { ChallengeSimulator } from './analysis/ChallengeSimulator';
 import { trNow } from '../lib/tradingTime';
 import { formatMoney } from '../lib/format';
 import { newPayoutId, summarizePayouts, sortPayouts } from '../lib/payouts';
@@ -11,11 +12,14 @@ import { titleCase } from '../constants/constants';
 import { TurkishDatePicker } from './TurkishDateTimePicker';
 
 /**
- * Prop sekmesi: yalnızca alınan payout'lar (tarih, tutar, firma, not). Hesap / bakiye / drawdown takibi yok.
+ * Prop sekmesi: alınan payout'lar (tarih, tutar, firma, not) ve kendi R geçmişinden challenge simülatörü. Hesap / bakiye takibi yok.
  */
 interface PropViewProps {
   payouts: Payout[];
   onChange: (payouts: Payout[]) => void;
+  /** Challenge simülatörünün dayanağı (seçili hesap kapsamındaki işlemler) */
+  trades?: Trade[];
+  scopeName?: string;
 }
 
 const money = (v: number) => formatMoney(v);
@@ -143,7 +147,9 @@ function PayoutForm({
 }
 
 /* ---------- sayfa ---------- */
-export function PropView({ payouts, onChange }: PropViewProps) {
+const NO_TRADES: Trade[] = [];
+
+export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: PropViewProps) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   // Onay süresi: tek zamanlayıcı (art arda tıklamalarda eskisi iptal edilir, sayfadan çıkınca temizlenir)
@@ -359,6 +365,8 @@ export function PropView({ payouts, onChange }: PropViewProps) {
           ))}
         </section>
       )}
+
+      <ChallengeSimulator trades={trades} scopeName={scopeName} />
     </div>
   );
 }

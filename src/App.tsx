@@ -39,7 +39,7 @@ import { AppToaster } from "./components/app/AppToaster";
 import { UndoBar } from "./components/common/UndoBar";
 import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { DateLimitNote } from "./components/app/DateLimitNote";
-import { MainTabs, type MainTab } from "./components/app/MainTabs";
+import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
 import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
@@ -714,6 +714,45 @@ export default function App() {
     };
   }, [isSettingsOpen, isDataOpen, isFormOpen, isPlatformMenuOpen, detailedTrade, isGlobalFilterModalOpen, isAuthModalOpen, requestCloseForm]);
 
+  // Klavye kısayolları: N yeni işlem, / işlem araması, 1–4 ana sekmeler.
+  // Yazı alanındayken, değiştirici tuşla birlikte ya da herhangi bir pencere / menü açıkken çalışmaz.
+  const anyOverlayOpen = isSettingsOpen || isDataOpen || isFormOpen || isPlatformMenuOpen || !!detailedTrade || isGlobalFilterModalOpen || isAuthModalOpen;
+  useEffect(() => {
+    const handleShortcut = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || anyOverlayOpen) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      if (document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      const key = e.key;
+      if (key === 'n' || key === 'N') {
+        e.preventDefault();
+        setEditingTrade(null);
+        setIsFormOpen(true);
+      } else if (key === '/') {
+        e.preventDefault();
+        const focusSearch = () => {
+          const input = document.getElementById('trade-search') as HTMLInputElement | null;
+          if (!input) return false;
+          input.focus({ preventScroll: true });
+          input.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          input.select();
+          return true;
+        };
+        if (currentTab === 'dashboard' && focusSearch()) return;
+        handleTabChange('dashboard');
+        // Sekme içeriği yüklenince alana odaklanır
+        let tries = 0;
+        const tick = () => { if (!focusSearch() && ++tries < 30) window.setTimeout(tick, 50); };
+        window.setTimeout(tick, 50);
+      } else if (!e.shiftKey && key >= '1' && key <= String(MAIN_TAB_ORDER.length)) {
+        e.preventDefault();
+        handleTabChange(MAIN_TAB_ORDER[Number(key) - 1]);
+      }
+    };
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [anyOverlayOpen, currentTab, handleTabChange]);
+
   // Silinen işlemler: alttaki çubukta birkaç saniye "Geri al" (art arda silinenler birlikte geri gelir)
   const [undoTrades, setUndoTrades] = useState<Trade[]>([]);
   const [undoToken, setUndoToken] = useState(0);
@@ -1312,6 +1351,8 @@ export default function App() {
                         setEditingTrade(null);
                         setIsFormOpen(true);
                       }}
+                      title="Kısayol: N"
+                      aria-keyshortcuts="N"
                       className="w-full text-left relative overflow-hidden bg-zinc-900/50 hover:bg-zinc-900/80 border border-zinc-800/80 hover:border-blue-500/40 rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-ui duration-200 ease-out select-none group shadow-sm"
                     >
                       <span className="flex items-center gap-3 min-w-0">
@@ -1326,6 +1367,7 @@ export default function App() {
                         <Plus size={14} />
                         <span className="hidden sm:inline">İşlem Ekle</span>
                         <span className="sm:hidden">Ekle</span>
+                        <kbd className="hidden md:inline-flex items-center justify-center min-w-4 h-4 px-1 ml-0.5 rounded-[4px] border border-blue-500/30 text-label font-bold font-sans text-blue-400/80 leading-none">N</kbd>
                       </span>
                     </button>
 
@@ -1382,7 +1424,7 @@ export default function App() {
                   </TabPane>
                   <TabPane active={currentTab === "prop"} warm={warmLevel >= 3}>
                     <SectionErrorBoundary sectionName="Prop">
-                      <PropView payouts={payouts} onChange={persistPayouts} />
+                      <PropView payouts={payouts} onChange={persistPayouts} trades={scopedTrades} scopeName={activeScopeName} />
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
