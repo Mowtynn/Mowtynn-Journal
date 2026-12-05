@@ -1,14 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { FileText, Pin, Plus, Search, Undo2, X } from 'lucide-react';
+import { FileText, Pin, Plus, Search, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { Note } from '../../types';
 import { caseInsensitiveMatch } from '../../constants/constants';
 import { notePreview, noteStamp } from '../../lib/noteText';
 import { exportNotesToCSV, exportNotesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
-import { POPOVER_UP } from '../../lib/motion';
 import { ExportMenu } from '../common/ExportMenu';
+import { UndoBar } from '../common/UndoBar';
 import { NoteEditor } from './NoteEditor';
 
 const SELECTED_KEY = 'tj.notes.selected';
@@ -63,11 +62,6 @@ export function NotesWorkspace({
       /* depolama kapalı */
     }
   }, [selectedId]);
-  useEffect(() => {
-    if (!undo) return;
-    const t = window.setTimeout(() => setUndo(null), 7000);
-    return () => window.clearTimeout(t);
-  }, [undo]);
 
   const open = (id: string) => {
     if (draftLive && draftLive.id !== id) setDraft(null);
@@ -143,7 +137,7 @@ export function NotesWorkspace({
         >
           <Plus size={14} /> Yeni not
         </button>
-        <UndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
+        <NoteUndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
       </div>
     );
   }
@@ -240,37 +234,16 @@ export function NotesWorkspace({
         )}
       </div>
 
-      <UndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
+      <NoteUndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
     </div>
   );
 }
 
-/** Silinen not için kısa süreli geri alma çubuğu */
-function UndoBar({ note, onUndo, onClose }: { note: Note | null; onUndo: () => void; onClose: () => void }) {
+/** Silinen not için kısa süreli geri alma çubuğu (işlemlerle aynı çubuk) */
+function NoteUndoBar({ note, onUndo, onClose }: { note: Note | null; onUndo: () => void; onClose: () => void }) {
   return (
-    <AnimatePresence>
-      {note && (
-        <motion.div
-          key="note-undo"
-          {...POPOVER_UP}
-          role="status"
-          className="fixed z-[60] left-1/2 -translate-x-1/2 bottom-[max(16px,env(safe-area-inset-bottom))] flex items-center gap-3 rounded-xl border border-zinc-700/80 bg-zinc-900 shadow-2xl pl-3.5 pr-1.5 py-1.5 max-w-[calc(100vw-24px)]"
-        >
-          <span className="text-xs text-zinc-300 truncate">
-            <span className="font-semibold text-zinc-100">{note.title || 'Not'}</span> silindi
-          </span>
-          <button
-            type="button"
-            onClick={onUndo}
-            className="h-8 px-3 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
-          >
-            <Undo2 size={13} /> Geri al
-          </button>
-          <button type="button" aria-label="Kapat" onClick={onClose} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 cursor-pointer shrink-0">
-            <X size={13} />
-          </button>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <UndoBar open={!!note} token={note?.id} onUndo={onUndo} onClose={onClose}>
+      <span className="font-semibold text-zinc-100">{note?.title || 'Not'}</span> silindi
+    </UndoBar>
   );
 }

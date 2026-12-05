@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence, animate } from "motion/react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
-import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, getTradeAccountName } from "../constants/constants";
+import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import {
@@ -21,6 +21,7 @@ import {
   Download, Loader2, Crosshair, PenLine,
   ChevronLeft,
   ChevronRight,
+  CalendarDays,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FlowProgress, flowSteps } from "./setupFlow/SetupFlow";
@@ -29,6 +30,9 @@ import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { computeTradeInsight } from "../lib/tradeInsight";
 import { tradeConfirmations } from "../lib/tradeModel";
 import { useAllTrades } from "../lib/allTradesContext";
+import { dayContextOf } from "../lib/dayContext";
+import { usdSideLabel } from "../lib/usdExposure";
+import { formatR } from "../lib/format";
 
 interface TradeDetailModalProps {
   trade: Trade | null;
@@ -71,7 +75,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   navList,
   onNavigate,
 }: TradeDetailModalProps) {
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   // Grafiği uygulamanın içinde tam ekran büyütme (Esc / tıklama ile kapanır)
   const [zoomOpen, setZoomOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
@@ -100,6 +103,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     () => (currentTrade && allTrades ? computeTradeInsight(currentTrade, allTrades) : null),
     [currentTrade, allTrades],
   );
+  // Aynı gün açılan diğer işlemler (NY günü × hesap türü), gün toplamı ve USD yönü
+  const dayCtx = React.useMemo(() => (currentTrade ? dayContextOf(currentTrade, allTrades) : null), [currentTrade, allTrades]);
   // İşlemler arası geçiş: liste ekrandaki sırayı izler (← önceki, → sonraki)
   const navIndex = React.useMemo(
     () => (navList && currentTrade ? navList.findIndex((t) => t.id === currentTrade.id) : -1),
@@ -341,7 +346,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   useEffect(() => {
     if (trade) {
       setImageError(false);
-      setShowDeleteConfirm(false);
     } else {
       setZoomOpen(false);
     }
@@ -353,26 +357,20 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
         if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setZoomOpen(false); }
         return;
       }
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !showDeleteConfirm && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) {
         const el = e.target as HTMLElement | null;
         if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
         e.preventDefault();
         if (e.key === 'ArrowLeft') goPrev(); else goNext();
         return;
       }
-      if (e.key === 'Escape') {
-        if (showDeleteConfirm) {
-          setShowDeleteConfirm(false);
-        } else if (trade) {
-          onClose();
-        }
-      }
+      if (e.key === 'Escape' && trade) onClose();
     };
     if (trade) {
       window.addEventListener('keydown', handleEsc);
     }
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [onClose, showDeleteConfirm, trade, goPrev, goNext, zoomOpen]);
+  }, [onClose, trade, goPrev, goNext, zoomOpen]);
 
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const headInfoRef = React.useRef<HTMLDivElement>(null);
@@ -427,10 +425,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     <>
       <AnimatePresence
         onExitComplete={() => {
-          if (!trade) {
-            setDisplayedTrade(null);
-            setShowDeleteConfirm(false);
-          }
+          if (!trade) setDisplayedTrade(null);
         }}
       >
         {trade && (
@@ -527,7 +522,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   </button>
                   {onDelete && (
                     <button aria-label="Sil"
-                      onClick={() => setShowDeleteConfirm(true)}
+                      onClick={() => { onDelete?.(currentTrade.id); onClose(); }}
                       className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20"
                     >
                       <Trash2 size={16} />
@@ -592,6 +587,51 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
                   {/* Sonuç kartı: R, durum, hesap, risk ve hesaba dolar etkisi */}
                   <ResultPanel dense={isExporting ? 0 : dense} expectancy={insight?.expectancy ?? null} trade={currentTrade} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
+
+                  {/* Aynı gün: o günün diğer işlemleri (tıklayınca o işleme geçilir), gün toplamı ve USD yönü */}
+                  {dayCtx && (
+                    <section className={`no-export rounded-2xl border border-zinc-800/80 bg-zinc-900/45 shadow-sm flex flex-col ${dense ? 'px-3.5 py-2 gap-1.5' : 'px-4 py-2.5 gap-2'}`}>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <CalendarDays size={14} className="text-zinc-400 shrink-0" />
+                        <span className={CARD_TITLE}>Aynı gün</span>
+                        {dayCtx.usdAll ? (
+                          <span className="text-label text-zinc-400 truncate">hepsi {usdSideLabel(dayCtx.usdAll)}</span>
+                        ) : dayCtx.usdLong + dayCtx.usdShort > 0 ? (
+                          <span className="text-label text-zinc-500 truncate">
+                            {[dayCtx.usdLong && `${dayCtx.usdLong} USD long`, dayCtx.usdShort && `${dayCtx.usdShort} USD short`, dayCtx.usdOther && `${dayCtx.usdOther} USD dışı`].filter(Boolean).join(' · ')}
+                          </span>
+                        ) : null}
+                        <span className="ml-auto text-label text-zinc-500 whitespace-nowrap shrink-0">
+                          gün toplamı <b className={`font-bold tabular-nums ${dayCtx.netR > 1e-9 ? 'text-emerald-400' : dayCtx.netR < -1e-9 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatR(dayCtx.netR)}</b>
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {dayCtx.others.map((o) => {
+                          const r = typeof o.rr === "number" && Number.isFinite(o.rr) ? o.rr : null;
+                          return (
+                            <button
+                              key={o.id}
+                              type="button"
+                              disabled={!onNavigate}
+                              onClick={() => {
+                                if (!onNavigate) return;
+                                navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
+                                onNavigate(o);
+                              }}
+                              title={onNavigate ? `${o.asset} işlemine geç` : undefined}
+                              className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg border border-zinc-800 bg-zinc-950/50 text-label font-sans transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900"
+                            >
+                              <span className="font-bold uppercase tracking-wide text-zinc-200">{o.asset}</span>
+                              <span className={o.type === 'LONG' ? 'text-emerald-400/80' : 'text-rose-400/80'}>{o.type === 'LONG' ? 'Long' : 'Short'}</span>
+                              <span className={`font-bold tabular-nums ${r === null ? 'text-zinc-500' : r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-blue-300'}`}>
+                                {r === null ? '—' : r === 0 ? 'BE' : formatR(r)}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
 
                   {/* KURULUM: okunaklı bir özet tablosu — her satır bir girdi (simge · başlık solda, değer sağda), formdaki sırayla.
                       Eksik değer soluk tire; başlıkta kaç girdinin dolu olduğu. */}
@@ -795,7 +835,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   </button>
                  {onDelete && (
                     <button aria-label="Sil"
-                      onClick={() => setShowDeleteConfirm(true)}
+                      onClick={() => { onDelete?.(currentTrade.id); onClose(); }}
                       className="flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20 flex-1"
                     >
                       <Trash2 size={16} />
@@ -846,57 +886,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
         )}
       </AnimatePresence>
 
-      {/* Delete Confirmation Modal Overlay */}
-      <AnimatePresence>
-        {showDeleteConfirm && currentTrade && (
-          <motion.div
-            key="trade-delete-confirm-backdrop"
-            {...MODAL_BACKDROP}
-            className="fixed inset-0 modal-layer modal-dim z-[4500]  flex items-center justify-center p-4"
-            onClick={() => setShowDeleteConfirm(false)}
-          >
-            <motion.div
-              key="trade-delete-confirm-content"
-              {...MODAL_PANEL}
-              onClick={(e) => e.stopPropagation()}
-              className="confirm-panel"
-            >
-              <div className="confirm-icon">
-                <Trash2 size={20} />
-              </div>
-              <h3 className="confirm-title">
-                {smartUpper("İşlemi Sil")}
-              </h3>
-              <p className="confirm-text">
-                <span className="font-semibold text-zinc-200">{currentTrade.asset}</span> ({currentTrade.type === 'LONG' ? 'Long' : 'Short'} - {getTradeAccountName(currentTrade)}) pozisyonunu silmek istediğine emin misin? Bu işlem geri alınamaz.
-              </p>
-              <div className="confirm-actions">
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(false)}
-                  className="btn-cancel"
-                >
-                  Vazgeç
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (onDelete && currentTrade) {
-                      onDelete(currentTrade.id);
-                      setShowDeleteConfirm(false);
-                      onClose();
-                    }
-                  }}
-                  className="btn-danger"
-                >
-                  <Trash2 size={13} />
-                  <span>Evet, Sil</span>
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </>,
     document.body
   );

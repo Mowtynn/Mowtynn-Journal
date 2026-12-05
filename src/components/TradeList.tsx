@@ -1,4 +1,4 @@
-import { MODAL_BACKDROP, MODAL_PANEL, POPOVER } from '../lib/motion';
+import { POPOVER } from '../lib/motion';
 import { smartUpper, getTradeAccountName } from '../constants/constants';
 import { timeframeOrder } from '../lib/setupScorecard';
 
@@ -9,13 +9,11 @@ const tfRank = (v?: string) => (v && v.trim() ? timeframeOrder(v) : MISSING);
 const byRank = (ra: number, rb: number, asc: boolean) =>
   ra === rb ? 0 : ra === MISSING ? 1 : rb === MISSING ? -1 : asc ? ra - rb : rb - ra;
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { Trade, TradeFilter, DefinitionTitles } from '../types';
 import { DEFAULT_DEFINITION_TITLES, caseInsensitiveMatch } from '../constants/constants';
 import {
   Search,
-  Trash2,
   Clock,
   Filter,
   Download,
@@ -29,14 +27,15 @@ import toast from 'react-hot-toast';
 import { exportTradesToExcel, exportTradesToCSV } from '../utils/exportTrades';
 import { PrintReportModal } from './PrintReportModal';
 import { TurkishDatePicker } from './TurkishDateTimePicker';
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { localDateKey } from '../utils/math';
-import { TR_COLLATOR, MemoizedTradeRow } from './tradeList/TradeRow';
+import { TR_COLLATOR, MemoizedTradeRow, DAY_UP, DAY_DOWN } from './tradeList/TradeRow';
 import { HeaderLabel, CustomSelect } from './tradeList/controls';
 import { FILTER_LABEL } from './filters/FilterControls';
 import { trNow, nyInputToTs, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { tradeConfirmations } from '../lib/tradeModel';
+import { dayClusterKey } from '../lib/asiaAnalytics';
+import { summarizeDays } from '../lib/dayContext';
 
 /** "Son N işlem": geçersiz / negatif / aşırı değer güvenli aralığa çekilir (boş → 7) */
 const lastCount = (v: string): number => {
@@ -76,8 +75,6 @@ const TradeList = React.memo(function TradeList({
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [customLastCount, setCustomLastCount] = useState<string>('5');
-  const [tradeToDelete, setTradeToDelete] = useState<Trade | null>(null);
-  useBodyScrollLock(!!tradeToDelete);
 
   const isFilteringActive = !!filter.startDate || !!filter.endDate || filter.sortBy !== 'dateDes';
 
@@ -322,6 +319,26 @@ const TradeList = React.memo(function TradeList({
     const start = (effectivePage - 1) * itemsPerPage;
     return filteredTrades.slice(start, start + itemsPerPage);
   }, [filteredTrades, effectivePage]);
+
+  // Gün bağlamı: tarihe göre sıralıyken aynı günün satırları ince bir çizgiyle birleşir; günün sayfadaki ilk satırında
+  // günün toplamı (ve hepsi aynı USD yönündeyse o yön). Toplamlar sayfadan değil, süzülmüş listenin tamamından.
+  const dateSorted = filter.sortBy === 'dateDes' || filter.sortBy === 'dateAsc';
+  const dayRows = useMemo(() => {
+    if (!dateSorted) return null;
+    const summaries = summarizeDays(filteredTrades);
+    const start = (effectivePage - 1) * itemsPerPage;
+    const keyAt = (i: number) => (i >= 0 && i < filteredTrades.length ? dayClusterKey(filteredTrades[i]) : null);
+    return paginatedTrades.map((t, i) => {
+      const k = dayClusterKey(t);
+      const sum = summaries.get(k);
+      if (!sum || sum.n < 2) return { link: 0, head: null };
+      const up = keyAt(start + i - 1) === k;
+      const down = keyAt(start + i + 1) === k;
+      return { link: (up ? DAY_UP : 0) | (down ? DAY_DOWN : 0), head: !up || i === 0 ? sum : null };
+    });
+  }, [dateSorted, filteredTrades, paginatedTrades, effectivePage]);
+
+  const handleDeleteRow = useCallback((t: Trade) => onDelete(t.id), [onDelete]);
 
   // Sayfadaki ilk iki işlemin grafiği tarayıcı boşta kalınca hazırlanır (en sık açılanlar en yeni işlemler)
   const warmKey = paginatedTrades.slice(0, 2).map((t) => t.screenshot || '').join('|');
@@ -770,8 +787,9 @@ const TradeList = React.memo(function TradeList({
         </div>
       ) : (
         <>
+          {/* Soldaki ince boşluk: aynı günün satırlarını birleştiren çizgi burada (satırların dışında) */}
           <div 
-            className="relative z-0 overflow-x-auto w-full rounded-xl"
+            className="relative z-0 overflow-x-auto w-full rounded-xl sm:pl-3.5"
           >
             <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[750px] block sm:table">
               <thead className="sticky top-0 z-20 hidden sm:table-header-group">
@@ -848,7 +866,9 @@ const TradeList = React.memo(function TradeList({
                     trade={trade}
                     onViewDetails={handleViewDetails}
                     onEdit={onEdit}
-                    setTradeToDelete={setTradeToDelete}
+                    onDelete={handleDeleteRow}
+                    dayLink={dayRows?.[idx]?.link ?? 0}
+                    dayHead={dayRows?.[idx]?.head ?? null}
                   />
                 ))}
                 {paginatedTrades.length === 0 && (
@@ -889,63 +909,6 @@ const TradeList = React.memo(function TradeList({
             </div>
           )}
         </>
-      )}
-
-      {/* DELETE CONFIRMATION MODAL */}
-      {createPortal(
-        <AnimatePresence>
-          {tradeToDelete && (
-            <motion.div
-              key="trade-delete-modal-backdrop"
-              {...MODAL_BACKDROP}
-              className="fixed inset-0 modal-layer modal-dim z-[4500]  flex items-center justify-center p-4"
-              onClick={() => setTradeToDelete(null)}
-            >
-              <motion.div
-                key="trade-delete-modal-content"
-                {...MODAL_PANEL}
-                onClick={(e) => e.stopPropagation()}
-                className="confirm-panel"
-              >
-                <div className="confirm-icon">
-                  <Trash2 size={20} />
-                </div>
-                
-                <h3 className="confirm-title">
-                  {smartUpper("İşlemi Sil")}
-                </h3>
-                
-                <p className="confirm-text">
-                  <span className="font-semibold text-zinc-200">{tradeToDelete.asset}</span> ({tradeToDelete.type === 'LONG' ? 'Long' : 'Short'} - {getTradeAccountName(tradeToDelete)}) {"pozisyonunu silmek istediğine emin misin? Bu işlem geri alınamaz."}
-                </p>
-                
-                <div className="confirm-actions">
-                  <button
-                    type="button"
-                    onClick={() => setTradeToDelete(null)}
-                    className="btn-cancel"
-                  >
-                    {"Vazgeç"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (tradeToDelete) {
-                        onDelete(tradeToDelete.id);
-                        setTradeToDelete(null);
-                      }
-                    }}
-                    className="btn-danger"
-                  >
-                    <Trash2 size={13} />
-                    <span>{"Evet, Sil"}</span>
-                  </button>
-                </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>,
-        document.body
       )}
 
       {/* High-fidelity PDF/Print Report Preview Modal */}

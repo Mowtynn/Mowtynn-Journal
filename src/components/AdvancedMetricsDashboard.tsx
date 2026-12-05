@@ -3,7 +3,7 @@ import { smartUpper, caseInsensitiveMatch } from '../constants/constants';
 import { FilterChip, FILTER_INPUT, FILTER_LABEL } from './filters/FilterControls';
 import React, { Suspense, useCallback, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Target, AlertTriangle, Activity, Layers, Percent, Filter, ChevronLeft, ChevronRight, Grid, Clock, ListChecks, ArrowLeftRight } from 'lucide-react';
+import { Target, AlertTriangle, Activity, Layers, Percent, Filter, ChevronLeft, ChevronRight, Grid, Clock, ListChecks, ArrowLeftRight, DollarSign } from 'lucide-react';
 import { Trade } from '../types';
 import { HeatmapModal } from './HeatmapModal';
 import { MIN_SAMPLE } from '../lib/sampleSize';
@@ -13,6 +13,8 @@ import { Deferred, PaneLoader } from './common/Deferred';
 import { normalizePair, nyWallDate, trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
 import { computeBreakdowns, WEEK_ORDER, winRatePct, avgR, type AssetBreakdown, type BreakdownRow } from '../lib/breakdowns';
+import { computeUsdExposure, usdSideOf, type UsdBucket } from '../lib/usdExposure';
+import { byEntryTime } from '../lib/tradeModel';
 
 // Strateji laboratuvarı ayrı parçada; ekrana yaklaşınca indirilip çizilir
 /** breakdowns: Session · Gün · Parite kırılımları · lab: Strateji Laboratuvarı · all: ikisi */
@@ -65,6 +67,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
   const [isAssetFilterOpen, setIsAssetFilterOpen] = React.useState(false);
   const [isSessionFilterOpen, setIsSessionFilterOpen] = React.useState(false);
   const [isHeatmapOpen, setIsHeatmapOpen] = React.useState(false);
+  const [usdList, setUsdList] = React.useState<{ title: string; trades: Trade[] } | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -369,6 +372,9 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         </div>
       )}
 
+      {/* USD YÖNÜ: parite + yönden USD long / short (aynı gün aynı yön tek karar) */}
+      <UsdPanel trades={trades} onOpen={(title, list) => setUsdList({ title, trades: list })} />
+
       {/* PARİTE İSTATİSTİKLERİ */}
       <section className="p-3.5 sm:p-4 flex flex-col">
         <div className="flex justify-between items-center gap-2 h-6 mb-2.5 relative z-20">
@@ -531,6 +537,18 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         }}
       />
 
+      <TradeHistoryModal
+        isOpen={!!usdList}
+        onClose={() => setUsdList(null)}
+        title={usdList?.title || ''}
+        icon={<DollarSign size={16} className="shrink-0" />}
+        trades={usdList?.trades || []}
+        onEdit={(trade) => {
+          if (onEdit) onEdit(trade);
+          setUsdList(null);
+        }}
+      />
+
       {/* Sistem Bütünlüğü ve Veri Analizi */}
       {integrityAnalysis.hasIntegrityIssue && (
         <motion.div
@@ -556,6 +574,101 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
     </div>
   );
 });
+
+const rOfTrade = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
+
+/**
+ * USD yönü: her işlem paritesi ve yönünden USD long / USD short / USD dışı sayılır (EURUSD short = USD long,
+ * USDJPY long = USD long). Aynı gün aynı USD yönündeki işlemler tek bağımsız karar sayılır: "karar başı" sonuç,
+ * aynı fikrin birkaç paritede tekrarlanmasından etkilenmez. Kart tıklanınca o işlemler listelenir.
+ */
+function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string, list: Trade[]) => void }) {
+  const data = useMemo(() => {
+    const u = computeUsdExposure(trades);
+    const lists = { LONG: [] as Trade[], SHORT: [] as Trade[], OTHER: [] as Trade[] };
+    const curves = { LONG: [0], SHORT: [0], OTHER: [0] };
+    for (const t of [...trades].sort(byEntryTime)) {
+      const k = usdSideOf(t) ?? 'OTHER';
+      lists[k].push(t);
+      const c = curves[k];
+      c.push(c[c.length - 1] + rOfTrade(t));
+    }
+    return { u, lists, curves };
+  }, [trades]);
+  const { u, lists, curves } = data;
+  if (!u.usdTrades) return null;
+  const cells: Array<{ id: 'LONG' | 'SHORT' | 'OTHER'; label: string; b: UsdBucket }> = [
+    { id: 'LONG', label: 'USD long', b: u.long },
+    { id: 'SHORT', label: 'USD short', b: u.short },
+    ...(u.other.n ? [{ id: 'OTHER' as const, label: 'USD dışı', b: u.other }] : []),
+  ];
+  const allLow = cells.every((c) => c.b.n < MIN_SAMPLE);
+  const otherPairs = [...new Set(lists.OTHER.map((t) => normalizePair(t.asset)))];
+  return (
+    <section className="p-3.5 sm:p-4 flex flex-col">
+      <div className="flex items-center justify-between gap-2 h-6 mb-2.5">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+            <DollarSign size={12} />
+          </span>
+          <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper('USD Yönü')}</h3>
+          {allLow && <LowSampleBadge all />}
+        </div>
+        <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap shrink-0">
+          {u.usdTrades} işlem · <span className="text-zinc-300 font-bold">{u.decisions}</span> bağımsız karar
+        </span>
+      </div>
+      <p className="text-label text-zinc-500 -mt-1 mb-2.5">
+        Parite ve yönden çıkar (EURUSD short = USD long). Aynı gün aynı yöndeki işlemler tek karar sayılır. İşlemleri görmek için karta tıkla.
+      </p>
+      <div className={`grid grid-cols-1 min-[480px]:grid-cols-2 ${cells.length > 2 ? 'md:grid-cols-3' : ''} gap-2.5`}>
+        {cells.map(({ id, label, b }) => {
+          const perDecision = b.decisions ? b.netR / b.decisions : 0;
+          const wr = b.n ? (b.wins / b.n) * 100 : 0;
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={!b.n}
+              onClick={() => onOpen(`${label} · ${b.n} işlem`, [...lists[id]].sort((a, z) => z.createdAt - a.createdAt))}
+              className="group text-left rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-3 flex flex-col gap-2 min-w-0 transition-ui duration-150 enabled:cursor-pointer enabled:hover:border-zinc-700 enabled:hover:bg-zinc-900/70 disabled:opacity-60"
+            >
+              <div className="flex items-center justify-between gap-2 min-w-0 h-5">
+                <span className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-xs font-extrabold text-zinc-100 uppercase tracking-wider truncate">{label}</span>
+                  {!allLow && b.n > 0 && b.n < MIN_SAMPLE && <LowSampleBadge />}
+                </span>
+                <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap shrink-0">{b.n} işlem</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={`text-xl font-bold tabular-nums leading-none ${tone(b.netR)}`}>
+                  {rsigned(b.netR)}
+                  <span className="text-label font-bold ml-0.5 opacity-70">R</span>
+                </span>
+                <span className="text-sm font-bold tabular-nums leading-none text-zinc-200 whitespace-nowrap">
+                  {b.n ? `%${wr.toFixed(0)}` : '—'} <span className="text-label font-bold text-zinc-500">WR</span>
+                </span>
+              </div>
+              <RCurve points={curves[id]} className={tone(b.netR)} />
+              <div className="flex items-center justify-between gap-2 text-label text-zinc-500 whitespace-nowrap">
+                {id === 'OTHER' ? (
+                  <span className="truncate" title={otherPairs.join(', ')}>{otherPairs.slice(0, 3).join(', ')}{otherPairs.length > 3 ? '…' : ''}</span>
+                ) : (
+                  <>
+                    <span className="truncate">{b.decisions} bağımsız karar</span>
+                    <span className="tabular-nums shrink-0">
+                      Karar başı <span className={`font-bold ${tone(perDecision)}`}>{b.decisions ? formatR(perDecision) : '—'}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
 
 /** Kısa sıralı liste (en çok 5): etiket, işlem sayısı · WR ve net R; çubuk en büyük mutlak R'ye göre */
 function RankingPanel({ icon, title, desc, rows }: { icon: React.ReactNode; title: string; desc: string; rows: BreakdownRow[] }) {

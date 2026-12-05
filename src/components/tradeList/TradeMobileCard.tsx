@@ -19,11 +19,14 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
   onOpen,
   onEdit,
   onDelete,
+  dayNote,
 }: {
   trade: Trade;
   onOpen: (t: Trade) => void;
   onEdit?: (t: Trade) => void;
   onDelete?: (t: Trade) => void;
+  /** Günün ilk kartında: aynı günün özeti ("Aynı gün 3 işlem · gün toplamı +4R · hepsi USD long") */
+  dayNote?: string;
 }) {
   const rr = typeof trade.rr === 'number' && Number.isFinite(trade.rr) ? trade.rr : null;
   const rTone = rr === null ? 'text-zinc-500' : rr > 0 ? 'text-emerald-400' : rr < 0 ? 'text-rose-400' : 'text-blue-300';
@@ -69,6 +72,7 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
             <span lang="en" className="font-bold uppercase tracking-wide text-blue-300">{trade.poiTimeframe}</span>
           </div>
         )}
+        {dayNote && <div className="mt-1 text-label leading-snug text-zinc-400 whitespace-normal">{dayNote}</div>}
       </div>
 
       <div className="shrink-0 text-right">

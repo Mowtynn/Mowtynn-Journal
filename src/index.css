@@ -529,11 +529,35 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .trade-tbody-fade { animation: tradeTbodyIn 140ms var(--ease-out-expo) backwards; }
 @keyframes tradeTbodyIn { from { opacity: 0.6; } to { opacity: 1; } }
 
-/* Listede grafik önizlemesi: yalnızca saydamlıkla, kısa belirir (satırdan satıra geçişte yeniden oynamaz) */
-.chart-peek-in { animation: chartPeekIn 120ms var(--ease-out-expo) backwards; }
-@keyframes chartPeekIn { from { opacity: 0; } to { opacity: 1; } }
+/* Listede grafik önizlemesi: satıra bağlı kart. İlk açılışta yerinde belirir (saydamlık + çok hafif büyüme);
+   satırdan satıra geçişte yalnızca kısa bir kayma, yeni grafik eskisinin üzerinde solarak gelir. */
+.chart-peek[data-ready='1'] { transition: transform 180ms var(--ease-out-expo); }
+.chart-peek[data-side='above'] .chart-peek-card { bottom: 0; transform-origin: 100% 100%; }
+.chart-peek[data-side='below'] .chart-peek-card { top: 0; transform-origin: 100% 0; }
+.chart-peek-card { animation: chartPeekIn 150ms var(--ease-out-expo) backwards; }
+@keyframes chartPeekIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+.peek-img-in { animation: peekImgIn 140ms ease-out backwards; }
+@keyframes peekImgIn { from { opacity: 0; } to { opacity: 1; } }
+.peek-pulse { animation: peekPulse 1.6s ease-in-out infinite; }
+@keyframes peekPulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
+
+/* Geri al çubuğu: alttaki ince çizgi kalan süreyi gösterir (üzerine gelince / odakta durur) */
+.undo-progress { position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--color-zinc-500); opacity: 0.7; transform-origin: left center; animation: undoProgress linear forwards; }
+.undo-bar:hover .undo-progress, .undo-bar:focus-within .undo-progress { animation-play-state: paused; }
+@keyframes undoProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+/* İşlem listesi: aynı günün satırlarını birleştiren ince çizgi (satırın solundaki boşlukta, satırın dışında) */
+.day-rail { position: absolute; left: -10px; top: 0; bottom: 0; width: 5px; pointer-events: none; }
+.day-rail-line { position: absolute; left: 2px; width: 1px; top: 50%; bottom: 50%; background: var(--color-zinc-600); }
+.day-rail[data-up] .day-rail-line { top: 0; }
+/* alttaki satıra kadar: kendi alt çizgisi + satır arası boşluk (4px) + alttakinin üst çizgisi */
+.day-rail[data-down] .day-rail-line { bottom: -6px; }
+.day-rail-dot { position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 9999px; background: var(--color-zinc-500); }
+
 @media (prefers-reduced-motion: reduce) {
-  .chart-peek-in { animation: none; }
+  .chart-peek[data-ready='1'] { transition: none; }
+  .chart-peek-card, .peek-img-in, .peek-pulse { animation: none; }
+  .undo-progress { display: none; }
 }
 
 /* ==========================================================================

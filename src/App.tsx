@@ -36,6 +36,7 @@ import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
 import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
 import { AppHeader } from "./components/app/AppHeader";
 import { AppToaster } from "./components/app/AppToaster";
+import { UndoBar } from "./components/common/UndoBar";
 import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { DateLimitNote } from "./components/app/DateLimitNote";
 import { MainTabs, type MainTab } from "./components/app/MainTabs";
@@ -713,7 +714,13 @@ export default function App() {
     };
   }, [isSettingsOpen, isDataOpen, isFormOpen, isPlatformMenuOpen, detailedTrade, isGlobalFilterModalOpen, isAuthModalOpen, requestCloseForm]);
 
-  // İşlem sil
+  // Silinen işlemler: alttaki çubukta birkaç saniye "Geri al" (art arda silinenler birlikte geri gelir)
+  const [undoTrades, setUndoTrades] = useState<Trade[]>([]);
+  const [undoToken, setUndoToken] = useState(0);
+  const undoTradesRef = useRef(undoTrades);
+  undoTradesRef.current = undoTrades;
+
+  // İşlem sil: onay sorulmaz, hemen silinir; geri alma çubuğu açılır
   const handleDeleteTrade = useCallback(
     async (id: string) => {
       // Silinecek kayıt, setState güncelleyicisinin içinden DEĞİL, mevcut listeden okunur:
@@ -728,10 +735,14 @@ export default function App() {
           console.error("Failed to delete from cloud", err);
           toast.error("İşlem buluttan silinemedi, geri yüklendi.");
           setTrades((current) => restoreDeleted(current, deletedTrade, byCreatedDesc));
+          setUndoTrades((prev) => prev.filter((t) => t.id !== id));
         });
       }
 
-      toast.success("İşlem başarıyla silindi.");
+      if (deletedTrade) {
+        setUndoTrades((prev) => [...prev.filter((t) => t.id !== id), deletedTrade]);
+        setUndoToken((n) => n + 1);
+      }
       setDetailedTrade((prev) => (prev?.id === id ? null : prev));
       // Düzenlenmekte olan işlem silindiyse form da kapanır
       if (editingTradeRef.current?.id === id) {
@@ -741,6 +752,38 @@ export default function App() {
     },
     [user, setTrades]
   );
+
+  // Geri al: silinen işlemler aynı kimlik ve aynı verilerle geri yazılır (görselleri silinmediği için aynen geçerli)
+  const handleUndoDelete = useCallback(() => {
+    const list = undoTradesRef.current;
+    setUndoTrades([]);
+    if (!list.length) return;
+    setTrades((current) => list.reduce((acc, t) => restoreDeleted(acc, t, byCreatedDesc), current));
+    if (!user) return;
+    const uid = user.uid;
+    list.forEach((t) => {
+      pendingWriteIdsRef.current.add(t.id);
+      void (async () => {
+        // Kaydı yeni yapılmış bir işlemde görsel henüz yerel (data URL) olabilir: kayıttaki gibi önce yüklenir
+        let screenshot = t.screenshot;
+        if (screenshot && screenshot.startsWith("data:image")) {
+          try {
+            screenshot = await saveImage(uid, screenshot, "trade");
+          } catch {
+            screenshot = null;
+          }
+        }
+        await setDoc(doc(db, "trades", t.id), cleanForFirestore({ ...t, screenshot, userId: uid }));
+      })()
+        .catch((err) => {
+          reportCloudError("işlemi geri alma", err);
+          toast.error("İşlem buluta geri yazılamadı.");
+          setTrades((current) => removeById(current, t.id));
+        })
+        .finally(() => pendingWriteIdsRef.current.delete(t.id));
+    });
+  }, [user, setTrades]);
+  const closeUndoDelete = useCallback(() => setUndoTrades([]), []);
 
   // Tanımlamalar'da bir öğe yeniden adlandırılınca, ona bağlı tüm işlemlerdeki değer de güncellenir
   // (aksi halde eski kayıtlar eski adla kalır ve istatistik gruplaması ikiye bölünür).
@@ -1349,6 +1392,17 @@ export default function App() {
     <AllTradesContext.Provider value={trades}>
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-blue-400/30 selection:text-white">
       <AppToaster />
+      <UndoBar open={undoTrades.length > 0} token={undoToken} onUndo={handleUndoDelete} onClose={closeUndoDelete} layer="z-[5000]">
+        {undoTrades.length === 1 ? (
+          <>
+            <span className="font-semibold text-zinc-100">{undoTrades[0].asset || "İşlem"}</span> {undoTrades[0].type === "LONG" ? "long" : undoTrades[0].type === "SHORT" ? "short" : ""} silindi
+          </>
+        ) : (
+          <>
+            <span className="font-semibold text-zinc-100">{undoTrades.length} işlem</span> silindi
+          </>
+        )}
+      </UndoBar>
       {/* İşlem listelerinde satırın üzerine gelince grafik önizlemesi (masaüstü) */}
       <ChartPeekLayer />
       <AppHeader

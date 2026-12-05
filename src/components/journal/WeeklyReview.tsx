@@ -13,6 +13,7 @@ import {
   isAnswered,
 } from "../../lib/weeklyReview";
 import { nyDateKey } from "../../lib/tradingTime";
+import { weekObservations } from "../../lib/weekObservations";
 import { useAutosave } from "../../hooks/useAutosave";
 import { lazyWithPreload, named } from "../../lib/lazyWithPreload";
 import { SaveStatus } from "../common/SaveStatus";
@@ -80,6 +81,8 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   definitionTitles?: DefinitionTitles;
 }) {
   const review = useMemo(() => computeWeekReview(trades, weekStart), [trades, weekStart]);
+  // Haftanın işlemlerinden en çok üç olgusal cümle (USD yönü, gün yoğunluğu, kayıplar / en büyük katkı)
+  const observations = useMemo(() => weekObservations(review.trades), [review.trades]);
   const entry = findWeeklyEntry(entries, weekStart, scope);
   const prevFocus = focusForWeek(entries, weekStart, scope);
   const thisWeek = currentWeekStart();
@@ -257,6 +260,20 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </button>
             ))}
           </div>
+
+          {observations.length > 0 && (
+            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/70">
+              <p className="heading-3 mb-1.5">Otomatik gözlemler</p>
+              <ul className="flex flex-col gap-1">
+                {observations.map((o) => (
+                  <li key={o} className="flex items-start gap-2 text-xs leading-relaxed text-zinc-200">
+                    <span aria-hidden className="mt-[7px] h-1 w-1 rounded-full bg-zinc-500 shrink-0" />
+                    <span className="min-w-0 break-words">{o}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         {/* Sorular önde (telefonda özetin hemen altında); destek kartları yanda */}

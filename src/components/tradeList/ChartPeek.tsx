@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
+import { ImageOff } from 'lucide-react';
 import { Trade } from '../../types';
 import {
   resolveChartImage,
@@ -15,21 +16,30 @@ import { nyWallDate } from '../../lib/tradingTime';
 import { RBadge } from './TradeBadges';
 
 /**
- * İşlem listelerinde grafik önizlemesi (masaüstü, fare). Satırın üzerinde kısa süre durunca imlecin yanında grafiğin
- * küçük hali açılır; önizleme açıkken satırdan satıra geçişte beklemeden değişir. Tıklama, kaydırma, tuşa basma ya da
- * pencereden çıkınca kapanır. Tek bir katman bütün listelere hizmet eder: satırlar yalnızca olay bildirir, yeniden çizilmez.
+ * İşlem listelerinde grafik önizlemesi (masaüstü, fare). Satırın üzerinde kısa süre durunca grafiğin küçük hali satıra
+ * bağlı olarak açılır: imleci izlemez, satırın üstünde (yer yoksa altında) tablonun sağ kenarına hizalı durur. Böylece
+ * üzerinde durulan satırı ve solda okunan tarih / parite / R sütunlarını kapatmaz. Önizleme açıkken satırdan satıra
+ * geçişte kısa bir kaymayla yeni satıra gider; yeni grafik hazır olunca içerik yumuşakça değişir (arada boş kare yok).
+ * Tıklama, kaydırma, tuşa basma ya da pencereden çıkınca kapanır. Tek bir katman bütün listelere hizmet eder.
  */
 
-type Peek = { trade: Trade; link: string };
+type Peek = { trade: Trade; link: string; anchor: HTMLElement };
+type Ready = { src: string; noCors: boolean; aspect: number };
+type View = { trade: Trade; link: string; src: string; noCors: boolean; aspect: number; state: 'ok' | 'loading' | 'error' };
 
 const SHOW_DELAY = 300; // ilk açılış: satırın üzerinde bu kadar durunca (gezinirken açılıp kapanmasın)
 const HIDE_DELAY = 140; // satırlar arası boşluktan geçerken titremesin
 const WARM_MS = 500; // kapandıktan hemen sonra başka satıra gelinirse beklemeden açılır
+const SWAP_WAIT = 140; // yeni grafik bu süre içinde hazır olursa doğrudan o gösterilir (arada "yükleniyor" görünmez)
+const GAP = 8; // satır ile önizleme arası
+const EDGE = 12; // ekran kenarı payı
+const PAD = 6; // çerçevenin iç boşluğu
 const CAPTION_H = 30;
-const GAP = 18;
-const EDGE = 12;
-const DEFAULT_ASPECT = 16 / 9;
+const FRAME = 2; // çerçeve çizgisi (üst + alt)
+const MIN_W = 300;
+const MAX_W = 460;
 const MAX_IMG_H = 300;
+const DEFAULT_ASPECT = 16 / 9;
 
 let current: Peek | null = null;
 const subs = new Set<() => void>();
@@ -41,24 +51,14 @@ const subscribe = (f: () => void) => {
 };
 const getSnapshot = () => current;
 const setPeek = (p: Peek | null) => {
-  if (current === p || (current && p && current.trade === p.trade && current.link === p.link)) return;
+  if (current === p || (current && p && current.trade === p.trade && current.link === p.link && current.anchor === p.anchor)) return;
   current = p;
   subs.forEach((f) => f());
 };
 
-const pointer = { x: 0, y: 0 };
 let showTimer = 0;
 let hideTimer = 0;
 let warmUntil = 0;
-let raf = 0;
-let place: (() => void) | null = null;
-const schedulePlace = () => {
-  if (raf || !place) return;
-  raf = requestAnimationFrame(() => {
-    raf = 0;
-    place?.();
-  });
-};
 
 /** Önizlenebilir grafik linki (kayıtlı görsel, data URL, paylaşım linki ya da düz görsel adresi); yoksa boş */
 const chartLinkOf = (t: Trade): string => {
@@ -69,12 +69,9 @@ const chartLinkOf = (t: Trade): string => {
   return isChartShareLink(url) || isHttpLink(url) ? url : '';
 };
 
-const isMouse = (e: React.PointerEvent) => e.pointerType === 'mouse';
-
 export function peekEnter(trade: Trade, e: React.PointerEvent) {
-  if (!isMouse(e)) return;
-  pointer.x = e.clientX;
-  pointer.y = e.clientY;
+  if (e.pointerType !== 'mouse') return;
+  const anchor = e.currentTarget as HTMLElement;
   window.clearTimeout(hideTimer);
   window.clearTimeout(showTimer);
   const link = chartLinkOf(trade);
@@ -84,20 +81,12 @@ export function peekEnter(trade: Trade, e: React.PointerEvent) {
     setPeek(null);
     return;
   }
-  const next = { trade, link };
+  const next = { trade, link, anchor };
   if (current || Date.now() < warmUntil) {
     setPeek(next);
-    schedulePlace();
     return;
   }
   showTimer = window.setTimeout(() => setPeek(next), SHOW_DELAY);
-}
-
-export function peekMove(e: React.PointerEvent) {
-  if (!isMouse(e)) return;
-  pointer.x = e.clientX;
-  pointer.y = e.clientY;
-  if (current) schedulePlace();
 }
 
 export function peekLeave() {
@@ -119,53 +108,162 @@ export function peekHide() {
 /** Satıra bağlanacak olaylar (masaüstü tablo satırı). Tıklama önizlemeyi kapatır, ardından satırın kendi işi çalışır. */
 export const peekRowProps = (trade: Trade) => ({
   onPointerEnter: (e: React.PointerEvent) => peekEnter(trade, e),
-  onPointerMove: peekMove,
   onPointerLeave: peekLeave,
   onPointerDown: peekHide,
 });
 
+/* ---------- Görsel hazırlığı: adres çözülür, indirilir ve çözümlenir (decode); gösterim ancak sonra ---------- */
+
 const ASPECTS = new Map<string, number>();
+const READY = new Map<string, Ready>();
+const READY_MAX = 150;
 const clampAspect = (a: number) => Math.min(3.2, Math.max(0.9, a));
+const aspectOf = (link: string) => ASPECTS.get(link) ?? DEFAULT_ASPECT;
+
+/** Görseli bellekte hazırlar; en/boy oranını, yüklenemezse null döndürür */
+function decodeImage(src: string, co: 'anonymous' | undefined): Promise<number | null> {
+  return new Promise((resolve) => {
+    const im = new Image();
+    if (co) im.crossOrigin = co;
+    im.referrerPolicy = 'no-referrer';
+    im.decoding = 'async';
+    let done = false;
+    const finish = (v: number | null) => {
+      if (done) return;
+      done = true;
+      resolve(v);
+    };
+    im.onload = () => {
+      const ratio = im.naturalWidth > 0 && im.naturalHeight > 0 ? im.naturalWidth / im.naturalHeight : DEFAULT_ASPECT;
+      if (typeof im.decode === 'function') im.decode().then(() => finish(ratio), () => finish(ratio));
+      else finish(ratio);
+    };
+    im.onerror = () => finish(null);
+    im.src = src;
+  });
+}
+
+/** Önce CORS'lu denenir (PNG indirmede grafik görünsün), olmazsa CORS'suz; sonuç: [oran, CORS'suz mu] */
+async function decodeWithFallback(src: string): Promise<[number, boolean] | null> {
+  const co = chartCrossOrigin(src);
+  const ratio = await decodeImage(src, co);
+  if (ratio !== null) return [ratio, !co];
+  if (!co) return null;
+  markChartNoCors(src);
+  const plain = await decodeImage(src, undefined);
+  return plain === null ? null : [plain, true];
+}
+
+async function prepareChart(link: string): Promise<Ready | null> {
+  const hit = READY.get(link);
+  if (hit) return hit;
+  const src = await resolveChartImage(link);
+  if (!src) return null;
+  let finalSrc = src;
+  let got = await decodeWithFallback(src);
+  if (!got) {
+    // Linkten tahmin edilen adres tutmadıysa sunucuya sorulur (bir kez)
+    const alt = await recoverChartImage(link, src);
+    if (alt) {
+      finalSrc = alt;
+      got = await decodeWithFallback(alt);
+    }
+  }
+  if (!got) return null;
+  const ready = { src: finalSrc, noCors: got[1], aspect: clampAspect(got[0]) };
+  ASPECTS.set(link, ready.aspect);
+  READY.set(link, ready);
+  if (READY.size > READY_MAX) READY.delete(READY.keys().next().value as string);
+  return ready;
+}
+
+/* ---------- Yerleşim ---------- */
+
+type Side = 'above' | 'below';
+
+/**
+ * Önizlemenin yeri: satırın üstü (yer yoksa altı), tablonun sağ kenarına hizalı. İkisine de sığmazsa daha geniş
+ * taraf seçilir ve önizleme o boşluğa sığacak kadar küçülür (satırın üzerine binmez).
+ * Dönen x / y çapa noktasıdır: kartın sağ kenarı ve üstteyken alt, alttayken üst kenarı.
+ */
+function layout(anchor: DOMRect, aspect: number, W: number, H: number) {
+  const height = (w: number) => Math.min(MAX_IMG_H, (w - PAD * 2) / aspect) + PAD * 2 + CAPTION_H + FRAME;
+  let width = Math.min(W - EDGE * 2, Math.max(MIN_W, Math.min(MAX_W, Math.round(anchor.width * 0.42))));
+  // Dar (dikine) görselde kart görselin genişliğine iner: yanlarda boş şerit kalmaz
+  width = Math.max(240, Math.min(width, Math.floor(MAX_IMG_H * aspect + PAD * 2)));
+  const roomAbove = anchor.top - GAP - EDGE;
+  const roomBelow = H - anchor.bottom - GAP - EDGE;
+  const h = height(width);
+  let side: Side = h <= roomAbove ? 'above' : h <= roomBelow ? 'below' : roomAbove >= roomBelow ? 'above' : 'below';
+  const room = side === 'above' ? roomAbove : roomBelow;
+  if (h > room) {
+    const imgH = room - PAD * 2 - CAPTION_H - FRAME;
+    const w = Math.floor(imgH * aspect + PAD * 2);
+    if (w >= 220) width = Math.min(width, w);
+  }
+  const boxH = height(width);
+  const x = Math.max(EDGE + width, Math.min(anchor.right, W - EDGE));
+  let y = side === 'above' ? anchor.top - GAP : anchor.bottom + GAP;
+  // Hiç sığmıyorsa ekranın içinde kalır
+  y = side === 'above' ? Math.max(y, EDGE + boxH) : Math.min(y, H - EDGE - boxH);
+  if (side === 'below' && y < EDGE) {
+    side = 'above';
+    y = Math.min(H - EDGE, EDGE + boxH);
+  }
+  return { width, side, x: Math.round(x), y: Math.round(y) };
+}
+
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' });
+const reducedMotion = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** Önizleme katmanı: uygulamada bir kez çizilir (gövdeye taşınır) */
 export function ChartPeekLayer() {
   const peek = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
-  const boxRef = useRef<HTMLDivElement>(null);
-  const [img, setImg] = useState<{ link: string; src: string; noCors: boolean; state: 'loading' | 'ok' | 'error' } | null>(null);
-  const [aspect, setAspect] = useState(DEFAULT_ASPECT);
-  const [vw, setVw] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280));
+  const pinRef = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  // Gösterilen içerik: yeni grafik hazır olana (ya da kısa bekleme dolana) kadar önceki satırınki kalır
+  const [shown, setShown] = useState<{ cur: View; prev: View | null } | null>(null);
 
+  const trade = peek?.trade;
   const link = peek?.link || '';
-
-  // Görsel adresi: listede üzerine gelinince ön yüklenen grafikle aynı önbellekten
   useEffect(() => {
-    if (!link) return;
+    if (!trade || !link) {
+      setShown(null);
+      return;
+    }
     let alive = true;
-    setAspect(ASPECTS.get(link) ?? DEFAULT_ASPECT);
-    setImg({ link, src: '', noCors: false, state: 'loading' });
-    resolveChartImage(link).then((src) => {
+    const show = (cur: View) =>
+      setShown((s) => {
+        if (s && s.cur.link === cur.link && s.cur.trade === cur.trade && s.cur.state === cur.state && s.cur.src === cur.src) return s;
+        // Önceki görsel, yenisi belirene kadar altta kalır (çapraz geçiş); hareket azaltıldıysa beklemez
+        const prev = s && s.cur.state === 'ok' && s.cur.src !== cur.src && cur.state === 'ok' && !reducedMotion() ? s.cur : null;
+        return { cur, prev };
+      });
+    const fallback = window.setTimeout(() => {
+      if (alive) show({ trade, link, src: '', noCors: false, aspect: aspectOf(link), state: 'loading' });
+    }, SWAP_WAIT);
+    prepareChart(link).then((r) => {
       if (!alive) return;
-      if (!src) setImg({ link, src: '', noCors: false, state: 'error' });
-      else setImg({ link, src, noCors: !chartCrossOrigin(src), state: 'loading' });
+      window.clearTimeout(fallback);
+      show(r ? { trade, link, ...r, state: 'ok' } : { trade, link, src: '', noCors: false, aspect: aspectOf(link), state: 'error' });
     });
     return () => {
       alive = false;
+      window.clearTimeout(fallback);
     };
-  }, [link]);
+  }, [trade, link]);
 
-  // Açıkken: kaydırma, tuş, tıklama, pencere değişimi kapatır; boyut değişince yerleşim yenilenir
+  // Açıkken: kaydırma, tuş, tıklama, pencere değişimi kapatır
   const visible = !!peek;
   useEffect(() => {
     if (!visible) return;
     const hide = () => peekHide();
-    const onResize = () => setVw(window.innerWidth);
     window.addEventListener('scroll', hide, { capture: true, passive: true });
     window.addEventListener('wheel', hide, { passive: true });
     window.addEventListener('keydown', hide);
     window.addEventListener('pointerdown', hide, true);
     window.addEventListener('blur', hide);
-    window.addEventListener('resize', onResize);
+    window.addEventListener('resize', hide);
     document.addEventListener('visibilitychange', hide);
     return () => {
       window.removeEventListener('scroll', hide, { capture: true });
@@ -173,99 +271,85 @@ export function ChartPeekLayer() {
       window.removeEventListener('keydown', hide);
       window.removeEventListener('pointerdown', hide, true);
       window.removeEventListener('blur', hide);
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', hide);
       document.removeEventListener('visibilitychange', hide);
     };
   }, [visible]);
 
-  const width = Math.round(Math.min(440, Math.max(300, vw * 0.26)));
-  const imgH = Math.round(Math.min(MAX_IMG_H, width / aspect));
-  const height = imgH + CAPTION_H;
-
-  // İmlecin sağ altında; ekrana sığmazsa soluna / üstüne geçer, kenarlardan taşmaz
+  // Yerleşim: hedef satıra göre (içerik bir an geride kalsa da kart yeni satıra hemen gider)
+  const aspect = shown?.cur.aspect ?? DEFAULT_ASPECT;
+  const anchor = peek?.anchor ?? null;
+  const open = !!(anchor && shown);
   useLayoutEffect(() => {
-    if (!visible) {
-      place = null;
+    const pin = pinRef.current;
+    const card = cardRef.current;
+    if (!open || !pin || !card || !anchor) return;
+    if (!anchor.isConnected) {
+      peekHide();
       return;
     }
-    place = () => {
-      const el = boxRef.current;
-      if (!el) return;
-      const W = window.innerWidth;
-      const H = window.innerHeight;
-      let left = pointer.x + GAP;
-      if (left + width > W - EDGE) left = pointer.x - GAP - width;
-      left = Math.max(EDGE, Math.min(left, W - width - EDGE));
-      let top = pointer.y + GAP;
-      if (top + height > H - EDGE) top = pointer.y - GAP - height;
-      top = Math.max(EDGE, Math.min(top, H - height - EDGE));
-      el.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
-    };
-    place();
-    return () => {
-      place = null;
-    };
-  }, [visible, width, height]);
+    const rect = anchor.getBoundingClientRect();
+    if (!rect.width && !rect.height) {
+      peekHide();
+      return;
+    }
+    const { width, side, x, y } = layout(rect, aspect, window.innerWidth, window.innerHeight);
+    // İlk açılışta ve taraf değişince kayma olmaz (kart yerinde belirir); satırdan satıra geçişte kısa bir kayma
+    const jump = pin.dataset.ready !== '1' || pin.dataset.side !== side;
+    if (jump) pin.dataset.ready = '0';
+    pin.dataset.side = side;
+    card.style.width = `${width}px`;
+    pin.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    if (jump) {
+      void pin.offsetWidth; // konum uygulanır, geçiş ancak bundan sonraki değişikliklerde çalışır
+      const raf = requestAnimationFrame(() => {
+        if (pinRef.current === pin) pin.dataset.ready = '1';
+      });
+      return () => cancelAnimationFrame(raf);
+    }
+  }, [open, anchor, aspect]);
 
-  if (!peek || typeof document === 'undefined') return null;
-  const t = peek.trade;
-  const shown = img && img.link === link ? img : null;
+  if (!open || !shown || typeof document === 'undefined') return null;
+  const { cur, prev } = shown;
+  const t = cur.trade;
   const date = Number.isFinite(t.createdAt) ? dateFmt.format(nyWallDate(t.createdAt)) : '';
+  const long = t.type === 'LONG';
 
   return createPortal(
-    <div
-      ref={boxRef}
-      aria-hidden="true"
-      className="fixed left-0 top-0 z-[2000] pointer-events-none"
-      style={{ width, transform: 'translate3d(-9999px, -9999px, 0)' }}
-    >
-      <div className="chart-peek-in overflow-hidden rounded-[12px] border border-zinc-800/90 bg-zinc-950 shadow-[0_18px_48px_-14px_rgba(0,0,0,0.8)]">
-        <div className="relative bg-zinc-950" style={{ height: imgH }}>
-          {shown?.src && (
-            <img
-              key={`${shown.src}|${shown.noCors ? 'plain' : 'cors'}`}
-              src={shown.src}
-              alt=""
-              decoding="async"
-              referrerPolicy="no-referrer"
-              crossOrigin={shown.noCors ? undefined : 'anonymous'}
-              className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${shown.state === 'ok' ? 'opacity-100' : 'opacity-0'}`}
-              onLoad={(e) => {
-                const im = e.currentTarget;
-                if (im.naturalWidth > 0 && im.naturalHeight > 0) {
-                  const a = clampAspect(im.naturalWidth / im.naturalHeight);
-                  ASPECTS.set(link, a);
-                  setAspect((prev) => (Math.abs(prev - a) < 0.01 ? prev : a));
-                }
-                setImg((p) => (p && p.link === link ? { ...p, state: 'ok' } : p));
-              }}
-              onError={() => {
-                const failed = shown.src;
-                // Önce CORS'suz denenir (görsel sunucusu CORS başlığı göndermiyorsa), sonra linkten tahmin edilen adres sunucuya sorulur
-                if (!shown.noCors) {
-                  markChartNoCors(failed);
-                  setImg((p) => (p && p.link === link ? { ...p, noCors: true } : p));
-                  return;
-                }
-                recoverChartImage(link, failed).then((alt) => {
-                  setImg((p) => {
-                    if (!p || p.link !== link) return p;
-                    return alt ? { link, src: alt, noCors: !chartCrossOrigin(alt), state: 'loading' } : { ...p, state: 'error' };
-                  });
-                });
-              }}
+    <div ref={pinRef} aria-hidden="true" className="chart-peek fixed left-0 top-0 z-[2000] pointer-events-none" style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}>
+      <div
+        ref={cardRef}
+        className="chart-peek-card absolute right-0 rounded-[14px] bg-bg-card-hover p-1.5 ring-1 ring-white/[0.08] shadow-[0_22px_44px_-14px_rgba(0,0,0,0.85),0_6px_16px_-6px_rgba(0,0,0,0.55)]"
+      >
+        <div className="relative overflow-hidden rounded-[9px] bg-zinc-950" style={{ aspectRatio: String(cur.aspect), maxHeight: MAX_IMG_H }}>
+          {/* Aynı görsel aynı öğede kalır (adrese göre anahtarlı): önceki görsel altta beklerken yeniden yüklenmez */}
+          {(cur.state === 'ok' ? (prev ? [prev, cur] : [cur]) : []).map((v) => (
+            <PeekImage
+              key={v.src}
+              view={v}
+              fadeIn={v === cur}
+              onShown={v === cur ? () => setShown((s) => (s && s.cur === cur && s.prev ? { cur, prev: null } : s)) : undefined}
             />
-          )}
-          {shown?.state !== 'ok' && (
-            <div className="absolute inset-0 flex items-center justify-center bg-zinc-900/40 text-label font-sans text-zinc-500">
-              {shown?.state === 'error' ? 'Grafik yüklenemedi' : 'Grafik yükleniyor…'}
+          ))}
+          {cur.state === 'loading' && (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="peek-pulse h-full w-full bg-zinc-900/70" />
             </div>
           )}
+          {cur.state === 'error' && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-zinc-500">
+              <ImageOff size={18} strokeWidth={1.75} />
+              <span className="text-label font-sans">Grafik yüklenemedi</span>
+            </div>
+          )}
+          {/* İnce iç kenar: görsel çerçeveye oturur */}
+          <div className="pointer-events-none absolute inset-0 rounded-[9px] ring-1 ring-inset ring-white/[0.05]" />
         </div>
-        <div className="flex items-center justify-between gap-2 px-2.5 border-t border-zinc-800/80 bg-zinc-900/60" style={{ height: CAPTION_H }}>
-          <span className="min-w-0 truncate text-label font-sans">
-            <span className="font-bold uppercase text-zinc-200">{t.asset}</span>
-            {date && <span className="text-zinc-500"> · {date}</span>}
+        <div className="flex items-center justify-between gap-3 px-1 pt-1.5" style={{ height: CAPTION_H }}>
+          <span className="flex min-w-0 items-baseline gap-2 truncate font-sans text-label">
+            <span className="font-bold uppercase tracking-wide text-zinc-100">{t.asset}</span>
+            <span className={`font-semibold uppercase tracking-wide ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
+            {date && <span className="text-zinc-500">{date}</span>}
           </span>
           <RBadge rr={t.rr} />
         </div>
@@ -274,3 +358,18 @@ export function ChartPeekLayer() {
     document.body,
   );
 }
+
+/** Hazırlanmış (bellekte çözülmüş) görsel: önbellekten anında çizilir; geçişte yenisi kısa bir solmayla belirir */
+const PeekImage = React.memo(function PeekImage({ view, fadeIn = false, onShown }: { view: View; fadeIn?: boolean; onShown?: () => void }) {
+  return (
+    <img
+      src={view.src}
+      alt=""
+      decoding="sync"
+      referrerPolicy="no-referrer"
+      crossOrigin={view.noCors ? undefined : 'anonymous'}
+      className={`absolute inset-0 h-full w-full object-contain ${fadeIn ? 'peek-img-in' : ''}`}
+      onAnimationEnd={onShown}
+    />
+  );
+});
