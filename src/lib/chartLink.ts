@@ -1,32 +1,18 @@
 import { isImageRef, loadImage } from './imageStore';
 import { authFetch } from './api';
+import { normalizeChartLink, isChartShareLink, isHttpLink, isTradingViewShare, isOpenMarketShare, tvSnapshotUrl } from './chartUrls';
+
+export { normalizeChartLink, isChartShareLink, isHttpLink };
 
 /**
- * Grafik linki yardımcıları — işlem formu önizlemesi ve işlem detayı aynı çözümlemeyi kullanır.
- * TradingView (tradingview.com/x/…) ve OpenMarket (share.openmarket.xyz/… ya da eski k6a.ai/…) paylaşım linkleri birer sayfadır; görsel adresi sunucudaki
- * /api/resolve-tv ile (sayfanın og:image etiketinden) bulunur.
+ * Grafik linki yardımcıları — işlem formu önizlemesi, işlem detayı ve listedeki önizleme aynı çözümlemeyi kullanır.
+ * TradingView görsel adresi linkten doğrudan çıkar (sunucu gerekmez; ilk açılışta, sunucu uykudayken de hemen yüklenir).
+ * OpenMarket görseli sunucudaki /api/chart-image ile alınır (o da olmazsa /api/resolve-tv sayfanın og:image etiketini bulur).
  */
 
-/** Yapıştırılan metni temizler: boşluklar atılır, şemasız "www.…" / "tradingview.com/…" https ile tamamlanır */
-export function normalizeChartLink(raw: string): string {
-  const v = (raw || '').trim();
-  if (!v) return '';
-  if (/^https?:\/\//i.test(v) || v.startsWith('data:image')) return v;
-  if (/^(www\.)?[a-z0-9-]+(\.[a-z0-9-]+)+\//i.test(v)) return `https://${v}`;
-  return v;
-}
-
-const isTradingViewShare = (url: string) => /tradingview\.com\/x\//i.test(url);
-// OpenMarket: eski kısa link k6a.ai/<kimlik>, yeni paylaşım linki share.openmarket.xyz/<kimlik>
-const isOpenMarketShare = (url: string) =>
-  /^https?:\/\/(www\.)?k6a\.ai\/[^\s/?#]+/i.test(url) || /^https?:\/\/share\.openmarket\.xyz\/[^\s/?#]+/i.test(url);
-
-/** Sayfa olarak paylaşılan, görseli sunucuda çözülen grafik linki mi (TradingView / OpenMarket) */
-export const isChartShareLink = (url: string) => isTradingViewShare(url) || isOpenMarketShare(url);
-
-export const isHttpLink = (url: string) => /^https?:\/\/[^\s]+\.[^\s]+/i.test(url);
-
 const cache = new Map<string, Promise<string>>();
+/** Adresi linkten tahmin edilmiş (sunucuya doğrulatılmamış) TradingView linkleri: görsel açılmazsa bir kez sunucuya sorulur */
+const guessed = new Set<string>();
 
 /* ---- Kalıcı önbellek: paylaşım linki → doğrudan görsel adresi (TradingView). Sayfa yenilense de çözümleme beklenmez. ---- */
 const URL_CACHE_KEY = 'tj_chart_url_cache_v1';
@@ -121,11 +107,13 @@ export function resolveChartImage(url: string): Promise<string> {
   if (isImageRef(url)) return loadImage(url).then((v) => v || '');
   if (!isChartShareLink(url)) return Promise.resolve(url);
   let p = cache.get(url);
-  if (!p && !isOpenMarketShare(url)) {
-    // Daha önce çözülmüş TradingView linki: sunucuya gitmeden doğrudan görsel adresi
+  if (!p && isTradingViewShare(url)) {
+    // TradingView: sunucunun daha önce doğruladığı adres, yoksa linkten çıkan adres — ikisinde de sunucu beklenmez
     const known = readUrlCache()[url];
-    if (known) {
-      p = Promise.resolve(known);
+    const fast = known || tvSnapshotUrl(url);
+    if (fast) {
+      if (!known) guessed.add(url);
+      p = Promise.resolve(fast);
       cache.set(url, p);
     }
   }
@@ -139,6 +127,21 @@ export function resolveChartImage(url: string): Promise<string> {
     });
     cache.set(url, p);
   }
+  return p;
+}
+
+/**
+ * Görsel yüklenemedi (her iki CORS kipinde de). Adres linkten tahmin edildiyse asıl adres bir kez sunucuya sorulur:
+ * farklı bir adres bulunursa o döner (ve kalıcı önbelleğe yazılır), bulunmazsa null — çağıran hata gösterir.
+ * Bağlantı, çözümlemede kullanılan link metniyle aynı verilmelidir.
+ */
+export function recoverChartImage(link: string, failedSrc: string): Promise<string | null> {
+  if (!guessed.has(link)) return Promise.resolve(null);
+  guessed.delete(link);
+  const p = resolveViaPage(link)
+    .then((img) => (img && img !== failedSrc && img !== link ? img : null))
+    .catch(() => null);
+  cache.set(link, p.then((v) => v || failedSrc));
   return p;
 }
 

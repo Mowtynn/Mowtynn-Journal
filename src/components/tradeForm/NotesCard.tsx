@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { X, FileText, Image as ImageIcon, ExternalLink, Check } from "lucide-react";
 import { SetState, Titles } from './shared';
-import { isHttpLink, normalizeChartLink, resolveChartImage } from '../../lib/chartLink';
+import { isHttpLink, normalizeChartLink, resolveChartImage, recoverChartImage } from '../../lib/chartLink';
 import { isImageRef } from '../../lib/imageStore';
 
 /*
@@ -163,7 +163,13 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
                   referrerPolicy="no-referrer"
                   className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-200 ${preview.state === "ok" ? "opacity-100" : "opacity-0"}`}
                   onLoad={() => setPreview((p) => (p ? { ...p, state: "ok" } : p))}
-                  onError={() => setPreview((p) => (p ? { ...p, state: "error" } : p))}
+                  onError={() => {
+                    // Linkten tahmin edilen TradingView adresi açılmadıysa asıl adres bir kez sunucuya sorulur
+                    const failed = preview?.src || "";
+                    recoverChartImage(link, failed).then((alt) =>
+                      setPreview((p) => (p && p.src === failed ? (alt ? { src: alt, state: "loading" } : { ...p, state: "error" }) : p)),
+                    );
+                  }}
                 />
               </a>
             )}

@@ -28,6 +28,7 @@ import { useLocalStorageState } from "./hooks/useLocalStorageState";
 import { useAppStore } from "./store/useAppStore";
 import StatsDashboard from "./components/StatsDashboard";
 import TradeList from "./components/TradeList";
+import { ChartPeekLayer } from "./components/tradeList/ChartPeek";
 import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
 import { WeeklyFocusBar } from "./components/dashboard/WeeklyFocusBar";
 import { PaneLoader } from "./components/common/Deferred";
@@ -1348,6 +1349,8 @@ export default function App() {
     <AllTradesContext.Provider value={trades}>
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-blue-400/30 selection:text-white">
       <AppToaster />
+      {/* İşlem listelerinde satırın üzerine gelince grafik önizlemesi (masaüstü) */}
+      <ChartPeekLayer />
       <AppHeader
         onHome={goHome}
         activeAccountCategory={activeAccountCategory}

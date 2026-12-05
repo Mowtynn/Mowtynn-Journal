@@ -10,6 +10,7 @@ import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
 import { PrintReportModal } from "./PrintReportModal";
 import { TradeMobileCard } from "./tradeList/TradeMobileCard";
+import { peekRowProps, peekHide } from "./tradeList/ChartPeek";
 import TradeDetailModal from "./TradeDetailModal";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
@@ -75,6 +76,10 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
   }, [isOpen, trades, title, icon]);
 
   useBodyScrollLock(isOpen);
+  // Pencere kapanınca (satırlar giderken) açık kalmış grafik önizlemesi de kapanır
+  useEffect(() => {
+    if (!isOpen) peekHide();
+  }, [isOpen]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -394,7 +399,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                               <TradeMobileCard trade={t} onOpen={setSelectedTrade} />
                             </td>
                           </tr>
-                          <tr onClick={() => setSelectedTrade(t)} className="group cursor-pointer select-none hidden sm:table-row align-middle">
+                          <tr onClick={() => setSelectedTrade(t)} {...peekRowProps(t)} className="group cursor-pointer select-none hidden sm:table-row align-middle">
                             <td className="sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 py-1 px-2 align-middle px-3 rounded-l-xl border-l w-[17%] min-w-[120px] text-zinc-400 group-hover:text-zinc-100">
                               <div>
                                 <span className="text-white font-black text-sm tracking-wide leading-none">{t.asset}</span>

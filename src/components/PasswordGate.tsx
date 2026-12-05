@@ -3,6 +3,7 @@ import { smartUpper } from '../constants/constants';
 import React, { useState, useEffect } from 'react';
 import { Lock, ArrowRight, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
+import { gateStart, type GateStart } from '../lib/siteToken';
 
 interface PasswordGateProps {
   children: React.ReactNode;
@@ -32,11 +33,19 @@ const ATTEMPTS_KEY = 'tj_app_attempts';
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_DURATION_MS = 60000; // 1 minute
 
-// Eager token verification at parse time
+/**
+ * Açılış kararı sayfa yüklenirken verilir (kayıtlı jetonun içindeki bitiş zamanına göre):
+ * - open: süresi dolmamış jeton → uygulama ilk karede açılır, sunucu doğrulaması arka planda sürer (uyuyan sunucu beklenmez)
+ * - login: jeton yok ya da süresi dolmuş → giriş ekranı hemen açılır (süresi dolmuş jeton sunucuya sorulmadan atılır)
+ * - verify: jeton biçimi tanınmıyor (eski sürüm) → ekran sunucunun kararını bekler
+ */
 const isBrowser = typeof window !== 'undefined';
-const tokenToVerify = isBrowser 
-  ? (ls.getItem(STORAGE_KEY) || ss.getItem(STORAGE_KEY)) 
-  : null;
+const storedToken = isBrowser ? (ls.getItem(STORAGE_KEY) || ss.getItem(STORAGE_KEY)) : null;
+const START: GateStart = isBrowser ? gateStart(storedToken, Date.now()) : 'login';
+if (storedToken && START === 'login') {
+  ls.removeItem(STORAGE_KEY);
+  ss.removeItem(STORAGE_KEY);
+}
 
 /**
  * valid: sunucu onayladı · invalid: sunucu açıkça reddetti (süresi dolmuş / parola değişmiş) ·
@@ -46,13 +55,14 @@ const tokenToVerify = isBrowser
 type TokenState = 'valid' | 'invalid' | 'unknown';
 let initialAuthPromise: Promise<TokenState> | null = null;
 
-if (tokenToVerify) {
+if (storedToken && START !== 'login') {
+  // Arka plan doğrulaması ekranı bekletmediği için uyuyan sunucunun açılmasını bekleyebilir; eski jetonda ekran beklediğinden kısa
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 8000);
+  const timer = setTimeout(() => controller.abort(), START === 'open' ? 60000 : 8000);
   initialAuthPromise = fetch('/api/verify-token', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ token: tokenToVerify }),
+    body: JSON.stringify({ token: storedToken }),
     signal: controller.signal,
   })
     .then(async (res): Promise<TokenState> => {
@@ -65,8 +75,10 @@ if (tokenToVerify) {
 }
 
 export function PasswordGate({ children }: PasswordGateProps) {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isChecking, setIsChecking] = useState(true);
+  const [isAuthenticated, setIsAuthenticated] = useState(START === 'open');
+  const [isChecking, setIsChecking] = useState(START === 'verify');
+  // Açıkken sunucu jetonu reddederse giriş ekranında gösterilen açıklama
+  const [notice, setNotice] = useState('');
   
   const [input, setInput] = useState('');
   const [error, setError] = useState(false);
@@ -79,48 +91,49 @@ export function PasswordGate({ children }: PasswordGateProps) {
   const [remainingTime, setRemainingTime] = useState(0);
 
   useEffect(() => {
-    const initGate = async () => {
-      ls.removeItem('tj_app_access_granted');
-      ss.removeItem('tj_app_access_granted');
-      ls.removeItem('tj_access_token_v2');
-      ss.removeItem('tj_access_token_v2');
+    let alive = true;
+    ls.removeItem('tj_app_access_granted');
+    ss.removeItem('tj_app_access_granted');
+    ls.removeItem('tj_access_token_v2');
+    ss.removeItem('tj_access_token_v2');
 
-      if (initialAuthPromise) {
-        const state = await initialAuthPromise;
-        if (state === 'valid' || state === 'unknown') {
-          setIsAuthenticated(true);
-          setIsChecking(false);
-          return;
-        } else {
+    const storedLockout = parseInt(ls.getItem(LOCKOUT_KEY) || '0', 10);
+    const storedAttempts = parseInt(ls.getItem(ATTEMPTS_KEY) || '0', 10);
+    if (storedLockout > Date.now()) {
+      setLockoutTime(storedLockout);
+      setRemainingTime(Math.ceil((storedLockout - Date.now()) / 1000));
+      setAttempts(MAX_ATTEMPTS);
+    } else {
+      setAttempts(storedAttempts);
+      if (storedLockout > 0) {
+        ls.removeItem(LOCKOUT_KEY);
+        ls.setItem(ATTEMPTS_KEY, '0');
+        setAttempts(0);
+      }
+    }
+
+    if (initialAuthPromise) {
+      initialAuthPromise.then((state) => {
+        if (!alive) return;
+        if (state === 'invalid') {
+          // Sunucu jetonu açıkça reddetti (parola ya da anahtar değişti): uygulama kapanır, şifre yeniden istenir
           ls.removeItem(STORAGE_KEY);
           ss.removeItem(STORAGE_KEY);
+          memoryToken = '';
+          setNotice('Oturumun sona erdi. Devam etmek için şifreni yeniden gir.');
+          setIsAuthenticated(false);
+        } else {
+          setIsAuthenticated(true);
         }
-      } else {
-        // WARM-UP PING: Wake up the serverless function immediately when the gate mounts 
-        // if the user needs to login. This eliminates the cold-start delay when they submit.
-        fetch('/api/health').catch(() => {});
-      }
-
-      const storedLockout = parseInt(ls.getItem(LOCKOUT_KEY) || '0', 10);
-      const storedAttempts = parseInt(ls.getItem(ATTEMPTS_KEY) || '0', 10);
-      
-      if (storedLockout > Date.now()) {
-        setLockoutTime(storedLockout);
-        setRemainingTime(Math.ceil((storedLockout - Date.now()) / 1000));
-        setAttempts(MAX_ATTEMPTS);
-      } else {
-        setAttempts(storedAttempts);
-        if (storedLockout > 0) {
-          ls.removeItem(LOCKOUT_KEY);
-          ls.setItem(ATTEMPTS_KEY, '0');
-          setAttempts(0);
-        }
-      }
-
-      setIsChecking(false);
+        setIsChecking(false);
+      });
+    } else {
+      // Giriş gerekiyor: sunucu şimdiden uyandırılır, şifre gönderilince beklenmez
+      fetch('/api/health').catch(() => {});
+    }
+    return () => {
+      alive = false;
     };
-
-    initGate();
   }, []);
 
   useEffect(() => {
@@ -173,6 +186,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
         
         ls.removeItem(ATTEMPTS_KEY);
         ls.removeItem(LOCKOUT_KEY);
+        setNotice('');
         setIsAuthenticated(true);
         setError(false);
       } else if (response.status !== 401) {
@@ -210,8 +224,8 @@ export function PasswordGate({ children }: PasswordGateProps) {
   if (isChecking) {
     return (
       <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center">
-        <Loader2 className="w-8 h-8 text-blue-500 animate-spin mb-4" />
-        <span className="text-zinc-500 text-sm animate-pulse">Güvenlik kontrol ediliyor...</span>
+        <Loader2 className="w-6 h-6 text-zinc-500 animate-spin mb-3" />
+        <span className="text-zinc-500 text-sm">Giriş doğrulanıyor…</span>
       </div>
     );
   }
@@ -243,6 +257,11 @@ export function PasswordGate({ children }: PasswordGateProps) {
 
         <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl shadow-2xl overflow-hidden relative">
           <div className="p-5">
+            {notice && (
+              <p role="status" className="mb-4 px-1 text-label leading-snug text-zinc-400 font-sans">
+                {notice}
+              </p>
+            )}
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="space-y-4">
                 <div>

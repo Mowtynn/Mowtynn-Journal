@@ -12,7 +12,7 @@ import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, getTradeAccountName } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
-import { isChartShareLink, resolveChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
+import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import {
   X, Edit3, Trash2, Calendar, Clock, Maximize2,
   Compass, TrendingUp, Globe, Timer, Layers, Scale, ArrowUpRight, ArrowDownRight,
@@ -123,10 +123,13 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const goNext = React.useCallback(() => { if (nextTrade && onNavigate) { navDirRef.current = 1; onNavigate(nextTrade); } }, [nextTrade, onNavigate]);
 
   const [imgAspect, setImgAspect] = useState<number | null>(null);
+  // Görseli gösterilen link: geç gelen kurtarma sonucu başka işleme geçildiyse uygulanmaz
+  const shotRef = useRef('');
   React.useEffect(() => {
     setImageError(false);
     setNoCors(false);
     const screenshot = trade?.screenshot || (!trade ? displayedTrade?.screenshot : undefined);
+    shotRef.current = screenshot || '';
     setImgAspect(screenshot ? ASPECT_CACHE.get(screenshot) ?? null : null);
     if (!screenshot) {
       setResolvedImageUrl(null);
@@ -738,6 +741,18 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             }}
                             onError={() => {
                               if (!noCors) { if (resolvedImageUrl) markChartNoCors(resolvedImageUrl); setNoCors(true); return; }
+                              // Linkten tahmin edilen TradingView adresi açılmadıysa asıl adres bir kez sunucuya sorulur
+                              const shot = shotRef.current;
+                              const failed = resolvedImageUrl;
+                              if (shot && failed) {
+                                recoverChartImage(shot, failed).then((alt) => {
+                                  if (shotRef.current !== shot) return;
+                                  if (alt) { setNoCors(!chartCrossOrigin(alt)); setResolvedImageUrl(alt); return; }
+                                  setImageError(true);
+                                  setIsImageLoading(false);
+                                });
+                                return;
+                              }
                               setImageError(true);
                               setIsImageLoading(false);
                             }}
