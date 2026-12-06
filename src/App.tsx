@@ -40,6 +40,7 @@ import { UndoBar } from "./components/common/UndoBar";
 import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { DateLimitNote } from "./components/app/DateLimitNote";
 import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
+import { AtaturkQuote } from "./components/app/AtaturkQuote";
 import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
@@ -1467,6 +1468,7 @@ export default function App() {
 
       <main className="w-full">
         <MainTabs current={currentTab} onChange={handleTabChange} />
+        <AtaturkQuote className="xl:hidden max-w-6xl mx-auto px-4 pt-1.5 -mb-1" />
 
         <div className="max-w-6xl mx-auto px-4 py-3 space-y-3.5 flex flex-col w-full">
           {isLoading ? (

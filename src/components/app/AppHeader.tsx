@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, Type, User as UserIcon, X } from 'lucide-react';
+import { AtaturkQuote } from './AtaturkQuote';
 import { getReadingSize, setReadingSize, type ReadingSize } from '../../lib/readingSize';
 import type { User } from 'firebase/auth';
 import type { AccountCategory } from '../../types';
@@ -130,6 +131,9 @@ export const AppHeader = React.memo(function AppHeader({
             </div>
           </div>
         </div>
+
+        {/* Geniş ekranda başlığın ortasında; dar ekranda sekmelerin altında (App) */}
+        <AtaturkQuote className="hidden xl:block flex-1 min-w-0 px-6 text-center text-balance" />
 
         <div className="flex items-center justify-end min-w-0 select-none gap-1.5 ml-auto z-10">
           <PWAInstallButton className="hidden sm:flex" />
