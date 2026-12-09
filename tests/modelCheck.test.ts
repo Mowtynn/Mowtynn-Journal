@@ -64,7 +64,7 @@ test('Liste göçü: eski varsayılanlar gider, kullanıcının ekledikleri kal�
   );
   assert.deepEqual(
     migrateStrategyList('levels', ['Asia H/L', 'PDH/PDL', 'PWH/PWL', 'PMH/PML', 'CRT 01:00', 'CRT 05:00'], false),
-    ['Asia H/L', 'PDH/PDL', 'PWH/PWL', 'PMH/PML', 'CRT'],
+    ['Asia H/L', 'PDH/PDL', 'PWH/PWL', 'PMH/PML', 'CRT', 'FVG'],
   );
 });
 
@@ -101,4 +101,9 @@ test('Target: Seviye listesiyle aynı adlandırma; Model Kontrolü sorusu ve bul
   ]);
   const q = qs.find((x) => x.id === 'target')!;
   assert.deepEqual(q.rows.map((r) => r.label), ['Asia H/L', 'CRT']);
+});
+
+test('Seviye listesine FVG bir kez eklenir; kullanıcının sırası korunur', () => {
+  assert.deepEqual(migrateStrategyList('levels', ['PDH/PDL', 'Asia H/L', 'CRT 01:00'], false, true), ['PDH/PDL', 'Asia H/L', 'CRT', 'FVG']);
+  assert.equal(migrateStrategyList('levels', ['Asia H/L', 'FVG'], false, true), null);
 });

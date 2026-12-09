@@ -17,15 +17,16 @@ import {
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
 export const STRATEGY_LISTS_FLAG = 'tj_strategy_lists_v1';
 export const STRATEGY_LISTS_CLOUD_FLAG = 'tj_strategy_lists_v1_cloud';
-// v3: No Gap → SMT Sweep (yeniden adlandırma idempotent; v2'yi almış cihaz/bulut da bir kez daha geçer)
-export const LIST_RENAMES_FLAG = 'tj_strategy_lists_v3';
-export const LIST_RENAMES_CLOUD_FLAG = 'tj_strategy_lists_v3_cloud';
+// v3: No Gap → SMT Sweep; v4: Seviye listesine FVG (yeniden adlandırma idempotent; önceki sürümü almış cihaz/bulut bir kez daha geçer)
+export const LIST_RENAMES_FLAG = 'tj_strategy_lists_v4';
+export const LIST_RENAMES_CLOUD_FLAG = 'tj_strategy_lists_v4_cloud';
 
 const PLAN: Record<string, { next: readonly string[]; legacy: readonly string[] }> = {
   poiTimeframes: { next: DEFAULT_POI_TIMEFRAMES, legacy: LEGACY_POI_TIMEFRAMES },
   premiumDiscounts: { next: DEFAULT_PREMIUM_DISCOUNTS, legacy: LEGACY_PREMIUM_DISCOUNTS },
 };
-const ENSURE: Record<string, readonly string[]> = {};
+// v4: Seviye / Target listesine FVG (kullanıcı sonra silerse geri gelmez: bayrak bir kez)
+const ENSURE: Record<string, readonly string[]> = { levels: ['FVG'] };
 const RENAMES: Record<string, Record<string, string>> = {
   poiTimeframes: VALUE_RENAMES.poiTimeframe,
   premiumDiscounts: VALUE_RENAMES.confirmation,

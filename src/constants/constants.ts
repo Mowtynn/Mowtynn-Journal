@@ -46,8 +46,11 @@ export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / O
  */
 export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
-/** Seviye: alınan likidite (tek seçim). Tanımlamalar'dan değiştirilir. */
-export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT"];
+/**
+ * Seviye: işlemin dayandığı seviye (tek seçim): reversal'da alınan likidite, continuation'da akışı başlatan FVG olabilir.
+ * Target seçenekleri de bu listedir (FVG: yakında likidite yokken fiyatın sürüldüğü HTF FVG). Tanımlamalar'dan değiştirilir.
+ */
+export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG"];
 
 /**
  * Girdi değerlerinin yeni adları (Aralık 2026): girdiler İngilizce; CRT mumları tek "CRT".
