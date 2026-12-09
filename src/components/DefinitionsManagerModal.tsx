@@ -242,11 +242,11 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
   const tabs: { id: TabType; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; list: string[]; persist: (list: string[]) => void; defaultList: string[]; fixed?: boolean; special?: boolean }[] = [
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
-    { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
+    { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
+    { id: 'poiTimeframes', label: definitionTitles.poiTimeframes || DEFAULT_DEFINITION_TITLES.poiTimeframes || "POI Timeframe", icon: Timer, list: poiTimeframes, persist: persistPoiTimeframes, defaultList: DEFAULT_POI_TIMEFRAMES },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     { id: 'premiumDiscounts', label: definitionTitles.premiumDiscounts || DEFAULT_DEFINITION_TITLES.premiumDiscounts || "Confirmations", icon: Layers, list: premiumDiscounts, persist: persistPremiumDiscounts, defaultList: DEFAULT_PREMIUM_DISCOUNTS },
-    { id: 'poiTimeframes', label: definitionTitles.poiTimeframes || DEFAULT_DEFINITION_TITLES.poiTimeframes || "POI Timeframe", icon: Timer, list: poiTimeframes, persist: persistPoiTimeframes, defaultList: DEFAULT_POI_TIMEFRAMES },
     // Listesi olmayan form alanlarının (Yön, Stop, R:R, Notlar...) başlıkları
     { id: 'formLabels', label: 'Form Başlıkları', icon: Type, list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
     { id: 'requiredFields', label: 'Zorunlu Alanlar', icon: Type, list: [], persist: () => {}, defaultList: [], special: true },

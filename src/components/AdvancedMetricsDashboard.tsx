@@ -1,5 +1,5 @@
 import { EASE, POPOVER, PANE } from '../lib/motion';
-import { smartUpper, caseInsensitiveMatch } from '../constants/constants';
+import { smartUpper, caseInsensitiveMatch, keepCase } from '../constants/constants';
 import { FilterChip, FILTER_INPUT, FILTER_LABEL } from './filters/FilterControls';
 import React, { Suspense, useCallback, useMemo, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
@@ -348,16 +348,21 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         </div>
       </div>
 
-      {/* Kurulum girdileri: Confirmations ve İşlem Tipi kendi bandında (zaman kırılımlarının altında, iki sütun) */}
-      {(breakdowns.confirmations.length > 0 || breakdowns.trendTypes.length > 0) && (
+      {/* Kurulum girdileri formdaki sırayla: İşlem Tipi · Seviye, altında Confirmations (zaman kırılımlarının altında, iki sütun) */}
+      {(breakdowns.trendTypes.length > 0 || breakdowns.levels.length > 0) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80">
+          <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
+          <RankingPanel icon={<ListChecks size={12} />} title="Seviye" desc="Alınan likidite seviyesi başına net R." rows={breakdowns.levels} />
+        </div>
+      )}
+      {breakdowns.confirmations.length > 0 && (
+        <div className="border-t border-zinc-800/80">
           <RankingPanel
             icon={<ListChecks size={12} />}
             title="Confirmations"
             desc="Etiket başına net R; bir işlem her etiketine bir kez sayılır."
             rows={breakdowns.confirmations}
           />
-          <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
         </div>
       )}
 
@@ -681,7 +686,7 @@ function RankingPanel({ icon, title, desc, rows }: { icon: React.ReactNode; titl
           {rows.slice(0, 5).map((r) => (
             <li key={r.label} className="min-w-0">
               <div className="flex items-baseline justify-between gap-2 text-label">
-                <span className="font-bold text-zinc-200 uppercase tracking-wide truncate">{r.label}</span>
+                <span lang="en" className={`font-bold text-zinc-200 ${keepCase(r.label) ? "" : "uppercase"} tracking-wide truncate`}>{r.label}</span>
                 <span className={`font-bold tabular-nums shrink-0 ${tone(r.rr)}`}>{formatR(r.rr)}</span>
               </div>
               <div className="flex items-center gap-2 mt-0.5">

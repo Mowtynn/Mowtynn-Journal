@@ -7,10 +7,10 @@ import { tradeConfirmations } from './tradeModel';
  * Session zorunlu değildir: POI Sweep saatinden otomatik gelir (formda değiştirilebilir).
  */
 export const REQUIRABLE_FIELDS = [
-  { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
-  { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
-  { id: 'poiTimeframe', label: 'POI Timeframe', missing: (t: Partial<Trade>) => !t.poiTimeframe },
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
+  { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
+  { id: 'poiTimeframe', label: 'POI Timeframe', missing: (t: Partial<Trade>) => !t.poiTimeframe },
+  { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
   { id: 'premiumDiscount', label: 'Confirmations', missing: (t: Partial<Trade>) => tradeConfirmations(t).length === 0 },
 ] as const;
 
@@ -21,7 +21,7 @@ export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
  * Asia Range ve Confirmations isteğe bağlı.
  */
 export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = [
-  'level', 'poiTimeframe', 'sweepTime', 'trend',
+  'trend', 'level', 'poiTimeframe', 'sweepTime',
 ];
 /** Eski varsayılanlar: bunlardan biri kayıtlıysa bir kez yeni varsayılana geçilir (kullanıcının özel seçimi korunur) */
 const LEGACY_DEFAULTS: string[][] = [

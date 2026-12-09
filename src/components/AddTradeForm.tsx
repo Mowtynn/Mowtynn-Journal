@@ -176,11 +176,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
     const a = asset.trim();
     if (!a && r === null) return null;
     const trail: { text: string; cls?: string }[] = [];
-    // Kurulum akışıyla aynı sıra: Seviye › POI › İşlem Tipi › Confirmations
+    // Kurulum akışıyla aynı sıra: İşlem Tipi › Seviye › POI › Confirmations
+    if (selectedTrend) trail.push({ text: selectedTrend });
     if (level) trail.push({ text: level });
     const poi = [poiTimeframe, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     if (poi) trail.push({ text: poi });
-    if (selectedTrend) trail.push({ text: selectedTrend });
     if (selectedConfirmations.length) trail.push({ text: selectedConfirmations.length === 1 ? selectedConfirmations[0] : `${selectedConfirmations.length} confirmation` });
     return {
       asset: a,
@@ -473,7 +473,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
           {!isQuick && (
             <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
               <SetupChips
-                className="order-3 shrink-0"
+                className="order-3 shrink-0 lg:flex-1"
                 titles={titles}
                 trendTypes={trendTypes}
                 selectedTrend={selectedTrend}

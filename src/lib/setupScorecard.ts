@@ -41,7 +41,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
   { id: 'sweepHour1h', label: 'POI Sweep Saati (NY, 1 saat)' },
   { id: 'sweepHour', label: 'POI Sweep Saati (NY, 30 dk)' },
   { id: 'level', label: 'Seviye' },
-  { id: 'poiZone', label: 'POI Bölgesi (4H+ / 1H(inFVG) / 1H / No Gap)' },
+  { id: 'poiZone', label: 'POI Bölgesi' },
   { id: 'poiTimeframe', label: 'POI Timeframe' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
   { id: 'prevTrade', label: 'Gün İçi Önceki İşlem' },

@@ -647,6 +647,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <FlowProgress steps={steps} />
                         </div>
                         <dl className="flex flex-col -my-1">
+                          <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
+                            <SpecValue>{currentTrade.trend}</SpecValue>
+                          </SpecRow>
                           <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={!currentTrade.level}>
                             <SpecValue>{currentTrade.level}</SpecValue>
                           </SpecRow>
@@ -660,9 +663,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           </SpecRow>
                           <SpecRow icon={Globe} label={T(definitionTitles.sessions, "SESSION")} empty={!currentTrade.session}>
                             <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-blue-300">{currentTrade.session}</span>
-                          </SpecRow>
-                          <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
-                            <SpecValue>{currentTrade.trend}</SpecValue>
                           </SpecRow>
                           {/* Confirmations tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
                           <SpecRow

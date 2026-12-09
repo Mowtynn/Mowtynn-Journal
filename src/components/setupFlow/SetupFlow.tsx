@@ -5,7 +5,7 @@ import { Check } from "lucide-react";
  * Kurulum akışı — işlem ekleme formu ile işlem detayının ortak dili.
  *
  * Kurulum girdileri bir kurulumun gerçek zaman sırasıyla, dikey bir ray üzerinde adım adım dizilir:
- *   1. Seviye (alınan likidite)  →  2. POI (Tynn bölgesi · sweep saati · session)  →  3. İşlem Tipi
+ *   1. İşlem Tipi  →  2. Seviye (alınan likidite)  →  3. POI (Tynn bölgesi · sweep saati · session)
  *   ardından isteğe bağlı ek bilgi: Confirmations · Asia Range
  * Adım tamamlanınca düğümü mavi bir onay işaretine döner ve ray bir sonraki adıma doğru ışır: formda neyin eksik kaldığı,
  * detayda kurulumun nasıl geliştiği tek bakışta okunur.
@@ -79,7 +79,7 @@ export function FlowProgress({ steps }: { steps: boolean[] }) {
 
 /**
  * Kurulumun üç adımının tamamlanma durumu (form ve detay aynı kuralı kullanır):
- * 1. Seviye (alınan likidite) → 2. POI (Tynn bölgesi + sweep saati) → 3. İşlem Tipi.
+ * 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi + sweep saati).
  * Confirmations ve Asia Range isteğe bağlı ek bilgidir; adım sayılmaz (boş kalması kurulumu eksik göstermez).
  */
 export function flowSteps(v: {
@@ -88,5 +88,5 @@ export function flowSteps(v: {
   poiTimeframe?: string | null;
   trend?: string | null;
 }): boolean[] {
-  return [!!v.level, !!v.sweepTime && !!v.poiTimeframe, !!v.trend];
+  return [!!v.trend, !!v.level, !!v.sweepTime && !!v.poiTimeframe];
 }

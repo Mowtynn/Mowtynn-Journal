@@ -1,12 +1,12 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 import { X, FileText, Image as ImageIcon, ExternalLink, Check } from "lucide-react";
 import { SetState, Titles } from './shared';
-import { isHttpLink, normalizeChartLink, resolveChartImage, recoverChartImage } from '../../lib/chartLink';
+import { isHttpLink, normalizeChartLink } from '../../lib/chartLink';
 import { isImageRef } from '../../lib/imageStore';
 
 /*
  * Analiz notları ve grafik bağlantısı iki ayrı kart: iki eşit sütun aynı hizada biter.
- * - ChartLinkCard: grafik linki + önizleme (sağ sütunda Kurulum'un altında; link gelince kalan yüksekliği doldurur)
+ * - ChartLinkCard: grafik linki (sağ sütunda Kurulum'un altında; önizleme yok, boyutu sabit)
  * - NotesCard: notlar metni (sol sütunda Sonuç'un altında, kalan yüksekliği doldurur)
  */
 
@@ -56,32 +56,14 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
   // Eski kayıtlardaki gömülü / kayıtlı görsel: kutuda ham veri yerine açıklama gösterilir; link yapıştırınca yerini alır
   const embedded = link.startsWith("data:image") || isImageRef(link);
   const valid = isHttpLink(link) || embedded;
-  // Önizleme: grafik paylaşım linki (TradingView, OpenMarket) görsele çözülür; yazarken her tuşta istek atılmasın diye kısa gecikme
-  const [preview, setPreview] = useState<{ src: string; state: "loading" | "ok" | "error" } | null>(null);
-  useEffect(() => {
-    if (!valid) {
-      setPreview(null);
-      return;
-    }
-    let alive = true;
-    setPreview({ src: "", state: "loading" });
-    const timer = window.setTimeout(() => {
-      resolveChartImage(link).then((src) => alive && setPreview({ src, state: "loading" }));
-    }, 250);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [link, valid]);
-
   const commit = (raw: string) => {
     const v = normalizeChartLink(raw);
     setScreenshot(v ? v : null);
   };
 
   return (
-    // Link yokken kart yalnızca giriş kutusu kadar; link gelince önizleme sütunun kalan yüksekliğini doldurur
-    <div className={`${link ? cardCls : cardCls.replace(" lg:flex-1 lg:min-h-0", "")} ${className}`}>
+    // Kart her zaman aynı boyda (giriş kutusu + tek satır): link eklenince pencere büyümez
+    <div className={`${cardCls.replace(" lg:flex-1 lg:min-h-0", "")} ${className}`}>
       <div className="flex items-center justify-between shrink-0 pb-2.5 border-b border-zinc-800/60">
         <div className="flex items-center gap-2">
           <ImageIcon size={14} className="text-zinc-400" />
@@ -144,46 +126,18 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
         Önizleme kartın KALAN yüksekliğine sığar: görsel mutlak konumlu olduğundan boyutu yerleşimi büyütmez,
         link yapıştırınca form uzayıp kaydırma çıkmaz. Görsel orantısı korunarak tamamı gösterilir.
       */}
-      {!link ? (
-        <p className="text-label text-zinc-500 font-sans -mt-1">
-          Linki formun herhangi bir yerine yapıştırabilirsin <kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Ctrl</kbd>+<kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">V</kbd>
-        </p>
-      ) : (
-      <div className="relative flex-1 min-h-[160px] rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
-        {!valid ? (
-          <p className="absolute inset-0 flex items-center justify-center text-label text-blue-400/90 font-sans text-center px-3">
-            Geçerli bir bağlantı değil (https://… ile başlamalı)
-          </p>
+      {/* Önizleme yok: link eklenince pencere boyutu değişmesin. Grafik, kayıttan sonra listede ve detayda açılır. */}
+      <p className={`text-label font-sans -mt-1 ${link && !valid ? "text-amber-300/90" : "text-zinc-500"}`}>
+        {link && !valid ? (
+          "Geçerli bir bağlantı değil (https://… ile başlamalı)"
+        ) : valid ? (
+          embedded ? "Kayıtlı görsel var; yerine link yapıştırabilirsin." : "Grafik kayıtla birlikte saklanır; işlem detayında açılır."
         ) : (
           <>
-            {preview?.src && (
-              <a href={embedded ? preview.src : link} target="_blank" rel="noopener noreferrer" className="absolute inset-0">
-                <img
-                  decoding="async"
-                  src={preview.src}
-                  alt="Grafik önizleme"
-                  referrerPolicy="no-referrer"
-                  className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-200 ${preview.state === "ok" ? "opacity-100" : "opacity-0"}`}
-                  onLoad={() => setPreview((p) => (p ? { ...p, state: "ok" } : p))}
-                  onError={() => {
-                    // Linkten tahmin edilen TradingView adresi açılmadıysa asıl adres bir kez sunucuya sorulur
-                    const failed = preview?.src || "";
-                    recoverChartImage(link, failed).then((alt) =>
-                      setPreview((p) => (p && p.src === failed ? (alt ? { src: alt, state: "loading" } : { ...p, state: "error" }) : p)),
-                    );
-                  }}
-                />
-              </a>
-            )}
-            {preview?.state !== "ok" && (
-              <p className="absolute inset-0 flex items-center justify-center text-label font-sans text-center px-3 pointer-events-none text-zinc-500">
-                {preview?.state === "error" ? "Önizleme yok; link yine de kaydedilir" : "Önizleme yükleniyor…"}
-              </p>
-            )}
+            Linki formun herhangi bir yerine yapıştırabilirsin <kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Ctrl</kbd>+<kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">V</kbd>
           </>
         )}
-      </div>
-      )}
+      </p>
     </div>
   );
 });

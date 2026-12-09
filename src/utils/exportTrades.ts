@@ -188,11 +188,11 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('rr', 'Sonuç R')]: Number(t.rr) || 0,
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
+      [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       [T('levels', 'Seviye')]: t.level || '-',
       [T('poiTimeframes', 'POI Timeframe')]: t.poiTimeframe || '-',
       [T('sweepTime', 'POI Sweep Time')]: t.sweepTime || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       [T('premiumDiscounts', 'Confirmations')]: listText(tradeConfirmations(t)),
       [T('asiaRange', 'Asia Range')]: t.asiaRange || '-',
       // Analizlerde kullanılan türetilmiş değerler (Excel'de ayrıca süzülüp pivotlanabilsin)

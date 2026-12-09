@@ -47,19 +47,15 @@ export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: 
 }
 
 /** POI Timeframe: düz, mavi metin (yuvarlak rozet yok) */
-/** Seviye (alınan likidite) üstte, POI Timeframe (Tynn bölgesi) altında; ikisi de boşsa tire */
+/** Seviye (alınan likidite) üstte, POI Timeframe (Tynn bölgesi) altında. Her zaman iki satır: satır yükseklikleri eşit kalır */
 export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
   const v = (value || "").trim();
   const l = (level || "").trim();
   if (!v && !l) return <span className="text-zinc-600">—</span>;
   return (
     <span lang="en" className="inline-flex flex-col items-center leading-tight font-sans">
-      {l && <span className="text-xs font-bold tracking-wide uppercase text-zinc-200 whitespace-nowrap">{l}</span>}
-      {v ? (
-        <span className={`${l ? "text-label" : "text-xs"} font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} text-blue-300 whitespace-nowrap`}>{v}</span>
-      ) : (
-        <span className="text-label text-zinc-600">—</span>
-      )}
+      <span className={`text-xs font-bold tracking-wide uppercase whitespace-nowrap ${l ? "text-zinc-200" : "text-zinc-600"}`}>{l || "—"}</span>
+      <span className={`text-label font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} whitespace-nowrap ${v ? "text-blue-300" : "text-zinc-600"}`}>{v || "—"}</span>
     </span>
   );
 }

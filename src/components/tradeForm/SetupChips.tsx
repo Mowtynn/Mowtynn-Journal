@@ -38,7 +38,7 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
 }
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * İşlemin gerçek sırası: 1. Seviye (alınan likidite) → 2. POI (Tynn bölgesi, sweep saati · session) → 3. İşlem Tipi.
+ * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi, sweep saati · session).
  * Altında Confirmations (SMT, cTrend …). Session her zaman görünür:
  * POI Sweep saatinden otomatik seçilir, tıklanarak değiştirilebilir.
  */
@@ -124,8 +124,28 @@ export const SetupChips = React.memo(function SetupChips({
       </div>
 
       <div className="flex flex-col">
-        {/* 1. SEVİYE: alınan likidite (tek seçim) */}
-        <FlowStep n={1} done={steps[0]} error={miss.level}>
+        {/* 1. İŞLEM TİPİ: Continuation · Reversal */}
+        <FlowStep n={1} done={steps[0]} error={miss.trend}>
+          <label lang="en" className={lbl(miss.trend)}>
+            <TrendingUp size={13} className="text-blue-400" />
+            {H("trendTypes", "İŞLEM TİPİ")}
+            {star("trend")}
+          </label>
+          <div role="radiogroup" className={`${SEGMENT} h-10`}>
+            {trendOptions.map((tr) => {
+              const on = selectedTrend === tr;
+              return (
+                <button lang="en" key={tr} type="button" role="radio" aria-checked={on} data-selected={on} aria-label={tr} onClick={() => setSelectedTrend(on ? "" : tr)} className={segBtn(on)}>
+                  {on && <SlideBg id="trendSlide" className={SEG_ON} />}
+                  <span className="relative z-10 truncate">{tr}</span>
+                </button>
+              );
+            })}
+          </div>
+        </FlowStep>
+
+        {/* 2. SEVİYE: alınan likidite (tek seçim) */}
+        <FlowStep n={2} done={steps[1]} error={miss.level}>
           <span lang="en" className={lbl(miss.level)}>
             <Target size={13} className="text-blue-400 shrink-0" />
             {H("levels", "SEVİYE")}
@@ -140,9 +160,9 @@ export const SetupChips = React.memo(function SetupChips({
           )}
         </FlowStep>
 
-        {/* 2. POI: Tynn'in oluştuğu bölge (timeframe), altında SWEEP TIME (NY) · SESSION.
+        {/* 3. POI: Tynn'in oluştuğu bölge (timeframe), altında SWEEP TIME (NY) · SESSION.
             Session her zaman görünür: sweep saati seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir. */}
-        <FlowStep n={2} done={steps[1]} error={miss.sweepTime || miss.poiTimeframe}>
+        <FlowStep n={3} done={steps[2]} error={miss.sweepTime || miss.poiTimeframe} last>
           <div className="flex flex-col gap-3.5">
             <div className="min-w-0">
               <span lang="en" className={lbl(miss.poiTimeframe)}>
@@ -196,26 +216,6 @@ export const SetupChips = React.memo(function SetupChips({
                 )}
               </div>
             </div>
-          </div>
-        </FlowStep>
-
-        {/* 3. İŞLEM TİPİ: Continuation · Reversal */}
-        <FlowStep n={3} done={steps[2]} error={miss.trend} last>
-          <label lang="en" className={lbl(miss.trend)}>
-            <TrendingUp size={13} className="text-blue-400" />
-            {H("trendTypes", "İŞLEM TİPİ")}
-            {star("trend")}
-          </label>
-          <div role="radiogroup" className={`${SEGMENT} h-10`}>
-            {trendOptions.map((tr) => {
-              const on = selectedTrend === tr;
-              return (
-                <button lang="en" key={tr} type="button" role="radio" aria-checked={on} data-selected={on} aria-label={tr} onClick={() => setSelectedTrend(on ? "" : tr)} className={segBtn(on)}>
-                  {on && <SlideBg id="trendSlide" className={SEG_ON} />}
-                  <span className="relative z-10 truncate">{tr}</span>
-                </button>
-              );
-            })}
           </div>
         </FlowStep>
       </div>

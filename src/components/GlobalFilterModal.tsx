@@ -153,6 +153,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
       asiaRanges: [...ASIA_RANGE_FORM_TYPES, ...(ready && trades.some((t) => t.asiaRange === 'Swept') ? ['Swept'] : [])] as string[],
       premiumDiscounts: Array.from(pd),
       incomplete,
+      hasAsiaRange: ready && trades.some((t) => !!t.asiaRange),
     };
   }, [ready, trades, premiumDiscounts]);
 
@@ -373,7 +374,8 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
                 />
               </FilterAccordionRow>
 
-              {/* 11. ASIA RANGE (Range / Trend / Swept) */}
+              {/* ASIA RANGE: formdan kalktı; yalnızca değeri olan eski işlemler varsa (ya da filtre açıksa) görünür */}
+              {(extraOptions.hasAsiaRange || globalExtra.asiaRanges.length > 0) && (
               <FilterAccordionRow title={definitionTitles.asiaRange || "Asia Range"}
                 icon={<BookOpen size={14} className="text-blue-400" />}
                 summaryText={globalExtra.asiaRanges.length > 0 ? globalExtra.asiaRanges.join(', ') : 'Tümü'}
@@ -387,6 +389,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
                   onChange={(vals) => patchExtra({ asiaRanges: vals })}
                 />
               </FilterAccordionRow>
+              )}
 
               {/* Türetilmiş girdiler: POI Sweep Saati, POI Timeframe, Günün İşlemi, Gün İçi Önceki İşlem, Gün */}
               {FILTER_DIMENSIONS.map((d) => {
