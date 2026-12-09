@@ -40,7 +40,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
   { id: 'sweepHour1h', label: 'POI Sweep Saati (NY, 1 saat)' },
   { id: 'sweepHour', label: 'POI Sweep Saati (NY, 30 dk)' },
   { id: 'level', label: 'Seviye' },
-  { id: 'poiZone', label: 'POI Bölgesi (4H+ / 1H / Gap Yok)' },
+  { id: 'poiZone', label: 'POI Bölgesi (4H+ / 1H(inFVG) / 1H / No Gap)' },
   { id: 'poiTimeframe', label: 'POI Timeframe' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
   { id: 'prevTrade', label: 'Gün İçi Önceki İşlem' },
@@ -56,7 +56,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
 ];
 
 /**
- * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 4H içindeki 1H / 1H / Gap Yok).
+ * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H(inFVG) / 1H / No Gap).
  * Model seviye süpürmesi + HTF gap'te Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
  * boyutlar yine elle değiştirilebilir.
  */
@@ -98,9 +98,9 @@ const joinList = (xs?: string[]) => {
  */
 export function timeframeOrder(v: string): number {
   const s = v.trim().toLowerCase();
-  // 4H gap içindeki 1H: 1H ile 4H arasında; Gap Yok (gap'siz seviye işlemi) zaman dilimlerinden sonra
-  if (/^1\s*h\s*\(\s*4\s*h/.test(s)) return 61;
-  if (/^gap\s*yok$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
+  // 4H gap içindeki 1H: 1H ile 4H arasında; No Gap (gap'siz seviye işlemi) zaman dilimlerinden sonra
+  if (/^1\s*h\s*\(\s*(4\s*h|infvg)/.test(s)) return 61;
+  if (/^(gap\s*yok|no\s*gap)$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
   const m = /^(\d+)\s*(m|min|dk|h|s|saat|d|g|w|mo|ay)?$/.exec(s);
   if (m) {
     const n = Number(m[1]);
@@ -115,18 +115,18 @@ export function timeframeOrder(v: string): number {
 }
 
 /**
- * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", 4H gap içindeki 1H ayrı, tek başına 1H (ve altı) ayrı,
- * gap'siz seviye işlemi "Gap Yok". "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
+ * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", 4H gap içindeki 1H "1H(inFVG)", tek başına 1H (ve altı) "1H",
+ * gap'siz seviye işlemi "No Gap". "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
  */
-export const POI_ZONES = ['4H+', '1H (4H İçinde)', '1H ve Altı', 'Gap Yok'] as const;
+export const POI_ZONES = ['4H+', '1H(inFVG)', '1H', 'No Gap'] as const;
 export function poiZone(tf?: string): string {
   const v = (tf || '').trim();
   if (!v) return UNSPECIFIED;
   const o = timeframeOrder(v);
-  if (o === 61) return '1H (4H İçinde)';
-  if (o === Number.MAX_SAFE_INTEGER - 1) return 'Gap Yok';
+  if (o === 61) return '1H(inFVG)';
+  if (o === Number.MAX_SAFE_INTEGER - 1) return 'No Gap';
   if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
-  return o >= 240 ? '4H+' : '1H ve Altı';
+  return o >= 240 ? '4H+' : '1H';
 }
 
 export function dimensionValue(t: Trade, d: SetupDimension): string {

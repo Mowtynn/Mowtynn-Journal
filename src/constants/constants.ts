@@ -33,20 +33,34 @@ export const DEFAULT_TREND_TYPES = [
   "Reversal"
 ];
 /**
- * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2. Giriş (Tynn sonrası ek giriş).
+ * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş).
  * Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2. Giriş"];
+export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry"];
 /** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
 /**
- * POI Timeframe: Tynn'in oluştuğu bölge. "1H (4H İçinde)" 4H+ gap içindeki 1H gap'i, "Gap Yok" gap'siz seviye işlemini
+ * POI Timeframe: Tynn'in oluştuğu bölge. "1H(inFVG)" 4H+ gap içindeki 1H gap'i, "No Gap" gap'siz seviye işlemini
  * (SMT ile) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_POI_TIMEFRAMES = ["1H", "1H (4H İçinde)", "4H", "Daily", "Weekly", "Gap Yok"];
+export const DEFAULT_POI_TIMEFRAMES = ["1H", "1H(inFVG)", "4H", "Daily", "Weekly", "No Gap"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /** Seviye: alınan likidite (tek seçim). Tanımlamalar'dan değiştirilir. */
-export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT 01:00", "CRT 05:00"];
+export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT"];
+
+/**
+ * Girdi değerlerinin yeni adları (Aralık 2026): girdiler İngilizce; CRT mumları tek "CRT".
+ * Hem tanım listelerine (bir kez) hem işlemlere (okunurken) uygulanır. Anahtarlar küçük harf.
+ */
+export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Record<string, string>> = {
+  poiTimeframe: { "1h (4h içinde)": "1H(inFVG)", "gap yok": "No Gap" },
+  level: { "crt 01:00": "CRT", "crt 05:00": "CRT" },
+  confirmation: { "2. giriş": "2nd Entry" },
+};
+export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string =>
+  VALUE_RENAMES[kind][v.trim().toLocaleLowerCase("tr")] ?? v;
+/** Büyük harfe çevrilmeyen tek girdi: "1H(inFVG)" (diğer tüm girdiler büyük harfle gösterilir) */
+export const keepCase = (v?: string | null): boolean => /infvg/i.test(v || "");
 
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [

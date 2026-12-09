@@ -1,3 +1,4 @@
+import { keepCase } from '../../constants/constants';
 import { formatR } from "../../lib/format";
 import { Repeat2, TrendingUp } from "lucide-react";
 
@@ -55,7 +56,7 @@ export function TimeframeCell({ value, level }: { value?: string; level?: string
     <span lang="en" className="inline-flex flex-col items-center leading-tight font-sans">
       {l && <span className="text-xs font-bold tracking-wide uppercase text-zinc-200 whitespace-nowrap">{l}</span>}
       {v ? (
-        <span className={`${l ? "text-label" : "text-xs"} font-bold tracking-wide uppercase text-blue-300 whitespace-nowrap`}>{v}</span>
+        <span className={`${l ? "text-label" : "text-xs"} font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} text-blue-300 whitespace-nowrap`}>{v}</span>
       ) : (
         <span className="text-label text-zinc-600">—</span>
       )}

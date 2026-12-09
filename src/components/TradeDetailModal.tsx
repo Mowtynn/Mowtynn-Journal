@@ -10,7 +10,7 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence, animate } from "motion/react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
-import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper } from "../constants/constants";
+import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, keepCase } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import {
@@ -671,7 +671,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             empty={conf.length === 0}
                             aside={conf.length > 1 ? <span className="text-label font-bold tabular-nums text-zinc-500">{conf.length}</span> : undefined}
                           >
-                            <span title={conf.join(", ")} className={`block min-w-0 text-right font-bold tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
+                            <span lang="en" title={conf.join(", ")} className={`block min-w-0 text-right font-bold uppercase tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
                               {conf.join(", ")}
                             </span>
                           </SpecRow>
@@ -953,7 +953,7 @@ function SpecRow({
 }
 
 function SpecValue({ children }: { children: React.ReactNode }) {
-  return <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-zinc-100 truncate">{children}</span>;
+  return <span lang="en" className={`text-sm font-bold ${typeof children === "string" && keepCase(children) ? "" : "uppercase"} tracking-wide font-sans text-zinc-100 truncate`}>{children}</span>;
 }
 
 export default TradeDetailModal;

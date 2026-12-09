@@ -24,7 +24,7 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 import { canonicalAsset } from './tradingTime';
-import { titleCase } from '../constants/constants';
+import { titleCase, renameValue } from '../constants/constants';
 
 /**
  * Tek işlem modeli. Eski sürümlerden kalan alanlar (Liquidity Sweep, `entry` metni, 1H bias, spread, çıkış nedeni)
@@ -96,9 +96,12 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   // Confirmations çoklu seçim: eski tek değerli `premiumDiscount` listeye taşınır ve alan silinir (bulutta bir sonraki
   // kayıtta eski anahtar da kalkar; rules'taki `premiumDiscount` string denetimi böylece hiç tetiklenmez).
   const tags = cleanList(t.confirmationTags) ?? cleanList(typeof t.premiumDiscount === 'string' ? [t.premiumDiscount] : undefined);
-  if (tags) t.confirmationTags = tags;
+  // Yeniden adlandırılan değerler (2. Giriş → 2nd Entry …) okunurken yeni adla
+  if (tags) t.confirmationTags = [...new Set(tags.map((x) => renameValue('confirmation', x)))];
   else delete t.confirmationTags;
   delete t.premiumDiscount;
+  if (typeof t.poiTimeframe === 'string') t.poiTimeframe = renameValue('poiTimeframe', t.poiTimeframe);
+  if (typeof t.level === 'string') t.level = renameValue('level', t.level);
   LEGACY_KEYS.forEach((k) => delete t[k]);
   // Biçim onarımı (yedek/eski kayıt): "long" → LONG, "win" → WIN, metin tarih/sayı → ms, boşluklu parite → kırpılmış
   if (typeof t.type === 'string') t.type = t.type.trim().toUpperCase();

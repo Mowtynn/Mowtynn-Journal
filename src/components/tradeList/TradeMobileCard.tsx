@@ -4,7 +4,7 @@ import { Trade } from '../../types';
 import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
-import { smartUpper } from '../../constants/constants';
+import { smartUpper, keepCase } from '../../constants/constants';
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -70,7 +70,7 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
           <div lang="en" className="mt-1 text-label font-sans font-bold uppercase tracking-wide">
             {trade.level && <span className="text-zinc-200">{trade.level}</span>}
             {trade.level && trade.poiTimeframe && <span aria-hidden className="text-zinc-600"> · </span>}
-            {trade.poiTimeframe && <span className="text-blue-300">{trade.poiTimeframe}</span>}
+            {trade.poiTimeframe && <span className={`text-blue-300 ${keepCase(trade.poiTimeframe) ? "normal-case" : ""}`}>{trade.poiTimeframe}</span>}
           </div>
         )}
         {dayNote && <div className="mt-1 text-label leading-snug text-zinc-400 whitespace-normal">{dayNote}</div>}

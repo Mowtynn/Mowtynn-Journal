@@ -14,26 +14,28 @@ test('POI bölgesi gruplaması', () => {
   assert.equal(poiZone('4H'), '4H+');
   assert.equal(poiZone('Daily'), '4H+');
   assert.equal(poiZone('Weekly'), '4H+');
-  assert.equal(poiZone('1H (4H İçinde)'), '1H (4H İçinde)');
-  assert.equal(poiZone('1H'), '1H ve Altı');
-  assert.equal(poiZone('15M'), '1H ve Altı');
-  assert.equal(poiZone('Gap Yok'), 'Gap Yok');
+  assert.equal(poiZone('1H(inFVG)'), '1H(inFVG)');
+  assert.equal(poiZone('1H (4H İçinde)'), '1H(inFVG)');
+  assert.equal(poiZone('1H'), '1H');
+  assert.equal(poiZone('15M'), '1H');
+  assert.equal(poiZone('No Gap'), 'No Gap');
+  assert.equal(poiZone('Gap Yok'), 'No Gap');
   assert.equal(poiZone(''), 'Belirtilmemiş');
-  assert.ok(timeframeOrder('1H') < timeframeOrder('1H (4H İçinde)'));
-  assert.ok(timeframeOrder('1H (4H İçinde)') < timeframeOrder('4H'));
-  assert.ok(timeframeOrder('Weekly') < timeframeOrder('Gap Yok'));
+  assert.ok(timeframeOrder('1H') < timeframeOrder('1H(inFVG)'));
+  assert.ok(timeframeOrder('1H(inFVG)') < timeframeOrder('4H'));
+  assert.ok(timeframeOrder('Weekly') < timeframeOrder('No Gap'));
 });
 
 test('Model Kontrolü: sorular, sıralama, boş alanlar ve etiket varsayımları', () => {
   const trades = [
     tr({ poiTimeframe: '4H', level: 'PDH/PDL', rr: 2 }),
     tr({ poiTimeframe: 'Daily', level: 'Asia H/L', rr: -1, status: 'LOSS', confirmationTags: ['cTrend'] }),
-    tr({ poiTimeframe: 'Gap Yok', level: 'PDH/PDL', rr: 3, confirmationTags: ['SMT'] }),
+    tr({ poiTimeframe: 'No Gap', level: 'PDH/PDL', rr: 3, confirmationTags: ['SMT'] }),
     tr({ poiTimeframe: '1H', rr: -1, status: 'LOSS' }),
   ];
   const qs = buildModelCheck(trades);
   const zone = qs.find((q) => q.id === 'zone')!;
-  assert.deepEqual(zone.rows.map((r) => [r.label, r.edge.n]), [['4H+', 2], ['1H ve Altı', 1], ['Gap Yok', 1]]);
+  assert.deepEqual(zone.rows.map((r) => [r.label, r.edge.n]), [['4H+', 2], ['1H', 1], ['No Gap', 1]]);
   const level = qs.find((q) => q.id === 'level')!;
   assert.deepEqual(level.rows.map((r) => r.label), ['Asia H/L', 'PDH/PDL']);
   assert.equal(level.unspecified, 1);
@@ -45,9 +47,31 @@ test('Model Kontrolü: sorular, sıralama, boş alanlar ve etiket varsayımları
 
 test('Liste göçü: eski varsayılanlar gider, kullanıcının ekledikleri kalır, ikinci kez değişmez', () => {
   const poi = migrateStrategyList('poiTimeframes', ['15M', '1H', '4H', 'Daily', 'Monthly'])!;
-  assert.deepEqual(poi, ['1H', '1H (4H İçinde)', '4H', 'Daily', 'Weekly', 'Gap Yok', 'Monthly']);
+  assert.deepEqual(poi, ['1H', '1H(inFVG)', '4H', 'Daily', 'Weekly', 'No Gap', 'Monthly']);
   assert.equal(migrateStrategyList('poiTimeframes', poi), null);
   const conf = migrateStrategyList('premiumDiscounts', ['Premium', 'Discount', 'Equilibrium / OTE', 'cTrend', 'LRLR', 'Breaker'])!;
-  assert.deepEqual(conf, ['SMT', 'cTrend', 'LRLR', '2. Giriş', 'Breaker']);
+  assert.deepEqual(conf, ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'Breaker']);
   assert.equal(migrateStrategyList('assets', ['EURUSD']), null);
+  // 1. adımı almış liste: yalnızca yeniden adlandırma (kullanıcının sırası ve ekledikleri korunur)
+  assert.deepEqual(
+    migrateStrategyList('poiTimeframes', ['1H', '1H (4H İçinde)', '4H', 'Daily', 'Weekly', 'Gap Yok'], false),
+    ['1H', '1H(inFVG)', '4H', 'Daily', 'Weekly', 'No Gap'],
+  );
+  assert.deepEqual(
+    migrateStrategyList('premiumDiscounts', ['SMT', 'cTrend', 'LRLR', '2. Giriş', 'TYNN', 'IFVG', 'FVG IN FVG'], false),
+    ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'TYNN', 'IFVG', 'FVG IN FVG'],
+  );
+  assert.deepEqual(
+    migrateStrategyList('levels', ['Asia H/L', 'PDH/PDL', 'PWH/PWL', 'PMH/PML', 'CRT 01:00', 'CRT 05:00'], false),
+    ['Asia H/L', 'PDH/PDL', 'PWH/PWL', 'PMH/PML', 'CRT'],
+  );
+});
+
+test('eski adlı işlem değerleri okunurken yeni ada çevrilir', async () => {
+  const { normalizeTrade } = await import('../src/lib/tradeModel');
+  const t = normalizeTrade(tr({ poiTimeframe: '1H (4H İçinde)', level: 'CRT 05:00', confirmationTags: ['2. Giriş', 'SMT'] }));
+  assert.equal(t.poiTimeframe, '1H(inFVG)');
+  assert.equal(t.level, 'CRT');
+  assert.deepEqual(t.confirmationTags, ['2nd Entry', 'SMT']);
+  assert.equal(normalizeTrade(tr({ poiTimeframe: 'Gap Yok' })).poiTimeframe, 'No Gap');
 });

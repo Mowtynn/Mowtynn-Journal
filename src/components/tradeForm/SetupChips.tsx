@@ -2,6 +2,7 @@ import React from "react";
 import { TrendingUp, Timer, Crosshair, Layers, Scale, Globe, Target } from "lucide-react";
 import { SweepTimePicker } from "./SweepTimePicker";
 import { SetState, withSelected, Titles, SlideBg } from './shared';
+import { keepCase } from '../../constants/constants';
 import { FlowStep, FlowProgress, flowSteps } from '../setupFlow/SetupFlow';
 
 /* Kurulum kartındaki alan başlıkları ve tek seçimli düğme gruplarının ortak görünümü */
@@ -13,8 +14,8 @@ const segBtn = (on: boolean, onText = "text-blue-300") =>
   }`;
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
 /*
- * Seçim çipleri (Seviye, POI Timeframe, Confirmations): kısa, yan yana dizilen düğmeler; etiketler yazıldığı gibi
- * (cTrend, 1H (4H İçinde), 2. Giriş — büyük harfe çevrilince anlamı / Türkçe harfi bozuluyordu).
+ * Seçim çipleri (Seviye, POI Timeframe, Confirmations): kısa, yan yana dizilen düğmeler. Girdiler İngilizce ve büyük harf
+ * (İngilizce harf kuralıyla); tek istisna "1H(inFVG)" yazıldığı gibi kalır.
  */
 const PILL = "h-8 px-3 rounded-lg border text-xs font-sans font-semibold tracking-wide whitespace-nowrap transition-ui duration-150 cursor-pointer select-none";
 const PILL_ON = "bg-blue-500/20 text-blue-200 border-blue-500/50 shadow-xs";
@@ -27,7 +28,7 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
       {options.map((opt) => {
         const on = value === opt;
         return (
-          <button key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => onChange(on ? "" : opt)} className={`${PILL} ${on ? PILL_ON : PILL_OFF}`}>
+          <button lang="en" key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => onChange(on ? "" : opt)} className={`${PILL} ${keepCase(opt) ? "" : "uppercase"} ${on ? PILL_ON : PILL_OFF}`}>
             {opt}
           </button>
         );
@@ -234,12 +235,13 @@ export const SetupChips = React.memo(function SetupChips({
             const on = selectedConfirmations.includes(zone);
             return (
               <button
+                lang="en"
                 key={zone}
                 type="button"
                 data-selected={on}
                 aria-pressed={on}
                 onClick={() => setSelectedConfirmations(on ? selectedConfirmations.filter((x) => x !== zone) : [...selectedConfirmations, zone])}
-                className={`${PILL} ${on ? PILL_ON : PILL_OFF}`}
+                className={`${PILL} ${keepCase(zone) ? "" : "uppercase"} ${on ? PILL_ON : PILL_OFF}`}
               >
                 {zone}
               </button>

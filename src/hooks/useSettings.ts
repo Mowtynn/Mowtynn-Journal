@@ -35,7 +35,7 @@ import {
   type ImportedSettings,
 } from '../lib/appStorage';
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
-import { migrateStrategyList, takeFlag, STRATEGY_LISTS_FLAG, STRATEGY_LISTS_CLOUD_FLAG, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
+import { migrateStrategyList, pendingListMigration, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
 
 type Lists = Record<DefinitionListName, string[]>;
@@ -163,13 +163,14 @@ export function useSettings(user: User | null) {
     };
   }, [persistList]);
 
-  // Model güncellemesi: POI Timeframe ve Confirmations listeleri cihazda bir kez yenilenir (kullanıcının ekledikleri kalır).
+  // Model güncellemeleri: POI Timeframe / Confirmations / Seviye listeleri cihazda bir kez yenilenir (kullanıcının ekledikleri kalır).
   // Bulut ayar belgesi kendi göçünü aşağıdaki dinleyicide yapar.
   useEffect(() => {
-    if (!takeFlag(STRATEGY_LISTS_FLAG)) return;
+    const pending = pendingListMigration(false);
+    if (!pending) return;
     STRATEGY_LIST_NAMES.forEach((name) => {
       const n = name as DefinitionListName;
-      const next = migrateStrategyList(n, listsRef.current[n]);
+      const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults);
       if (next) persistList(n, next, false);
     });
   }, [persistList]);
@@ -372,13 +373,13 @@ export function useSettings(user: User | null) {
         if (!snap.exists()) return;
         const data = snap.data();
         // Model güncellemesi: buluttaki POI Timeframe / Confirmations listesi bu cihazda bir kez yenilenir ve geri yazılır
-        const migrateCloud = takeFlag(STRATEGY_LISTS_CLOUD_FLAG);
+        const migrateCloud = pendingListMigration(true);
         // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa yeniden yazılmaz
         DEFINITION_LIST_NAMES.forEach((name) => {
           let value = data[name];
           if (!Array.isArray(value)) return;
           if (migrateCloud) {
-            const next = migrateStrategyList(name, onlyStrings(value));
+            const next = migrateStrategyList(name, onlyStrings(value), migrateCloud.withDefaults);
             if (next) {
               value = next;
               saveSettings(uid, { [name]: next }, 'tanım listesi güncelleme');
