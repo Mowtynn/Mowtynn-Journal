@@ -13,7 +13,7 @@ export function AppToaster() {
           ...base,
           border: '1px solid #2A2F3A',
           borderRadius: '12px',
-          fontSize: '13px',
+          fontSize: '14px',
           fontFamily: 'var(--font-sans)',
           fontWeight: 500,
           boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',

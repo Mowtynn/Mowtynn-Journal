@@ -1,8 +1,6 @@
 import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, Type, User as UserIcon, X } from 'lucide-react';
-import { AtaturkQuote } from './AtaturkQuote';
-import { getReadingSize, setReadingSize, type ReadingSize } from '../../lib/readingSize';
+import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, User as UserIcon, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AccountCategory } from '../../types';
 import { POPOVER } from '../../lib/motion';
@@ -105,12 +103,6 @@ export const AppHeader = React.memo(function AppHeader({
     if (await onUpdateUsername(tempName)) setEditingName(false);
   };
 
-  const [reading, setReading] = useState<ReadingSize>(getReadingSize);
-  const chooseReading = (size: ReadingSize) => {
-    setReading(size);
-    setReadingSize(size);
-  };
-
   const settingsItem = (action: () => void) => () => {
     onSettingsOpenChange(false);
     action();
@@ -122,18 +114,16 @@ export const AppHeader = React.memo(function AppHeader({
         <div className="flex items-center gap-3 z-10">
           {/* Marka: ana panele döner / sayfanın başına kayar */}
           <div className="flex items-center gap-2 cursor-pointer group select-none transition-transform duration-150 ease-out active:scale-[0.98]" onClick={onHome}>
-            <div className="max-[400px]:hidden h-7 w-7 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/15 group-hover:scale-105">
+            <div className="h-7 w-7 shrink-0 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/15 group-hover:scale-105">
               TJ
             </div>
             <div className="flex items-baseline gap-2">
-              <h1 className="page-title !text-sm !tracking-wide !whitespace-nowrap">TRADING JOURNAL</h1>
-              <span className="hidden sm:inline text-label font-medium tracking-normal text-zinc-400 italic whitespace-nowrap">by Mowtynn</span>
+              {/* Dar telefonda başlık sığmaz (kesik görünür): yerini TJ rozeti alır, ekran okuyucu için başlık kalır */}
+              <h1 className="page-title !text-sm !tracking-wide !whitespace-nowrap max-sm:sr-only">TRADING JOURNAL</h1>
+              <span className="hidden sm:inline text-label font-medium tracking-normal text-zinc-400 whitespace-nowrap">by Mowtynn</span>
             </div>
           </div>
         </div>
-
-        {/* Geniş ekranda başlığın ortasında; dar ekranda sekmelerin altında (App) */}
-        <AtaturkQuote className="hidden xl:block flex-1 min-w-0 px-6 text-center text-balance" />
 
         <div className="flex items-center justify-end min-w-0 select-none gap-1.5 ml-auto z-10">
           <PWAInstallButton className="hidden sm:flex" />
@@ -195,30 +185,6 @@ export const AppHeader = React.memo(function AppHeader({
                     </div>
                     <span>Tanımlamaları Yönet</span>
                   </button>
-
-                  {/* Okuma boyutu: bu cihazda saklanır; menü açık kalır (farkı hemen görmek için) */}
-                  <div className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl text-zinc-200">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                        <Type size={13} />
-                      </div>
-                      <span id="reading-size-label" className="font-medium text-xs truncate">Okuma boyutu</span>
-                    </div>
-                    <div role="radiogroup" aria-labelledby="reading-size-label" className="flex items-center gap-0.5 p-0.5 rounded-[9px] border border-zinc-800 bg-zinc-950/60 shrink-0">
-                      {(['normal', 'rahat'] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          role="radio"
-                          aria-checked={reading === v}
-                          onClick={() => chooseReading(v)}
-                          className={`px-2 py-0.5 rounded-[7px] text-label font-bold transition-ui duration-150 cursor-pointer ${reading === v ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
-                        >
-                          {v === 'normal' ? 'Normal' : 'Rahat'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
 
                   <p className="hidden sm:flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pb-1 text-label text-zinc-500">
                     <span>Kısayollar:</span>

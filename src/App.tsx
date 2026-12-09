@@ -18,7 +18,7 @@ import { auth, db, logout } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
 import { weeklyReviewDue, currentWeekStart, focusForWeek } from "./lib/weeklyReview";
-import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
+import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
@@ -41,6 +41,9 @@ import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { DateLimitNote } from "./components/app/DateLimitNote";
 import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
 import { AtaturkQuote } from "./components/app/AtaturkQuote";
+
+// Sabit öğe: her render'da yeni nesne olmasın (MainTabs memo'su bozulmaz)
+const ATATURK_QUOTE = <AtaturkQuote className="xl:ml-auto min-w-0" />;
 import { normalizeChartLink, isHttpLink } from "./lib/chartUrls";
 import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
@@ -503,13 +506,22 @@ export default function App() {
 
   // Diğer sekmede değişen kayıtlar alınır (tanım listeleri, başlıklar ve payout'lar useSettings'te eşitlenir)
   useEffect(() => {
-    const handleStorageChange = () => {
-      const tradesRaw = readStoredArray(TRADES_KEY);
-      if (tradesRaw) setTrades(normalizeTrades(tradesRaw));
-      const notesRaw = readStoredArray(NOTES_KEY);
-      if (notesRaw) setNotes(normalizeNotes(notesRaw));
-      const journalsRaw = readStoredArray(JOURNALS_KEY);
-      if (journalsRaw) setJournals(normalizeJournals(journalsRaw));
+    // Yalnızca kayıt anahtarları (ya da tümden temizleme: key null) dinlenir; aynı içerik gelirse referans
+    // korunur (reconcileList), liste ve analizler gereksiz yere yeniden çizilmez.
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key !== null && !(RECORD_KEYS as readonly string[]).includes(e.key)) return;
+      if (e.key === null || e.key === TRADES_KEY) {
+        const tradesRaw = readStoredArray(TRADES_KEY);
+        if (tradesRaw) setTrades((prev: Trade[]) => reconcileList(prev, normalizeTrades(tradesRaw)));
+      }
+      if (e.key === null || e.key === NOTES_KEY) {
+        const notesRaw = readStoredArray(NOTES_KEY);
+        if (notesRaw) setNotes((prev: Note[]) => reconcileList(prev, normalizeNotes(notesRaw)));
+      }
+      if (e.key === null || e.key === JOURNALS_KEY) {
+        const journalsRaw = readStoredArray(JOURNALS_KEY);
+        if (journalsRaw) setJournals((prev: JournalEntry[]) => reconcileList(prev, normalizeJournals(journalsRaw)));
+      }
     };
     window.addEventListener("storage", handleStorageChange);
     return () => window.removeEventListener("storage", handleStorageChange);
@@ -1500,8 +1512,7 @@ export default function App() {
       />
 
       <main className="w-full">
-        <MainTabs current={currentTab} onChange={handleTabChange} />
-        <AtaturkQuote className="xl:hidden max-w-6xl mx-auto px-4 pt-1.5 -mb-1" />
+        <MainTabs current={currentTab} onChange={handleTabChange} aside={ATATURK_QUOTE} />
 
         <div className="max-w-6xl mx-auto px-4 py-3 space-y-3.5 flex flex-col w-full">
           {isLoading ? (

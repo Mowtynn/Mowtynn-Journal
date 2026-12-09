@@ -28,9 +28,9 @@ html {
   --color-zinc-100: #BEC4D0;
   --color-zinc-200: #B0B7C4;
   --color-zinc-300: #939BAA;
-  --color-zinc-400: #737B8B;
-  --color-zinc-500: #575F6E;
-  --color-zinc-600: #3E4552;
+  --color-zinc-400: #7C8494; /* göz konforu: soluk metinler siyah zeminde biraz daha seçilir */
+  --color-zinc-500: #646C7B;
+  --color-zinc-600: #4A5160;
   --color-zinc-700: #272C36;
   --color-zinc-800: #1B1F27;
   --color-zinc-900: #11141A;
@@ -125,8 +125,8 @@ html {
 
   /* Text */
   --color-text-primary: #C5CBD6;
-  --color-text-secondary: #7F8796;
-  --color-text-muted: #575E6C;
+  --color-text-secondary: #868E9D;
+  --color-text-muted: #646C7B;
   
   /* Radii */
   --radius-sm: 0.5rem; /* 8px */
@@ -614,7 +614,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 }
 @keyframes paneLoaderSpin { to { transform: rotate(360deg); } }
 .pane-loader-label {
-  font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(147 197 253);
+  font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(147 197 253);
 }
 .pane-loader-dots i { font-style: normal; animation: paneLoaderDot 1.2s ease-in-out infinite; opacity: 0.2; }
 .pane-loader-dots i:nth-child(2) { animation-delay: 0.15s; }
@@ -731,16 +731,16 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ==========================================================================
    YAZI ÖLÇEĞİ — proje genelinde tek ölçek (her rol tek boyut, her ekranda aynı):
-     text-label    11px  etiket / rozet / küçük bilgi (heading-3 de bunu kullanır)
-     text-xs       12px  ikincil metin (heading-2)
-     text-sm       14px  gövde metni
-     text-lg / xl  18 / 20px  ikincil değer / kart değeri
+     text-label    12px  etiket / rozet / küçük bilgi (heading-3 de bunu kullanır)
+     text-xs       12.75px  ikincil metin (heading-2)
+     text-sm       14.9px  gövde metni
+     text-lg / xl  19 / 21px  ikincil değer / kart değeri
    Elle piksel boyutu (text-[10px] gibi) kullanılmaz: yeni küçük yazılar text-label ile yazılır.
    ========================================================================== */
-:root { --fs-label: 11px; --fs-secondary: 12px; --fs-body: 14px; }
-/* Okuma boyutu "Rahat" (Ayarlar): rem tabanlı yazı ve boşluklar ~%6, etiketler 11 → 12px büyür. zoom kullanılmaz
-   (konum ölçümlerini bozar); düzen aynı oranda genişler. */
-html[data-reading='rahat'] { font-size: 106.25%; --fs-label: 12px; --fs-secondary: 13px; --fs-body: 15px; }
+/* Tek okuma boyutu (eski "Rahat"): rem tabanlı yazı ve boşluklar 17px kökle ~%6 büyük, küçük etiketler 12px.
+   zoom kullanılmaz (konum ölçümlerini bozar); düzen aynı oranda genişler. */
+html { font-size: 106.25%; }
+:root { --fs-label: 12px; --fs-secondary: 13px; --fs-body: 15px; }
 .text-xs { line-height: 1.45; }
 /* Tek satırlık sıkı etiketler: harfler üst üste binmesin */
 .leading-none { line-height: 1.1; }

@@ -16,9 +16,9 @@ const TABS: { id: MainTab; label: string; icon: typeof LayoutDashboard }[] = [
 ];
 
 /** Ana bölüm sekmeleri; ← / → / Home / End ile, sayfanın herhangi bir yerinden 1–4 ile gezilir */
-export const MainTabs = React.memo(function MainTabs({ current, onChange }: { current: MainTab; onChange: (tab: MainTab) => void }) {
+export const MainTabs = React.memo(function MainTabs({ current, onChange, aside }: { current: MainTab; onChange: (tab: MainTab) => void; aside?: React.ReactNode }) {
   return (
-    <div className="max-w-6xl mx-auto px-4 pt-3 mb-1">
+    <div className="max-w-6xl mx-auto px-4 pt-3 mb-1 flex flex-col xl:flex-row xl:items-center gap-x-6 gap-y-2">
       <div
         id="navigation-tabs"
         role="tablist"
@@ -67,6 +67,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange }: { cu
           );
         })}
       </div>
+      {aside}
     </div>
   );
 });

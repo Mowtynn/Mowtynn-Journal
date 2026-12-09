@@ -111,7 +111,41 @@ export function mergeCloudSnapshot<T extends WithId>(
   const cloudIds = new Set(cloud.map((x) => x.id));
   const localOnly = local.filter((x) => !cloudIds.has(x.id));
   const keep = opts.initial ? localOnly : localOnly.filter((x) => opts.pendingIds.has(x.id));
-  return { list: [...cloud, ...keep].sort(opts.sort), toUpload: opts.initial ? localOnly : [] };
+  return { list: reconcileList(local, [...cloud, ...keep].sort(opts.sort)), toUpload: opts.initial ? localOnly : [] };
+}
+
+/** İki kaydın içerik olarak aynı olup olmadığı (anahtar sırası önemsiz; undefined alan = alan yok) */
+export function sameRecord(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a)) {
+    const bb = b as unknown[];
+    return a.length === bb.length && a.every((v, i) => sameRecord(v, bb[i]));
+  }
+  const ao = a as Record<string, unknown>;
+  const bo = b as Record<string, unknown>;
+  const ak = Object.keys(ao).filter((k) => ao[k] !== undefined);
+  const bk = Object.keys(bo).filter((k) => bo[k] !== undefined);
+  return ak.length === bk.length && ak.every((k) => sameRecord(ao[k], bo[k]));
+}
+
+/**
+ * Yapısal paylaşım: içeriği değişmeyen kayıtlar önceki nesneyle aynı kalır; hiçbir şey değişmediyse önceki
+ * dizi döner. Böylece bulut / diğer sekme aynı veriyi tekrar gönderdiğinde liste, analizler ve yerel kayıt
+ * yeniden hesaplanmaz (React aynı referansı görünce çizimi atlar).
+ */
+export function reconcileList<T extends WithId>(prev: readonly T[], next: T[]): T[] {
+  if (prev.length === 0 && next.length === 0) return prev as T[];
+  const byId = new Map(prev.map((x) => [x.id, x] as const));
+  let changed = prev.length !== next.length;
+  const out = next.map((item, i) => {
+    const old = byId.get(item.id);
+    const kept = old && sameRecord(old, item) ? old : item;
+    if (kept !== prev[i]) changed = true;
+    return kept;
+  });
+  return changed ? out : (prev as T[]);
 }
 
 /* ---------- okuma onarımı (yerel kopya, bulut, yedek) ---------- */

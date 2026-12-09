@@ -46,7 +46,7 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
     <div className={avg === null ? 'mt-2.5' : 'mt-1.5'} aria-hidden>
       {a !== null && (
         <div className="relative h-3.5">
-          <span className={`absolute bottom-0.5 whitespace-nowrap text-[10px] font-bold tracking-wider leading-none text-blue-300 ${avgShift}`} style={{ left: `${a}%` }}>
+          <span className={`absolute bottom-0.5 whitespace-nowrap text-label font-bold tracking-wider leading-none text-blue-300 ${avgShift}`} style={{ left: `${a}%` }}>
             ORT {signedR(avg!)}
           </span>
         </div>
