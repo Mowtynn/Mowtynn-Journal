@@ -1,0 +1,43 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Basit localStorage / window taklidi
+const store = new Map<string, string>();
+const g = globalThis as unknown as Record<string, unknown>;
+g.localStorage = {
+  getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+  setItem: (k: string, v: string) => void store.set(k, String(v)),
+  removeItem: (k: string) => void store.delete(k),
+};
+const events: string[] = [];
+g.window = { setTimeout: (fn: () => void) => (fn(), 0), dispatchEvent: (e: { type: string }) => (events.push(e.type), true) };
+g.Event = class { type: string; constructor(t: string) { this.type = t; } };
+
+const mod = await import('../src/lib/requiredFields');
+
+beforeEach(() => { store.clear(); events.length = 0; });
+
+test('kayıt yoksa yeni varsayılan', () => {
+  assert.deepEqual(mod.loadRequiredFields(), ['sweepTime', 'poiTimeframe', 'trend']);
+});
+
+test('eski varsayılan kayıtlıysa bir kez yeni varsayılana geçer ve buluta yazılır', () => {
+  store.set('tj_required_fields', JSON.stringify(['sweepTime', 'asiaRange']));
+  assert.deepEqual(mod.loadRequiredFields(), ['sweepTime', 'poiTimeframe', 'trend']);
+  assert.equal(events.length, 1);
+  // Kullanıcı sonra eskisini bilerek seçerse korunur
+  mod.saveRequiredFields(['asiaRange', 'sweepTime']);
+  assert.deepEqual(mod.loadRequiredFields(), ['asiaRange', 'sweepTime']);
+});
+
+test('kullanıcının özel seçimi değişmez', () => {
+  store.set('tj_required_fields', JSON.stringify(['asiaRange']));
+  assert.deepEqual(mod.loadRequiredFields(), ['asiaRange']);
+});
+
+test('buluttan gelen eski varsayılan bir kez yeniye çevrilir', () => {
+  mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
+  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['sweepTime', 'poiTimeframe', 'trend']);
+  mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
+  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['asiaRange', 'sweepTime']);
+});

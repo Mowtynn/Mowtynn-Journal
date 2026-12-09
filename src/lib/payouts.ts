@@ -137,3 +137,44 @@ export function summarizePayouts(list: Payout[]): PayoutSummary {
     lastDate: count ? list.reduce((m, p) => (p.date > m ? p.date : m), list[0].date) : null,
   };
 }
+
+export interface QuarterRow {
+  q: 1 | 2 | 3 | 4;
+  total: number;
+  count: number;
+  /** Çeyrekte geçen ay sayısı (gelecek çeyrek 0, içinde bulunulan çeyrek 1–3) */
+  months: number;
+  /** Çeyreğin aylık ortalaması: toplam ÷ geçen ay; gelecek çeyrekte null */
+  monthlyAvg: number | null;
+}
+
+export interface YearRhythm {
+  year: string;
+  total: number;
+  count: number;
+  /** Yılın geçen ay sayısı: geçmiş yıl 12, bu yıl içinde bulunulan ay (1–12), gelecek yıl 0 */
+  months: number;
+  /** Yıllık toplamın aylara yayılmış hali: toplam ÷ geçen ay */
+  monthlyAvg: number | null;
+  quarters: QuarterRow[];
+}
+
+/**
+ * Gelir düzeni: bir yılın payout'ları çeyreklere bölünür ve yıllık / çeyreklik toplam geçen aylara yayılır.
+ * "Düzenli gelir" tek tek ayların değil, toplamın aylara bölünmüş halinin düzenidir.
+ * today: "YYYY-MM-DD" (Türkiye takvim günü).
+ */
+export function yearRhythm(list: Payout[], year: string, today: string): YearRhythm {
+  const curY = today.slice(0, 4);
+  const curM = Number(today.slice(5, 7));
+  const monthsOfYear = year < curY ? 12 : year > curY ? 0 : curM;
+  const inYear = list.filter((p) => p.date.slice(0, 4) === year);
+  const quarters: QuarterRow[] = ([1, 2, 3, 4] as const).map((q) => {
+    const ps = inYear.filter((p) => Math.ceil(Number(p.date.slice(5, 7)) / 3) === q);
+    const total = round2(ps.reduce((s, p) => s + p.amount, 0));
+    const months = Math.max(0, Math.min(3, monthsOfYear - (q - 1) * 3));
+    return { q, total, count: ps.length, months, monthlyAvg: months ? round2(total / months) : null };
+  });
+  const total = round2(inYear.reduce((s, p) => s + p.amount, 0));
+  return { year, total, count: inYear.length, months: monthsOfYear, monthlyAvg: monthsOfYear ? round2(total / monthsOfYear) : null, quarters };
+}

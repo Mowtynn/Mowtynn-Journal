@@ -16,11 +16,37 @@ export const REQUIRABLE_FIELDS = [
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
 
+/** Varsayılan: POI Sweep saati, POI zaman dilimi ve işlem tipi (Asia Range isteğe bağlı) */
 export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = [
-  'asiaRange', 'sweepTime',
+  'sweepTime', 'poiTimeframe', 'trend',
 ];
+/** Eski varsayılan (Aralık 2026 öncesi): bu liste kayıtlıysa bir kez yeni varsayılana geçilir */
+const LEGACY_DEFAULT: RequirableField[] = ['asiaRange', 'sweepTime'];
+const MIGRATED_KEY = 'tj_required_fields_v2';
 
 const KEY = 'tj_required_fields';
+
+const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** Kayıtlı liste eski varsayılansa yeni varsayılan döner (bir kez; sonra kullanıcının seçimi aynen korunur) */
+function migrateLegacy(list: RequirableField[]): RequirableField[] {
+  try {
+    if (localStorage.getItem(MIGRATED_KEY)) return list;
+    localStorage.setItem(MIGRATED_KEY, '1');
+  } catch {
+    return list;
+  }
+  if (!sameSet(list, LEGACY_DEFAULT)) return list;
+  const next = [...DEFAULT_REQUIRED_FIELDS];
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+    // Buluta da yazılsın (ayar kancası bu olayı dinler)
+    window.setTimeout(() => window.dispatchEvent(new Event(REQUIRED_FIELDS_EVENT)), 0);
+  } catch {
+    /* yok say */
+  }
+  return next;
+}
 export const REQUIRED_FIELDS_EVENT = 'tj_required_fields_updated';
 
 export function loadRequiredFields(): RequirableField[] {
@@ -29,7 +55,7 @@ export function loadRequiredFields(): RequirableField[] {
     if (raw) {
       const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
       const v = JSON.parse(raw);
-      if (Array.isArray(v)) return v.filter((x): x is RequirableField => ids.includes(x));
+      if (Array.isArray(v)) return migrateLegacy(v.filter((x): x is RequirableField => ids.includes(x)));
     }
   } catch {
     /* depolama yoksa varsayılan */
@@ -54,7 +80,19 @@ export function missingRequired(t: Partial<Trade>, required: RequirableField[] =
 /** Buluttan gelen ayar: geçerli kimlikler cihaza yazılır (değişiklik olayı tetiklenmez) */
 export function applyRequiredFieldsFromCloud(list: unknown[]): void {
   const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
-  const clean = list.filter((x): x is RequirableField => typeof x === 'string' && ids.includes(x));
+  let clean = list.filter((x): x is RequirableField => typeof x === 'string' && ids.includes(x));
+  // Buluttaki kayıt hâlâ eski varsayılansa bu cihazda bir kez yeni varsayılana geçilir (geçiş bulutu da günceller)
+  try {
+    if (!localStorage.getItem(MIGRATED_KEY + '_cloud') && sameSet(clean, LEGACY_DEFAULT)) {
+      localStorage.setItem(MIGRATED_KEY + '_cloud', '1');
+      clean = [...DEFAULT_REQUIRED_FIELDS];
+      window.setTimeout(() => window.dispatchEvent(new Event(REQUIRED_FIELDS_EVENT)), 0);
+    } else {
+      localStorage.setItem(MIGRATED_KEY + '_cloud', '1');
+    }
+  } catch {
+    /* yok say */
+  }
   try {
     localStorage.setItem(KEY, JSON.stringify(clean));
   } catch {

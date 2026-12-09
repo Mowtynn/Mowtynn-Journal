@@ -2,12 +2,12 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion, type Transition } from 'motion/react';
 import { EASE } from '../lib/motion';
 import toast from 'react-hot-toast';
-import { Wallet, Plus, Trash2, Pencil, Check, CalendarDays, Building2, TrendingUp } from 'lucide-react';
+import { Wallet, Plus, Trash2, Pencil, Check, CalendarDays, Building2, TrendingUp, BarChart3 } from 'lucide-react';
 import type { Payout, Trade } from '../types';
 import { ChallengeSimulator } from './analysis/ChallengeSimulator';
-import { trNow } from '../lib/tradingTime';
+import { trNow, newTradeDateInput } from '../lib/tradingTime';
 import { formatMoney } from '../lib/format';
-import { newPayoutId, summarizePayouts, sortPayouts } from '../lib/payouts';
+import { newPayoutId, summarizePayouts, sortPayouts, yearRhythm, type YearRhythm, type QuarterRow, type PayoutGroup } from '../lib/payouts';
 import { titleCase } from '../constants/constants';
 import { TurkishDatePicker } from './TurkishDateTimePicker';
 
@@ -146,6 +146,72 @@ function PayoutForm({
   );
 }
 
+
+/* ---------- gelir düzeni: çeyreklik toplamlar ve aylık ortalama ---------- */
+const QUARTER_MONTHS = ['Oca–Mar', 'Nis–Haz', 'Tem–Eyl', 'Eki–Ara'];
+
+function IncomeRhythm({ payouts, years, defaultYear }: { payouts: Payout[]; years: string[]; defaultYear: string }) {
+  const [year, setYear] = useState(defaultYear);
+  const today = newTradeDateInput(Date.now()).slice(0, 10);
+  const r: YearRhythm = useMemo(() => yearRhythm(payouts, year, today), [payouts, year, today]);
+  const max = Math.max(...r.quarters.map((q: QuarterRow) => q.total), 0);
+  return (
+    <section className="bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3" aria-label="Gelir düzeni">
+      <div className="flex items-center justify-between gap-2 min-h-6">
+        <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2 min-w-0">
+          <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center"><BarChart3 size={12} /></span>
+          <span className="truncate">Gelir düzeni</span>
+        </h3>
+        {years.length > 1 && (
+          <div className="flex items-center gap-0.5 p-0.5 rounded-[8px] border border-zinc-800 bg-zinc-950/60 shrink-0" role="group" aria-label="Yıl">
+            {years.map((y) => (
+              <button
+                key={y}
+                type="button"
+                aria-pressed={year === y}
+                onClick={() => setYear(y)}
+                className={`px-2 py-0.5 rounded-[6px] text-label font-bold tabular-nums transition-ui duration-150 cursor-pointer ${year === y ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
+              >
+                {y}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
+        <div className="flex items-baseline gap-2">
+          <span className="text-2xl font-bold tabular-nums text-zinc-100">{r.monthlyAvg !== null ? money(r.monthlyAvg) : '—'}</span>
+          <span className="text-label font-bold text-zinc-500">aylık ortalama</span>
+        </div>
+        <span className="text-label text-zinc-500 tabular-nums">
+          {money(r.total)} · {r.count} payout{r.months ? ` · ${r.months === 12 ? '12 ay' : `geçen ${r.months} ay`}` : ''}
+        </span>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {r.quarters.map((q: QuarterRow) => {
+          const future = q.months === 0;
+          return (
+            <div key={q.q} className={`rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-2.5 flex flex-col gap-1.5 min-w-0 ${future ? 'opacity-50' : ''}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-label font-bold text-zinc-300">Ç{q.q}</span>
+                <span className="text-label text-zinc-600 truncate">{QUARTER_MONTHS[q.q - 1]}</span>
+              </div>
+              <span className="text-sm font-bold tabular-nums text-zinc-100">{future ? '—' : money(q.total)}</span>
+              <span className="block w-full h-1 rounded-full bg-zinc-900 overflow-hidden">
+                <span className="block h-full rounded-full bg-emerald-500/50" style={{ width: `${max > 0 ? (q.total / max) * 100 : 0}%` }} />
+              </span>
+              <span className="text-label text-zinc-500 tabular-nums truncate">
+                {future ? 'henüz gelmedi' : `ayda ${money(q.monthlyAvg || 0)} · ${q.count} payout${q.months < 3 ? ` · ${q.months}/3 ay` : ''}`}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-label text-zinc-600 -mt-0.5">Aylık ortalama: yılın toplamı ÷ geçen ay. Tek tek aylar dalgalı olabilir; düzen toplamın aylara yayılmış halinde.</p>
+    </section>
+  );
+}
+
 /* ---------- sayfa ---------- */
 const NO_TRADES: Trade[] = [];
 
@@ -247,6 +313,14 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
           </div>
         ))}
       </section>
+
+      {summary.count > 0 && (
+        <IncomeRhythm
+          payouts={payouts}
+          years={[...new Set<string>([thisYear, ...summary.byYear.map((g: PayoutGroup) => g.key)])].sort().reverse().slice(0, 4)}
+          defaultYear={thisYear}
+        />
+      )}
 
       {draft && <PayoutForm draft={draft} setDraft={(p) => setDraft((d) => (d ? { ...d, ...p } : d))} firms={firms} onSave={save} onCancel={() => setDraft(null)} />}
 

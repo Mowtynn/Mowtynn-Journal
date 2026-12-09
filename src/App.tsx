@@ -41,6 +41,7 @@ import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { DateLimitNote } from "./components/app/DateLimitNote";
 import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
 import { AtaturkQuote } from "./components/app/AtaturkQuote";
+import { normalizeChartLink, isHttpLink } from "./lib/chartUrls";
 import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
@@ -565,6 +566,7 @@ export default function App() {
         id?: string;
         createdAt?: number;
       },
+      opts?: { successMessage?: string },
     ) => {
       const prepared = prepareTradeSave(tradesRef.current, tradeData, Date.now(), () => `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       const { isNew } = prepared;
@@ -616,7 +618,7 @@ export default function App() {
         const where = getTradeAccountKind(initialTrade) === "DEMO" ? "HESAPSIZ" : "PROP";
         toast.success(`${isNew ? "İşlem kaydedildi" : "İşlem güncellendi"}. Seçili hesap görünümünde değil; görmek için üstten ${where} seç.`, { duration: 5000 });
       } else {
-        toast.success(isNew ? "İşlem başarıyla kaydedildi." : "İşlem başarıyla güncellendi.");
+        toast.success(opts?.successMessage || (isNew ? "İşlem başarıyla kaydedildi." : "İşlem başarıyla güncellendi."));
       }
       setEditingTrade(null);
       setIsFormOpen(false);
@@ -753,6 +755,37 @@ export default function App() {
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
   }, [anyOverlayOpen, currentTab, handleTabChange]);
+
+  // Grafik linki yapıştırma (Ctrl+V, bir yazı alanında değilken):
+  // - işlem detayı açıksa link o işleme eklenir (varsa eskisinin yerine geçer)
+  // - başka pencere açık değilse link eklenmiş yeni işlem formu açılır
+  // - form açıkken form kendisi yakalar (AddTradeForm)
+  const [pendingChart, setPendingChart] = useState<string | null>(null);
+  const clearPendingChart = useCallback(() => setPendingChart(null), []);
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || isFormOpen) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const link = normalizeChartLink((e.clipboardData?.getData("text") || "").trim());
+      if (!link || !isHttpLink(link)) return;
+      if (detailedTrade) {
+        e.preventDefault();
+        const t = detailedTrade;
+        const had = !!t.screenshot;
+        void handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik linki değiştirildi." : "Grafik linki işleme eklendi." });
+        setDetailedTrade((cur: Trade | null) => (cur && cur.id === t.id ? { ...cur, screenshot: link } : cur));
+        return;
+      }
+      if (anyOverlayOpen || document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      e.preventDefault();
+      setPendingChart(link);
+      setEditingTrade(null);
+      setIsFormOpen(true);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [isFormOpen, detailedTrade, anyOverlayOpen, handleSaveTrade]);
 
   // Silinen işlemler: alttaki çubukta birkaç saniye "Geri al" (art arda silinenler birlikte geri gelir)
   const [undoTrades, setUndoTrades] = useState<Trade[]>([]);
@@ -1584,6 +1617,8 @@ export default function App() {
                     quickMode={formQuickMode}
                     onQuickModeChange={swapFormQuickMode}
                     active={isFormOpen}
+                    pendingChart={pendingChart}
+                    onPendingChartUsed={clearPendingChart}
                   />
                 </Suspense>
                 </SectionErrorBoundary>

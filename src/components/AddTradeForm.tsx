@@ -22,6 +22,7 @@ import { BasicInfoCard } from './tradeForm/BasicInfoCard';
 import { ResultCard } from './tradeForm/ResultCard';
 import { SetupChips } from './tradeForm/SetupChips';
 import { NotesCard, ChartLinkCard } from './tradeForm/NotesCard';
+import { normalizeChartLink, isHttpLink } from '../lib/chartUrls';
 
 interface AddTradeFormProps {
   onSave: (
@@ -53,6 +54,9 @@ interface AddTradeFormProps {
   active?: boolean;
   /** Yeni işlemde önceden seçili hesap türü: üst çubukta Hesapsız seçiliyse o, değilse son işleminki */
   defaultAccountKind?: AccountCategory | null;
+  /** Ana panelde yapıştırılan grafik linki: form açılınca grafik alanına yerleşir */
+  pendingChart?: string | null;
+  onPendingChartUsed?: () => void;
 }
 
 const AddTradeForm = React.memo(function AddTradeForm({
@@ -71,6 +75,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
   onQuickModeChange,
   active = true,
   defaultAccountKind = null,
+  pendingChart = null,
+  onPendingChartUsed,
 }: AddTradeFormProps) {
   useBodyScrollLock(active);
   // Hızlı mod yalnızca yeni işlemde; düzenlerken her zaman tam form açılır (eksikler orada tamamlanır)
@@ -111,6 +117,33 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const [notes, setNotes] = useState(init.notes);
   const [screenshot, setScreenshot] = useState<string | null>(init.screenshot);
   const [tradeDate, setTradeDate] = useState(init.tradeDate);
+
+  // Grafik linki: formun herhangi bir yerinde (yazı alanı dışında) Ctrl+V ile grafik alanına yerleşir
+  const editingId = editingTrade?.id;
+  useEffect(() => {
+    if (!active) return;
+    const onPaste = (e: ClipboardEvent) => {
+      if (e.defaultPrevented) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+      const link = normalizeChartLink((e.clipboardData?.getData("text") || "").trim());
+      if (!link || !isHttpLink(link)) return;
+      e.preventDefault();
+      setScreenshot(link);
+      toast.success("Grafik linki eklendi.", { id: "chart-paste" });
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [active]);
+  // Ana panelde yapıştırılan link (form o linkle açıldı)
+  useEffect(() => {
+    if (!active || !pendingChart) return;
+    if (!editingId) {
+      setScreenshot(pendingChart);
+      toast.success("Grafik linki eklendi.", { id: "chart-paste" });
+    }
+    onPendingChartUsed?.();
+  }, [active, pendingChart, editingId, onPendingChartUsed]);
 
   // Zorunlu alanlar (Tanımlamalar'dan; değişince güncellenir) ve kaydetme denendikten sonra eksiklerin vurgusu
   const [requiredFields, setRequiredFields] = useState(loadRequiredFields);
