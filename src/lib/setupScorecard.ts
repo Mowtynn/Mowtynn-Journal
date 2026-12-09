@@ -21,6 +21,7 @@ export type SetupDimension =
   | 'poiTimeframe'
   | 'poiZone'
   | 'level'
+  | 'target'
   | 'tradeOfDay'
   | 'prevTrade'
   | 'streakBefore'
@@ -40,6 +41,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
   { id: 'sweepHour1h', label: 'POI Sweep Saati (NY, 1 saat)' },
   { id: 'sweepHour', label: 'POI Sweep Saati (NY, 30 dk)' },
   { id: 'level', label: 'Seviye' },
+  { id: 'target', label: 'Target' },
   { id: 'poiZone', label: 'POI Bölgesi' },
   { id: 'poiTimeframe', label: 'POI Timeframe' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
@@ -56,7 +58,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
 ];
 
 /**
- * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H / No Gap).
+ * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H / SMT Sweep).
  * Model seviye süpürmesi + HTF gap'te Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
  * boyutlar yine elle değiştirilebilir.
  */
@@ -98,9 +100,9 @@ const joinList = (xs?: string[]) => {
  */
 export function timeframeOrder(v: string): number {
   const s = v.trim().toLowerCase();
-  // No Gap (gap'siz seviye işlemi) zaman dilimlerinden sonra
+  // SMT Sweep (gap'siz, SMT ile alınan seviye işlemi; eski adı No Gap / Gap Yok) zaman dilimlerinden sonra
   if (/^1\s*h\s*\(\s*(4\s*h|infvg)/.test(s)) return 240; // eski "1H(inFVG)": 4H gap içindeki 1H → 4H
-  if (/^(gap\s*yok|no\s*gap)$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
+  if (/^(gap\s*yok|no\s*gap|smt\s*sweep)$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
   const m = /^(\d+)\s*(m|min|dk|h|s|saat|d|g|w|mo|ay)?$/.exec(s);
   if (m) {
     const n = Number(m[1]);
@@ -115,15 +117,15 @@ export function timeframeOrder(v: string): number {
 }
 
 /**
- * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", tek başına 1H (ve altı) "1H", gap'siz seviye işlemi "No Gap".
+ * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", tek başına 1H (ve altı) "1H", gap'siz (SMT ile) seviye işlemi "SMT Sweep".
  * "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
  */
-export const POI_ZONES = ['4H+', '1H', 'No Gap'] as const;
+export const POI_ZONES = ['4H+', '1H', 'SMT Sweep'] as const;
 export function poiZone(tf?: string): string {
   const v = (tf || '').trim();
   if (!v) return UNSPECIFIED;
   const o = timeframeOrder(v);
-  if (o === Number.MAX_SAFE_INTEGER - 1) return 'No Gap';
+  if (o === Number.MAX_SAFE_INTEGER - 1) return 'SMT Sweep';
   if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
   return o >= 240 ? '4H+' : '1H';
 }

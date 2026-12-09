@@ -194,19 +194,21 @@ export function useSettings(user: User | null) {
    * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir). Değişen listeler tek bulut yazımıyla gider.
    */
   const learnFromTrade = useCallback(
-    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string; level?: string }) => {
+    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string; level?: string; target?: string }) => {
       const patch: Partial<Lists> = {};
       const asset = canonicalAsset(t.asset);
       if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
         patch.assets = persistList('assets', [...listsRef.current.assets, asset], false);
       }
       const add = (name: Exclude<DefinitionListName, 'assets' | 'premiumDiscounts'>, value?: string) => {
-        if (value && !listsRef.current[name].includes(value)) patch[name] = persistList(name, [...listsRef.current[name], value], false);
+        const cur = patch[name] ?? listsRef.current[name];
+        if (value && !cur.includes(value)) patch[name] = persistList(name, [...cur, value], false);
       };
       add('sessions', t.session);
       add('trendTypes', t.trend);
       add('poiTimeframes', t.poiTimeframe);
       add('levels', t.level);
+      add('levels', t.target);
       const u = userRef.current;
       if (u && Object.keys(patch).length) {
         saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');

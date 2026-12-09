@@ -6,7 +6,7 @@ import { computeCoverage } from '../src/lib/asiaAnalytics';
 import { trade, NOW, DAY } from './fixtures';
 import type { Trade } from '../src/types';
 
-const full: Partial<Trade> & Pick<Trade, 'rr' | 'status'> = { rr: 2, status: 'WIN', level: 'PDH/PDL', asiaRange: 'Range', trend: 'Reversal', sweepTime: '05:45', session: 'NY', poiTimeframe: '4H', confirmationTags: ['SMT'] };
+const full: Partial<Trade> & Pick<Trade, 'rr' | 'status'> = { rr: 2, status: 'WIN', level: 'PDH/PDL', target: 'Asia H/L', asiaRange: 'Range', trend: 'Reversal', sweepTime: '05:45', session: 'NY', poiTimeframe: '4H', confirmationTags: ['SMT'] };
 
 test('dolu işlem eksik sayılmaz; boş alanlar form sırasıyla listelenir', () => {
   const missing = (t: Trade) => SETUP_FIELDS.filter((f) => !f.filled(t)).map((f) => f.label);

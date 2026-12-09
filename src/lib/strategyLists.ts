@@ -3,7 +3,7 @@
  * 1. POI Timeframe ve Confirmations stratejiye göre yenilendi: eski varsayılanlar (15M · Premium · Discount ·
  *    Equilibrium / OTE) çıkar, yeni varsayılanlar eklenir.
  * 2. Girdiler İngilizce ve CRT mumları tek "CRT": 1H (4H İçinde) / 1H(inFVG) POI Timeframe'den kalkar (bu işlemler 4H),
- *    Gap Yok → No Gap, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
+ *    Gap Yok / No Gap → SMT Sweep, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
  * Kullanıcının kendi eklediği değerler korunur. Eski işlemlerdeki değerler okunurken yeni ada çevrilir (tradeModel).
  */
 import {
@@ -17,8 +17,9 @@ import {
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
 export const STRATEGY_LISTS_FLAG = 'tj_strategy_lists_v1';
 export const STRATEGY_LISTS_CLOUD_FLAG = 'tj_strategy_lists_v1_cloud';
-export const LIST_RENAMES_FLAG = 'tj_strategy_lists_v2';
-export const LIST_RENAMES_CLOUD_FLAG = 'tj_strategy_lists_v2_cloud';
+// v3: No Gap → SMT Sweep (yeniden adlandırma idempotent; v2'yi almış cihaz/bulut da bir kez daha geçer)
+export const LIST_RENAMES_FLAG = 'tj_strategy_lists_v3';
+export const LIST_RENAMES_CLOUD_FLAG = 'tj_strategy_lists_v3_cloud';
 
 const PLAN: Record<string, { next: readonly string[]; legacy: readonly string[] }> = {
   poiTimeframes: { next: DEFAULT_POI_TIMEFRAMES, legacy: LEGACY_POI_TIMEFRAMES },

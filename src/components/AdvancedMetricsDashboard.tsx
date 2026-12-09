@@ -355,14 +355,20 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
           <RankingPanel icon={<ListChecks size={12} />} title="Seviye" desc="Alınan likidite seviyesi başına net R." rows={breakdowns.levels} />
         </div>
       )}
-      {breakdowns.confirmations.length > 0 && (
-        <div className="border-t border-zinc-800/80">
-          <RankingPanel
-            icon={<ListChecks size={12} />}
-            title="Confirmations"
-            desc="Etiket başına net R; bir işlem her etiketine bir kez sayılır."
-            rows={breakdowns.confirmations}
-          />
+      {/* Target (hedef likidite) ve Confirmations: Target verisi varsa yan yana, yoksa Confirmations tam genişlik */}
+      {(breakdowns.targets.length > 0 || breakdowns.confirmations.length > 0) && (
+        <div className={`border-t border-zinc-800/80 grid grid-cols-1 ${breakdowns.targets.length > 0 && breakdowns.confirmations.length > 0 ? "sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80" : ""}`}>
+          {breakdowns.targets.length > 0 && (
+            <RankingPanel icon={<ListChecks size={12} />} title="Target" desc="Hedeflenen likidite başına net R." rows={breakdowns.targets} />
+          )}
+          {breakdowns.confirmations.length > 0 && (
+            <RankingPanel
+              icon={<ListChecks size={12} />}
+              title="Confirmations"
+              desc="Etiket başına net R; bir işlem her etiketine bir kez sayılır."
+              rows={breakdowns.confirmations}
+            />
+          )}
         </div>
       )}
 

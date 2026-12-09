@@ -1,5 +1,5 @@
 import React from "react";
-import { TrendingUp, Timer, Crosshair, Layers, Scale, Globe, Target } from "lucide-react";
+import { TrendingUp, Timer, Crosshair, Layers, Scale, Globe, Target, Flag } from "lucide-react";
 import { SweepTimePicker } from "./SweepTimePicker";
 import { SetState, withSelected, Titles, SlideBg } from './shared';
 import { keepCase } from '../../constants/constants';
@@ -38,7 +38,8 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
 }
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi, sweep saati · session).
+ * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi, sweep saati · session) → 4. Target (hedef likidite;
+ * seçenekleri Seviye listesi: karşı Asia ucu, CRT ucu, PDH/PDL …).
  * Altında Confirmations (SMT, cTrend …). Session her zaman görünür:
  * POI Sweep saatinden otomatik seçilir, tıklanarak değiştirilebilir.
  */
@@ -61,6 +62,8 @@ export const SetupChips = React.memo(function SetupChips({
   levels = [],
   level = "",
   setLevel,
+  target = "",
+  setTarget,
   required = [],
   flagMissing = false,
   className = "",
@@ -87,6 +90,9 @@ export const SetupChips = React.memo(function SetupChips({
   levels?: string[];
   level?: string;
   setLevel: SetState<string>;
+  /** Hedef likidite (seçenekler Seviye listesinden) */
+  target?: string;
+  setTarget: SetState<string>;
   /** Zorunlu alanlar (Tanımlamalar > Zorunlu Alanlar): başlıkta * ile işaretlenir */
   required?: readonly string[];
   /** Kaydetme denendi ve zorunlu alan eksik: boş zorunlu alanlar kırmızı görünür */
@@ -97,13 +103,15 @@ export const SetupChips = React.memo(function SetupChips({
   const tfOptions = withSelected(poiTimeframes, poiTimeframe ? [poiTimeframe] : []);
   const trendOptions = trendTypes.length > 0 ? trendTypes : ["Continuation", "Reversal"];
   const levelOptions = withSelected(levels, level ? [level] : []);
-  const steps = flowSteps({ level, sweepTime, poiTimeframe, trend: selectedTrend });
+  const targetOptions = withSelected(levels, target ? [target] : []);
+  const steps = flowSteps({ level, sweepTime, poiTimeframe, trend: selectedTrend, target });
   // Session seçenekleri: tanımlı liste + (eski kayıtta listede olmayan) mevcut değer
   const sessionOptions = withSelected(sessions, session ? [session] : []);
   // Zorunlu alan işareti ve (kaydetme denendikten sonra) eksik vurgusu
   const isReq = (id: string) => required.includes(id);
   const miss = {
     level: flagMissing && isReq("level") && !level,
+    target: flagMissing && isReq("target") && !target,
     trend: flagMissing && isReq("trend") && !selectedTrend,
     sweepTime: flagMissing && isReq("sweepTime") && !sweepTime,
     poiTimeframe: flagMissing && isReq("poiTimeframe") && !poiTimeframe,
@@ -162,7 +170,7 @@ export const SetupChips = React.memo(function SetupChips({
 
         {/* 3. POI: Tynn'in oluştuğu bölge (timeframe), altında SWEEP TIME (NY) · SESSION.
             Session her zaman görünür: sweep saati seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir. */}
-        <FlowStep n={3} done={steps[2]} error={miss.sweepTime || miss.poiTimeframe} last>
+        <FlowStep n={3} done={steps[2]} error={miss.sweepTime || miss.poiTimeframe}>
           <div className="flex flex-col gap-3.5">
             <div className="min-w-0">
               <span lang="en" className={lbl(miss.poiTimeframe)}>
@@ -217,6 +225,22 @@ export const SetupChips = React.memo(function SetupChips({
               </div>
             </div>
           </div>
+        </FlowStep>
+
+        {/* 4. TARGET: hedeflenen likidite (tek seçim; seçenekler Seviye listesinden) */}
+        <FlowStep n={4} done={steps[3]} error={miss.target} last>
+          <span lang="en" className={lbl(miss.target)}>
+            <Flag size={13} className="text-blue-400 shrink-0" />
+            {L("target")}
+            {star("target")}
+          </span>
+          {targetOptions.length === 0 ? (
+            <div className="h-9 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
+              Tanımlamalar'dan seviye ekle
+            </div>
+          ) : (
+            <PillGroup label="Target" options={targetOptions} value={target} onChange={setTarget} />
+          )}
         </FlowStep>
       </div>
 

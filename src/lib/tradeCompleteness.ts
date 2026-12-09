@@ -21,6 +21,7 @@ export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'poiTimeframe', label: 'POI Timeframe', titleKey: 'poiTimeframes', filled: (t) => !!t.poiTimeframe },
   { field: 'sweepTime', label: 'POI Sweep Time', titleKey: 'sweepTime', filled: (t) => !!t.sweepTime },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
+  { field: 'target', label: 'Target', titleKey: 'target', filled: (t) => !!t.target },
   { field: 'premiumDiscount', label: 'Confirmations', titleKey: 'premiumDiscounts', filled: (t) => tradeConfirmations(t).length > 0 },
 ];
 

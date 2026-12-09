@@ -11,6 +11,7 @@ export const REQUIRABLE_FIELDS = [
   { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
   { id: 'poiTimeframe', label: 'POI Timeframe', missing: (t: Partial<Trade>) => !t.poiTimeframe },
   { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
+  { id: 'target', label: 'Target', missing: (t: Partial<Trade>) => !t.target },
   { id: 'premiumDiscount', label: 'Confirmations', missing: (t: Partial<Trade>) => tradeConfirmations(t).length === 0 },
 ] as const;
 

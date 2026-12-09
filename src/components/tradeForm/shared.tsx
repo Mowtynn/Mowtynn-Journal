@@ -41,6 +41,7 @@ export function buildInitial(t: Trade | null) {
     sweepTime: t?.sweepTime || "",
     poiTimeframe: t?.poiTimeframe || "",
     level: t?.level || "",
+    target: t?.target || "",
     rrValue: numOr(t?.rr),
     notes: t?.notes || "",
     screenshot: t?.screenshot || null,

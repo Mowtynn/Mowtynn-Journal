@@ -12,18 +12,18 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
     riskPct: 0.5, riskAmount: 50, stopPips: 10, tpPips: 30, asiaRangePips: 18,
     asiaRange: 'Trend', sweepTime: '02:15', planFidelity: 'A+', trend: 'Continuation', newsDay: false, asiaRangeFvg: 'Var',
     session: 'London', htfTimeframe: '1H', timeframe: '5M', confirmations: ['FVG', 'OB'], entryModels: ['Breaker'],
-    tpTargets: ['PDH / PDL'], confirmationTags: ['Discount'], quickEntry: true,
+    tpTargets: ['PDH / PDL'], target: 'CRT', confirmationTags: ['Discount'], quickEntry: true,
     notes: 'satır 1\nsatır 2', screenshot: 'https://www.tradingview.com/x/abc/',
   });
   const row = prepareTradeExportRows([t])[0] as Record<string, unknown>;
   const values = Object.values(row).map(String);
   for (const expected of ['XAUUSD', 'SHORT', 'WIN', '2.5', 'Prop',
-    'Trend', '02:15', 'Continuation', 'London', 'Discount',
+    'Trend', '02:15', 'Continuation', 'London', 'Discount', 'CRT',
     'satır 1\nsatır 2', 'https://www.tradingview.com/x/abc/', '19.10.2026']) {
     assert.ok(values.includes(expected), `eksik: ${expected}`);
   }
   // kaldırılan girdiler (saat, çıkış, süre, timeframe'ler, PD Array, stop / TP pip, işlem yönetimi) sütun değildir
-  for (const gone of ['Saat', 'Çıkış', 'Süre', 'Giriş Saati (saatlik)', 'Timeframe', 'Entry Timeframe', 'PD Array', 'Stop Pip', 'TP Pip', 'İşlem Yönetimi', 'Planlanan R:R', 'Kaçırılan R', 'Asia Range Pip', "Çıkış Sonrası TP'ye Ulaştı", 'İşlem Durumu', 'News Day', 'Entry Model', 'Target', 'Asia Range FVG (1H)', 'Hesap ID', 'Hesap Türü', 'Aşama', 'Risk (%)', 'Risk ($)', 'Setup Kalitesi']) {
+  for (const gone of ['Saat', 'Çıkış', 'Süre', 'Giriş Saati (saatlik)', 'Timeframe', 'Entry Timeframe', 'PD Array', 'Stop Pip', 'TP Pip', 'İşlem Yönetimi', 'Planlanan R:R', 'Kaçırılan R', 'Asia Range Pip', "Çıkış Sonrası TP'ye Ulaştı", 'İşlem Durumu', 'News Day', 'Entry Model', 'Asia Range FVG (1H)', 'Hesap ID', 'Hesap Türü', 'Aşama', 'Risk (%)', 'Risk ($)', 'Setup Kalitesi']) {
     assert.ok(!(gone in row), `sütun kaldırılmalıydı: ${gone}`);
   }
   assert.ok(!values.includes('09:30') && !values.includes('FVG, OB') && !values.includes('1H'));

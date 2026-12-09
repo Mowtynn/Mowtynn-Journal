@@ -20,7 +20,7 @@ export interface ModelRow {
 }
 
 export interface ModelQuestion {
-  id: 'zone' | 'level' | 'bias' | 'smt' | 'asset' | 'trend';
+  id: 'zone' | 'level' | 'target' | 'bias' | 'smt' | 'asset' | 'trend';
   title: string;
   question: string;
   rows: ModelRow[];
@@ -64,7 +64,7 @@ function group(
   return { rows, unspecified };
 }
 
-/** İşlemler (kapanmış; R girilmiş) için altı karar sorusu */
+/** İşlemler (kapanmış; R girilmiş) için yedi karar sorusu */
 export function buildModelCheck(input: readonly Trade[], levelOrder: readonly string[] = DEFAULT_LEVELS): ModelQuestion[] {
   const trades = input.filter((t) => Number.isFinite(Number(t.rr))).slice().sort(byEntryTime);
   const q = (
@@ -75,8 +75,9 @@ export function buildModelCheck(input: readonly Trade[], levelOrder: readonly st
     order?: readonly string[],
   ): ModelQuestion => ({ id, title, question, ...group(trades, valueOf, order) });
   return [
-    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? Tek başına 1H ve No Gap (SMT) işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
+    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? Tek başına 1H ve SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
     q('level', 'Seviye', 'Hangi likidite seviyesi kazandırıyor?', (t) => dimensionValue(t, 'level'), levelOrder),
+    q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), levelOrder),
     // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
     q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
     q('smt', 'SMT', 'SMT olan işlemler daha mı iyi?', (t) => (hasTag(t, 'SMT') ? 'SMT var' : 'SMT yok'), ['SMT var', 'SMT yok']),

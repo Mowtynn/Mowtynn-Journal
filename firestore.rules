@@ -57,7 +57,7 @@ service cloud.firestore {
         && optStr(d, 'notes', 50000)
         && optStr(d, 'screenshot', 1000000)
         && optStr(d, 'platform', 200) && optStr(d, 'accountId', 128)
-        && optStr(d, 'timeframe', 200) && optStr(d, 'htfTimeframe', 200) && optStr(d, 'poiTimeframe', 200) && optStr(d, 'level', 200) && optStr(d, 'session', 200)
+        && optStr(d, 'timeframe', 200) && optStr(d, 'htfTimeframe', 200) && optStr(d, 'poiTimeframe', 200) && optStr(d, 'level', 200) && optStr(d, 'target', 200) && optStr(d, 'session', 200)
         && optStr(d, 'planFidelity', 200) && optStr(d, 'trend', 200) && optStr(d, 'premiumDiscount', 200)
         && optStr(d, 'strategy', 200) && optStr(d, 'asiaRangeFvg', 200)
         && (!('asiaRange' in d) || d.asiaRange == null || d.asiaRange in ['Range', 'Trend', 'Swept'])

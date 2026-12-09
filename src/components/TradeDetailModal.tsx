@@ -15,7 +15,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import {
   X, Edit3, Trash2, Calendar, Clock, Maximize2,
-  Compass, TrendingUp, Globe, Timer, Layers, Scale, ArrowUpRight, ArrowDownRight,
+  Compass, Flag, TrendingUp, Globe, Timer, Layers, Scale, ArrowUpRight, ArrowDownRight,
   ExternalLink, Image as ImageIcon, FileText,
   Activity, Monitor, AlertCircle,
   Download, Loader2, Crosshair, PenLine,
@@ -663,6 +663,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           </SpecRow>
                           <SpecRow icon={Globe} label={T(definitionTitles.sessions, "SESSION")} empty={!currentTrade.session}>
                             <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-blue-300">{currentTrade.session}</span>
+                          </SpecRow>
+                          <SpecRow icon={Flag} label={T(definitionTitles.target, "TARGET")} empty={!currentTrade.target}>
+                            <SpecValue>{currentTrade.target}</SpecValue>
                           </SpecRow>
                           {/* Confirmations tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
                           <SpecRow

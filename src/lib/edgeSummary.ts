@@ -89,6 +89,7 @@ export interface EdgeSummary {
 export const SCAN_DIMENSIONS: SetupDimension[] = [
   'level',
   'poiZone',
+  'target',
   'asiaRange',
   'sweptSide',
   'sweepHour',

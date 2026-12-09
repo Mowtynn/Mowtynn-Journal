@@ -84,6 +84,7 @@ const FORM_LABEL_HINTS: Record<string, string> = {
   chartLink: 'Grafik bağlantısı alanı',
   asiaRange: 'Range / Trend seçimi',
   sweepTime: 'POI Sweep saati (NY)',
+  target: 'Hedef likidite (Seviye listesinden)',
 };
 
 /** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı Kayıt muaf) */
@@ -233,6 +234,8 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
       if (t.poiTimeframe) counts[`poiTimeframes:${t.poiTimeframe}`] = (counts[`poiTimeframes:${t.poiTimeframe}`] || 0) + 1;
       if (t.level) counts[`levels:${t.level}`] = (counts[`levels:${t.level}`] || 0) + 1;
+      // Target da Seviye listesinden seçilir; aynı işlemde aynı değerse bir kez sayılır
+      if (t.target && t.target !== t.level) counts[`levels:${t.target}`] = (counts[`levels:${t.target}`] || 0) + 1;
       tradeConfirmations(t).forEach((c) => {
         counts[`premiumDiscounts:${c}`] = (counts[`premiumDiscounts:${c}`] || 0) + 1;
       });

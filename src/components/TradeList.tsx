@@ -260,6 +260,7 @@ const TradeList = React.memo(function TradeList({
           caseInsensitiveMatch(getTradeAccountName(trade), deferredFilter.search) ||
           caseInsensitiveMatch(trade.poiTimeframe, deferredFilter.search) ||
           caseInsensitiveMatch(trade.level, deferredFilter.search) ||
+          caseInsensitiveMatch(trade.target, deferredFilter.search) ||
           caseInsensitiveMatch(trade.sweepTime, deferredFilter.search) ||
           caseInsensitiveMatch(trade.trend, deferredFilter.search) ||
           tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, deferredFilter.search));

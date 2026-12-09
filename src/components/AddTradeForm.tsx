@@ -107,6 +107,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const [sweepTime, setSweepTime] = useState(init.sweepTime);
   const [poiTimeframe, setPoiTimeframe] = useState(init.poiTimeframe);
   const [level, setLevel] = useState(init.level);
+  const [target, setTarget] = useState(init.target);
   // Session POI Sweep saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
   // Seçim o saate bağlıdır: saat değişince yeniden otomatiğe döner. Düzenlemede kayıttaki session, saat aynı kaldıkça korunur.
   const autoSession = (sweepTime && autoSessionForNyTime(sweepTime, sessions)) || "";
@@ -181,6 +182,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     if (level) trail.push({ text: level });
     const poi = [poiTimeframe, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     if (poi) trail.push({ text: poi });
+    if (target) trail.push({ text: `TP ${target}` });
     if (selectedConfirmations.length) trail.push({ text: selectedConfirmations.length === 1 ? selectedConfirmations[0] : `${selectedConfirmations.length} confirmation` });
     return {
       asset: a,
@@ -189,7 +191,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       r,
       trail,
     };
-  }, [asset, type, accountKind, rrValue, level, sweepTime, session, poiTimeframe, selectedConfirmations, selectedTrend]);
+  }, [asset, type, accountKind, rrValue, level, target, sweepTime, session, poiTimeframe, selectedConfirmations, selectedTrend]);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -256,7 +258,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       confirmationTags: selectedConfirmations.length > 0 ? selectedConfirmations : undefined,
       // Eski tek değerli alan bilinçli boşaltılır: düzenlemede birleştirme eski değeri geri getirmesin
       premiumDiscount: undefined,
-      // Formdan kaldırılan alanlar (strateji, Entry Model, Target, News Day, Asia Range FVG, Setup Kalitesi): düzenlemede eski değer korunur
+      // Formdan kaldırılan alanlar (strateji, Entry Model, eski çoklu Target, News Day, Asia Range FVG, Setup Kalitesi): düzenlemede eski değer korunur
       planFidelity: editingTrade?.planFidelity || undefined,
       strategy: editingTrade?.strategy || undefined,
       entryModels: editingTrade?.entryModels?.length ? editingTrade.entryModels : undefined,
@@ -267,6 +269,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       sweepTime: sweepTime || undefined,
       poiTimeframe: poiTimeframe || undefined,
       level: level || undefined,
+      target: target || undefined,
       notes: safeNotes || undefined,
       screenshot: screenshot || undefined,
       // Hesap türü: Prop ya da Hesapsız. Eski hesap takibi alanları (hesap adı, aşama, risk) düzenlemede korunur.
@@ -296,7 +299,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const snapshot = JSON.stringify([
     asset, type, accountKind, tradeDate,
     rrValue, notes, screenshot, selectedTrend,
-    selectedConfirmations, asiaRange, sweepTime, session, poiTimeframe, level,
+    selectedConfirmations, asiaRange, sweepTime, session, poiTimeframe, level, target,
   ]);
   const baselineRef = useRef(snapshot);
   // Hazır bekleyen form açılınca tarih "şimdi"ye çekilir; bu değişiklik kirli sayılmasın diye taban yenilenir
@@ -492,6 +495,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 levels={levels}
                 level={level}
                 setLevel={setLevel}
+                target={target}
+                setTarget={setTarget}
                 required={requiredFields}
                 flagMissing={flagMissing}
               />

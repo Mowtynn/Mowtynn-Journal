@@ -901,7 +901,13 @@ export default function App() {
           case "sessions": return same(t.session) ? { session: to } : null;
           case "trendTypes": return same(t.trend) ? { trend: to } : null;
           case "poiTimeframes": return same(t.poiTimeframe) ? { poiTimeframe: to } : null;
-          case "levels": return same(t.level) ? { level: to } : null;
+          case "levels": {
+            // Seviye listesi Target seçeneklerini de besler: iki alan birlikte yeniden adlandırılır
+            const p: Partial<Trade> = {};
+            if (same(t.level)) p.level = to;
+            if (same(t.target)) p.target = to;
+            return Object.keys(p).length ? p : null;
+          }
           case "premiumDiscounts": return hasInArr(tradeConfirmations(t)) ? { confirmationTags: mapArr(tradeConfirmations(t)), premiumDiscount: undefined } : null;
           default: return null;
         }

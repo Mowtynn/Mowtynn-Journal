@@ -102,6 +102,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   delete t.premiumDiscount;
   if (typeof t.poiTimeframe === 'string') t.poiTimeframe = renameValue('poiTimeframe', t.poiTimeframe);
   if (typeof t.level === 'string') t.level = renameValue('level', t.level);
+  if (typeof t.target === 'string') t.target = renameValue('level', t.target);
   LEGACY_KEYS.forEach((k) => delete t[k]);
   // Biçim onarımı (yedek/eski kayıt): "long" → LONG, "win" → WIN, metin tarih/sayı → ms, boşluklu parite → kırpılmış
   if (typeof t.type === 'string') t.type = t.type.trim().toUpperCase();
@@ -200,7 +201,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
 
 /** Metin alanları için üst sınır (kuraldaki 200 ile aynı) */
 const TEXT_MAX = 200;
-const OPTIONAL_TEXT_KEYS = ['timeframe', 'htfTimeframe', 'poiTimeframe', 'level', 'session', 'planFidelity', 'trend', 'premiumDiscount', 'strategy', 'asiaRangeFvg', 'platform'] as const;
+const OPTIONAL_TEXT_KEYS = ['timeframe', 'htfTimeframe', 'poiTimeframe', 'level', 'target', 'session', 'planFidelity', 'trend', 'premiumDiscount', 'strategy', 'asiaRangeFvg', 'platform'] as const;
 const OPTIONAL_NUMBER_KEYS = ['stopPips', 'tpPips', 'asiaRangePips', 'riskPct', 'riskAmount', 'accountStage'] as const;
 
 /**
@@ -234,12 +235,13 @@ export const normalizeTrades = (list: unknown): Trade[] =>
   Array.isArray(list) ? list.filter((x) => x && typeof x === 'object').map((x) => normalizeTrade(x as any)) : [];
 
 /**
- * Bulut belgesinde yeniden adlandırılmış eski bir değer var mı (POI Timeframe, Seviye, Confirmations)?
+ * Bulut belgesinde yeniden adlandırılmış eski bir değer var mı (POI Timeframe, Seviye, Target, Confirmations)?
  * Varsa belge bir kez yeni adla yeniden yazılır; uygulama zaten okurken çevirir, bu yalnızca bulutu da eşitler.
  */
 export function hasRenamedValues(raw: Record<string, unknown>, normalized: Trade): boolean {
   if (typeof raw.poiTimeframe === 'string' && raw.poiTimeframe !== normalized.poiTimeframe) return true;
   if (typeof raw.level === 'string' && raw.level !== normalized.level) return true;
+  if (typeof raw.target === 'string' && raw.target !== normalized.target) return true;
   if (Array.isArray(raw.confirmationTags)) {
     const a = raw.confirmationTags.filter((x): x is string => typeof x === 'string');
     const b = normalized.confirmationTags || [];

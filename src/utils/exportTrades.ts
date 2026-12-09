@@ -193,6 +193,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('poiTimeframes', 'POI Timeframe')]: t.poiTimeframe || '-',
       [T('sweepTime', 'POI Sweep Time')]: t.sweepTime || '-',
       [T('sessions', 'Session')]: t.session || '-',
+      [T('target', 'Target')]: t.target || '-',
       [T('premiumDiscounts', 'Confirmations')]: listText(tradeConfirmations(t)),
       [T('asiaRange', 'Asia Range')]: t.asiaRange || '-',
       // Analizlerde kullanılan türetilmiş değerler (Excel'de ayrıca süzülüp pivotlanabilsin)

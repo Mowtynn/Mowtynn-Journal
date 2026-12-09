@@ -50,6 +50,7 @@ export interface Breakdowns {
   trendTypes: BreakdownRow[];
   /** Seviye (alınan likidite). Net R'ye göre azalan */
   levels: BreakdownRow[];
+  targets: BreakdownRow[];
 }
 
 const emptyRow = (label: string): BreakdownRow => ({ label, total: 0, wins: 0, losses: 0, be: 0, rr: 0 });
@@ -71,6 +72,7 @@ export function computeBreakdowns(trades: readonly Trade[]): Breakdowns {
   const confirmations = new Map<string, BreakdownRow>();
   const trendTypes = new Map<string, BreakdownRow>();
   const levels = new Map<string, BreakdownRow>();
+  const targets = new Map<string, BreakdownRow>();
   const bump = (m: Map<string, BreakdownRow>, label: string, t: Trade, r: number) => {
     let row = m.get(label);
     if (!row) m.set(label, (row = emptyRow(label)));
@@ -97,6 +99,7 @@ export function computeBreakdowns(trades: readonly Trade[]): Breakdowns {
     for (const c of new Set(tradeConfirmations(t))) bump(confirmations, c, t, r);
     if (t.trend) bump(trendTypes, t.trend, t, r);
     if (t.level) bump(levels, t.level, t, r);
+    if (t.target) bump(targets, t.target, t, r);
   }
 
   return {
@@ -106,6 +109,7 @@ export function computeBreakdowns(trades: readonly Trade[]): Breakdowns {
     confirmations: [...confirmations.values()].sort(byNetR),
     trendTypes: [...trendTypes.values()].sort(byNetR),
     levels: [...levels.values()].sort(byNetR),
+    targets: [...targets.values()].sort(byNetR),
   };
 }
 

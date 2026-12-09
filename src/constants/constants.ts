@@ -41,10 +41,10 @@ export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry"];
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
 /**
  * POI Timeframe: işlemi taşıyan HTF gap'in zaman dilimi (4H gap içindeki 1H'den girilse de 4H). 1H yalnızca tek başına
- * geçerli 1H gap için (ör. Asia continuation FVG). "No Gap" gap'siz seviye işlemini
- * (SMT ile) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
+ * geçerli 1H gap için (ör. Asia continuation FVG). "SMT Sweep" gap'siz seviye işlemini
+ * (DXY'a karşı SMT ile alınan sweep) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "No Gap"];
+export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /** Seviye: alınan likidite (tek seçim). Tanımlamalar'dan değiştirilir. */
 export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT"];
@@ -55,7 +55,7 @@ export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT
  */
 export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Record<string, string>> = {
   // 4H gap içindeki 1H işlemleri 4H'dir (işlemi taşıyan bölge)
-  poiTimeframe: { "1h (4h içinde)": "4H", "1h(infvg)": "4H", "gap yok": "No Gap" },
+  poiTimeframe: { "1h (4h içinde)": "4H", "1h(infvg)": "4H", "gap yok": "SMT Sweep", "no gap": "SMT Sweep" },
   level: { "crt 01:00": "CRT", "crt 05:00": "CRT" },
   confirmation: { "2. giriş": "2nd Entry" },
 };
@@ -67,7 +67,7 @@ export const keepCase = (_v?: string | null): boolean => false;
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [
   "basicInfoCard", "financialCard", "setupCard", "notesCard", "direction", "tradeDate",
-  "rr", "chartLink", "sweepTime",
+  "rr", "chartLink", "sweepTime", "target",
 ] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
@@ -88,6 +88,7 @@ export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
   chartLink: "Grafik Linki",
   asiaRange: "Asia Range",
   sweepTime: "POI Sweep Time",
+  target: "Target",
 };
 
 /**
