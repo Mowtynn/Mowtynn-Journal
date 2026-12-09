@@ -10,7 +10,7 @@ const TR_MONTH = new Intl.DateTimeFormat("tr-TR", { month: "long", year: "numeri
 import { motion, AnimatePresence } from "motion/react";
 import { computeDeepMetrics } from "../lib/deepMetrics";
 import { Trade, DefinitionTitles } from "../types";
-import { DEFAULT_DEFINITION_TITLES, DEFAULT_POI_TIMEFRAMES } from "../constants/constants";
+import { DEFAULT_DEFINITION_TITLES } from "../constants/constants";
 import {
   LineChart,
   Target,
@@ -40,7 +40,7 @@ import { CalendarView } from "./CalendarView";
 import { TradeHistoryModal } from "./TradeHistoryModal";
 import { MemoizedEquityChart, type EquityChartPoint } from './deepAnalysis/EquityChart';
 import { nyWallDate } from '../lib/tradingTime';
-import { timeframeOrder } from '../lib/setupScorecard';
+import { poiZone, POI_ZONES, UNSPECIFIED } from '../lib/setupScorecard';
 import { MIN_SAMPLE } from '../lib/sampleSize';
 import { smartUpper } from '../constants/constants';
 import { formatR } from '../lib/format';
@@ -79,7 +79,6 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
   onEdit,
   onDelete,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
-  poiTimeframes = [],
 }: DeepAnalysisProps) {
 
   // Alt görünüm: sayfa tek uzun akış yerine amaca göre bölünür; seçim hatırlanır
@@ -143,8 +142,8 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
   }, [trades]);
 
   const metrics = useMemo(
-    () => ({ ...computeDeepMetrics(closedTrades), tfStats: buildTimeframeStats(closedTrades, poiTimeframes) }),
-    [closedTrades, poiTimeframes],
+    () => ({ ...computeDeepMetrics(closedTrades), tfStats: buildZoneStats(closedTrades) }),
+    [closedTrades],
   );
 
   const chartEquityCurve = useMemo((): EquityChartPoint[] => {
@@ -386,225 +385,143 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
         </div>
       </div>
 
-      {/* 3. Dağılımlar: sonuç · yön · POI timeframe · gün performansı (masaüstünde tek satır: sayfa kaydırmasız sığar) */}
+      {/* 3. Dağılımlar: sonuç · yön · POI bölgesi · gün performansı. Dört panel aynı iskelet: başlık, büyük değer,
+          ince çubuk, kısa açıklama; içerik üstten hizalı (boş alan ortada yüzmez), masaüstünde tek satır. */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-0 w-full [&>*]:border-zinc-800/80 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l xl:[&>*]:border-t-0 xl:[&>*+*]:border-l">
-        {/* İŞLEM SONUÇ DAĞILIMI */}
-        <motion.div 
-          variants={itemVariants} 
-          className="bg-transparent p-3.5 sm:p-4 hover:bg-zinc-800/20 transition-ui duration-200 ease-out flex flex-col cursor-pointer group" 
-          onClick={() => handleMetricClick("winRate", `%${(metrics.statusAnalysis.total ? (metrics.statusAnalysis.win / metrics.statusAnalysis.total) * 100 : 0).toFixed(1)}`)}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
-              <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                <Target size={10} />
-              </span>
-              Sonuç Dağılımı
-            </p>
-            <span className="text-label font-sans font-bold text-zinc-400 bg-zinc-800/90 px-1.5 py-0.5 rounded-md border border-zinc-700/50">
-              %{metrics.statusAnalysis.total ? ((metrics.statusAnalysis.win / metrics.statusAnalysis.total) * 100).toFixed(1) : 0} WR
-            </span>
-          </div>
-          {/* Başlıklar dört panelde aynı hizada; içerik kalan yüksekliğin ortasında */}
-          <div className="flex-1 flex items-center">
-          <div className="flex items-center gap-2 font-sans text-label w-full">
-            <div className="flex-1 bg-zinc-900/70 border border-zinc-700/50 rounded-xl p-2">
-              <div className="flex justify-between items-center text-label mb-1">
-                <span className="text-emerald-400 font-bold">WIN</span>
-                <span className="text-emerald-400 font-bold">{metrics.statusAnalysis.win}</span>
+        {(() => {
+          const sa = metrics.statusAnalysis;
+          const total = sa.total || 0;
+          const pct = (n: number) => (total ? (n / total) * 100 : 0);
+          return (
+            <motion.button
+              type="button"
+              variants={itemVariants}
+              className={`${PANEL} text-left hover:bg-zinc-800/20 cursor-pointer`}
+              onClick={() => handleMetricClick("winRate", `%${pct(sa.win).toFixed(1)}`)}
+            >
+              <PanelHead icon={Target} title="Sonuç Dağılımı" aside={`${total} işlem`} />
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-bold tabular-nums text-zinc-100">%{pct(sa.win).toFixed(1)}</span>
+                <span className="text-xs text-zinc-400">kazanma oranı</span>
               </div>
-              <div className="w-full bg-zinc-800/80 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-emerald-500 h-full rounded-full transition-[width] duration-300"
-                  style={{
-                    width: `${metrics.statusAnalysis.total ? (metrics.statusAnalysis.win / metrics.statusAnalysis.total) * 100 : 0}%`,
-                  }}
-                ></div>
+              <div className="flex h-1.5 rounded-full overflow-hidden bg-zinc-800/80" aria-hidden>
+                <span className="bg-emerald-500/80" style={{ width: `${pct(sa.win)}%` }} />
+                <span className="bg-rose-500/80" style={{ width: `${pct(sa.loss)}%` }} />
+                <span className="bg-zinc-500/80" style={{ width: `${pct(sa.breakeven)}%` }} />
               </div>
-            </div>
-            <div className="flex-1 bg-zinc-900/70 border border-zinc-700/50 rounded-xl p-2">
-              <div className="flex justify-between items-center text-label mb-1">
-                <span className="text-rose-400 font-bold">LOSS</span>
-                <span className="text-rose-400 font-bold">{metrics.statusAnalysis.loss}</span>
+              <div className="flex items-center gap-3 text-xs tabular-nums">
+                <Legend dot="bg-emerald-500/80" label="Win" value={sa.win} tone="text-emerald-300" />
+                <Legend dot="bg-rose-500/80" label="Loss" value={sa.loss} tone="text-rose-300" />
+                <Legend dot="bg-zinc-500/80" label="BE" value={sa.breakeven} tone="text-zinc-300" />
               </div>
-              <div className="w-full bg-zinc-800/80 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-rose-500 h-full rounded-full transition-[width] duration-300"
-                  style={{
-                    width: `${metrics.statusAnalysis.total ? (metrics.statusAnalysis.loss / metrics.statusAnalysis.total) * 100 : 0}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-            <div className="flex-1 bg-zinc-900/70 border border-zinc-700/50 rounded-xl p-2">
-              <div className="flex justify-between items-center text-label mb-1">
-                <span className="text-zinc-300 font-bold">BE</span>
-                <span className="text-zinc-300 font-bold">{metrics.statusAnalysis.breakeven}</span>
-              </div>
-              <div className="w-full bg-zinc-800/80 h-1.5 rounded-full overflow-hidden">
-                <div
-                  className="bg-zinc-400 h-full rounded-full transition-[width] duration-300"
-                  style={{
-                    width: `${metrics.statusAnalysis.total ? (metrics.statusAnalysis.breakeven / metrics.statusAnalysis.total) * 100 : 0}%`,
-                  }}
-                ></div>
-              </div>
-            </div>
-          </div>
+            </motion.button>
+          );
+        })()}
+
+        {/* Yön: iki satır, değerler aynı sütunlarda */}
+        <motion.div variants={itemVariants} className={PANEL}>
+          <PanelHead icon={Layers} title="Long / Short" aside="WR · net · R/işlem" />
+          <div className="flex flex-col gap-1.5">
+            {([
+              { key: "longPerformance", label: "Long", tone: "text-emerald-300", st: metrics.longStats },
+              { key: "shortPerformance", label: "Short", tone: "text-rose-300", st: metrics.shortStats },
+            ] as const).map((row) => (
+              <button
+                key={row.key}
+                type="button"
+                onClick={() => handleMetricClick(row.key, row.st.count ? `%${row.st.winRate.toFixed(1)} WR` : "İşlem yok")}
+                className="grid grid-cols-[3.25rem_1fr_auto_auto] items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-2.5 py-2 hover:border-zinc-700 hover:bg-zinc-900/60 transition-colors cursor-pointer text-left"
+              >
+                <span className={`text-xs font-bold ${row.tone}`}>{row.label}</span>
+                <span className="text-label text-zinc-400 tabular-nums">
+                  {row.st.count} işlem{row.st.count > 0 && row.st.count < MIN_SAMPLE ? " · az veri" : ""}
+                </span>
+                <span className="text-xs font-bold tabular-nums text-zinc-100 text-right">{row.st.count ? `%${row.st.winRate.toFixed(0)}` : "—"}</span>
+                <span className="text-right leading-tight">
+                  <span className={`block text-xs font-bold tabular-nums ${row.st.pnl > 0 ? "text-emerald-300" : row.st.pnl < 0 ? "text-rose-300" : "text-zinc-400"}`}>{formatR(row.st.pnl)}</span>
+                  {row.st.count > 0 && <span className="block text-label text-zinc-500 tabular-nums">{formatR(row.st.pnl / row.st.count)}</span>}
+                </span>
+              </button>
+            ))}
           </div>
         </motion.div>
-        {/* LONG VS SHORT PERFORMANSI */}
-        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 transition-ui duration-200 ease-out flex flex-col">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
-              <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                <Layers size={10} />
-              </span>
-              Long / Short Dağılımı
-            </p>
-          </div>
-          <div className="flex-1 flex items-center">
-          <div className="grid grid-cols-2 gap-2 font-sans text-label w-full">
-            <div 
-              className="bg-zinc-950/60 border border-emerald-500/20 hover:border-emerald-500/40 p-2 rounded-xl cursor-pointer hover:bg-emerald-950/10 transition-ui"
-              onClick={() => handleMetricClick("longPerformance", (metrics.longStats.count ? `%${metrics.longStats.winRate.toFixed(1)} WR` : "İşlem yok"))}
-            >
-              <div className="flex items-center justify-between mb-0.5">
-                <span className="text-emerald-400 font-bold uppercase tracking-wider text-label">LONG</span>
-                <span className="text-zinc-500 text-label">{metrics.longStats.count} işlem</span>
-              </div>
-              {/* Yön rengi yalnızca etikette; sonuç değerleri işarete göre (kârlı SHORT kırmızı görünmesin) */}
-              <span className="text-xs font-bold text-zinc-100 block font-sans tabular-nums">{metrics.longStats.count ? `%${metrics.longStats.winRate.toFixed(1)} WR` : "—"}</span>
-              <span className={`block text-label font-bold tabular-nums ${metrics.longStats.pnl > 0 ? 'text-emerald-300' : metrics.longStats.pnl < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
-                {formatR(metrics.longStats.pnl)}
-              </span>
-              {metrics.longStats.count > 0 && <span className="block text-label text-zinc-500 tabular-nums">{formatR(metrics.longStats.pnl / metrics.longStats.count)} / işlem</span>}
-              {metrics.longStats.count > 0 && metrics.longStats.count < MIN_SAMPLE && <span className="mt-0.5 inline-block px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide">Az Veri</span>}
-            </div>
-            <div 
-              className="bg-zinc-950/60 border border-rose-500/20 hover:border-rose-500/40 p-2 rounded-xl cursor-pointer hover:bg-rose-950/10 transition-ui"
-              onClick={() => handleMetricClick("shortPerformance", (metrics.shortStats.count ? `%${metrics.shortStats.winRate.toFixed(1)} WR` : "İşlem yok"))}
-            >
-              <div className="flex items-center justify-between mb-0.5">
-                <span className="text-rose-400 font-bold uppercase tracking-wider text-label">SHORT</span>
-                <span className="text-zinc-500 text-label">{metrics.shortStats.count} işlem</span>
-              </div>
-              <span className="text-xs font-bold text-zinc-100 block font-sans tabular-nums">{metrics.shortStats.count ? `%${metrics.shortStats.winRate.toFixed(1)} WR` : "—"}</span>
-              <span className={`block text-label font-bold tabular-nums ${metrics.shortStats.pnl > 0 ? 'text-emerald-300' : metrics.shortStats.pnl < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
-                {formatR(metrics.shortStats.pnl)}
-              </span>
-              {metrics.shortStats.count > 0 && <span className="block text-label text-zinc-500 tabular-nums">{formatR(metrics.shortStats.pnl / metrics.shortStats.count)} / işlem</span>}
-              {metrics.shortStats.count > 0 && metrics.shortStats.count < MIN_SAMPLE && <span className="mt-0.5 inline-block px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide">Az Veri</span>}
-            </div>
-          </div>
-          </div>
-        </motion.div>
-        {/* POI TIMEFRAME İSTATİSTİKLERİ (küçükten büyüğe: 15M › 1H › 4H › Daily) */}
-        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 flex flex-col relative min-w-0">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
-              <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                <Crosshair size={10} />
-              </span>
-              {definitionTitles.poiTimeframes || "POI Timeframe"}
-            </p>
-            {metrics.tfStats.totalWith > 0 && (
-              <span className="text-label font-sans text-zinc-500">WR · R/işlem · adet</span>
-            )}
-          </div>
-          
-          {/* Satır görünümü: işlem sayısı ne olursa olsun etiket, kazanma oranı ve sayı okunur kalır */}
-          <div className="flex flex-col flex-1 justify-around gap-2 font-sans w-full">
-            {metrics.tfStats.options.map((opt) => {
-              const hasTrades = opt.count > 0;
-              return (
+
+        {/* POI bölgesi: yalnızca işlemi olan bölgeler (4H+ · 1H (4H İçinde) · 1H ve Altı · Gap Yok) */}
+        <motion.div variants={itemVariants} className={`${PANEL} min-w-0`}>
+          <PanelHead icon={Crosshair} title="POI Bölgesi" aside={metrics.tfStats.totalWith > 0 ? "WR · R/işlem · adet" : undefined} />
+          {metrics.tfStats.options.length === 0 ? (
+            <p className="text-xs text-zinc-500">POI Timeframe girilmiş işlem yok.</p>
+          ) : (
+            <div className="flex flex-col gap-0.5">
+              {metrics.tfStats.options.map((opt) => (
                 <button
                   type="button"
                   key={opt.name}
-                  title={hasTrades && opt.count < MIN_SAMPLE ? `Az veri: en az ${MIN_SAMPLE} işlem olmadan kıyaslama yapma` : undefined}
-                  className={`w-full grid grid-cols-[minmax(2.5rem,auto)_1fr_auto_auto_auto] items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-zinc-800/50 transition-colors cursor-pointer text-left ${hasTrades && opt.count < MIN_SAMPLE ? 'opacity-60' : ''}`}
-                  onClick={() => {
-                    handleMetricClick(
-                      `poiTimeframe_${opt.name}`,
-                      hasTrades ? `%${opt.winRate.toFixed(1)} WR (${opt.count} İşlem)` : "Kayıt Yok",
-                      {
-                        title: `${opt.name} (${definitionTitles.poiTimeframes || "POI Timeframe"})`,
-                        description: `"${opt.name}" olarak girilmiş işlemlerin kazanma oranı ve kümülatif getiri detayları.`,
-                        type: opt.theme.type,
-                        icon: Crosshair,
-                        formula: `(Kazanılan "${opt.name}" / Toplam "${opt.name}" İşlem) × 100`,
-                        details: [
-                          `Toplam İşlem: ${opt.count} adet (%${opt.ratio.toFixed(1)} pay)`,
-                          `Sonuç Dağılımı: ${opt.wins} Win, ${opt.losses} Loss, ${opt.be} BE`,
-                          `Kümülatif Getiri: ${formatR(opt.totalR)}`,
-                          hasTrades 
-                            ? `İşlem Başı Ortalama: ${formatR(opt.totalR / opt.count)}`
-                            : 'Henüz bu POI Timeframe ile girilmiş işlem yok.'
-                        ]
-                      }
-                    );
-                  }}
+                  title={opt.count < MIN_SAMPLE ? `Az veri: en az ${MIN_SAMPLE} işlem olmadan kıyaslama yapma` : undefined}
+                  className="w-full grid grid-cols-[minmax(0,7.5rem)_1fr_2.25rem_3rem_1.5rem] items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-zinc-800/50 transition-colors cursor-pointer text-left"
+                  onClick={() =>
+                    handleMetricClick(`poiZone_${opt.name}`, `%${opt.winRate.toFixed(1)} WR (${opt.count} İşlem)`, {
+                      title: `${opt.name} (POI bölgesi)`,
+                      description: `POI Timeframe'i "${opt.name}" grubuna giren işlemlerin kazanma oranı ve getirisi.`,
+                      type: opt.theme.type,
+                      icon: Crosshair,
+                      formula: `(Kazanılan "${opt.name}" / Toplam "${opt.name}" işlem) × 100`,
+                      details: [
+                        `Toplam İşlem: ${opt.count} adet (%${opt.ratio.toFixed(1)} pay)`,
+                        `Sonuç Dağılımı: ${opt.wins} Win, ${opt.losses} Loss, ${opt.be} BE`,
+                        `Kümülatif Getiri: ${formatR(opt.totalR)}`,
+                        `İşlem Başı Ortalama: ${formatR(opt.totalR / opt.count)}`,
+                      ],
+                    })
+                  }
                 >
-                  <span className={`text-label font-bold uppercase truncate ${opt.theme.text}`}>{opt.name}</span>
+                  <span lang="en" className={`text-xs font-bold truncate ${opt.count < MIN_SAMPLE ? "text-zinc-300" : opt.theme.text}`}>{opt.name}</span>
                   <span className="h-1.5 bg-zinc-800/80 rounded-full overflow-hidden">
-                    <span
-                      className={`block ${opt.theme.bar} h-full rounded-full transition-[width] duration-300`}
-                      style={{ width: `${hasTrades ? Math.min(100, Math.max(0, opt.winRate)) : 0}%` }}
-                    />
+                    <span className={`block ${opt.theme.bar} opacity-80 h-full rounded-full`} style={{ width: `${Math.min(100, Math.max(0, opt.winRate))}%` }} />
                   </span>
-                  <span className="text-label font-bold text-zinc-100 tabular-nums text-right w-9">{hasTrades ? `%${opt.winRate.toFixed(0)}` : '–'}</span>
-                  <span className={`text-label font-bold tabular-nums text-right w-12 ${!hasTrades ? 'text-zinc-600' : opt.totalR > 0 ? 'text-emerald-300' : opt.totalR < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>
-                    {hasTrades ? formatR(opt.totalR / opt.count) : '–'}
+                  <span className="text-xs font-bold text-zinc-100 tabular-nums text-right">%{opt.winRate.toFixed(0)}</span>
+                  <span className={`text-xs font-bold tabular-nums text-right ${opt.totalR > 0 ? "text-emerald-300" : opt.totalR < 0 ? "text-rose-300" : "text-zinc-400"}`}>
+                    {formatR(opt.totalR / opt.count)}
                   </span>
-                  <span className="text-label text-zinc-500 tabular-nums text-right w-6">{opt.count}</span>
+                  <span className="text-label text-zinc-500 tabular-nums text-right">{opt.count}</span>
                 </button>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
         </motion.div>
-        {/* Kârlı / Zararlı Gün */}
-        <motion.div variants={itemVariants} className="bg-transparent p-3.5 sm:p-4 transition-colors duration-200 ease-out flex flex-col">
-          <div className="flex items-center justify-between mb-2">
-            <p className="text-label font-bold uppercase text-zinc-400 tracking-wider font-sans flex items-center gap-1.5">
-              <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400">
-                <CalendarIcon size={10} />
-              </span>
-              Gün Performansı
-            </p>
-          </div>
+
+        {/* Gün performansı: kârlı / zararlı gün ve oranı */}
+        <motion.div variants={itemVariants} className={PANEL}>
+          <PanelHead icon={CalendarIcon} title="Gün Performansı" aside={metrics.totalDays > 0 ? `${metrics.totalDays} işlem günü` : undefined} />
           {metrics.totalDays === 0 ? (
-            <p className="flex-1 flex items-center justify-center py-5 text-xs text-zinc-600 font-sans">
-              Veri yok.
-            </p>
+            <p className="text-xs text-zinc-500">Veri yok.</p>
           ) : (
-            <div className="flex-1 flex items-center">
-            <div className="grid grid-cols-2 gap-3 w-full">
-              <div 
-                className="bg-zinc-950/60 border border-emerald-500/20 hover:border-emerald-500/40 px-3 py-2.5 rounded-2xl min-w-0 cursor-pointer hover:bg-emerald-950/10 transition-ui duration-200"
-                onClick={(e) => { e.stopPropagation(); handleMetricClick("profitableDays", metrics.greenDays + " Gün"); }}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-label block uppercase font-bold text-emerald-400 font-sans whitespace-nowrap">Kârlı Gün</span>
-                  <CheckCircle2 size={13} className="text-emerald-400/80 shrink-0" />
-                </div>
-                <span className={`text-lg sm:text-xl font-bold block font-sans mt-0.5 tabular-nums ${metrics.greenDays > 0 ? 'text-emerald-400' : 'text-zinc-400'}`}>
-                  {metrics.greenDays} <span className="text-xs opacity-70 font-normal">Gün</span>
-                </span>
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  { label: "Kârlı gün", value: metrics.greenDays, tone: "text-emerald-300", Icon: CheckCircle2 },
+                  { label: "Zararlı gün", value: metrics.redDays, tone: "text-rose-300", Icon: XCircle },
+                ] as const).map((d) => (
+                  <button
+                    key={d.label}
+                    type="button"
+                    onClick={() => handleMetricClick("profitableDays", `${d.value} Gün`)}
+                    className="rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-3 py-2 text-left hover:border-zinc-700 hover:bg-zinc-900/60 transition-colors cursor-pointer"
+                  >
+                    <span className="flex items-center justify-between gap-1 text-label font-bold text-zinc-400">
+                      {d.label}
+                      <d.Icon size={12} className={`${d.tone} opacity-70`} />
+                    </span>
+                    <span className={`block mt-0.5 text-xl font-bold tabular-nums ${d.value > 0 ? d.tone : "text-zinc-400"}`}>{d.value}</span>
+                  </button>
+                ))}
               </div>
-              <div 
-                className="bg-zinc-950/60 border border-rose-500/20 hover:border-rose-500/40 px-3 py-2.5 rounded-2xl min-w-0 cursor-pointer hover:bg-rose-950/10 transition-ui duration-200"
-                onClick={(e) => { e.stopPropagation(); handleMetricClick("profitableDays", metrics.redDays + " Gün"); }}
-              >
-                <div className="flex items-center justify-between gap-1 mb-1">
-                  <span className="text-label block uppercase font-bold text-rose-400 font-sans whitespace-nowrap">Zararlı Gün</span>
-                  <XCircle size={13} className="text-rose-400/80 shrink-0" />
-                </div>
-                <span className={`text-lg sm:text-xl font-bold block font-sans mt-0.5 tabular-nums ${metrics.redDays > 0 ? 'text-rose-400' : 'text-zinc-400'}`}>
-                  {metrics.redDays} <span className="text-xs opacity-70 font-normal">Gün</span>
-                </span>
+              <div className="flex h-1.5 rounded-full overflow-hidden bg-zinc-800/80" aria-hidden>
+                <span className="bg-emerald-500/80" style={{ width: `${(metrics.greenDays / metrics.totalDays) * 100}%` }} />
+                <span className="bg-rose-500/80" style={{ width: `${(metrics.redDays / metrics.totalDays) * 100}%` }} />
               </div>
-            </div>
-            </div>
+              <p className="text-label text-zinc-400 tabular-nums">Günlerin %{((metrics.greenDays / metrics.totalDays) * 100).toFixed(0)}'i kârlı kapandı</p>
+            </>
           )}
         </motion.div>
       </div>
@@ -664,57 +581,69 @@ const optionTheme = (count: number, totalR: number): OptionTheme => {
   return { text: "text-blue-300", bar: "bg-blue-500", type: 'neutral' };
 };
 
+/* Dağılım panellerinin ortak iskeleti */
+const PANEL = "bg-transparent p-4 sm:p-5 flex flex-col gap-3 transition-colors duration-200";
+
+function PanelHead({ icon: Icon, title, aside }: { icon: React.ComponentType<{ size?: number; className?: string }>; title: string; aside?: string }) {
+  return (
+    <div className="flex items-center justify-between gap-2 min-w-0">
+      <p className="text-label font-bold uppercase text-zinc-300 tracking-wide font-sans flex items-center gap-1.5 min-w-0">
+        <span className="p-1 rounded-md bg-blue-500/10 border border-blue-500/20 text-blue-400 shrink-0">
+          <Icon size={11} />
+        </span>
+        <span className="truncate">{title}</span>
+      </p>
+      {aside && <span className="text-label text-zinc-500 font-sans whitespace-nowrap">{aside}</span>}
+    </div>
+  );
+}
+
+function Legend({ dot, label, value, tone }: { dot: string; label: string; value: number; tone: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className={`h-2 w-2 rounded-full ${dot}`} aria-hidden />
+      <span className="text-zinc-400">{label}</span>
+      <span className={`font-bold ${tone}`}>{value}</span>
+    </span>
+  );
+}
+
 /**
- * POI Timeframe satırları: tanımlı zaman dilimleri + işlemlerde geçen diğer değerler, küçükten büyüğe.
- * Büyük/küçük harf farkı aynı seçenek sayılır ("1h" ile "1H" tek satırda toplanır).
+ * POI bölgesi satırları (4H+ · 1H (4H İçinde) · 1H ve Altı · Gap Yok): yalnızca işlemi olan bölgeler, model sırasıyla.
+ * Zaman dilimi tek tek değil grup halinde: "yalnızca 4H+ gap" sorusu doğrudan okunur, boş satırlar kalabalık yapmaz.
  */
-function buildTimeframeStats(trades: Trade[], poiTimeframes: string[]) {
-  const map = new Map<string, { label: string; count: number; wins: number; losses: number; be: number; totalR: number }>();
+function buildZoneStats(trades: Trade[]) {
+  const map = new Map<string, { count: number; wins: number; losses: number; be: number; totalR: number }>();
   let totalWith = 0;
   trades.forEach((t) => {
-    const tf = (t.poiTimeframe || "").trim();
-    if (!tf) return;
+    const zone = poiZone(t.poiTimeframe);
+    if (zone === UNSPECIFIED) return;
     totalWith++;
-    const key = tf.toLocaleLowerCase("tr");
-    const row = map.get(key) || { label: tf, count: 0, wins: 0, losses: 0, be: 0, totalR: 0 };
+    const row = map.get(zone) || { count: 0, wins: 0, losses: 0, be: 0, totalR: 0 };
     row.count++;
     if (t.status === "WIN") row.wins++;
     else if (t.status === "LOSS") row.losses++;
     else row.be++;
     row.totalR += typeof t.rr === "number" && Number.isFinite(t.rr) ? t.rr : 0;
-    map.set(key, row);
+    map.set(zone, row);
   });
-
-  const names: string[] = [];
-  const seen = new Set<string>();
-  const push = (n: string) => {
-    const v = (n || "").trim();
-    const k = v.toLocaleLowerCase("tr");
-    if (v && !seen.has(k)) {
-      seen.add(k);
-      names.push(v);
-    }
+  const rank = (n: string) => {
+    const i = (POI_ZONES as readonly string[]).indexOf(n);
+    return i < 0 ? POI_ZONES.length : i;
   };
-  (poiTimeframes.length > 0 ? poiTimeframes : DEFAULT_POI_TIMEFRAMES).forEach(push);
-  map.forEach((row) => push(row.label));
-  names.sort((a, b) => timeframeOrder(a) - timeframeOrder(b));
-
-  const options = names.map((name) => {
-    const d = map.get(name.toLocaleLowerCase("tr"));
-    const count = d?.count || 0;
-    const totalR = d?.totalR || 0;
-    return {
+  const options = [...map.entries()]
+    .sort((a, b) => rank(a[0]) - rank(b[0]) || b[1].count - a[1].count)
+    .map(([name, d]) => ({
       name,
-      count,
-      wins: d?.wins || 0,
-      losses: d?.losses || 0,
-      be: d?.be || 0,
-      totalR,
-      winRate: count > 0 ? ((d?.wins || 0) / count) * 100 : 0,
-      ratio: totalWith > 0 ? (count / totalWith) * 100 : 0,
-      theme: optionTheme(count, totalR),
-    };
-  });
+      count: d.count,
+      wins: d.wins,
+      losses: d.losses,
+      be: d.be,
+      totalR: d.totalR,
+      winRate: d.count > 0 ? (d.wins / d.count) * 100 : 0,
+      ratio: totalWith > 0 ? (d.count / totalWith) * 100 : 0,
+      theme: optionTheme(d.count, d.totalR),
+    }));
   return { totalWith, options };
 }
 

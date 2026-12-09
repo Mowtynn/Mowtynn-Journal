@@ -22,7 +22,6 @@ export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
   { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
   { field: 'premiumDiscount', label: 'Confirmations', titleKey: 'premiumDiscounts', filled: (t) => tradeConfirmations(t).length > 0 },
-  { field: 'asiaRange', label: 'Asia Range', titleKey: 'asiaRange', filled: (t) => !!t.asiaRange },
 ];
 
 /** Alanın ekranda görünen başlığı: kullanıcının verdiği başlık, yoksa varsayılan */

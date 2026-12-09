@@ -1,16 +1,8 @@
 import React from "react";
-import { TrendingUp, Compass, MoveHorizontal, Waves, Timer, Crosshair, Layers, Scale, Globe, Target } from "lucide-react";
-import { ASIA_RANGE_TYPES, ASIA_RANGE_FORM_TYPES } from "../../types";
+import { TrendingUp, Timer, Crosshair, Layers, Scale, Globe, Target } from "lucide-react";
 import { SweepTimePicker } from "./SweepTimePicker";
-import { CHIP_BASE, SetState, withSelected, Titles, SlideBg } from './shared';
+import { SetState, withSelected, Titles, SlideBg } from './shared';
 import { FlowStep, FlowProgress, flowSteps } from '../setupFlow/SetupFlow';
-
-/* Asia Range seçeneklerinin görünümü */
-const ASIA_RANGE_META: Record<(typeof ASIA_RANGE_TYPES)[number], { icon: typeof Compass }> = {
-  Range: { icon: MoveHorizontal },
-  Trend: { icon: TrendingUp },
-  Swept: { icon: Waves },
-};
 
 /* Kurulum kartındaki alan başlıkları ve tek seçimli düğme gruplarının ortak görünümü */
 const LABEL = "text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans";
@@ -20,14 +12,33 @@ const segBtn = (on: boolean, onText = "text-blue-300") =>
     on ? onText : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
   }`;
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
-/* Çok seçenekli tek seçimler (Seviye, POI Timeframe): 3 sütunlu ızgara, uzun adlar da sığar */
-/* Confirmations etiketleri yazıldığı gibi (cTrend, 2. Giriş): büyük harfe çevrilince anlamı / Türkçe harfi bozuluyordu */
-const CONF_CHIP = CHIP_BASE.replace(" uppercase", "").replace("text-label", "text-xs");
-const GRID = "w-full grid grid-cols-3 bg-zinc-950/80 border border-zinc-800/90 rounded-xl p-1 gap-1 shadow-inner";
+/*
+ * Seçim çipleri (Seviye, POI Timeframe, Confirmations): kısa, yan yana dizilen düğmeler; etiketler yazıldığı gibi
+ * (cTrend, 1H (4H İçinde), 2. Giriş — büyük harfe çevrilince anlamı / Türkçe harfi bozuluyordu).
+ */
+const PILL = "h-8 px-3 rounded-lg border text-xs font-sans font-semibold tracking-wide whitespace-nowrap transition-ui duration-150 cursor-pointer select-none";
+const PILL_ON = "bg-blue-500/20 text-blue-200 border-blue-500/50 shadow-xs";
+const PILL_OFF = "bg-zinc-950/60 text-zinc-300 border-zinc-800 hover:text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800/50";
+
+/** Tek seçimli çip grubu (aynı çipe tekrar basınca seçim kalkar) */
+function PillGroup({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
+      {options.map((opt) => {
+        const on = value === opt;
+        return (
+          <button key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => onChange(on ? "" : opt)} className={`${PILL} ${on ? PILL_ON : PILL_OFF}`}>
+            {opt}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
  * İşlemin gerçek sırası: 1. Seviye (alınan likidite) → 2. POI (Tynn bölgesi, sweep saati · session) → 3. İşlem Tipi.
- * Altında isteğe bağlı ek bilgi: Confirmations (SMT, cTrend …) ve Asia Range. Session her zaman görünür:
+ * Altında Confirmations (SMT, cTrend …). Session her zaman görünür:
  * POI Sweep saatinden otomatik seçilir, tıklanarak değiştirilebilir.
  */
 export const SetupChips = React.memo(function SetupChips({
@@ -35,8 +46,6 @@ export const SetupChips = React.memo(function SetupChips({
   trendTypes,
   selectedTrend,
   setSelectedTrend,
-  asiaRange,
-  setAsiaRange,
   sweepTime,
   setSweepTime,
   session = "",
@@ -59,8 +68,6 @@ export const SetupChips = React.memo(function SetupChips({
   trendTypes: string[];
   selectedTrend: string;
   setSelectedTrend: SetState<string>;
-  asiaRange: string;
-  setAsiaRange: SetState<string>;
   sweepTime: string;
   setSweepTime: SetState<string>;
   /** Geçerli session (otomatik ya da kullanıcının seçtiği) */
@@ -96,7 +103,6 @@ export const SetupChips = React.memo(function SetupChips({
   const isReq = (id: string) => required.includes(id);
   const miss = {
     level: flagMissing && isReq("level") && !level,
-    asiaRange: flagMissing && isReq("asiaRange") && !asiaRange,
     trend: flagMissing && isReq("trend") && !selectedTrend,
     sweepTime: flagMissing && isReq("sweepTime") && !sweepTime,
     poiTimeframe: flagMissing && isReq("poiTimeframe") && !poiTimeframe,
@@ -125,21 +131,11 @@ export const SetupChips = React.memo(function SetupChips({
             {star("level")}
           </span>
           {levelOptions.length === 0 ? (
-            <div className="h-10 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
+            <div className="h-9 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
               Tanımlamalar'dan seviye ekle
             </div>
           ) : (
-            <div role="radiogroup" aria-label="Seviye" className={GRID}>
-              {levelOptions.map((opt) => {
-                const on = level === opt;
-                return (
-                  <button lang="en" key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => setLevel(on ? "" : opt)} className={`${segBtn(on)} min-h-9 py-1`}>
-                    {on && <SlideBg id="levelSlide" className={SEG_ON} />}
-                    <span className="relative z-10 text-center leading-tight break-words">{opt}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <PillGroup label="Seviye" options={levelOptions} value={level} onChange={setLevel} />
           )}
         </FlowStep>
 
@@ -153,17 +149,7 @@ export const SetupChips = React.memo(function SetupChips({
                 {H("poiTimeframes", "POI TIMEFRAME")}
                 {star("poiTimeframe")}
               </span>
-              <div role="radiogroup" aria-label="POI Timeframe" className={GRID}>
-                {tfOptions.map((tf) => {
-                  const on = poiTimeframe === tf;
-                  return (
-                    <button lang="en" key={tf} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => setPoiTimeframe(on ? "" : tf)} className={`${segBtn(on)} min-h-9 py-1`}>
-                      {on && <SlideBg id="poiTimeframeSlide" className={SEG_ON} />}
-                      <span className="relative z-10 text-center leading-tight break-words">{tf}</span>
-                    </button>
-                  );
-                })}
-              </div>
+              <PillGroup label="POI Timeframe" options={tfOptions} value={poiTimeframe} onChange={setPoiTimeframe} />
             </div>
 
             <div className={`grid grid-cols-1 ${stackPoi ? "" : "sm:grid-cols-2"} gap-x-4 gap-y-3.5`}>
@@ -233,61 +219,32 @@ export const SetupChips = React.memo(function SetupChips({
         </FlowStep>
       </div>
 
-      {/* EK BİLGİ (isteğe bağlı; zorunlu yapılırsa * görünür): Confirmations (çoklu) · Asia Range */}
-      <div className="flex flex-col gap-3.5 pt-3.5 border-t border-zinc-800/60">
-        <div className="min-w-0">
-          <span lang="en" className={lbl(miss.premiumDiscount)}>
-            <Scale size={13} className="text-blue-400 shrink-0" />
-            {H("premiumDiscounts", "CONFIRMATIONS")}
-            {star("premiumDiscount")}
-            <span className="ml-auto text-zinc-500 normal-case tracking-normal font-semibold tabular-nums">
-              {selectedConfirmations.length > 1 ? `${selectedConfirmations.length} seçili` : isReq("premiumDiscount") ? "" : "isteğe bağlı"}
-            </span>
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {withSelected(premiumDiscounts, selectedConfirmations).map((zone) => {
-              const on = selectedConfirmations.includes(zone);
-              return (
-                <button
-                  key={zone}
-                  type="button"
-                  data-selected={on}
-                  aria-pressed={on}
-                  onClick={() => setSelectedConfirmations(on ? selectedConfirmations.filter((x) => x !== zone) : [...selectedConfirmations, zone])}
-                  className={`${CONF_CHIP} ${
-                    on
-                      ? "bg-blue-500/20 text-blue-300 border-blue-500/60 shadow-xs"
-                      : "bg-zinc-950/80 text-zinc-300 border-zinc-800 hover:text-white hover:border-zinc-700 hover:bg-zinc-800/60"
-                  }`}
-                >
-                  {zone}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Asia Range: Range · Trend ("Swept" yalnızca o değeri taşıyan eski bir kayıt düzenlenirken görünür) */}
-        <div className="min-w-0">
-          <label lang="en" className={lbl(miss.asiaRange)}>
-            <Compass size={13} className="text-blue-400" />
-            {L("asiaRange")}
-            {star("asiaRange")}
-            {!isReq("asiaRange") && <span className="ml-auto text-zinc-500 normal-case tracking-normal font-semibold">isteğe bağlı</span>}
-          </label>
-          <div role="radiogroup" className={`${SEGMENT} h-9`}>
-            {(asiaRange === "Swept" ? ASIA_RANGE_TYPES : ASIA_RANGE_FORM_TYPES).map((opt) => {
-              const on = asiaRange === opt;
-              const Icon = ASIA_RANGE_META[opt].icon;
-              return (
-                <button lang="en" key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => setAsiaRange(on ? "" : opt)} className={`${segBtn(on)} gap-1.5`}>
-                  {on && <SlideBg id="asiaRangeSlide" className={SEG_ON} />}
-                  <Icon size={13} className="relative z-10 shrink-0" />
-                  <span className="relative z-10 truncate">{opt}</span>
-                </button>
-              );
-            })}
-          </div>
+      {/* CONFIRMATIONS (çoklu): SMT, cTrend … — kurulumu niteleyen etiketler */}
+      <div className="min-w-0 pt-3.5 border-t border-zinc-800/60">
+        <span lang="en" className={lbl(miss.premiumDiscount)}>
+          <Scale size={13} className="text-blue-400 shrink-0" />
+          {H("premiumDiscounts", "CONFIRMATIONS")}
+          {star("premiumDiscount")}
+          {selectedConfirmations.length > 1 && (
+            <span className="ml-auto text-zinc-500 normal-case tracking-normal font-semibold tabular-nums">{selectedConfirmations.length} seçili</span>
+          )}
+        </span>
+        <div className="flex flex-wrap gap-1.5">
+          {withSelected(premiumDiscounts, selectedConfirmations).map((zone) => {
+            const on = selectedConfirmations.includes(zone);
+            return (
+              <button
+                key={zone}
+                type="button"
+                data-selected={on}
+                aria-pressed={on}
+                onClick={() => setSelectedConfirmations(on ? selectedConfirmations.filter((x) => x !== zone) : [...selectedConfirmations, zone])}
+                className={`${PILL} ${on ? PILL_ON : PILL_OFF}`}
+              >
+                {zone}
+              </button>
+            );
+          })}
         </div>
       </div>
     </div>

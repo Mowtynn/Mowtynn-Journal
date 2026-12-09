@@ -102,7 +102,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   const [selectedTrend, setSelectedTrend] = useState(init.trend);
   const [selectedConfirmations, setSelectedConfirmations] = useState<string[]>(init.confirmations);
-  const [asiaRange, setAsiaRange] = useState(init.asiaRange);
+  // Asia Range formdan kalktı: düzenlenen eski işlemdeki değer olduğu gibi korunur
+  const [asiaRange] = useState(init.asiaRange);
   const [sweepTime, setSweepTime] = useState(init.sweepTime);
   const [poiTimeframe, setPoiTimeframe] = useState(init.poiTimeframe);
   const [level, setLevel] = useState(init.level);
@@ -430,7 +431,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
         {/* Gövde: iki eşit sütun, aynı hizada biter.
-            Sol: işlemin kimliği ve sonucu (Temel Bilgiler · Sonuç · Grafik Linki) — Sağ: Kurulum akışı · Notlar.
+            Sol: işlemin kimliği, sonucu ve notu (Temel Bilgiler · Sonuç · Notlar) — Sağ: Kurulum akışı · Grafik Linki.
             Telefonda tek sütun ve okuma sırası: Temel → Sonuç → Kurulum → Grafik → Notlar (sütun sarmalayıcıları "contents" olur,
             kartlar order ile dizilir). Hızlı kayıtta yalnızca Temel ve Sonuç, yan yana. */}
         <div className={`tf-body p-4 sm:p-5 flex flex-col ${isQuick ? "md:grid md:grid-cols-2 md:items-stretch" : "lg:grid lg:grid-cols-2 lg:items-stretch"} gap-4 overflow-y-auto overscroll-contain flex-1 min-h-0`}>
@@ -465,7 +466,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
               rrValue={rrValue}
               setRrValue={setRrValue}
             />
-            {!isQuick && <ChartLinkCard className="order-4" titles={titles} screenshot={screenshot} setScreenshot={setScreenshot} />}
+            {!isQuick && <NotesCard className="order-5" titles={titles} notes={notes} setNotes={setNotes} />}
           </div>
 
           {/* SAĞ SÜTUN: KURULUM AKIŞI + NOTLAR (hızlı kayıtta yok) */}
@@ -477,8 +478,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 trendTypes={trendTypes}
                 selectedTrend={selectedTrend}
                 setSelectedTrend={setSelectedTrend}
-                asiaRange={asiaRange}
-                setAsiaRange={setAsiaRange}
                 sweepTime={sweepTime}
                 setSweepTime={setSweepTime}
                 session={session}
@@ -496,7 +495,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 required={requiredFields}
                 flagMissing={flagMissing}
               />
-              <NotesCard className="order-5" titles={titles} notes={notes} setNotes={setNotes} />
+              <ChartLinkCard className="order-4" titles={titles} screenshot={screenshot} setScreenshot={setScreenshot} />
             </div>
           )}
 

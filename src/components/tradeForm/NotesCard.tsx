@@ -6,8 +6,8 @@ import { isImageRef } from '../../lib/imageStore';
 
 /*
  * Analiz notları ve grafik bağlantısı iki ayrı kart: iki eşit sütun aynı hizada biter.
- * - ChartLinkCard: grafik linki + önizleme (sol sütunda Sonuç'un altında, kalan yüksekliği doldurur)
- * - NotesCard: notlar metni (sağ sütunda Kurulum'un altında, kalan yüksekliği doldurur)
+ * - ChartLinkCard: grafik linki + önizleme (sağ sütunda Kurulum'un altında; link gelince kalan yüksekliği doldurur)
+ * - NotesCard: notlar metni (sol sütunda Sonuç'un altında, kalan yüksekliği doldurur)
  */
 
 const cardCls = "tf-card bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3 shadow-sm lg:flex-1 lg:min-h-0";
@@ -80,7 +80,8 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
   };
 
   return (
-    <div className={`${cardCls} ${className}`}>
+    // Link yokken kart yalnızca giriş kutusu kadar; link gelince önizleme sütunun kalan yüksekliğini doldurur
+    <div className={`${link ? cardCls : cardCls.replace(" lg:flex-1 lg:min-h-0", "")} ${className}`}>
       <div className="flex items-center justify-between shrink-0 pb-2.5 border-b border-zinc-800/60">
         <div className="flex items-center gap-2">
           <ImageIcon size={14} className="text-zinc-400" />
@@ -143,12 +144,13 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
         Önizleme kartın KALAN yüksekliğine sığar: görsel mutlak konumlu olduğundan boyutu yerleşimi büyütmez,
         link yapıştırınca form uzayıp kaydırma çıkmaz. Görsel orantısı korunarak tamamı gösterilir.
       */}
-      <div className="relative flex-1 min-h-[64px] rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
-        {!link ? (
-          <p className="absolute inset-0 flex items-center justify-center text-label text-zinc-600 font-sans text-center px-3 border border-dashed border-zinc-800 rounded-xl">
-            Link eklenince grafik önizlemesi burada görünür
-          </p>
-        ) : !valid ? (
+      {!link ? (
+        <p className="text-label text-zinc-500 font-sans -mt-1">
+          Linki formun herhangi bir yerine yapıştırabilirsin <kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Ctrl</kbd>+<kbd className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">V</kbd>
+        </p>
+      ) : (
+      <div className="relative flex-1 min-h-[160px] rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950">
+        {!valid ? (
           <p className="absolute inset-0 flex items-center justify-center text-label text-blue-400/90 font-sans text-center px-3">
             Geçerli bir bağlantı değil (https://… ile başlamalı)
           </p>
@@ -181,6 +183,7 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
           </>
         )}
       </div>
+      )}
     </div>
   );
 });

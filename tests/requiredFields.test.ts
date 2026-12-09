@@ -26,20 +26,21 @@ test('eski varsayılan kayıtlıysa bir kez yeni varsayılana geçer ve buluta y
   assert.deepEqual(mod.loadRequiredFields(), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
   assert.equal(events.length, 1);
   // Kullanıcı sonra eskisini bilerek seçerse korunur
-  mod.saveRequiredFields(['asiaRange', 'sweepTime']);
-  assert.deepEqual(mod.loadRequiredFields(), ['asiaRange', 'sweepTime']);
+  mod.saveRequiredFields(['sweepTime', 'trend']);
+  assert.deepEqual(mod.loadRequiredFields(), ['sweepTime', 'trend']);
 });
 
 test('kullanıcının özel seçimi değişmez', () => {
-  store.set('tj_required_fields', JSON.stringify(['asiaRange']));
-  assert.deepEqual(mod.loadRequiredFields(), ['asiaRange']);
+  store.set('tj_required_fields', JSON.stringify(['trend']));
+  assert.deepEqual(mod.loadRequiredFields(), ['trend']);
 });
 
 test('buluttan gelen eski varsayılan bir kez yeniye çevrilir', () => {
   mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
   assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
   mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
-  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['asiaRange', 'sweepTime']);
+  // Asia Range formdan kalktı: kimliği artık geçersiz, yalnızca geçerli olanlar yazılır
+  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['sweepTime']);
 });
 
 test('bir önceki varsayılan (Sweep · TF · İşlem Tipi) da yeni varsayılana geçer', () => {

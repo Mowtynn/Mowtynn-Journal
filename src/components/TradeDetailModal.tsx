@@ -675,9 +675,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                               {conf.join(", ")}
                             </span>
                           </SpecRow>
-                          <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={!currentTrade.asiaRange}>
-                            <SpecValue>{currentTrade.asiaRange}</SpecValue>
-                          </SpecRow>
+                          {/* Asia Range formdan kalktı: yalnızca değeri olan eski işlemlerde görünür */}
+                          {currentTrade.asiaRange && (
+                            <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={false}>
+                              <SpecValue>{currentTrade.asiaRange}</SpecValue>
+                            </SpecRow>
+                          )}
                         </dl>
                       </section>
                     );

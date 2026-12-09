@@ -51,7 +51,7 @@ export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [
   "basicInfoCard", "financialCard", "setupCard", "notesCard", "direction", "tradeDate",
-  "rr", "chartLink", "asiaRange", "sweepTime",
+  "rr", "chartLink", "sweepTime",
 ] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {

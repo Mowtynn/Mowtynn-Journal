@@ -8,7 +8,6 @@ import { tradeConfirmations } from './tradeModel';
  */
 export const REQUIRABLE_FIELDS = [
   { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
-  { id: 'asiaRange', label: 'Asia Range', missing: (t: Partial<Trade>) => !t.asiaRange },
   { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
   { id: 'poiTimeframe', label: 'POI Timeframe', missing: (t: Partial<Trade>) => !t.poiTimeframe },
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
@@ -25,7 +24,7 @@ export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = [
   'level', 'poiTimeframe', 'sweepTime', 'trend',
 ];
 /** Eski varsayılanlar: bunlardan biri kayıtlıysa bir kez yeni varsayılana geçilir (kullanıcının özel seçimi korunur) */
-const LEGACY_DEFAULTS: RequirableField[][] = [
+const LEGACY_DEFAULTS: string[][] = [
   ['asiaRange', 'sweepTime'],
   ['sweepTime', 'poiTimeframe', 'trend'],
 ];
@@ -37,7 +36,7 @@ const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.l
 const isLegacy = (list: readonly string[]) => LEGACY_DEFAULTS.some((d) => sameSet(list, d));
 
 /** Kayıtlı liste eski varsayılansa yeni varsayılan döner (bir kez; sonra kullanıcının seçimi aynen korunur) */
-function migrateLegacy(list: RequirableField[]): RequirableField[] {
+function migrateLegacy(list: string[]): string[] {
   try {
     if (localStorage.getItem(MIGRATED_KEY)) return list;
     localStorage.setItem(MIGRATED_KEY, '1');
@@ -63,7 +62,8 @@ export function loadRequiredFields(): RequirableField[] {
     if (raw) {
       const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
       const v = JSON.parse(raw);
-      if (Array.isArray(v)) return migrateLegacy(v.filter((x): x is RequirableField => ids.includes(x)));
+      // Eski varsayılan kontrolü ham listede (kaldırılan alan kimlikleri dahil), sonra yalnızca geçerli kimlikler
+      if (Array.isArray(v)) return migrateLegacy(v.filter((x): x is string => typeof x === 'string')).filter((x): x is RequirableField => ids.includes(x));
     }
   } catch {
     /* depolama yoksa varsayılan */
@@ -88,10 +88,11 @@ export function missingRequired(t: Partial<Trade>, required: RequirableField[] =
 /** Buluttan gelen ayar: geçerli kimlikler cihaza yazılır (değişiklik olayı tetiklenmez) */
 export function applyRequiredFieldsFromCloud(list: unknown[]): void {
   const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
-  let clean = list.filter((x): x is RequirableField => typeof x === 'string' && ids.includes(x));
+  const strs = list.filter((x): x is string => typeof x === 'string');
+  let clean = strs.filter((x): x is RequirableField => ids.includes(x));
   // Buluttaki kayıt hâlâ eski varsayılansa bu cihazda bir kez yeni varsayılana geçilir (geçiş bulutu da günceller)
   try {
-    if (!localStorage.getItem(MIGRATED_KEY + '_cloud') && isLegacy(clean)) {
+    if (!localStorage.getItem(MIGRATED_KEY + '_cloud') && isLegacy(strs)) {
       localStorage.setItem(MIGRATED_KEY + '_cloud', '1');
       clean = [...DEFAULT_REQUIRED_FIELDS];
       window.setTimeout(() => window.dispatchEvent(new Event(REQUIRED_FIELDS_EVENT)), 0);
