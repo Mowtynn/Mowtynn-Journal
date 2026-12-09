@@ -2,8 +2,8 @@
  * Model güncellemeleri (Aralık 2026), tanım listelerine cihazda ve bulutta birer kez uygulanır:
  * 1. POI Timeframe ve Confirmations stratejiye göre yenilendi: eski varsayılanlar (15M · Premium · Discount ·
  *    Equilibrium / OTE) çıkar, yeni varsayılanlar eklenir.
- * 2. Girdiler İngilizce ve CRT mumları tek "CRT": 1H (4H İçinde) → 1H(inFVG), Gap Yok → No Gap, 2. Giriş → 2nd Entry,
- *    CRT 01:00 / CRT 05:00 → CRT (constants: VALUE_RENAMES).
+ * 2. Girdiler İngilizce ve CRT mumları tek "CRT": 1H (4H İçinde) / 1H(inFVG) POI Timeframe'den kalkar (yerine
+ *    Confirmations'ta FVG IN FVG), Gap Yok → No Gap, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
  * Kullanıcının kendi eklediği değerler korunur. Eski işlemlerdeki değerler okunurken yeni ada çevrilir (tradeModel).
  */
 import {
@@ -12,6 +12,7 @@ import {
   LEGACY_POI_TIMEFRAMES,
   LEGACY_PREMIUM_DISCOUNTS,
   VALUE_RENAMES,
+  FVG_IN_FVG,
 } from '../constants/constants';
 
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
@@ -24,6 +25,8 @@ const PLAN: Record<string, { next: readonly string[]; legacy: readonly string[] 
   poiTimeframes: { next: DEFAULT_POI_TIMEFRAMES, legacy: LEGACY_POI_TIMEFRAMES },
   premiumDiscounts: { next: DEFAULT_PREMIUM_DISCOUNTS, legacy: LEGACY_PREMIUM_DISCOUNTS },
 };
+/** Yeniden adlandırma adımında listede yoksa sona eklenenler */
+const ENSURE: Record<string, readonly string[]> = { premiumDiscounts: [FVG_IN_FVG] };
 const RENAMES: Record<string, Record<string, string>> = {
   poiTimeframes: VALUE_RENAMES.poiTimeframe,
   premiumDiscounts: VALUE_RENAMES.confirmation,
@@ -38,9 +41,9 @@ const key = (s: string) => s.trim().toLocaleLowerCase('tr');
  * Göç edilmiş liste; değişiklik yoksa (ya da liste göç kapsamında değilse) null.
  * `withDefaults`: 1. adım da uygulanır (o cihaz / bulut belgesi için daha önce uygulanmadıysa).
  */
-export function migrateStrategyList(name: string, list: readonly string[], withDefaults = true): string[] | null {
+export function migrateStrategyList(name: string, list: readonly string[], withDefaults = true, withRenames = true): string[] | null {
   const plan = withDefaults ? PLAN[name] : undefined;
-  const renames = RENAMES[name] || {};
+  const renames = withRenames ? RENAMES[name] || {} : {};
   if (!plan && !RENAMES[name]) return null;
   const legacy = new Set((plan?.legacy || []).map(key));
   const out: string[] = [];
@@ -56,6 +59,7 @@ export function migrateStrategyList(name: string, list: readonly string[], withD
   list.forEach((v) => {
     if (typeof v === 'string' && !legacy.has(key(v))) push(v);
   });
+  if (withRenames) (ENSURE[name] || []).forEach(push);
   const same = out.length === list.length && out.every((v, i) => v === list[i]);
   return same ? null : out;
 }
@@ -72,8 +76,8 @@ export function takeFlag(flag: string): boolean {
 }
 
 /** Bu cihazda / bulutta yapılacak göç: null = yapılacak bir şey yok; aksi halde 1. adımın da uygulanıp uygulanmayacağı */
-export function pendingListMigration(cloud: boolean): { withDefaults: boolean } | null {
+export function pendingListMigration(cloud: boolean): { withDefaults: boolean; withRenames: boolean } | null {
   const v1 = takeFlag(cloud ? STRATEGY_LISTS_CLOUD_FLAG : STRATEGY_LISTS_FLAG);
   const v2 = takeFlag(cloud ? LIST_RENAMES_CLOUD_FLAG : LIST_RENAMES_FLAG);
-  return v1 || v2 ? { withDefaults: v1 } : null;
+  return v1 || v2 ? { withDefaults: v1, withRenames: v2 } : null;
 }

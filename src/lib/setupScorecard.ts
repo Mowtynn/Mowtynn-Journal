@@ -1,3 +1,4 @@
+import { FVG_IN_FVG } from '../constants/constants';
 import { Trade } from '../types';
 import { byEntryTime, tradeConfirmations } from './tradeModel';
 import { edgeFromR, EdgeStats, sweepHourBucket, sweepHour1hBucket, tradeOfDayBucket, indexTradeOrder, prevTradeBucket, streakBeforeBucket, ddStateBucket, dayClusterKey } from './asiaAnalytics';
@@ -119,15 +120,19 @@ export function timeframeOrder(v: string): number {
  * gap'siz seviye işlemi "No Gap". "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
  */
 export const POI_ZONES = ['4H+', '1H(inFVG)', '1H', 'No Gap'] as const;
-export function poiZone(tf?: string): string {
+/** `inFvg`: işlemde FVG IN FVG etiketi var (1H gap üst gap'in içinde) */
+export function poiZone(tf?: string, inFvg = false): string {
   const v = (tf || '').trim();
   if (!v) return UNSPECIFIED;
   const o = timeframeOrder(v);
   if (o === 61) return '1H(inFVG)';
+  if (inFvg && o >= 60 && o < 240) return '1H(inFVG)';
   if (o === Number.MAX_SAFE_INTEGER - 1) return 'No Gap';
   if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
   return o >= 240 ? '4H+' : '1H';
 }
+
+const hasInFvg = (t: Trade) => tradeConfirmations(t).some((x) => x.trim().toLowerCase() === FVG_IN_FVG.toLowerCase());
 
 export function dimensionValue(t: Trade, d: SetupDimension): string {
   switch (d) {
@@ -162,7 +167,7 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
     case 'type':
       return t.type === 'SHORT' ? 'Short' : 'Long';
     case 'poiZone':
-      return poiZone(t.poiTimeframe);
+      return poiZone(t.poiTimeframe, hasInFvg(t));
     default: {
       if (isConfDimension(d)) {
         // Confirmation hiç girilmemişse bilinmiyor; girilmişse bu etiket var mı

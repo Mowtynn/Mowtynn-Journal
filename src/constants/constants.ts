@@ -36,14 +36,15 @@ export const DEFAULT_TREND_TYPES = [
  * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş).
  * Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry"];
+export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry", "FVG IN FVG"];
 /** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
 /**
- * POI Timeframe: Tynn'in oluştuğu bölge. "1H(inFVG)" 4H+ gap içindeki 1H gap'i, "No Gap" gap'siz seviye işlemini
+ * POI Timeframe: Tynn'in oluştuğu bölge (yalnızca zaman dilimi). Üst gap içindeki gap Confirmations'ta "FVG IN FVG"
+ * etiketiyle işaretlenir (1H + FVG IN FVG analizde "1H(inFVG)" grubudur). "No Gap" gap'siz seviye işlemini
  * (SMT ile) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_POI_TIMEFRAMES = ["1H", "1H(inFVG)", "4H", "Daily", "Weekly", "No Gap"];
+export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "No Gap"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /** Seviye: alınan likidite (tek seçim). Tanımlamalar'dan değiştirilir. */
 export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT"];
@@ -53,13 +54,16 @@ export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT
  * Hem tanım listelerine (bir kez) hem işlemlere (okunurken) uygulanır. Anahtarlar küçük harf.
  */
 export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Record<string, string>> = {
-  poiTimeframe: { "1h (4h içinde)": "1H(inFVG)", "gap yok": "No Gap" },
+  poiTimeframe: { "1h (4h içinde)": "1H", "1h(infvg)": "1H", "gap yok": "No Gap" },
   level: { "crt 01:00": "CRT", "crt 05:00": "CRT" },
   confirmation: { "2. giriş": "2nd Entry" },
 };
+/** Üst gap içindeki gap etiketi; eski "1H(inFVG)" / "1H (4H İçinde)" POI Timeframe değerleri 1H + bu etikete çevrilir */
+export const FVG_IN_FVG = "FVG IN FVG";
+export const isInFvgTimeframe = (v?: string | null): boolean => /^\s*1\s*h\s*\(\s*(4\s*h|infvg)/i.test(v || "");
 export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string =>
   VALUE_RENAMES[kind][v.trim().toLocaleLowerCase("tr")] ?? v;
-/** Büyük harfe çevrilmeyen tek girdi: "1H(inFVG)" (diğer tüm girdiler büyük harfle gösterilir) */
+/** Büyük harfe çevrilmeyen tek değer: analizdeki "1H(inFVG)" grubu (girdiler büyük harfle gösterilir) */
 export const keepCase = (v?: string | null): boolean => /infvg/i.test(v || "");
 
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */

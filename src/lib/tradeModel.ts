@@ -24,7 +24,7 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 import { canonicalAsset } from './tradingTime';
-import { titleCase, renameValue } from '../constants/constants';
+import { titleCase, renameValue, isInFvgTimeframe, FVG_IN_FVG } from '../constants/constants';
 
 /**
  * Tek işlem modeli. Eski sürümlerden kalan alanlar (Liquidity Sweep, `entry` metni, 1H bias, spread, çıkış nedeni)
@@ -96,8 +96,13 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   // Confirmations çoklu seçim: eski tek değerli `premiumDiscount` listeye taşınır ve alan silinir (bulutta bir sonraki
   // kayıtta eski anahtar da kalkar; rules'taki `premiumDiscount` string denetimi böylece hiç tetiklenmez).
   const tags = cleanList(t.confirmationTags) ?? cleanList(typeof t.premiumDiscount === 'string' ? [t.premiumDiscount] : undefined);
-  // Yeniden adlandırılan değerler (2. Giriş → 2nd Entry …) okunurken yeni adla
-  if (tags) t.confirmationTags = [...new Set(tags.map((x) => renameValue('confirmation', x)))];
+  // Yeniden adlandırılan değerler (2. Giriş → 2nd Entry …) okunurken yeni adla. Eski "1H(inFVG)" POI Timeframe'i
+  // 1H + FVG IN FVG etiketi olur (aynı kavram tek yerde: Confirmations).
+  let renamed = tags ? [...new Set(tags.map((x) => renameValue('confirmation', x)))] : [];
+  if (isInFvgTimeframe(t.poiTimeframe) && !renamed.some((x) => x.trim().toLowerCase() === FVG_IN_FVG.toLowerCase())) {
+    renamed = [...renamed, FVG_IN_FVG];
+  }
+  if (renamed.length) t.confirmationTags = renamed;
   else delete t.confirmationTags;
   delete t.premiumDiscount;
   if (typeof t.poiTimeframe === 'string') t.poiTimeframe = renameValue('poiTimeframe', t.poiTimeframe);

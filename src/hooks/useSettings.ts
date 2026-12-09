@@ -170,7 +170,7 @@ export function useSettings(user: User | null) {
     if (!pending) return;
     STRATEGY_LIST_NAMES.forEach((name) => {
       const n = name as DefinitionListName;
-      const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults);
+      const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults, pending.withRenames);
       if (next) persistList(n, next, false);
     });
   }, [persistList]);
@@ -379,7 +379,7 @@ export function useSettings(user: User | null) {
           let value = data[name];
           if (!Array.isArray(value)) return;
           if (migrateCloud) {
-            const next = migrateStrategyList(name, onlyStrings(value), migrateCloud.withDefaults);
+            const next = migrateStrategyList(name, onlyStrings(value), migrateCloud.withDefaults, migrateCloud.withRenames);
             if (next) {
               value = next;
               saveSettings(uid, { [name]: next }, 'tanım listesi güncelleme');

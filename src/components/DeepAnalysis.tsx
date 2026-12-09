@@ -40,7 +40,7 @@ import { CalendarView } from "./CalendarView";
 import { TradeHistoryModal } from "./TradeHistoryModal";
 import { MemoizedEquityChart, type EquityChartPoint } from './deepAnalysis/EquityChart';
 import { nyWallDate } from '../lib/tradingTime';
-import { poiZone, POI_ZONES, UNSPECIFIED } from '../lib/setupScorecard';
+import { dimensionValue, POI_ZONES, UNSPECIFIED } from '../lib/setupScorecard';
 import { MIN_SAMPLE } from '../lib/sampleSize';
 import { smartUpper } from '../constants/constants';
 import { formatR } from '../lib/format';
@@ -616,7 +616,7 @@ function buildZoneStats(trades: Trade[]) {
   const map = new Map<string, { count: number; wins: number; losses: number; be: number; totalR: number }>();
   let totalWith = 0;
   trades.forEach((t) => {
-    const zone = poiZone(t.poiTimeframe);
+    const zone = dimensionValue(t, 'poiZone');
     if (zone === UNSPECIFIED) return;
     totalWith++;
     const row = map.get(zone) || { count: 0, wins: 0, losses: 0, be: 0, totalR: 0 };
