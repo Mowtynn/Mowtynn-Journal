@@ -1,4 +1,4 @@
-import { RBadge, TrendBadge } from "./tradeList/TradeBadges";
+import { RBadge, TrendBadge, TimeframeCell } from "./tradeList/TradeBadges";
 import { MODAL_BACKDROP, MODAL_PANEL, POPOVER } from '../lib/motion';
 import { formatR } from '../lib/format';
 import { getTradeAccountKind, getTradeAccountName, ACCOUNT_KIND_BADGE } from '../constants/constants';
@@ -36,9 +36,9 @@ const HISTORY_COLS = [
   { label: 'Parite', width: '14%' },
   { label: 'Yön', width: '11%' },
   { label: 'R', width: '11%' },
-  { label: 'Session', width: '13%' },
+  { label: 'Seviye · TF', width: '17%' },
   { label: 'İşlem Tipi', width: '18%' },
-  { label: 'Hesap', width: '19%' },
+  { label: 'Hesap', width: '15%' },
 ] as const;
 const HCELL = 'sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 align-middle overflow-hidden';
 const historyDateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -403,7 +403,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   <thead className="sticky top-0 z-20 hidden sm:table-header-group">
                     <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
                       {HISTORY_COLS.map((c) => (
-                        <th key={c.label} lang={c.label === 'Session' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
+                        <th key={c.label} lang={c.label === 'Seviye · TF' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
                       ))}
                     </tr>
                   </thead>
@@ -444,9 +444,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                             </td>
                             <td className={HCELL}>
                               <div>
-                                <span className="inline-flex items-center justify-center min-w-[54px] max-w-full h-[20px] px-2.5 text-label font-bold text-zinc-300 bg-zinc-800/80 border border-zinc-700/80 group-hover:border-zinc-500 rounded-full uppercase tracking-wider transition-colors whitespace-nowrap truncate">
-                                  {t.session ? t.session : "—"}
-                                </span>
+                                <TimeframeCell value={t.poiTimeframe} level={t.level} />
                               </div>
                             </td>
                             <td className={HCELL}>

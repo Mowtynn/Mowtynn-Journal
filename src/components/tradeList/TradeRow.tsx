@@ -115,7 +115,7 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
         </td>
         <td className={`${CELL} w-[14%] min-w-[90px]`}>
           <div>
-            <TimeframeCell value={trade.poiTimeframe} />
+            <TimeframeCell value={trade.poiTimeframe} level={trade.level} />
           </div>
         </td>
         <td className={`${CELL} w-[20%] min-w-[130px]`}>

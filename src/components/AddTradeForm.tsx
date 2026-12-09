@@ -9,6 +9,7 @@ import {
   DEFAULT_DEFINITION_TITLES,
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_POI_TIMEFRAMES,
+  DEFAULT_LEVELS,
   getTradeAccountKind,
 } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
@@ -39,6 +40,7 @@ interface AddTradeFormProps {
   premiumDiscounts?: string[];
   /** POI Timeframe seçenekleri (Tanımlamalar) */
   poiTimeframes?: string[];
+  levels?: string[];
   definitionTitles?: DefinitionTitles;
   /** En son kaydedilen işlem: "Son kurulumu kopyala" için */
   lastTrade?: Trade | null;
@@ -68,6 +70,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   trendTypes = DEFAULT_TREND_TYPES,
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
   poiTimeframes = DEFAULT_POI_TIMEFRAMES,
+  levels = DEFAULT_LEVELS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   lastTrade = null,
   registerCloseGuard,
@@ -102,6 +105,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const [asiaRange, setAsiaRange] = useState(init.asiaRange);
   const [sweepTime, setSweepTime] = useState(init.sweepTime);
   const [poiTimeframe, setPoiTimeframe] = useState(init.poiTimeframe);
+  const [level, setLevel] = useState(init.level);
   // Session POI Sweep saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
   // Seçim o saate bağlıdır: saat değişince yeniden otomatiğe döner. Düzenlemede kayıttaki session, saat aynı kaldıkça korunur.
   const autoSession = (sweepTime && autoSessionForNyTime(sweepTime, sessions)) || "";
@@ -171,11 +175,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
     const a = asset.trim();
     if (!a && r === null) return null;
     const trail: { text: string; cls?: string }[] = [];
-    // Kurulum akışıyla aynı sıra: Asia Range › İşlem Tipi › POI › Confirmations
-    if (asiaRange) trail.push({ text: asiaRange });
-    if (selectedTrend) trail.push({ text: selectedTrend });
-    const poi = [[sweepTime, session].filter(Boolean).join(" "), poiTimeframe].filter(Boolean).join(" · ");
+    // Kurulum akışıyla aynı sıra: Seviye › POI › İşlem Tipi › Confirmations
+    if (level) trail.push({ text: level });
+    const poi = [poiTimeframe, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     if (poi) trail.push({ text: poi });
+    if (selectedTrend) trail.push({ text: selectedTrend });
     if (selectedConfirmations.length) trail.push({ text: selectedConfirmations.length === 1 ? selectedConfirmations[0] : `${selectedConfirmations.length} confirmation` });
     return {
       asset: a,
@@ -184,7 +188,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       r,
       trail,
     };
-  }, [asset, type, accountKind, rrValue, asiaRange, sweepTime, session, poiTimeframe, selectedConfirmations, selectedTrend]);
+  }, [asset, type, accountKind, rrValue, level, sweepTime, session, poiTimeframe, selectedConfirmations, selectedTrend]);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -261,6 +265,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       asiaRange: (asiaRange || undefined) as Trade["asiaRange"],
       sweepTime: sweepTime || undefined,
       poiTimeframe: poiTimeframe || undefined,
+      level: level || undefined,
       notes: safeNotes || undefined,
       screenshot: screenshot || undefined,
       // Hesap türü: Prop ya da Hesapsız. Eski hesap takibi alanları (hesap adı, aşama, risk) düzenlemede korunur.
@@ -290,7 +295,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const snapshot = JSON.stringify([
     asset, type, accountKind, tradeDate,
     rrValue, notes, screenshot, selectedTrend,
-    selectedConfirmations, asiaRange, sweepTime, session, poiTimeframe,
+    selectedConfirmations, asiaRange, sweepTime, session, poiTimeframe, level,
   ]);
   const baselineRef = useRef(snapshot);
   // Hazır bekleyen form açılınca tarih "şimdi"ye çekilir; bu değişiklik kirli sayılmasın diye taban yenilenir
@@ -485,6 +490,9 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 premiumDiscounts={premiumDiscounts}
                 selectedConfirmations={selectedConfirmations}
                 setSelectedConfirmations={setSelectedConfirmations}
+                levels={levels}
+                level={level}
+                setLevel={setLevel}
                 required={requiredFields}
                 flagMissing={flagMissing}
               />

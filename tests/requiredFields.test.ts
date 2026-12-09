@@ -18,12 +18,12 @@ const mod = await import('../src/lib/requiredFields');
 beforeEach(() => { store.clear(); events.length = 0; });
 
 test('kayıt yoksa yeni varsayılan', () => {
-  assert.deepEqual(mod.loadRequiredFields(), ['sweepTime', 'poiTimeframe', 'trend']);
+  assert.deepEqual(mod.loadRequiredFields(), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
 });
 
 test('eski varsayılan kayıtlıysa bir kez yeni varsayılana geçer ve buluta yazılır', () => {
   store.set('tj_required_fields', JSON.stringify(['sweepTime', 'asiaRange']));
-  assert.deepEqual(mod.loadRequiredFields(), ['sweepTime', 'poiTimeframe', 'trend']);
+  assert.deepEqual(mod.loadRequiredFields(), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
   assert.equal(events.length, 1);
   // Kullanıcı sonra eskisini bilerek seçerse korunur
   mod.saveRequiredFields(['asiaRange', 'sweepTime']);
@@ -37,7 +37,12 @@ test('kullanıcının özel seçimi değişmez', () => {
 
 test('buluttan gelen eski varsayılan bir kez yeniye çevrilir', () => {
   mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
-  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['sweepTime', 'poiTimeframe', 'trend']);
+  assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
   mod.applyRequiredFieldsFromCloud(['asiaRange', 'sweepTime']);
   assert.deepEqual(JSON.parse(store.get('tj_required_fields')!), ['asiaRange', 'sweepTime']);
+});
+
+test('bir önceki varsayılan (Sweep · TF · İşlem Tipi) da yeni varsayılana geçer', () => {
+  store.set('tj_required_fields', JSON.stringify(['trend', 'sweepTime', 'poiTimeframe']));
+  assert.deepEqual(mod.loadRequiredFields(), ['level', 'poiTimeframe', 'sweepTime', 'trend']);
 });

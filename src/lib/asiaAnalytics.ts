@@ -403,12 +403,13 @@ export function ddStateBucket(t: Pick<Trade, 'id'>): string | null {
 
 /** Her kurulum alanının açtığı analiz (veri eksiği panosunda gösterilir) */
 const COVERAGE_UNLOCKS: Record<string, string> = {
+  level: 'Seviyeye göre edge (Model Kontrolü, Kurulum Karnesi)',
   asiaRange: 'Range / Trend kıyası',
   trend: 'Continuation / Reversal kıyası, reversal maliyeti',
   sweepTime: 'POI Sweep saati (30 dk), POI Sweep saati × parite tablosu',
   session: 'Session ve Session × Yön kıyası; POI Sweep saatinden otomatik gelir, formda değiştirilebilir',
-  poiTimeframe: 'POI zaman dilimine göre edge, Kurulum Karnesi boyutu',
-  premiumDiscount: 'Confirmations × Yön kıyası',
+  poiTimeframe: 'POI bölgesine göre edge (4H+ / 4H içindeki 1H / 1H / Gap Yok), Kurulum Karnesi boyutu',
+  premiumDiscount: 'SMT / cTrend gibi etiketlerin var-yok kıyası',
 };
 
 /** Veri eksiği panosu: formdaki her kurulum alanının doluluk oranı (form sırasıyla) ve o alanın açtığı analiz */

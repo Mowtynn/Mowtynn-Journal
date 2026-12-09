@@ -1,7 +1,8 @@
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useState } from 'react';
 import { ClipboardList, X } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../../types';
-import { setupFieldTitle, summarizeIncomplete } from '../../lib/tradeCompleteness';
+import { SETUP_FIELDS, setupFieldTitle, summarizeIncomplete } from '../../lib/tradeCompleteness';
+import { loadRequiredFields, REQUIRED_FIELDS_EVENT } from '../../lib/requiredFields';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
 
 // İşlem listesi penceresi yalnızca "Tamamla"ya basılınca indirilir (ana paket büyümez)
@@ -18,7 +19,7 @@ const loadDismissed = (): Set<string> => {
 };
 
 /**
- * Boş alan hatırlatması: kurulum alanı boş işlemler analizlerde eksik kalır. Tek satırda kaç işlemde hangi
+ * Boş alan hatırlatması: zorunlu kurulum alanı boş işlemler analizlerde eksik kalır. Tek satırda kaç işlemde hangi
  * alanın boş olduğu yazılır; "Tamamla" o işlemleri açar, düzenlenen işlem dolunca listeden düşer.
  * Gizlenirse o anki eksik işlemler için bir daha gösterilmez; yeni eksik işlem olursa yeniden görünür.
  */
@@ -33,7 +34,19 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
   onDelete?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
 }) {
-  const summary = useMemo(() => summarizeIncomplete(trades), [trades]);
+  // Yalnızca zorunlu alanlar (Tanımlamalar > Zorunlu Alanlar): isteğe bağlı alan boş diye işlem eksik sayılmaz
+  const [required, setRequired] = useState<string[]>(loadRequiredFields);
+  useEffect(() => {
+    const sync = () => setRequired(loadRequiredFields());
+    window.addEventListener(REQUIRED_FIELDS_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(REQUIRED_FIELDS_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
+  const fields = useMemo(() => SETUP_FIELDS.filter((f) => required.includes(f.field)), [required]);
+  const summary = useMemo(() => summarizeIncomplete(trades, fields), [trades, fields]);
   const [dismissed, setDismissed] = useState(loadDismissed);
   const [open, setOpen] = useState(false);
   // Pencere ilk açılıştan sonra bağlı kalır: kapanış animasyonu kesilmez

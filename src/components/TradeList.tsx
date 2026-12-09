@@ -259,6 +259,7 @@ const TradeList = React.memo(function TradeList({
           caseInsensitiveMatch(trade.session, deferredFilter.search) ||
           caseInsensitiveMatch(getTradeAccountName(trade), deferredFilter.search) ||
           caseInsensitiveMatch(trade.poiTimeframe, deferredFilter.search) ||
+          caseInsensitiveMatch(trade.level, deferredFilter.search) ||
           caseInsensitiveMatch(trade.sweepTime, deferredFilter.search) ||
           caseInsensitiveMatch(trade.trend, deferredFilter.search) ||
           tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, deferredFilter.search));
@@ -838,7 +839,7 @@ const TradeList = React.memo(function TradeList({
                     </div>
                   </th>
                   <th className="py-2 px-2 text-center font-sans select-none min-w-[110px] w-[15%] text-zinc-400">{definitionTitles.trendTypes || "İşlem Tipi"}</th>
-                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Yerine POI TF (timeframe) ve POI (sweep saati · session) */}
+                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Yerine Seviye · POI TF ve POI (sweep saati · session) */}
                   <th
                     className={`py-2 px-2 text-center font-sans select-none w-[14%] min-w-[90px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
                       filter.sortBy === 'tfAsc' || filter.sortBy === 'tfDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
@@ -846,7 +847,7 @@ const TradeList = React.memo(function TradeList({
                     onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'tfAsc' ? 'tfDes' : 'tfAsc' })}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'tfAsc' ? 'asc' : filter.sortBy === 'tfDes' ? 'des' : null}>POI TF</HeaderLabel>
+                      <HeaderLabel sortState={filter.sortBy === 'tfAsc' ? 'asc' : filter.sortBy === 'tfDes' ? 'des' : null}>Seviye · TF</HeaderLabel>
                     </div>
                   </th>
                   <th

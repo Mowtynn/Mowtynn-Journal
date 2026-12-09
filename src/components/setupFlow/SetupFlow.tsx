@@ -5,7 +5,8 @@ import { Check } from "lucide-react";
  * Kurulum akışı — işlem ekleme formu ile işlem detayının ortak dili.
  *
  * Kurulum girdileri bir kurulumun gerçek zaman sırasıyla, dikey bir ray üzerinde adım adım dizilir:
- *   1. Asia Range  →  2. İşlem Tipi  →  3. POI (sweep saati · session · timeframe)  →  4. Confirmations
+ *   1. Seviye (alınan likidite)  →  2. POI (Tynn bölgesi · sweep saati · session)  →  3. İşlem Tipi
+ *   ardından isteğe bağlı ek bilgi: Confirmations · Asia Range
  * Adım tamamlanınca düğümü mavi bir onay işaretine döner ve ray bir sonraki adıma doğru ışır: formda neyin eksik kaldığı,
  * detayda kurulumun nasıl geliştiği tek bakışta okunur.
  */
@@ -55,7 +56,7 @@ export function FlowStep({
   );
 }
 
-/** Akışın ilerlemesi: dört kısa çizgi + "3/4" (tamamlanan adım sayısı) */
+/** Akışın ilerlemesi: adım başına kısa çizgi + "2/3" (tamamlanan adım sayısı) */
 export function FlowProgress({ steps }: { steps: boolean[] }) {
   const done = steps.filter(Boolean).length;
   const all = done === steps.length;
@@ -76,18 +77,16 @@ export function FlowProgress({ steps }: { steps: boolean[] }) {
   );
 }
 
-/** Kurulumun dört adımının tamamlanma durumu (form ve detay aynı kuralı kullanır) */
+/**
+ * Kurulumun üç adımının tamamlanma durumu (form ve detay aynı kuralı kullanır):
+ * 1. Seviye (alınan likidite) → 2. POI (Tynn bölgesi + sweep saati) → 3. İşlem Tipi.
+ * Confirmations ve Asia Range isteğe bağlı ek bilgidir; adım sayılmaz (boş kalması kurulumu eksik göstermez).
+ */
 export function flowSteps(v: {
-  asiaRange?: string | null;
+  level?: string | null;
   sweepTime?: string | null;
   poiTimeframe?: string | null;
-  confirmations: string[];
   trend?: string | null;
 }): boolean[] {
-  return [
-    !!v.asiaRange,
-    !!v.trend,
-    !!v.sweepTime && !!v.poiTimeframe,
-    v.confirmations.length > 0,
-  ];
+  return [!!v.level, !!v.sweepTime && !!v.poiTimeframe, !!v.trend];
 }

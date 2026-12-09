@@ -23,6 +23,7 @@ import {
   Layers,
   Type,
   Timer,
+  Target,
 } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
 import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
@@ -33,6 +34,7 @@ import {
   DEFAULT_TREND_TYPES,
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_POI_TIMEFRAMES,
+  DEFAULT_LEVELS,
   FORM_LABEL_KEYS,
   DEFAULT_DEFINITION_TITLES,
   caseInsensitiveMatch,
@@ -52,18 +54,20 @@ interface DefinitionsManagerModalProps {
   trendTypes?: string[];
   premiumDiscounts?: string[];
   poiTimeframes?: string[];
+  levels?: string[];
   definitionTitles?: DefinitionTitles;
   persistSessions: (list: string[]) => void;
   persistAssets: (list: string[]) => void;
   persistTrendTypes?: (list: string[]) => void;
   persistPremiumDiscounts?: (list: string[]) => void;
   persistPoiTimeframes?: (list: string[]) => void;
+  persistLevels?: (list: string[]) => void;
   /** Bir öğe yeniden adlandırılınca işlemlerdeki değeri de günceller; güncellenen işlem sayısını döndürür. */
   onRenameDefinition?: (category: string, from: string, to: string) => number;
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }
 
-type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'poiTimeframes' | 'formLabels' | 'requiredFields';
+type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'poiTimeframes' | 'levels' | 'formLabels' | 'requiredFields';
 
 /** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok) */
 const titleKeyFor = (tab: TabType): keyof DefinitionTitles =>
@@ -195,12 +199,14 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   trendTypes = DEFAULT_TREND_TYPES,
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
   poiTimeframes = DEFAULT_POI_TIMEFRAMES,
+  levels = DEFAULT_LEVELS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   persistSessions,
   persistAssets,
   persistTrendTypes = () => {},
   persistPremiumDiscounts = () => {},
   persistPoiTimeframes = () => {},
+  persistLevels = () => {},
   onRenameDefinition,
   persistDefinitionTitles,
 }) => {
@@ -226,6 +232,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       if (t.session) counts[`sessions:${t.session}`] = (counts[`sessions:${t.session}`] || 0) + 1;
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
       if (t.poiTimeframe) counts[`poiTimeframes:${t.poiTimeframe}`] = (counts[`poiTimeframes:${t.poiTimeframe}`] || 0) + 1;
+      if (t.level) counts[`levels:${t.level}`] = (counts[`levels:${t.level}`] || 0) + 1;
       tradeConfirmations(t).forEach((c) => {
         counts[`premiumDiscounts:${c}`] = (counts[`premiumDiscounts:${c}`] || 0) + 1;
       });
@@ -235,6 +242,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
   const tabs: { id: TabType; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; list: string[]; persist: (list: string[]) => void; defaultList: string[]; fixed?: boolean; special?: boolean }[] = [
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
+    { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     { id: 'premiumDiscounts', label: definitionTitles.premiumDiscounts || DEFAULT_DEFINITION_TITLES.premiumDiscounts || "Confirmations", icon: Layers, list: premiumDiscounts, persist: persistPremiumDiscounts, defaultList: DEFAULT_PREMIUM_DISCOUNTS },
@@ -371,6 +379,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       trendTypes,
       premiumDiscounts,
       poiTimeframes,
+      levels,
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -411,6 +420,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         apply(data.trendTypes, persistTrendTypes);
         apply(data.premiumDiscounts, persistPremiumDiscounts);
         apply(data.poiTimeframes, persistPoiTimeframes);
+        apply(data.levels, persistLevels);
         if (applied === 0) {
           toast.error('Dosyada içe aktarılabilecek tanımlama bulunamadı.');
         } else {

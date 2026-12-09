@@ -87,6 +87,8 @@ export interface EdgeSummary {
 
 /** Sızıntı / güç taramasında ve kural simülatöründe bakılan sabit alanlar (yalnızca işleme girmeden önce bilinenler) */
 export const SCAN_DIMENSIONS: SetupDimension[] = [
+  'level',
+  'poiZone',
   'asiaRange',
   'sweptSide',
   'sweepHour',

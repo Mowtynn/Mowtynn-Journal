@@ -1,10 +1,11 @@
 import { SPRING } from '../lib/motion';
 import React, { useState, useCallback } from 'react';
 import { motion } from 'motion/react';
-import { Compass, ClipboardList, FlaskConical } from 'lucide-react';
+import { Compass, ClipboardList, FlaskConical, Target } from 'lucide-react';
 import { Trade } from '../types';
 import { AsiaEdgeLab } from './AsiaEdgeLab';
 import { SetupScorecardTab } from './strategy/SetupScorecardTab';
+import { ModelCheckTab } from './strategy/ModelCheckTab';
 import { EdgeSummaryCard } from './deepAnalysis/EdgeCockpit';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { RuleSimulatorTab } from './strategy/RuleSimulatorTab';
@@ -18,21 +19,25 @@ interface StrategyOptimizerHubProps {
   onViewTrade?: (trade: Trade) => void;
   /** Özet satırlarından açılan işlem listesinde düzenleme */
   onEdit?: (trade: Trade) => void;
+  /** Seviye listesi (Tanımlamalar): Model Kontrolü'nde seviyelerin sırası */
+  levels?: string[];
 }
 
-type LabTab = 'setup_scorecard' | 'asia_lab' | 'rule_sim';
+type LabTab = 'model_check' | 'setup_scorecard' | 'asia_lab' | 'rule_sim';
 
 // Sade laboratuvar, iş akışı sırasıyla: önce ne çalıştığını gör (özet + karne), sonra Asia'ya özgü tablo,
 // en son bir kuralı geçmişte dene. Eski "Edge Özeti" karnenin üstüne kısa özet olarak taşındı;
 // "Psikoloji & Tilt" kaldırıldı: seri ve zirveden uzaklık karnede alan olarak seçilebilir,
 // aynı gün çoklu işlem kartı Kural Simülatörü'nde (günlük kurallarla birlikte).
 const SUBTABS: Array<{ id: LabTab; label: string; desc: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = [
+  { id: 'model_check', label: 'Model Kontrolü', desc: '100 işlem kararlarının verisi', icon: Target },
   { id: 'setup_scorecard', label: 'Kurulum Karnesi', desc: 'Ne çalışıyor, ne sızdırıyor', icon: ClipboardList },
   { id: 'asia_lab', label: 'Asia Edge Lab', desc: "Asia Range'e özgü analiz", icon: Compass },
   { id: 'rule_sim', label: 'Kural Simülatörü', desc: 'Bir kuralı geçmişte dene', icon: FlaskConical },
 ];
 
-const TAB_KEY = 'tj.lab.tab';
+// Model Kontrolü eklenince açılış sekmesi bir kez ona döner (yeni anahtar)
+const TAB_KEY = 'tj.lab.tab2';
 // Kaldırılan sekmelerden biri kayıtlıysa (edge_summary / psychology) varsayılana döner
 const loadTab = (): LabTab => {
   try {
@@ -41,12 +46,13 @@ const loadTab = (): LabTab => {
   } catch {
     /* depolama kapalı olabilir */
   }
-  return 'setup_scorecard';
+  return 'model_check';
 };
 
 export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
   trades,
   onEdit,
+  levels,
 }: StrategyOptimizerHubProps) {
   // Özet satırlarına tıklanınca ilgili işlemler geçmiş penceresinde açılır
   const [shownTrades, setShownTrades] = useState<{ title: string; trades: Trade[] } | null>(null);
@@ -68,7 +74,7 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
         <Compass className="w-10 h-10 text-zinc-600 mx-auto mb-3" />
         <h4 className="text-sm font-bold text-zinc-200 font-sans">Strateji Geliştirme İçin Yeterli Veri Yok</h4>
         <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto font-sans">
-          İşlem eklerken girdiğin Parite, Yön, Asia Range, İşlem Tipi, POI Sweep Time, Session, POI Timeframe ve Confirmations burada kurulum karnesine ve Asia Edge Lab tablolarına dönüştürülür.
+          İşlem eklerken girdiğin Seviye, POI Timeframe, POI Sweep Time, İşlem Tipi ve Confirmations burada Model Kontrolü'ne ve kurulum karnesine dönüştürülür.
         </p>
       </div>
     );
@@ -108,7 +114,7 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
       <div
         role="tablist"
         aria-label="Laboratuvar sekmeleri"
-        className="grid grid-cols-2 sm:grid-cols-3 gap-1 bg-zinc-950/60 border border-zinc-800/80 p-1 rounded-2xl"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1 bg-zinc-950/60 border border-zinc-800/80 p-1 rounded-2xl"
         onKeyDown={(e) => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
           const els = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -158,6 +164,8 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
       <div key={activeSubTab} className="pane-content-in space-y-3">
         {/* Bir sekmede hata olursa yalnızca o sekme etkilenir; sekme değişince sıfırlanır */}
         <SectionErrorBoundary key={activeSubTab} sectionName={SUBTABS.find((t) => t.id === activeSubTab)?.label}>
+          {activeSubTab === 'model_check' && <ModelCheckTab trades={trades} levels={levels} onShowTrades={showTrades} />}
+
           {activeSubTab === 'setup_scorecard' && (
             <div className="space-y-3">
               <EdgeSummaryCard trades={trades} onShowTrades={showTrades} compact />

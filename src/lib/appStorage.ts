@@ -23,6 +23,7 @@ export const DEFINITION_LIST_KEYS = {
   trendTypes: 'trading_trend_types_list',
   poiTimeframes: 'trading_poi_timeframes_list',
   premiumDiscounts: 'trading_premium_discounts_list',
+  levels: 'trading_levels_list',
 } as const;
 export type DefinitionListName = keyof typeof DEFINITION_LIST_KEYS;
 export const DEFINITION_LIST_NAMES = Object.keys(DEFINITION_LIST_KEYS) as DefinitionListName[];
@@ -75,6 +76,7 @@ export interface ImportedSettings {
   trendTypes?: string[];
   premiumDiscounts?: string[];
   poiTimeframes?: string[];
+  levels?: string[];
   definitionTitles?: DefinitionTitles;
   payouts?: Payout[];
 }

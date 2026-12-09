@@ -33,7 +33,8 @@ export interface Trade {
   strategy?: string;
   asiaRange?: AsiaRangeType; // Asia Range davranışı: Range / Trend (eski kayıtlarda Swept)
   sweepTime?: string;       // POI Sweep saati, New York saatiyle "HH:mm" (Asia Range seçiminden tamamen bağımsız)
-  poiTimeframe?: string;    // Sweep edilen POI'nin zaman dilimi (15M, 1H, 4H, Daily …; Tanımlamalar'dan yönetilir)
+  poiTimeframe?: string;    // Tynn'in oluştuğu bölgenin zaman dilimi (4H, Daily …, 4H içindeki 1H ya da Gap Yok; Tanımlamalar'dan yönetilir)
+  level?: string;           // Alınan likidite seviyesi (Asia H/L, PDH/PDL, PWH/PWL, PMH/PML, CRT mumu …; Tanımlamalar'dan yönetilir)
   quickEntry?: boolean;     // Hızlı kayıtla girildi; ayrıntılar sonra tamamlanacak
   /**
    * Kaldırılmış girdiler: formda, filtrelerde ve analizlerde yok. Eski kayıtlarda saklı kalır (silinmez),
@@ -155,6 +156,7 @@ export interface DefinitionTitles {
   trendTypes?: string;
   premiumDiscounts?: string;
   poiTimeframes?: string;
+  levels?: string;
   // Listesi olmayan form alanlarının başlıkları (Tanımlamalar > Form Başlıkları)
   basicInfoCard?: string;
   financialCard?: string;

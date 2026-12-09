@@ -22,6 +22,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CalendarDays,
+  Target,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { FlowProgress, flowSteps } from "./setupFlow/SetupFlow";
@@ -559,11 +560,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   {/* Hızlı kayıt: ayrıntılar eksik */}
                   {currentTrade.quickEntry === true && !isExporting && (() => {
                     const missing = [
-                      !currentTrade.asiaRange && (cleanDefinitionTitleString(definitionTitles.asiaRange) || "Asia Range"),
-                      !currentTrade.sweepTime && (cleanDefinitionTitleString(definitionTitles.sweepTime) || "POI Sweep Time"),
+                      !currentTrade.level && (cleanDefinitionTitleString(definitionTitles.levels) || "Seviye"),
                       !currentTrade.poiTimeframe && (cleanDefinitionTitleString(definitionTitles.poiTimeframes) || "POI Timeframe"),
+                      !currentTrade.sweepTime && (cleanDefinitionTitleString(definitionTitles.sweepTime) || "POI Sweep Time"),
                       !currentTrade.trend && (cleanDefinitionTitleString(definitionTitles.trendTypes) || "İşlem Tipi"),
-                      tradeConfirmations(currentTrade).length === 0 && (cleanDefinitionTitleString(definitionTitles.premiumDiscounts) || "Confirmations"),
                     ].filter(Boolean) as string[];
                     return (
                       <div className={`flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 ${dense ? 'px-3 py-2' : 'p-3'}`}>
@@ -638,7 +638,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   {(() => {
                     const T = (v: string | undefined, fb: string) => smartUpper(cleanDefinitionTitleString(v) || fb);
                     const conf = tradeConfirmations(currentTrade);
-                    const steps = flowSteps({ ...currentTrade, confirmations: conf });
+                    const steps = flowSteps(currentTrade);
                     return (
                       <section className={cardCls(dense)}>
                         <div className={headCls(dense)}>
@@ -647,11 +647,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <FlowProgress steps={steps} />
                         </div>
                         <dl className="flex flex-col -my-1">
-                          <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={!currentTrade.asiaRange}>
-                            <SpecValue>{currentTrade.asiaRange}</SpecValue>
+                          <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={!currentTrade.level}>
+                            <SpecValue>{currentTrade.level}</SpecValue>
                           </SpecRow>
-                          <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
-                            <SpecValue>{currentTrade.trend}</SpecValue>
+                          <SpecRow icon={Layers} label={T(definitionTitles.poiTimeframes, "POI TIMEFRAME")} empty={!currentTrade.poiTimeframe}>
+                            <SpecValue>{currentTrade.poiTimeframe}</SpecValue>
                           </SpecRow>
                           <SpecRow icon={Timer} label={T(definitionTitles.sweepTime, "POI SWEEP TIME")} empty={!currentTrade.sweepTime}>
                             <span className="text-base font-bold tabular-nums text-zinc-100">
@@ -661,8 +661,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <SpecRow icon={Globe} label={T(definitionTitles.sessions, "SESSION")} empty={!currentTrade.session}>
                             <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-blue-300">{currentTrade.session}</span>
                           </SpecRow>
-                          <SpecRow icon={Layers} label={T(definitionTitles.poiTimeframes, "POI TIMEFRAME")} empty={!currentTrade.poiTimeframe}>
-                            <SpecValue>{currentTrade.poiTimeframe}</SpecValue>
+                          <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
+                            <SpecValue>{currentTrade.trend}</SpecValue>
                           </SpecRow>
                           {/* Confirmations tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
                           <SpecRow
@@ -671,9 +671,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             empty={conf.length === 0}
                             aside={conf.length > 1 ? <span className="text-label font-bold tabular-nums text-zinc-500">{conf.length}</span> : undefined}
                           >
-                            <span lang="en" title={conf.join(", ")} className={`block min-w-0 text-right font-bold uppercase tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
-                              {conf.map(smartUpper).join(", ")}
+                            <span title={conf.join(", ")} className={`block min-w-0 text-right font-bold tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
+                              {conf.join(", ")}
                             </span>
+                          </SpecRow>
+                          <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={!currentTrade.asiaRange}>
+                            <SpecValue>{currentTrade.asiaRange}</SpecValue>
                           </SpecRow>
                         </dl>
                       </section>

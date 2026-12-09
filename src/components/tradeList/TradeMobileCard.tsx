@@ -66,10 +66,11 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
           )}
         </div>
         <div className="mt-1 text-label leading-snug text-zinc-500 whitespace-normal">{meta}</div>
-        {trade.poiTimeframe && (
-          <div className="mt-1 text-label font-sans">
-            <span className="text-zinc-500">POI TF </span>
-            <span lang="en" className="font-bold uppercase tracking-wide text-blue-300">{trade.poiTimeframe}</span>
+        {(trade.level || trade.poiTimeframe) && (
+          <div lang="en" className="mt-1 text-label font-sans font-bold uppercase tracking-wide">
+            {trade.level && <span className="text-zinc-200">{trade.level}</span>}
+            {trade.level && trade.poiTimeframe && <span aria-hidden className="text-zinc-600"> · </span>}
+            {trade.poiTimeframe && <span className="text-blue-300">{trade.poiTimeframe}</span>}
           </div>
         )}
         {dayNote && <div className="mt-1 text-label leading-snug text-zinc-400 whitespace-normal">{dayNote}</div>}

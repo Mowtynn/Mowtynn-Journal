@@ -46,8 +46,19 @@ export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: 
 }
 
 /** POI Timeframe: düz, mavi metin (yuvarlak rozet yok) */
-export function TimeframeCell({ value }: { value?: string }) {
+/** Seviye (alınan likidite) üstte, POI Timeframe (Tynn bölgesi) altında; ikisi de boşsa tire */
+export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
   const v = (value || "").trim();
-  if (!v) return <span className="text-zinc-600">—</span>;
-  return <span lang="en" className="font-sans text-xs font-bold tracking-wide uppercase text-blue-300">{v}</span>;
+  const l = (level || "").trim();
+  if (!v && !l) return <span className="text-zinc-600">—</span>;
+  return (
+    <span lang="en" className="inline-flex flex-col items-center leading-tight font-sans">
+      {l && <span className="text-xs font-bold tracking-wide uppercase text-zinc-200 whitespace-nowrap">{l}</span>}
+      {v ? (
+        <span className={`${l ? "text-label" : "text-xs"} font-bold tracking-wide uppercase text-blue-300 whitespace-nowrap`}>{v}</span>
+      ) : (
+        <span className="text-label text-zinc-600">—</span>
+      )}
+    </span>
+  );
 }

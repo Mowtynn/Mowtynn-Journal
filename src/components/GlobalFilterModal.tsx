@@ -27,7 +27,7 @@ import {
 } from '../constants/constants';
 import { ASIA_RANGE_FORM_TYPES, DefinitionTitles } from '../types';
 import { DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, countExtraFilters, FILTER_DIMENSIONS, type ExtraTradeFilters, type FilterDimension } from '../lib/tradeFilters';
-import { dimensionValue, SETUP_DIMENSIONS, UNSPECIFIED, timeframeOrder } from '../lib/setupScorecard';
+import { dimensionValue, SETUP_DIMENSIONS, UNSPECIFIED, timeframeOrder, POI_ZONES } from '../lib/setupScorecard';
 import { PREV_TRADE_BUCKETS, sweepBucketOrder } from '../lib/asiaAnalytics';
 import { WEEKDAY_NAMES_TR } from '../lib/tradingTime';
 import { tradeConfirmations } from '../lib/tradeModel';
@@ -127,6 +127,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
       const vals = [...set];
       if (d === 'sweepHour') vals.sort((a, b) => sweepBucketOrder(a) - sweepBucketOrder(b));
       else if (d === 'poiTimeframe') vals.sort((a, b) => timeframeOrder(a) - timeframeOrder(b) || a.localeCompare(b, 'tr'));
+      else if (d === 'poiZone') vals.sort(orderBy(POI_ZONES));
       else if (d === 'prevTrade') vals.sort(orderBy(PREV_TRADE_BUCKETS));
       else if (d === 'weekday') vals.sort(orderBy(WEEKDAY_ORDER));
       else vals.sort((a, b) => a.localeCompare(b, 'tr'));

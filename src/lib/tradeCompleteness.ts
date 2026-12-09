@@ -1,6 +1,6 @@
 /**
  * Kurulum alanlarının doluluğu: analizlerin dayandığı form girdileri (formdaki sırayla).
- * Veri eksiği panosu (Asia Edge Lab) ve Ana Panel'deki boş alan hatırlatması aynı listeyi kullanır.
+ * Veri eksiği panosu (Asia Edge Lab) tüm listeyi, Ana Panel'deki boş alan hatırlatması yalnızca zorunlu alanları kullanır.
  */
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString } from '../constants/constants';
@@ -16,12 +16,13 @@ export interface SetupField {
 }
 
 export const SETUP_FIELDS: readonly SetupField[] = [
-  { field: 'asiaRange', label: 'Asia Range', titleKey: 'asiaRange', filled: (t) => !!t.asiaRange },
-  { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
+  { field: 'level', label: 'Seviye', titleKey: 'levels', filled: (t) => !!t.level },
+  { field: 'poiTimeframe', label: 'POI Timeframe', titleKey: 'poiTimeframes', filled: (t) => !!t.poiTimeframe },
   { field: 'sweepTime', label: 'POI Sweep Time', titleKey: 'sweepTime', filled: (t) => !!t.sweepTime },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
-  { field: 'poiTimeframe', label: 'POI Timeframe', titleKey: 'poiTimeframes', filled: (t) => !!t.poiTimeframe },
+  { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
   { field: 'premiumDiscount', label: 'Confirmations', titleKey: 'premiumDiscounts', filled: (t) => tradeConfirmations(t).length > 0 },
+  { field: 'asiaRange', label: 'Asia Range', titleKey: 'asiaRange', filled: (t) => !!t.asiaRange },
 ];
 
 /** Alanın ekranda görünen başlığı: kullanıcının verdiği başlık, yoksa varsayılan */
@@ -35,12 +36,16 @@ export interface IncompleteSummary {
   byField: Array<{ field: SetupField; count: number }>;
 }
 
-export function summarizeIncomplete(trades: readonly Trade[]): IncompleteSummary {
-  const counts = new Array<number>(SETUP_FIELDS.length).fill(0);
+/**
+ * Boş alan özeti. `fields` verilirse yalnızca onlara bakılır (Ana Panel hatırlatması zorunlu alanları verir:
+ * isteğe bağlı Confirmations / Asia Range boş kaldı diye işlem "eksik" sayılmaz).
+ */
+export function summarizeIncomplete(trades: readonly Trade[], fields: readonly SetupField[] = SETUP_FIELDS): IncompleteSummary {
+  const counts = new Array<number>(fields.length).fill(0);
   const list: Trade[] = [];
   for (const t of trades) {
     let missing = false;
-    SETUP_FIELDS.forEach((f, i) => {
+    fields.forEach((f, i) => {
       if (!f.filled(t)) {
         counts[i]++;
         missing = true;
@@ -50,6 +55,6 @@ export function summarizeIncomplete(trades: readonly Trade[]): IncompleteSummary
   }
   // Eşit zamanlı işlemlerde kimlik sırası: liste saklanma sırasına bağlı kalmaz
   list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0) || a.id.localeCompare(b.id));
-  const byField = SETUP_FIELDS.map((field, i) => ({ field, count: counts[i] })).filter((x) => x.count > 0);
+  const byField = fields.map((field, i) => ({ field, count: counts[i] })).filter((x) => x.count > 0);
   return { trades: list, byField };
 }

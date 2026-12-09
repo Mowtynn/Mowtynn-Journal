@@ -56,6 +56,7 @@ interface BackupRescueProps {
     trendTypes?: string[];
     premiumDiscounts?: string[];
     poiTimeframes?: string[];
+    levels?: string[];
     definitionTitles?: DefinitionTitles;
     payouts?: Payout[];
   };
@@ -261,6 +262,7 @@ const BackupRescue = React.memo(function BackupRescue({
             asiaRange: typeof item.asiaRange === 'string' ? item.asiaRange : undefined,
             sweepTime: typeof item.sweepTime === 'string' ? item.sweepTime : undefined,
             poiTimeframe: typeof item.poiTimeframe === 'string' ? item.poiTimeframe : undefined,
+            level: typeof item.level === 'string' && item.level.trim() ? item.level.trim() : undefined,
             management: Array.isArray(item.management) ? item.management : undefined,
             afterExitTp: typeof item.afterExitTp === 'boolean' ? item.afterExitTp : undefined,
             asiaRangeFvg: typeof item.asiaRangeFvg === 'string' && item.asiaRangeFvg.trim() ? item.asiaRangeFvg.trim() : undefined,

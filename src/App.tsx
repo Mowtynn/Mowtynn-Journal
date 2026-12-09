@@ -96,6 +96,7 @@ export default function App() {
     trendTypes,
     poiTimeframes,
     premiumDiscounts,
+    levels,
     definitionTitles,
     payouts,
     persistSessions,
@@ -103,6 +104,7 @@ export default function App() {
     persistTrendTypes,
     persistPoiTimeframes,
     persistPremiumDiscounts,
+    persistLevels,
     persistDefinitionTitles,
     persistPayouts,
     setPayouts,
@@ -886,6 +888,7 @@ export default function App() {
           case "sessions": return same(t.session) ? { session: to } : null;
           case "trendTypes": return same(t.trend) ? { trend: to } : null;
           case "poiTimeframes": return same(t.poiTimeframe) ? { poiTimeframe: to } : null;
+          case "levels": return same(t.level) ? { level: to } : null;
           case "premiumDiscounts": return hasInArr(tradeConfirmations(t)) ? { confirmationTags: mapArr(tradeConfirmations(t)), premiumDiscount: undefined } : null;
           default: return null;
         }
@@ -1328,6 +1331,7 @@ export default function App() {
     trendTypes,
     premiumDiscounts,
     poiTimeframes,
+    levels,
     definitionTitles,
     payouts,
   }), [
@@ -1336,6 +1340,7 @@ export default function App() {
     trendTypes,
     premiumDiscounts,
     poiTimeframes,
+    levels,
     definitionTitles,
     payouts,
   ]);
@@ -1580,12 +1585,14 @@ export default function App() {
           trendTypes={trendTypes}
           premiumDiscounts={premiumDiscounts}
           poiTimeframes={poiTimeframes}
+          levels={levels}
           definitionTitles={definitionTitles}
           persistSessions={persistSessions}
           persistAssets={persistAssets}
           persistTrendTypes={persistTrendTypes}
           persistPremiumDiscounts={persistPremiumDiscounts}
           persistPoiTimeframes={persistPoiTimeframes}
+          persistLevels={persistLevels}
           onRenameDefinition={handleRenameDefinition}
           persistDefinitionTitles={persistDefinitionTitles}
         />
@@ -1621,6 +1628,7 @@ export default function App() {
                     trendTypes={trendTypes}
                     premiumDiscounts={premiumDiscounts}
                     poiTimeframes={poiTimeframes}
+                    levels={levels}
                     definitionTitles={definitionTitles}
                     lastTrade={latestTrade}
                     registerCloseGuard={registerFormCloseGuard}

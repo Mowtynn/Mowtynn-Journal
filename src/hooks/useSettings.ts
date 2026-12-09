@@ -13,6 +13,7 @@ import type { DefinitionTitles, Payout } from '../types';
 import {
   DEFAULT_ASSETS,
   DEFAULT_DEFINITION_TITLES,
+  DEFAULT_LEVELS,
   DEFAULT_POI_TIMEFRAMES,
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_SESSIONS,
@@ -34,6 +35,7 @@ import {
   type ImportedSettings,
 } from '../lib/appStorage';
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
+import { migrateStrategyList, takeFlag, STRATEGY_LISTS_FLAG, STRATEGY_LISTS_CLOUD_FLAG, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
 
 type Lists = Record<DefinitionListName, string[]>;
@@ -44,6 +46,7 @@ const LIST_DEFAULTS: Lists = {
   trendTypes: DEFAULT_TREND_TYPES,
   poiTimeframes: DEFAULT_POI_TIMEFRAMES,
   premiumDiscounts: DEFAULT_PREMIUM_DISCOUNTS,
+  levels: DEFAULT_LEVELS,
 };
 
 // Pariteler tek biçimde (EUR/USD → EURUSD); diğer listelerde her kelimenin ilk harfi büyük (Asia Range, Entry Model).
@@ -156,7 +159,19 @@ export function useSettings(user: User | null) {
       persistTrendTypes: make('trendTypes'),
       persistPoiTimeframes: make('poiTimeframes'),
       persistPremiumDiscounts: make('premiumDiscounts'),
+      persistLevels: make('levels'),
     };
+  }, [persistList]);
+
+  // Model güncellemesi: POI Timeframe ve Confirmations listeleri cihazda bir kez yenilenir (kullanıcının ekledikleri kalır).
+  // Bulut ayar belgesi kendi göçünü aşağıdaki dinleyicide yapar.
+  useEffect(() => {
+    if (!takeFlag(STRATEGY_LISTS_FLAG)) return;
+    STRATEGY_LIST_NAMES.forEach((name) => {
+      const n = name as DefinitionListName;
+      const next = migrateStrategyList(n, listsRef.current[n]);
+      if (next) persistList(n, next, false);
+    });
   }, [persistList]);
 
   // Eski yazımlı (EUR/USD) parite listesi bir kez tek biçimle kayda (ve oturum açıksa buluta) yazılır
@@ -178,7 +193,7 @@ export function useSettings(user: User | null) {
    * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir). Değişen listeler tek bulut yazımıyla gider.
    */
   const learnFromTrade = useCallback(
-    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string }) => {
+    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string; level?: string }) => {
       const patch: Partial<Lists> = {};
       const asset = canonicalAsset(t.asset);
       if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
@@ -190,6 +205,7 @@ export function useSettings(user: User | null) {
       add('sessions', t.session);
       add('trendTypes', t.trend);
       add('poiTimeframes', t.poiTimeframe);
+      add('levels', t.level);
       const u = userRef.current;
       if (u && Object.keys(patch).length) {
         saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');
@@ -355,10 +371,19 @@ export function useSettings(user: User | null) {
         }
         if (!snap.exists()) return;
         const data = snap.data();
+        // Model güncellemesi: buluttaki POI Timeframe / Confirmations listesi bu cihazda bir kez yenilenir ve geri yazılır
+        const migrateCloud = takeFlag(STRATEGY_LISTS_CLOUD_FLAG);
         // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa yeniden yazılmaz
         DEFINITION_LIST_NAMES.forEach((name) => {
-          const value = data[name];
+          let value = data[name];
           if (!Array.isArray(value)) return;
+          if (migrateCloud) {
+            const next = migrateStrategyList(name, onlyStrings(value));
+            if (next) {
+              value = next;
+              saveSettings(uid, { [name]: next }, 'tanım listesi güncelleme');
+            }
+          }
           try {
             if (localStorage.getItem(DEFINITION_LIST_KEYS[name]) === JSON.stringify(value)) return;
           } catch {

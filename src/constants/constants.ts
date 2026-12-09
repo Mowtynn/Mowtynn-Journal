@@ -32,13 +32,21 @@ export const DEFAULT_TREND_TYPES = [
   "Continuation",
   "Reversal"
 ];
-export const DEFAULT_PREMIUM_DISCOUNTS = [
-  "Premium",
-  "Discount",
-  "Equilibrium / OTE"
-];
-/** POI Timeframe: sweep edilen POI'nin zaman dilimi (Tanımlamalar'dan değiştirilir) */
-export const DEFAULT_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
+/**
+ * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2. Giriş (Tynn sonrası ek giriş).
+ * Tanımlamalar'dan değiştirilir.
+ */
+export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2. Giriş"];
+/** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
+export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
+/**
+ * POI Timeframe: Tynn'in oluştuğu bölge. "1H (4H İçinde)" 4H+ gap içindeki 1H gap'i, "Gap Yok" gap'siz seviye işlemini
+ * (SMT ile) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
+ */
+export const DEFAULT_POI_TIMEFRAMES = ["1H", "1H (4H İçinde)", "4H", "Daily", "Weekly", "Gap Yok"];
+export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
+/** Seviye: alınan likidite (tek seçim). Tanımlamalar'dan değiştirilir. */
+export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT 01:00", "CRT 05:00"];
 
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [
@@ -53,6 +61,7 @@ export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
   trendTypes: "İşlem Tipi",
   premiumDiscounts: "Confirmations",
   poiTimeframes: "POI Timeframe",
+  levels: "Seviye",
   basicInfoCard: "Temel Bilgiler",
   financialCard: "Sonuç",
   setupCard: "Kurulum",

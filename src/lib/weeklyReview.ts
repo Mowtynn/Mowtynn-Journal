@@ -129,7 +129,7 @@ interface WeekReview {
 }
 
 const setupLabel = (t: Trade) => {
-  // Asia Range değeri tek başına ("Range") belirsiz kalmasın: "Asia Range", "Asia Swept"
+  // Kurulum: Seviye · POI bölgesi (Asia Range seçilirse değeri tek başına belirsiz kalmasın: "Asia Range")
   const parts = DEFAULT_SETUP_DIMENSIONS.map((d) => {
     const v = dimensionValue(t, d);
     return d === 'asiaRange' && v !== UNSPECIFIED ? `Asia ${v}` : v;

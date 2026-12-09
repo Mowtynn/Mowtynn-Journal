@@ -40,6 +40,7 @@ export function buildInitial(t: Trade | null) {
     asiaRange: (t?.asiaRange || "") as string,
     sweepTime: t?.sweepTime || "",
     poiTimeframe: t?.poiTimeframe || "",
+    level: t?.level || "",
     rrValue: numOr(t?.rr),
     notes: t?.notes || "",
     screenshot: t?.screenshot || null,

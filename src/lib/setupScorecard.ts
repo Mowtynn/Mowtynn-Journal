@@ -19,6 +19,8 @@ export type SetupDimension =
   | 'sweepHour'
   | 'sweepHour1h'
   | 'poiTimeframe'
+  | 'poiZone'
+  | 'level'
   | 'tradeOfDay'
   | 'prevTrade'
   | 'streakBefore'
@@ -37,6 +39,8 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
   { id: 'sweptSide', label: 'Süpürülen Asia Tarafı' },
   { id: 'sweepHour1h', label: 'POI Sweep Saati (NY, 1 saat)' },
   { id: 'sweepHour', label: 'POI Sweep Saati (NY, 30 dk)' },
+  { id: 'level', label: 'Seviye' },
+  { id: 'poiZone', label: 'POI Bölgesi (4H+ / 1H / Gap Yok)' },
   { id: 'poiTimeframe', label: 'POI Timeframe' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
   { id: 'prevTrade', label: 'Gün İçi Önceki İşlem' },
@@ -52,11 +56,11 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
 ];
 
 /**
- * Varsayılan "kurulum" tanımı: Asia Range (Range / Trend) · İşlem Tipi (Continuation / Reversal).
- * Strateji iki moda dayanır (reversal Asia high/low süpürmesi ister, continuation istemez); işlemler tek seansta
- * (London) alındığı için Session kurulumu ayırt etmiyordu. Kurulum Karnesi'nde boyutlar yine elle değiştirilebilir.
+ * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 4H içindeki 1H / 1H / Gap Yok).
+ * Model seviye süpürmesi + HTF gap'te Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
+ * boyutlar yine elle değiştirilebilir.
  */
-export const DEFAULT_SETUP_DIMENSIONS: SetupDimension[] = ['asiaRange', 'trend'];
+export const DEFAULT_SETUP_DIMENSIONS: SetupDimension[] = ['level', 'poiZone'];
 /** Bu sayıdan az işlemli kurulumlara hüküm verilmez */
 export const SETUP_MIN_SAMPLE = MIN_SAMPLE;
 export const UNSPECIFIED = 'Belirtilmemiş';
@@ -94,6 +98,9 @@ const joinList = (xs?: string[]) => {
  */
 export function timeframeOrder(v: string): number {
   const s = v.trim().toLowerCase();
+  // 4H gap içindeki 1H: 1H ile 4H arasında; Gap Yok (gap'siz seviye işlemi) zaman dilimlerinden sonra
+  if (/^1\s*h\s*\(\s*4\s*h/.test(s)) return 61;
+  if (/^gap\s*yok$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
   const m = /^(\d+)\s*(m|min|dk|h|s|saat|d|g|w|mo|ay)?$/.exec(s);
   if (m) {
     const n = Number(m[1]);
@@ -105,6 +112,21 @@ export function timeframeOrder(v: string): number {
   if (/^(w|weekly|haftalık)$/.test(s)) return 10080;
   if (/^(m|monthly|aylık)$/.test(s)) return 43200;
   return Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", 4H gap içindeki 1H ayrı, tek başına 1H (ve altı) ayrı,
+ * gap'siz seviye işlemi "Gap Yok". "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
+ */
+export const POI_ZONES = ['4H+', '1H (4H İçinde)', '1H ve Altı', 'Gap Yok'] as const;
+export function poiZone(tf?: string): string {
+  const v = (tf || '').trim();
+  if (!v) return UNSPECIFIED;
+  const o = timeframeOrder(v);
+  if (o === 61) return '1H (4H İçinde)';
+  if (o === Number.MAX_SAFE_INTEGER - 1) return 'Gap Yok';
+  if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
+  return o >= 240 ? '4H+' : '1H ve Altı';
 }
 
 export function dimensionValue(t: Trade, d: SetupDimension): string {
@@ -139,6 +161,8 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
     }
     case 'type':
       return t.type === 'SHORT' ? 'Short' : 'Long';
+    case 'poiZone':
+      return poiZone(t.poiTimeframe);
     default: {
       if (isConfDimension(d)) {
         // Confirmation hiç girilmemişse bilinmiyor; girilmişse bu etiket var mı

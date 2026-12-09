@@ -16,8 +16,8 @@ test('edge raporu: her girdi değeri bir satır, kurulumlar dahil', async () => 
   const { edgeReportRows } = await import('../src/lib/edgeSummary');
   const { trade } = await import('./fixtures');
   const rows = edgeReportRows([
-    trade({ id: 'a', status: 'WIN', rr: 2, asiaRange: 'Swept', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
-    trade({ id: 'b', status: 'LOSS', rr: -1, asiaRange: 'Range', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
+    trade({ id: 'a', status: 'WIN', rr: 2, level: 'PDH/PDL', asiaRange: 'Swept', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
+    trade({ id: 'b', status: 'LOSS', rr: -1, level: 'PDH/PDL', asiaRange: 'Range', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
   ]);
   const asia = rows.filter((r) => r.Girdi === 'Asia Range').map((r) => r['Değer']);
   assert.deepEqual(asia, ['Swept', 'Range']);

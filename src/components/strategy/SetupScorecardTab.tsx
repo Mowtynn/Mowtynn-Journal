@@ -12,7 +12,7 @@ import { formatPF } from '../../lib/statMath';
 const STORAGE_KEY = 'tj_setup_scorecard_dims';
 const MAX_DIMS = 3;
 
-const VERDICT: Record<SetupVerdict, { label: string; cls: string; hint: string }> = {
+export const VERDICT: Record<SetupVerdict, { label: string; cls: string; hint: string }> = {
   EDGE: { label: 'Kanıtlı edge', cls: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10', hint: 'Beklentinin %95 güven aralığı tamamen sıfırın üstünde' },
   PROMISING: { label: 'Umut verici', cls: 'text-blue-300 border-blue-500/30 bg-blue-500/10', hint: 'Beklenti pozitif ama henüz kesin değil (kanıt için en az 30 işlem ve sıfırın üstünde güven aralığı)' },
   WEAK: { label: 'Zayıf', cls: 'text-amber-300 border-amber-500/30 bg-amber-500/10', hint: 'Beklenti sıfır ya da negatif, henüz kesin değil' },

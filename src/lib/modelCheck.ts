@@ -1,0 +1,86 @@
+/**
+ * Model Kontrolü: 100 işlemde verilecek strateji kararlarının verisi, soru başına tek tablo.
+ * Kural koymaz; yalnızca kullanıcının girdilerini gruplar (POI bölgesi, Seviye, bias, SMT, parite, işlem tipi).
+ * Hüküm, kurulum karnesindeki aynı kuraldan gelir (beklentinin %95 güven aralığı).
+ */
+import type { Trade } from '../types';
+import { edgeFromR, type EdgeStats } from './asiaAnalytics';
+import { dimensionValue, verdictFor, POI_ZONES, UNSPECIFIED, type SetupVerdict } from './setupScorecard';
+import { tradeConfirmations, byEntryTime } from './tradeModel';
+import { DEFAULT_LEVELS } from '../constants/constants';
+
+/** Kararların verileceği işlem sayısı */
+export const MODEL_CHECK_TARGET = 100;
+
+export interface ModelRow {
+  label: string;
+  edge: EdgeStats;
+  verdict: SetupVerdict;
+  trades: Trade[];
+}
+
+export interface ModelQuestion {
+  id: 'zone' | 'level' | 'bias' | 'smt' | 'asset' | 'trend';
+  title: string;
+  question: string;
+  rows: ModelRow[];
+  /** Bu soru için alanı boş işlem sayısı */
+  unspecified: number;
+}
+
+const hasTag = (t: Trade, tag: string) => {
+  const want = tag.toLocaleLowerCase('tr');
+  return tradeConfirmations(t).some((x) => x.trim().toLocaleLowerCase('tr') === want);
+};
+
+function group(
+  trades: Trade[],
+  valueOf: (t: Trade) => string,
+  order: readonly string[] = [],
+): { rows: ModelRow[]; unspecified: number } {
+  const map = new Map<string, Trade[]>();
+  let unspecified = 0;
+  trades.forEach((t) => {
+    const v = valueOf(t);
+    if (!v || v === UNSPECIFIED) {
+      unspecified++;
+      return;
+    }
+    const list = map.get(v);
+    if (list) list.push(t);
+    else map.set(v, [t]);
+  });
+  const rank = (k: string) => {
+    const i = order.findIndex((o) => o.toLocaleLowerCase('tr') === k.toLocaleLowerCase('tr'));
+    return i < 0 ? order.length : i;
+  };
+  const rows = [...map.entries()]
+    .map(([label, list]) => {
+      const edge = edgeFromR(list.map((t) => Number(t.rr) || 0), list.map((t) => t.status));
+      return { label, edge, verdict: verdictFor(edge), trades: list };
+    })
+    // Bilinen sıra (POI bölgeleri, seviyeler) önce; diğerleri işlem sayısına göre
+    .sort((a, b) => rank(a.label) - rank(b.label) || b.edge.n - a.edge.n || a.label.localeCompare(b.label, 'tr'));
+  return { rows, unspecified };
+}
+
+/** İşlemler (kapanmış; R girilmiş) için altı karar sorusu */
+export function buildModelCheck(input: readonly Trade[], levelOrder: readonly string[] = DEFAULT_LEVELS): ModelQuestion[] {
+  const trades = input.filter((t) => Number.isFinite(Number(t.rr))).slice().sort(byEntryTime);
+  const q = (
+    id: ModelQuestion['id'],
+    title: string,
+    question: string,
+    valueOf: (t: Trade) => string,
+    order?: readonly string[],
+  ): ModelQuestion => ({ id, title, question, ...group(trades, valueOf, order) });
+  return [
+    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? 4H içindeki 1H ve gap\'siz (SMT) işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
+    q('level', 'Seviye', 'Hangi likidite seviyesi kazandırıyor?', (t) => dimensionValue(t, 'level'), levelOrder),
+    // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
+    q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
+    q('smt', 'SMT', 'SMT olan işlemler daha mı iyi?', (t) => (hasTag(t, 'SMT') ? 'SMT var' : 'SMT yok'), ['SMT var', 'SMT yok']),
+    q('asset', 'Parite', 'Hangi parite kalmalı?', (t) => dimensionValue(t, 'asset')),
+    q('trend', 'İşlem tipi', 'Continuation mı, reversal mı?', (t) => dimensionValue(t, 'trend'), ['Continuation', 'Reversal']),
+  ];
+}
