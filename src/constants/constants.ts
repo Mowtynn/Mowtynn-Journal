@@ -36,12 +36,12 @@ export const DEFAULT_TREND_TYPES = [
  * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş).
  * Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry", "FVG IN FVG"];
+export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry"];
 /** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
 /**
- * POI Timeframe: Tynn'in oluştuğu bölge (yalnızca zaman dilimi). Üst gap içindeki gap Confirmations'ta "FVG IN FVG"
- * etiketiyle işaretlenir (1H + FVG IN FVG analizde "1H(inFVG)" grubudur). "No Gap" gap'siz seviye işlemini
+ * POI Timeframe: işlemi taşıyan HTF gap'in zaman dilimi (4H gap içindeki 1H'den girilse de 4H). 1H yalnızca tek başına
+ * geçerli 1H gap için (ör. Asia continuation FVG). "No Gap" gap'siz seviye işlemini
  * (SMT ile) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
  */
 export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "No Gap"];
@@ -54,17 +54,15 @@ export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT
  * Hem tanım listelerine (bir kez) hem işlemlere (okunurken) uygulanır. Anahtarlar küçük harf.
  */
 export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Record<string, string>> = {
-  poiTimeframe: { "1h (4h içinde)": "1H", "1h(infvg)": "1H", "gap yok": "No Gap" },
+  // 4H gap içindeki 1H işlemleri 4H'dir (işlemi taşıyan bölge)
+  poiTimeframe: { "1h (4h içinde)": "4H", "1h(infvg)": "4H", "gap yok": "No Gap" },
   level: { "crt 01:00": "CRT", "crt 05:00": "CRT" },
   confirmation: { "2. giriş": "2nd Entry" },
 };
-/** Üst gap içindeki gap etiketi; eski "1H(inFVG)" / "1H (4H İçinde)" POI Timeframe değerleri 1H + bu etikete çevrilir */
-export const FVG_IN_FVG = "FVG IN FVG";
-export const isInFvgTimeframe = (v?: string | null): boolean => /^\s*1\s*h\s*\(\s*(4\s*h|infvg)/i.test(v || "");
 export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string =>
   VALUE_RENAMES[kind][v.trim().toLocaleLowerCase("tr")] ?? v;
-/** Büyük harfe çevrilmeyen tek değer: analizdeki "1H(inFVG)" grubu (girdiler büyük harfle gösterilir) */
-export const keepCase = (v?: string | null): boolean => /infvg/i.test(v || "");
+/** Büyük harfe çevrilmeyen değer (şu an yok: tüm girdiler büyük harf). Eski kayıt uyumu için tutulur. */
+export const keepCase = (_v?: string | null): boolean => false;
 
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [

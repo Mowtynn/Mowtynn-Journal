@@ -63,8 +63,8 @@ function QuestionCard({ q, total, onShowTrades }: { q: ModelQuestion; total: num
       {q.rows.length === 0 ? (
         <p className="px-4 py-4 text-label text-zinc-500">Bu alan henüz hiçbir işlemde girilmemiş. İşlem formunda doldurdukça tablo oluşur.</p>
       ) : (
-        <div className="divide-y divide-zinc-800/50">
-          <div className="grid grid-cols-[minmax(0,1fr)_44px_52px_64px_96px] gap-2 px-4 py-1.5 text-label font-bold text-zinc-500">
+        <div className="px-2 pb-2 flex flex-col gap-0.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_44px_52px_64px_96px] gap-2 px-2 py-1.5 text-label font-bold text-zinc-500">
             <span />
             <span className="text-right">İşlem</span>
             <span className="text-right">WR</span>
@@ -79,7 +79,7 @@ function QuestionCard({ q, total, onShowTrades }: { q: ModelQuestion; total: num
                 key={r.label}
                 type="button"
                 onClick={() => onShowTrades?.(`${q.title}: ${r.label}`, r.trades)}
-                className="w-full grid grid-cols-[minmax(0,1fr)_44px_52px_64px_96px] gap-2 items-center px-4 py-2 text-left text-xs hover:bg-zinc-800/40 transition-colors cursor-pointer"
+                className="w-full grid grid-cols-[minmax(0,1fr)_44px_52px_64px_96px] gap-2 items-center px-2 py-2 rounded-xl text-left text-xs hover:bg-zinc-800/40 active:bg-zinc-800/60 transition-colors duration-150 cursor-pointer"
               >
                 <span className="min-w-0">
                   <span lang="en" className="block truncate font-bold text-zinc-200">{r.label}</span>

@@ -408,7 +408,7 @@ const COVERAGE_UNLOCKS: Record<string, string> = {
   trend: 'Continuation / Reversal kıyası, reversal maliyeti',
   sweepTime: 'POI Sweep saati (30 dk), POI Sweep saati × parite tablosu',
   session: 'Session ve Session × Yön kıyası; POI Sweep saatinden otomatik gelir, formda değiştirilebilir',
-  poiTimeframe: 'POI bölgesine göre edge (4H+ / 1H(inFVG) / 1H / No Gap), Kurulum Karnesi boyutu',
+  poiTimeframe: 'POI bölgesine göre edge (4H+ / 1H / No Gap), Kurulum Karnesi boyutu',
   premiumDiscount: 'SMT / cTrend gibi etiketlerin var-yok kıyası',
 };
 

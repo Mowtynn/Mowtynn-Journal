@@ -15,7 +15,7 @@ const segBtn = (on: boolean, onText = "text-blue-300") =>
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
 /*
  * Seçim çipleri (Seviye, POI Timeframe, Confirmations): kısa, yan yana dizilen düğmeler. Girdiler İngilizce ve büyük harf
- * (İngilizce harf kuralıyla); tek istisna "1H(inFVG)" yazıldığı gibi kalır.
+ * (İngilizce harf kuralıyla).
  */
 const PILL = "h-8 px-3 rounded-lg border text-xs font-sans font-semibold tracking-wide whitespace-nowrap transition-ui duration-150 cursor-pointer select-none";
 const PILL_ON = "bg-blue-500/20 text-blue-200 border-blue-500/50 shadow-xs";

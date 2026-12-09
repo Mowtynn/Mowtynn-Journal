@@ -13,7 +13,7 @@ import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_
 import { getTradeAccountKind } from "./constants/constants";
 import { computeEdgeDrift } from "./lib/edgeDrift";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
-import { normalizeTrade, normalizeTrades, isValidTrade, tradeConfirmations } from "./lib/tradeModel";
+import { normalizeTrade, normalizeTrades, isValidTrade, tradeConfirmations, hasRenamedValues } from "./lib/tradeModel";
 import { auth, db, logout } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
@@ -419,10 +419,23 @@ export default function App() {
         (querySnapshot) => {
           const fromCache = querySnapshot.metadata.fromCache;
           const cloudTrades: Trade[] = [];
+          // Eski adlı değer taşıyan belgeler (CRT 01:00, Gap Yok, 2. Giriş …): ilk sunucu görüntüsünde bir kez yeni adla yazılır
+          const renamed: Trade[] = [];
           querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
-            cloudTrades.push(normalizeTrade({ ...data, id: docSnap.id }));
+            const t = normalizeTrade({ ...data, id: docSnap.id });
+            cloudTrades.push(t);
+            if (!fromCache && !tradesInitialSyncDone && hasRenamedValues(data, t)) renamed.push(t);
           });
+          if (renamed.length && !fromCache && !tradesInitialSyncDone) {
+            for (let i = 0; i < renamed.length; i += 400) {
+              const batch = writeBatch(db);
+              renamed.slice(i, i + 400).forEach((t) => {
+                if (isValidTrade(t)) batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid }));
+              });
+              batch.commit().catch((e) => reportCloudError("işlem değerlerini yeni adlara güncelleme", e));
+            }
+          }
           cloudTrades.sort((a, b) => b.createdAt - a.createdAt);
 
           if (isClearingRef.current) {

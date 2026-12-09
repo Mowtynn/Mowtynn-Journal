@@ -170,7 +170,7 @@ export const SetupScorecardTab = React.memo(function SetupScorecardTab({ trades 
               const v = VERDICT[r.verdict];
               const e = r.edge;
               return (
-                <div key={r.key} className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_56px_84px_150px_76px_56px_108px] gap-x-2 gap-y-1 px-4 py-2.5 text-xs items-center hover:bg-zinc-900/60">
+                <div key={r.key} className="grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_56px_84px_150px_76px_56px_108px] gap-x-2 gap-y-1 px-4 py-2.5 rounded-xl text-xs items-center hover:bg-zinc-900/60 transition-colors duration-150">
                   <div className="col-span-2 md:col-span-1 min-w-0 flex flex-wrap gap-1">
                     {r.labels.map((l, i) => (
                       <span key={i} className={`px-1.5 py-0.5 rounded-md border text-label font-bold truncate max-w-full ${l === 'Belirtilmemiş' ? 'border-zinc-800 text-zinc-500' : 'border-zinc-700 text-zinc-200 bg-zinc-950/40'}`}>

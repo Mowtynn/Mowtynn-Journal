@@ -3,10 +3,9 @@ import { smartUpper } from '../constants/constants';
 import { FILTER_LABEL, FILTER_SELECT } from './filters/FilterControls';
 import { Trade } from '../types';
 import { MIN_SAMPLE } from '../lib/sampleSize';
-import { formatDateKey, formatR, rsigned } from '../lib/format';
+import { rsigned } from '../lib/format';
 import {
   analyzeAsia,
-  AsiaLabResult,
   listPairs,
 } from '../lib/asiaAnalytics';
 
@@ -30,30 +29,6 @@ const Empty: React.FC<{ text: string }> = ({ text }) => (
   <p className="text-label text-zinc-500 font-sans py-2">{text}</p>
 );
 
-const Sparkline: React.FC<{ points: AsiaLabResult['rolling'] }> = ({ points }) => {
-  if (points.length < 2) return <Empty text="Kayan beklenti için en az 21 işlem gerekir (20 işlemlik pencere)." />;
-  const w = 600;
-  const h = 90;
-  const vals = points.map((p) => p.expectancy);
-  const min = Math.min(0, ...vals);
-  const max = Math.max(0, ...vals);
-  const span = max - min || 1;
-  const x = (i: number) => (i / (points.length - 1)) * (w - 8) + 4;
-  const y = (v: number) => h - 6 - ((v - min) / span) * (h - 12);
-  const path = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.expectancy).toFixed(1)}`).join(' ');
-  const last = points[points.length - 1];
-  return (
-    <div className="space-y-1.5">
-      <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-24" preserveAspectRatio="none" role="img" aria-label="20 işlemlik kayan beklenti">
-        <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="#3f3f46" strokeDasharray="4 4" strokeWidth="1" />
-        <path d={path} fill="none" stroke="#a1a1aa" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <p className="text-label text-zinc-500 font-sans">
-        Son 20 işlemlik ortalama R: <span className={`font-bold tabular-nums ${tone(last.expectancy)}`}>{formatR(last.expectancy)}</span> ({formatDateKey(last.date)}). Çizgi sıfırın altında kalıcı olarak kalıyorsa edge aşınıyor olabilir.
-      </p>
-    </div>
-  );
-};
 
 export const AsiaEdgeLab = React.memo(function AsiaEdgeLab({ trades }: AsiaEdgeLabProps) {
   const [pair, setPair] = useState<string>('ALL');
@@ -103,12 +78,7 @@ export const AsiaEdgeLab = React.memo(function AsiaEdgeLab({ trades }: AsiaEdgeL
         <Empty text="Bu filtrelerle işlem yok." />
       ) : (
         <>
-          {/* Önce eğilim, sonra ısı tablosu; veri eksiği panosu (bakım aracı) en sonda */}
-          <Card title="Kayan Beklenti (20 işlem)" hint="Edge zamanla sağlam mı, aşınıyor mu?">
-            <Sparkline points={r.rolling} />
-          </Card>
-
-
+          {/* Önce ısı tablosu, veri eksiği panosu (bakım aracı) en sonda. Kayan beklenti Performans Dağılımı'nda (tek yerde). */}
           <Card title="POI Sweep Saati × Parite Isı Tablosu" hint="Satır: sweep saati (NY). Hücre: beklenti (R) ve işlem sayısı. Soluk hücreler minimum örneklemin altındadır; onlara göre karar verme. POI Sweep Time girilmemiş işlemler tabloda yer almaz.">
             {!sparseHourPair ? (
               <Empty text="Yeterli veri yok." />

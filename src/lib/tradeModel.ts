@@ -24,7 +24,7 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 import { canonicalAsset } from './tradingTime';
-import { titleCase, renameValue, isInFvgTimeframe, FVG_IN_FVG } from '../constants/constants';
+import { titleCase, renameValue } from '../constants/constants';
 
 /**
  * Tek işlem modeli. Eski sürümlerden kalan alanlar (Liquidity Sweep, `entry` metni, 1H bias, spread, çıkış nedeni)
@@ -96,13 +96,8 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   // Confirmations çoklu seçim: eski tek değerli `premiumDiscount` listeye taşınır ve alan silinir (bulutta bir sonraki
   // kayıtta eski anahtar da kalkar; rules'taki `premiumDiscount` string denetimi böylece hiç tetiklenmez).
   const tags = cleanList(t.confirmationTags) ?? cleanList(typeof t.premiumDiscount === 'string' ? [t.premiumDiscount] : undefined);
-  // Yeniden adlandırılan değerler (2. Giriş → 2nd Entry …) okunurken yeni adla. Eski "1H(inFVG)" POI Timeframe'i
-  // 1H + FVG IN FVG etiketi olur (aynı kavram tek yerde: Confirmations).
-  let renamed = tags ? [...new Set(tags.map((x) => renameValue('confirmation', x)))] : [];
-  if (isInFvgTimeframe(t.poiTimeframe) && !renamed.some((x) => x.trim().toLowerCase() === FVG_IN_FVG.toLowerCase())) {
-    renamed = [...renamed, FVG_IN_FVG];
-  }
-  if (renamed.length) t.confirmationTags = renamed;
+  // Yeniden adlandırılan değerler (2. Giriş → 2nd Entry …) okunurken yeni adla
+  if (tags) t.confirmationTags = [...new Set(tags.map((x) => renameValue('confirmation', x)))];
   else delete t.confirmationTags;
   delete t.premiumDiscount;
   if (typeof t.poiTimeframe === 'string') t.poiTimeframe = renameValue('poiTimeframe', t.poiTimeframe);
@@ -237,3 +232,18 @@ export function isValidTrade(t: unknown): t is Trade {
 
 export const normalizeTrades = (list: unknown): Trade[] =>
   Array.isArray(list) ? list.filter((x) => x && typeof x === 'object').map((x) => normalizeTrade(x as any)) : [];
+
+/**
+ * Bulut belgesinde yeniden adlandırılmış eski bir değer var mı (POI Timeframe, Seviye, Confirmations)?
+ * Varsa belge bir kez yeni adla yeniden yazılır; uygulama zaten okurken çevirir, bu yalnızca bulutu da eşitler.
+ */
+export function hasRenamedValues(raw: Record<string, unknown>, normalized: Trade): boolean {
+  if (typeof raw.poiTimeframe === 'string' && raw.poiTimeframe !== normalized.poiTimeframe) return true;
+  if (typeof raw.level === 'string' && raw.level !== normalized.level) return true;
+  if (Array.isArray(raw.confirmationTags)) {
+    const a = raw.confirmationTags.filter((x): x is string => typeof x === 'string');
+    const b = normalized.confirmationTags || [];
+    if (a.length !== b.length || a.some((x, i) => x !== b[i])) return true;
+  }
+  return false;
+}

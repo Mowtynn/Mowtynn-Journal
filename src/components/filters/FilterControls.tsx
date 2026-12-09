@@ -148,7 +148,7 @@ export const FilterAccordionRow: React.FC<FilterAccordionRowProps> = ({
       <button
         type="button"
         onClick={onToggle}
-        className="w-full px-3.5 py-2.5 flex items-center justify-between hover:bg-zinc-800/50 transition-colors duration-200 ease-out text-left cursor-pointer select-none"
+        className="w-full px-3.5 py-2.5 flex items-center justify-between rounded-xl hover:bg-zinc-800/50 transition-colors duration-200 ease-out text-left cursor-pointer select-none"
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="shrink-0">{icon}</div>

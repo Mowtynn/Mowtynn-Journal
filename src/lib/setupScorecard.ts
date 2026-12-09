@@ -1,4 +1,3 @@
-import { FVG_IN_FVG } from '../constants/constants';
 import { Trade } from '../types';
 import { byEntryTime, tradeConfirmations } from './tradeModel';
 import { edgeFromR, EdgeStats, sweepHourBucket, sweepHour1hBucket, tradeOfDayBucket, indexTradeOrder, prevTradeBucket, streakBeforeBucket, ddStateBucket, dayClusterKey } from './asiaAnalytics';
@@ -57,7 +56,7 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
 ];
 
 /**
- * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H(inFVG) / 1H / No Gap).
+ * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H / No Gap).
  * Model seviye süpürmesi + HTF gap'te Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
  * boyutlar yine elle değiştirilebilir.
  */
@@ -99,8 +98,8 @@ const joinList = (xs?: string[]) => {
  */
 export function timeframeOrder(v: string): number {
   const s = v.trim().toLowerCase();
-  // 4H gap içindeki 1H: 1H ile 4H arasında; No Gap (gap'siz seviye işlemi) zaman dilimlerinden sonra
-  if (/^1\s*h\s*\(\s*(4\s*h|infvg)/.test(s)) return 61;
+  // No Gap (gap'siz seviye işlemi) zaman dilimlerinden sonra
+  if (/^1\s*h\s*\(\s*(4\s*h|infvg)/.test(s)) return 240; // eski "1H(inFVG)": 4H gap içindeki 1H → 4H
   if (/^(gap\s*yok|no\s*gap)$/.test(s)) return Number.MAX_SAFE_INTEGER - 1;
   const m = /^(\d+)\s*(m|min|dk|h|s|saat|d|g|w|mo|ay)?$/.exec(s);
   if (m) {
@@ -116,23 +115,18 @@ export function timeframeOrder(v: string): number {
 }
 
 /**
- * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", 4H gap içindeki 1H "1H(inFVG)", tek başına 1H (ve altı) "1H",
- * gap'siz seviye işlemi "No Gap". "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
+ * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", tek başına 1H (ve altı) "1H", gap'siz seviye işlemi "No Gap".
+ * "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
  */
-export const POI_ZONES = ['4H+', '1H(inFVG)', '1H', 'No Gap'] as const;
-/** `inFvg`: işlemde FVG IN FVG etiketi var (1H gap üst gap'in içinde) */
-export function poiZone(tf?: string, inFvg = false): string {
+export const POI_ZONES = ['4H+', '1H', 'No Gap'] as const;
+export function poiZone(tf?: string): string {
   const v = (tf || '').trim();
   if (!v) return UNSPECIFIED;
   const o = timeframeOrder(v);
-  if (o === 61) return '1H(inFVG)';
-  if (inFvg && o >= 60 && o < 240) return '1H(inFVG)';
   if (o === Number.MAX_SAFE_INTEGER - 1) return 'No Gap';
   if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
   return o >= 240 ? '4H+' : '1H';
 }
-
-const hasInFvg = (t: Trade) => tradeConfirmations(t).some((x) => x.trim().toLowerCase() === FVG_IN_FVG.toLowerCase());
 
 export function dimensionValue(t: Trade, d: SetupDimension): string {
   switch (d) {
@@ -167,7 +161,7 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
     case 'type':
       return t.type === 'SHORT' ? 'Short' : 'Long';
     case 'poiZone':
-      return poiZone(t.poiTimeframe, hasInFvg(t));
+      return poiZone(t.poiTimeframe);
     default: {
       if (isConfDimension(d)) {
         // Confirmation hiç girilmemişse bilinmiyor; girilmişse bu etiket var mı

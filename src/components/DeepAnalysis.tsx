@@ -446,7 +446,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
           </div>
         </motion.div>
 
-        {/* POI bölgesi: yalnızca işlemi olan bölgeler (4H+ · 1H(inFVG) · 1H · No Gap) */}
+        {/* POI bölgesi: yalnızca işlemi olan bölgeler (4H+ · 1H · No Gap) */}
         <motion.div variants={itemVariants} className={`${PANEL} min-w-0`}>
           <PanelHead icon={Crosshair} title="POI Bölgesi" aside={metrics.tfStats.totalWith > 0 ? "WR · R/işlem · adet" : undefined} />
           {metrics.tfStats.options.length === 0 ? (
@@ -609,7 +609,7 @@ function Legend({ dot, label, value, tone }: { dot: string; label: string; value
 }
 
 /**
- * POI bölgesi satırları (4H+ · 1H(inFVG) · 1H · No Gap): yalnızca işlemi olan bölgeler, model sırasıyla.
+ * POI bölgesi satırları (4H+ · 1H · No Gap): yalnızca işlemi olan bölgeler, model sırasıyla.
  * Zaman dilimi tek tek değil grup halinde: "yalnızca 4H+ gap" sorusu doğrudan okunur, boş satırlar kalabalık yapmaz.
  */
 function buildZoneStats(trades: Trade[]) {

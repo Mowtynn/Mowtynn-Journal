@@ -419,8 +419,12 @@ summary:focus-visible,
 [tabindex]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  border-radius: 8px;
 }
+/* Halka öğenin kendi köşesini izler; köşesi tanımsız (kare) öğelerde yumuşak köşe. Yuvarlak çip / düğmelerin
+   köşesi odakta değişmez (eskiden hepsi 8px'e çekiliyordu). */
+:is(button, a, summary, [role="button"], [role="tab"], [tabindex]):not([class*="rounded"]):focus-visible { border-radius: 8px; }
+/* Fareyle tıklanan satır / kart: tarayıcının odak çerçevesi hiç görünmez (yalnızca klavyede halka) */
+:is(button, a, [role="button"], [tabindex]):focus:not(:focus-visible) { outline: none; box-shadow: none; }
 input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* Comfort: softer selection; no text glare (eşit genişlikli rakamlar yalnızca tablolarda / sayı alanlarında: aşağıdaki yazı hiyerarşisi) */

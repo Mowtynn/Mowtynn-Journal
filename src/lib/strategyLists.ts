@@ -2,8 +2,8 @@
  * Model güncellemeleri (Aralık 2026), tanım listelerine cihazda ve bulutta birer kez uygulanır:
  * 1. POI Timeframe ve Confirmations stratejiye göre yenilendi: eski varsayılanlar (15M · Premium · Discount ·
  *    Equilibrium / OTE) çıkar, yeni varsayılanlar eklenir.
- * 2. Girdiler İngilizce ve CRT mumları tek "CRT": 1H (4H İçinde) / 1H(inFVG) POI Timeframe'den kalkar (yerine
- *    Confirmations'ta FVG IN FVG), Gap Yok → No Gap, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
+ * 2. Girdiler İngilizce ve CRT mumları tek "CRT": 1H (4H İçinde) / 1H(inFVG) POI Timeframe'den kalkar (bu işlemler 4H),
+ *    Gap Yok → No Gap, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
  * Kullanıcının kendi eklediği değerler korunur. Eski işlemlerdeki değerler okunurken yeni ada çevrilir (tradeModel).
  */
 import {
@@ -12,7 +12,6 @@ import {
   LEGACY_POI_TIMEFRAMES,
   LEGACY_PREMIUM_DISCOUNTS,
   VALUE_RENAMES,
-  FVG_IN_FVG,
 } from '../constants/constants';
 
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
@@ -25,8 +24,7 @@ const PLAN: Record<string, { next: readonly string[]; legacy: readonly string[] 
   poiTimeframes: { next: DEFAULT_POI_TIMEFRAMES, legacy: LEGACY_POI_TIMEFRAMES },
   premiumDiscounts: { next: DEFAULT_PREMIUM_DISCOUNTS, legacy: LEGACY_PREMIUM_DISCOUNTS },
 };
-/** Yeniden adlandırma adımında listede yoksa sona eklenenler */
-const ENSURE: Record<string, readonly string[]> = { premiumDiscounts: [FVG_IN_FVG] };
+const ENSURE: Record<string, readonly string[]> = {};
 const RENAMES: Record<string, Record<string, string>> = {
   poiTimeframes: VALUE_RENAMES.poiTimeframe,
   premiumDiscounts: VALUE_RENAMES.confirmation,

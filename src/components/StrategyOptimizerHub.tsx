@@ -32,7 +32,7 @@ type LabTab = 'model_check' | 'setup_scorecard' | 'asia_lab' | 'rule_sim';
 const SUBTABS: Array<{ id: LabTab; label: string; desc: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = [
   { id: 'model_check', label: 'Model Kontrolü', desc: '100 işlem kararlarının verisi', icon: Target },
   { id: 'setup_scorecard', label: 'Kurulum Karnesi', desc: 'Ne çalışıyor, ne sızdırıyor', icon: ClipboardList },
-  { id: 'asia_lab', label: 'Saat & Veri', desc: 'Sweep saati × parite, kayan beklenti, veri eksiği', icon: Compass },
+  { id: 'asia_lab', label: 'Saat & Veri', desc: 'Sweep saati × parite, veri eksiği', icon: Compass },
   { id: 'rule_sim', label: 'Kural Simülatörü', desc: 'Bir kuralı geçmişte dene', icon: FlaskConical },
 ];
 

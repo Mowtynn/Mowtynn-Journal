@@ -75,7 +75,7 @@ export function buildModelCheck(input: readonly Trade[], levelOrder: readonly st
     order?: readonly string[],
   ): ModelQuestion => ({ id, title, question, ...group(trades, valueOf, order) });
   return [
-    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? 1H(inFVG) ve No Gap (SMT) işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
+    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? Tek başına 1H ve No Gap (SMT) işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
     q('level', 'Seviye', 'Hangi likidite seviyesi kazandırıyor?', (t) => dimensionValue(t, 'level'), levelOrder),
     // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
     q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
