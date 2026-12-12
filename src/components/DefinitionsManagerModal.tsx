@@ -1,6 +1,6 @@
 import { saveBlob } from '../lib/download';
 import { SPRING, MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
@@ -26,7 +26,7 @@ import {
   Flag,
 } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
-import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
+import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
 import { tradeConfirmations } from '../lib/tradeModel';
 import { splitSharedLevels } from '../lib/strategyLists';
 import {
@@ -225,6 +225,15 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editingText, setEditingText] = useState('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  // Zorunlu Alanlar sekmesinin sayacı: seçili zorunlu alan sayısı (sekmenin kendi listesi yok; panel değişince güncellenir)
+  const [requiredCount, setRequiredCount] = useState(() => loadRequiredFields().length);
+  useEffect(() => {
+    if (!isOpen) return;
+    const sync = () => setRequiredCount(loadRequiredFields().length);
+    sync();
+    window.addEventListener(REQUIRED_FIELDS_EVENT, sync);
+    return () => window.removeEventListener(REQUIRED_FIELDS_EVENT, sync);
+  }, [isOpen]);
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<{ item: string; count: number } | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [customTitleInput, setCustomTitleInput] = useState('');
@@ -548,7 +557,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                           ? 'bg-blue-500/20 text-blue-300 border-blue-500/30 font-bold'
                           : 'bg-zinc-800 text-zinc-500 border-zinc-700/60'
                       }`}>
-                        {tab.list.length}
+                        {tab.id === 'requiredFields' ? requiredCount : tab.list.length}
                       </span>
                     </button>
                   );

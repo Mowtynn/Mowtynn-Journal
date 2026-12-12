@@ -83,8 +83,12 @@ test('Eski işlemlerde Seviye = Asia H/L: gap\'li işlem FVG; gap\'siz işlemde 
   const lvl = tr({ trend: 'Reversal', level: 'SMT Sweep', confirmationTags: ['LRLR'] });
   assert.equal(lvl.level, undefined);
   assert.deepEqual(lvl.confirmationTags, ['LRLR', 'SMT Sweep']);
-  // Bölgesi bilinmeyen (İşlem Tipi ve POI yok) eski işlem tahmin edilmez; ayrımdan sonraki işlem korunur
-  assert.equal(tr({ level: 'Asia H/L' }).level, 'Asia H/L');
+  // Bölgesi bilinmeyen (İşlem Tipi ve POI yok) eski işlemde tahmin yok: Seviye boşalır (eksik alan olarak görünür);
+  // ayrımdan sonraki işlem korunur
+  const unknown = tr({ level: 'Asia H/L', target: 'Asia H/L' });
+  assert.equal(unknown.level, undefined);
+  assert.equal(unknown.target, 'Asia H/L');
+  assert.equal(SETUP_FIELDS.find((f) => f.field === 'level')!.filled(unknown), false);
   assert.equal(normalizeTrade(raw({ level: 'Asia H/L', trend: 'Reversal', createdAt: AFTER }) as never).level, 'Asia H/L');
   // Diğer seviyeler değişmez; tekrar okununca aynı (bulut yalnızca bir kez yeniden yazılır)
   assert.equal(tr({ trend: 'Reversal', level: 'PDH/PDL' }).level, 'PDH/PDL');
