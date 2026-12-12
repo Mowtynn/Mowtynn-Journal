@@ -102,7 +102,7 @@ test('Confirmations listesi (v5): SMT Sweep eklenir, FVG IN FVG çıkar; bir kez
   assert.equal(migrateStrategyList('premiumDiscounts', before, false, false, false), null);
 });
 
-test('Liste göçü bayrakları: v5 adımı bu cihazda ve bulutta birer kez', () => {
+test('Liste göçü bayrakları: v5 / v7 adımları bu cihazda ve bulutta birer kez', () => {
   const store = new Map<string, string>();
   const g = globalThis as unknown as Record<string, unknown>;
   const prev = g.localStorage;
@@ -112,13 +112,13 @@ test('Liste göçü bayrakları: v5 adımı bu cihazda ve bulutta birer kez', ()
     removeItem: (k: string) => void store.delete(k),
   };
   try {
-    // Önceki adımları almış cihaz: yalnızca v5
+    // Önceki adımları almış cihaz: yalnızca v5 ve v7
     store.set('tj_strategy_lists_v1', '1');
     store.set('tj_strategy_lists_v4', '1');
-    assert.deepEqual(pendingListMigration(false), { withDefaults: false, withRenames: false, withTagUpdates: true });
+    assert.deepEqual(pendingListMigration(false), { withDefaults: false, withRenames: false, withTagUpdates: true, withLevelCleanup: true });
     assert.equal(pendingListMigration(false), null);
     // Bulut belgesi ayrı bayrak; hiç göç almamış bulut tüm adımları alır
-    assert.deepEqual(pendingListMigration(true), { withDefaults: true, withRenames: true, withTagUpdates: true });
+    assert.deepEqual(pendingListMigration(true), { withDefaults: true, withRenames: true, withTagUpdates: true, withLevelCleanup: true });
     assert.equal(pendingListMigration(true), null);
   } finally {
     g.localStorage = prev;

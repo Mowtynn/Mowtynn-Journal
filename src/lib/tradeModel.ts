@@ -86,6 +86,12 @@ export function normalizeClock(v: unknown): string | undefined {
 /** Harf duyarsız karşılaştırma anahtarı (Türkçe "I" → "ı" farkı da yok sayılır) */
 const lowerKey = (s: string) => s.trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
 /**
+ * Gap'siz (SMT ile alınan) seviye işlemi: Confirmations'ta SMT Sweep. Fiyat Asia high/low'un kendisinde döndüyse
+ * Asia'nın ötesinde bir seviye yoktur: Seviye boş kalabilir (zorunlu alan ve eksik alan hatırlatması bunu eksik saymaz).
+ */
+export const hasSmtSweep = (t: { confirmationTags?: unknown; premiumDiscount?: unknown }): boolean =>
+  tradeConfirmations(t).some((x) => lowerKey(x) === 'smt sweep');
+/**
  * Seviye / Target ayrımının yürürlüğe girdiği an (13 Aralık 2026 00:00 TSİ). Bundan önceki işlemlerde Seviye = Asia H/L
  * okunurken yeni karşılığına çevrilir; sonrakilere dokunulmaz (Asia H/L sonradan Seviye'ye geri eklenirse korunur).
  */
@@ -126,15 +132,18 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   if ((typeof t.createdAt !== 'number' || !Number.isFinite(t.createdAt)) && typeof t.exitAt === 'number' && Number.isFinite(t.exitAt)) {
     t.createdAt = t.exitAt;
   }
-  // Seviye'den Asia H/L kalktı (Aralık 2026): önceki işlemlerde gap'siz (SMT Sweep) işlem → SMT Sweep, gap'li işlem → FVG.
-  // Target'taki Asia H/L hedef olarak kalır. Bölgesi bilinmeyen (İşlem Tipi ve POI girilmemiş) işlem olduğu gibi kalır.
-  if (typeof t.level === 'string' && lowerKey(t.level) === 'asia h/l' && typeof t.createdAt === 'number' && t.createdAt < LEVEL_SPLIT_CUTOFF) {
-    const gapless =
-      (Array.isArray(t.confirmationTags) && t.confirmationTags.some((x: unknown) => typeof x === 'string' && lowerKey(x) === 'smt sweep')) ||
-      (typeof t.poiTimeframe === 'string' && lowerKey(t.poiTimeframe) === 'smt sweep');
+  // Seviye'den Asia H/L ve SMT Sweep kalktı (Aralık 2026). Önceki işlemlerde: gap'li işlem → FVG; gap'siz (SMT ile) işlemde
+  // Seviye boşalır, Confirmations'a SMT Sweep eklenir. Target'taki Asia H/L hedef olarak kalır. Bölgesi bilinmeyen
+  // (İşlem Tipi ve POI girilmemiş) işlem olduğu gibi kalır.
+  if (typeof t.level === 'string' && typeof t.createdAt === 'number' && t.createdAt < LEVEL_SPLIT_CUTOFF) {
+    const lk = lowerKey(t.level);
+    const tagged = Array.isArray(t.confirmationTags) && t.confirmationTags.some((x: unknown) => typeof x === 'string' && lowerKey(x) === 'smt sweep');
+    const gapless = lk === 'smt sweep' || tagged || (typeof t.poiTimeframe === 'string' && lowerKey(t.poiTimeframe) === 'smt sweep');
     const known = (typeof t.trend === 'string' && t.trend.trim() !== '') || (typeof t.poiTimeframe === 'string' && t.poiTimeframe.trim() !== '');
-    if (gapless) t.level = 'SMT Sweep';
-    else if (known) t.level = 'FVG';
+    if ((lk === 'asia h/l' || lk === 'smt sweep') && gapless) {
+      delete t.level;
+      if (!tagged) t.confirmationTags = [...(Array.isArray(t.confirmationTags) ? t.confirmationTags : []), 'SMT Sweep'];
+    } else if (lk === 'asia h/l' && known) t.level = 'FVG';
   }
   // R her zaman sonlu bir sayı: metin "2.5" → 2.5; bozuk / sonsuz değer → 0 (istatistikleri NaN/∞ ile bozmasın)
   if (typeof t.rr !== 'number' || !Number.isFinite(t.rr)) {

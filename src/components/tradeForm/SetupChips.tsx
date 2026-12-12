@@ -4,6 +4,7 @@ import { SweepTimePicker } from "./SweepTimePicker";
 import { SetState, withSelected, Titles, SlideBg } from './shared';
 import { keepCase } from '../../constants/constants';
 import { FlowStep, FlowProgress, flowSteps } from '../setupFlow/SetupFlow';
+import { hasSmtSweep } from '../../lib/tradeModel';
 
 /* Kurulum kartındaki alan başlıkları ve tek seçimli düğme gruplarının ortak görünümü */
 const LABEL = "text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans";
@@ -38,8 +39,8 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
 }
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * Sıra: 1. İşlem Tipi → 2. Seviye (Asia'nın ötesindeki referans: alınan seviye, yalnızca FVG ya da Asia'da gap'siz
- * SMT Sweep) → 3. POI sweep saati · session → 4. Target (hedef likidite; kendi listesi: Asia ucu, CRT ucu, PDH/PDL …).
+ * Sıra: 1. İşlem Tipi → 2. Seviye (Asia'nın ötesindeki referans: alınan seviye ya da yalnızca FVG; gap'siz SMT işleminde
+ * Confirmations'taki SMT Sweep yeter) → 3. POI sweep saati · session → 4. Target (kendi listesi: Asia ucu, CRT ucu, PDH/PDL …).
  * Altında Confirmations (SMT, cTrend, SMT Sweep …). POI bölgesi seçilmez: Reversal 4H+ gap, Continuation Asia içi 1H gap,
  * gap'siz seviye işlemi Confirmations'taki SMT Sweep. Session her zaman görünür: POI Sweep saatinden otomatik seçilir,
  * tıklanarak değiştirilebilir.
@@ -107,7 +108,8 @@ export const SetupChips = React.memo(function SetupChips({
   // Zorunlu alan işareti ve (kaydetme denendikten sonra) eksik vurgusu
   const isReq = (id: string) => required.includes(id);
   const miss = {
-    level: flagMissing && isReq("level") && !level,
+    // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir
+    level: flagMissing && isReq("level") && !level && !hasSmtSweep({ confirmationTags: selectedConfirmations }),
     target: flagMissing && isReq("target") && !target,
     trend: flagMissing && isReq("trend") && !selectedTrend,
     sweepTime: flagMissing && isReq("sweepTime") && !sweepTime,

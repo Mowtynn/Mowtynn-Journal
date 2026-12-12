@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { tradeConfirmations } from './tradeModel';
+import { hasSmtSweep, tradeConfirmations } from './tradeModel';
 
 /**
  * Zorunlu alan ayarı: tam kayıtta (Hızlı Kayıt hariç) boş bırakılamayacak alanlar.
@@ -8,7 +8,8 @@ import { tradeConfirmations } from './tradeModel';
  */
 export const REQUIRABLE_FIELDS = [
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
-  { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
+  // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir: Asia high/low'un kendisinde dönüş
+  { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level && !hasSmtSweep(t) },
   { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
   { id: 'target', label: 'Target', missing: (t: Partial<Trade>) => !t.target },
   { id: 'premiumDiscount', label: 'Confirmations', missing: (t: Partial<Trade>) => tradeConfirmations(t).length === 0 },

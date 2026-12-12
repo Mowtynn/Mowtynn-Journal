@@ -48,7 +48,7 @@ export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: 
 
 /**
  * Seviye üstte, POI bölgesi (türetilir: 4H+ / 1H / SMT Sweep) altında düz mavi metin.
- * Her zaman iki satır: satır yükseklikleri eşit kalır. Seviye SMT Sweep ise bölge de SMT Sweep: alt satır boş kalır.
+ * Her zaman iki satır: satır yükseklikleri eşit kalır. Bölge Seviye ile aynı yazılıysa alt satır boş kalır.
  */
 export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
   const l = (level || "").trim();

@@ -47,11 +47,11 @@ export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /**
  * Seviye (tek seçim): Asia'nın ötesindeki referans. Yolda PDH/PWH/PMH ya da CRT ucu alındıysa o seviye; alınmadıysa
- * FVG (yalnızca gap; continuation'da Asia içindeki 1H FVG de FVG); fiyat Asia high/low'un kendisinde gap'siz, SMT ile
- * döndüyse SMT Sweep. Asia H/L seviye değildir: her reversal'ın ön koşulu (süpürülen taraf yönden türetilir).
- * Target'ın ayrı listesi var (Aralık 2026'ya kadar iki alan bu listeyi paylaşıyordu). Tanımlamalar'dan değiştirilir.
+ * FVG (yalnızca gap; continuation'da Asia içindeki 1H FVG de FVG). Asia H/L seviye değildir: her reversal'ın ön koşulu
+ * (süpürülen taraf yönden türetilir). Gap'siz SMT işlemini Confirmations'taki SMT Sweep işaretler; fiyat Asia
+ * high/low'un kendisinde döndüyse Seviye boş kalabilir. Target'ın ayrı listesi var. Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_LEVELS = ["PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG", "SMT Sweep"];
+export const DEFAULT_LEVELS = ["PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG"];
 /**
  * Target (tek seçim): hedeflenen likidite, hedef sırasıyla: Asia high/low, CRT ucu, PDH/PWH/PMH, LRLR; yakında
  * likidite yoksa HTF FVG. Tanımlamalar'dan değiştirilir.

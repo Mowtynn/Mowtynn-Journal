@@ -130,8 +130,8 @@ export function poiZone(tf?: string): string {
 }
 
 /**
- * Gap'siz (SMT ile alınan) seviye işlemi: Asia high/low'un kendisindeyse Seviye "SMT Sweep"; PDH/PWH/PMH/CRT'deyse
- * Seviye o seviye ve Confirmations'ta "SMT Sweep" etiketi. İkisi de SMT'yi içerir (SMT ayrıca işaretlenmez).
+ * Gap'siz (SMT ile alınan) seviye işlemi: Confirmations'ta "SMT Sweep" etiketi (SMT'yi de içerir, ayrıca işaretlenmez).
+ * Seviye'si "SMT Sweep" olan kayıtlar (kısa süre Seviye seçeneğiydi) de aynı sayılır.
  */
 export const SMT_SWEEP_TAG = 'SMT Sweep';
 const isSmtSweep = (x: string) => x.trim().toLocaleLowerCase('tr') === 'smt sweep';

@@ -4,7 +4,7 @@
  */
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString } from '../constants/constants';
-import { tradeConfirmations } from './tradeModel';
+import { hasSmtSweep, tradeConfirmations } from './tradeModel';
 
 export interface SetupField {
   field: string;
@@ -17,7 +17,8 @@ export interface SetupField {
 
 export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
-  { field: 'level', label: 'Seviye', titleKey: 'levels', filled: (t) => !!t.level },
+  // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir
+  { field: 'level', label: 'Seviye', titleKey: 'levels', filled: (t) => !!t.level || hasSmtSweep(t) },
   { field: 'sweepTime', label: 'POI Sweep Time', titleKey: 'sweepTime', filled: (t) => !!t.sweepTime },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
   { field: 'target', label: 'Target', titleKey: 'target', filled: (t) => !!t.target },

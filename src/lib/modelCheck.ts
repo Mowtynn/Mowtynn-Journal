@@ -81,8 +81,8 @@ export function buildModelCheck(
   return [
     // POI bölgesi türetilir: SMT Sweep etiketi → gap'siz; yoksa Reversal → 4H+ gap, Continuation → Asia içi 1H gap
     q('zone', 'POI bölgesi', '4H+ gap, Asia içi 1H continuation ve gap\'siz SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
-    // Seviye: Asia'nın ötesindeki referans (alınan seviye, yalnızca FVG ya da Asia'da gap'siz SMT Sweep)
-    q('level', 'Seviye', 'Asia\'nın ötesinde hangisi kazandırıyor: alınan seviye, yalnızca FVG ya da SMT Sweep?', (t) => dimensionValue(t, 'level'), levelOrder),
+    // Seviye: Asia'nın ötesindeki referans (alınan seviye ya da yalnızca FVG)
+    q('level', 'Seviye', 'Asia\'nın ötesinde hangisi kazandırıyor: alınan seviye mi, yalnızca FVG mi?', (t) => dimensionValue(t, 'level'), levelOrder),
     q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), targetOrder),
     // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
     q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
