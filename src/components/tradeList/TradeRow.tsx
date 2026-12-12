@@ -7,6 +7,7 @@ import { Edit3, Trash2 } from 'lucide-react';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
 import { formatR } from '../../lib/format';
+import { tradePoiLabel } from '../../lib/setupScorecard';
 import type { DaySummary } from '../../lib/dayContext';
 import { peekEnter, peekLeave, peekHide } from './ChartPeek';
 
@@ -115,7 +116,7 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
         </td>
         <td className={`${CELL} w-[14%] min-w-[90px]`}>
           <div>
-            <TimeframeCell value={trade.poiTimeframe} level={trade.level} />
+            <TimeframeCell value={tradePoiLabel(trade)} level={trade.level} />
           </div>
         </td>
         <td className={`${CELL} w-[20%] min-w-[130px]`}>

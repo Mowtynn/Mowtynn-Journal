@@ -46,8 +46,10 @@ export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: 
   );
 }
 
-/** POI Timeframe: düz, mavi metin (yuvarlak rozet yok) */
-/** Seviye (alınan likidite) üstte, POI Timeframe (Tynn bölgesi) altında. Her zaman iki satır: satır yükseklikleri eşit kalır */
+/**
+ * Seviye (alınan likidite) üstte, POI bölgesi (türetilir: 4H+ / 1H / SMT Sweep) altında düz mavi metin.
+ * Her zaman iki satır: satır yükseklikleri eşit kalır
+ */
 export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
   const v = (value || "").trim();
   const l = (level || "").trim();

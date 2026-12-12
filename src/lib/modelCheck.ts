@@ -75,12 +75,14 @@ export function buildModelCheck(input: readonly Trade[], levelOrder: readonly st
     order?: readonly string[],
   ): ModelQuestion => ({ id, title, question, ...group(trades, valueOf, order) });
   return [
-    q('zone', 'POI bölgesi', 'Yalnızca 4H+ gap mi? Tek başına 1H ve SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
+    // POI bölgesi türetilir: SMT Sweep etiketi → gap'siz; yoksa Reversal → 4H+ gap, Continuation → Asia içi 1H gap
+    q('zone', 'POI bölgesi', '4H+ gap, Asia içi 1H continuation ve gap\'siz SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
     q('level', 'Seviye', 'Hangi likidite seviyesi kazandırıyor?', (t) => dimensionValue(t, 'level'), levelOrder),
     q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), levelOrder),
     // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
     q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
-    q('smt', 'SMT', 'SMT olan işlemler daha mı iyi?', (t) => (hasTag(t, 'SMT') ? 'SMT var' : 'SMT yok'), ['SMT var', 'SMT yok']),
+    // SMT Sweep seviyeyi SMT ile alır: SMT etiketi ayrıca işaretlenmese de SMT var sayılır
+    q('smt', 'SMT', 'SMT olan işlemler daha mı iyi?', (t) => (hasTag(t, 'SMT') || dimensionValue(t, 'poiZone') === 'SMT Sweep' ? 'SMT var' : 'SMT yok'), ['SMT var', 'SMT yok']),
     q('asset', 'Parite', 'Hangi parite kalmalı?', (t) => dimensionValue(t, 'asset')),
     q('trend', 'İşlem tipi', 'Continuation mı, reversal mı?', (t) => dimensionValue(t, 'trend'), ['Continuation', 'Reversal']),
   ];

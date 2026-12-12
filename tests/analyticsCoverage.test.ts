@@ -22,10 +22,10 @@ test('veri eksiği panosu: kalan girdiler var, kaldırılanlar yok', () => {
     t(-1, {}, 4),
   ];
   const cov = Object.fromEntries(computeCoverage(trades).map((c) => [c.field, c]));
-  for (const f of ['level', 'poiTimeframe', 'trend', 'sweepTime', 'session', 'premiumDiscount']) {
+  for (const f of ['level', 'trend', 'sweepTime', 'session', 'target', 'premiumDiscount']) {
     assert.ok(cov[f], `${f} panoda yok`);
   }
-  for (const f of ['htfTimeframe', 'confirmations', 'timeframe', 'management', 'exitAt', 'stopPips', 'tpPips', 'afterExitTp', 'asiaRangePips', 'newsDay', 'asiaRangeFvg', 'entryModels', 'tpTargets', 'riskPct', 'planFidelity', 'asiaRange']) {
+  for (const f of ['htfTimeframe', 'confirmations', 'timeframe', 'management', 'exitAt', 'stopPips', 'tpPips', 'afterExitTp', 'asiaRangePips', 'newsDay', 'asiaRangeFvg', 'entryModels', 'tpTargets', 'riskPct', 'planFidelity', 'asiaRange', 'poiTimeframe']) {
     assert.ok(!cov[f], `${f} kaldırıldı ama panoda`);
   }
   assert.equal(cov.trend.base, 4);

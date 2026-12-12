@@ -33,16 +33,15 @@ export const DEFAULT_TREND_TYPES = [
   "Reversal"
 ];
 /**
- * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş).
- * Tanımlamalar'dan değiştirilir.
+ * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş),
+ * SMT Sweep (gap'siz seviye işlemi: seviye DXY'a karşı SMT ile alınır; SMT'yi de içerir). Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry"];
+export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry", "SMT Sweep"];
 /** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
 /**
- * POI Timeframe: işlemi taşıyan HTF gap'in zaman dilimi (4H gap içindeki 1H'den girilse de 4H). 1H yalnızca tek başına
- * geçerli 1H gap için (ör. Asia continuation FVG). "SMT Sweep" gap'siz seviye işlemini
- * (DXY'a karşı SMT ile alınan sweep) ayırır; böylece "yalnızca 4H+ gap" sorusu veriden cevaplanır. Tanımlamalar'dan değiştirilir.
+ * Eski POI Timeframe listesi (Aralık 2026'da formdan kalktı; POI bölgesi İşlem Tipi ve SMT Sweep etiketinden türetilir).
+ * Eski işlemlerde kayıtlı değerler okunmaya ve analizde kullanılmaya devam eder.
  */
 export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];

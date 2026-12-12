@@ -1646,7 +1646,6 @@ export default function App() {
                     assets={assets}
                     trendTypes={trendTypes}
                     premiumDiscounts={premiumDiscounts}
-                    poiTimeframes={poiTimeframes}
                     levels={levels}
                     definitionTitles={definitionTitles}
                     lastTrade={latestTrade}

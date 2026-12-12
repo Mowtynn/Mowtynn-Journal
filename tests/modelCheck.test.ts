@@ -51,7 +51,7 @@ test('Liste göçü: eski varsayılanlar gider, kullanıcının ekledikleri kal�
   assert.deepEqual(poi, ['1H', '4H', 'Daily', 'Weekly', 'SMT Sweep', 'Monthly']);
   assert.equal(migrateStrategyList('poiTimeframes', poi), null);
   const conf = migrateStrategyList('premiumDiscounts', ['Premium', 'Discount', 'Equilibrium / OTE', 'cTrend', 'LRLR', 'Breaker'])!;
-  assert.deepEqual(conf, ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'Breaker']);
+  assert.deepEqual(conf, ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'SMT Sweep', 'Breaker']);
   assert.equal(migrateStrategyList('assets', ['EURUSD']), null);
   // 1. adımı almış liste: yalnızca yeniden adlandırma (kullanıcının sırası ve ekledikleri korunur)
   assert.deepEqual(
@@ -59,7 +59,7 @@ test('Liste göçü: eski varsayılanlar gider, kullanıcının ekledikleri kal�
     ['1H', '4H', 'Daily', 'Weekly', 'SMT Sweep'],
   );
   assert.deepEqual(
-    migrateStrategyList('premiumDiscounts', ['SMT', 'cTrend', 'LRLR', '2. Giriş', 'TYNN', 'IFVG', 'FVG IN FVG'], false),
+    migrateStrategyList('premiumDiscounts', ['SMT', 'cTrend', 'LRLR', '2. Giriş', 'TYNN', 'IFVG', 'FVG IN FVG'], false, true, false),
     ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'TYNN', 'IFVG', 'FVG IN FVG'],
   );
   assert.deepEqual(

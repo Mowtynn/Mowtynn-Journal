@@ -18,7 +18,6 @@ export interface SetupField {
 export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
   { field: 'level', label: 'Seviye', titleKey: 'levels', filled: (t) => !!t.level },
-  { field: 'poiTimeframe', label: 'POI Timeframe', titleKey: 'poiTimeframes', filled: (t) => !!t.poiTimeframe },
   { field: 'sweepTime', label: 'POI Sweep Time', titleKey: 'sweepTime', filled: (t) => !!t.sweepTime },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
   { field: 'target', label: 'Target', titleKey: 'target', filled: (t) => !!t.target },

@@ -4,8 +4,11 @@ import { normalizeSearchString } from '../constants/constants';
 import { canonicalAsset, tradeConfirmations } from './tradeModel';
 import { dimensionValue, type SetupDimension } from './setupScorecard';
 
-/** Global filtrede türetilmiş / yeni girdiler: değer, kurulum karnesindeki boyut değeriyle aynı (tek tanım) */
-export const FILTER_DIMENSIONS = ['level', 'target', 'poiTimeframe', 'poiZone', 'sweepHour', 'tradeOfDay', 'prevTrade', 'weekday'] as const;
+/**
+ * Global filtrede türetilmiş / yeni girdiler: değer, kurulum karnesindeki boyut değeriyle aynı (tek tanım).
+ * POI Timeframe formdan kalktı; POI Bölgesi eski işlemlerdeki değeri de kapsar (kayıtlı eski filtresi okunurken düşer).
+ */
+export const FILTER_DIMENSIONS = ['level', 'target', 'poiZone', 'sweepHour', 'tradeOfDay', 'prevTrade', 'weekday'] as const;
 export type FilterDimension = (typeof FILTER_DIMENSIONS)[number] & SetupDimension;
 
 /** Varsayılan tarih aralığı: tüm zamanlar (sayılar üst menüdeki hesap sayılarıyla tutarlı kalsın) */

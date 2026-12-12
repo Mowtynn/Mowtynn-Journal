@@ -78,16 +78,16 @@ export function FlowProgress({ steps }: { steps: boolean[] }) {
 }
 
 /**
- * Kurulumun üç adımının tamamlanma durumu (form ve detay aynı kuralı kullanır):
- * 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi + sweep saati) → 4. Target (hedef likidite).
- * Confirmations ve Asia Range isteğe bağlı ek bilgidir; adım sayılmaz (boş kalması kurulumu eksik göstermez).
+ * Kurulumun dört adımının tamamlanma durumu (form ve detay aynı kuralı kullanır):
+ * 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI sweep saati (· session) → 4. Target (hedef likidite).
+ * POI bölgesi girilmez, türetilir (İşlem Tipi · SMT Sweep etiketi). Confirmations ve Asia Range isteğe bağlı ek
+ * bilgidir; adım sayılmaz (boş kalması kurulumu eksik göstermez).
  */
 export function flowSteps(v: {
   level?: string | null;
   sweepTime?: string | null;
-  poiTimeframe?: string | null;
   trend?: string | null;
   target?: string | null;
 }): boolean[] {
-  return [!!v.trend, !!v.level, !!v.sweepTime && !!v.poiTimeframe, !!v.target];
+  return [!!v.trend, !!v.level, !!v.sweepTime, !!v.target];
 }

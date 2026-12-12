@@ -6,22 +6,24 @@ import { computeCoverage } from '../src/lib/asiaAnalytics';
 import { trade, NOW, DAY } from './fixtures';
 import type { Trade } from '../src/types';
 
-const full: Partial<Trade> & Pick<Trade, 'rr' | 'status'> = { rr: 2, status: 'WIN', level: 'PDH/PDL', target: 'Asia H/L', asiaRange: 'Range', trend: 'Reversal', sweepTime: '05:45', session: 'NY', poiTimeframe: '4H', confirmationTags: ['SMT'] };
+const full: Partial<Trade> & Pick<Trade, 'rr' | 'status'> = { rr: 2, status: 'WIN', level: 'PDH/PDL', target: 'Asia H/L', asiaRange: 'Range', trend: 'Reversal', sweepTime: '05:45', session: 'NY', confirmationTags: ['SMT'] };
 
 test('dolu işlem eksik sayılmaz; boş alanlar form sırasıyla listelenir', () => {
   const missing = (t: Trade) => SETUP_FIELDS.filter((f) => !f.filled(t)).map((f) => f.label);
   assert.deepEqual(missing(trade({ ...full })), []);
-  assert.deepEqual(missing(trade({ ...full, poiTimeframe: undefined, confirmationTags: [] })), ['POI Timeframe', 'Confirmations']);
+  assert.deepEqual(missing(trade({ ...full, target: undefined, confirmationTags: [] })), ['Target', 'Confirmations']);
+  // POI Timeframe formdan kalktı: boşluğu eksik sayılmaz (POI bölgesi türetilir)
+  assert.equal(SETUP_FIELDS.some((f) => f.field === 'poiTimeframe'), false);
   assert.equal(summarizeIncomplete([trade({ ...full })]).trades.length, 0);
 });
 
 test('özet: yalnızca eksik işlemler, en yeni önce; alan sayıları form sırasıyla', () => {
   const a = trade({ ...full, id: 'a', createdAt: NOW - 2 * DAY, confirmationTags: [] });
-  const b = trade({ ...full, id: 'b', createdAt: NOW, poiTimeframe: undefined, confirmationTags: [] });
+  const b = trade({ ...full, id: 'b', createdAt: NOW, target: undefined, confirmationTags: [] });
   const c = trade({ ...full, id: 'c', createdAt: NOW - DAY });
   const s = summarizeIncomplete([a, b, c]);
   assert.deepEqual(s.trades.map((t) => t.id), ['b', 'a']);
-  assert.deepEqual(s.byField.map((x) => [x.field.label, x.count]), [['POI Timeframe', 1], ['Confirmations', 2]]);
+  assert.deepEqual(s.byField.map((x) => [x.field.label, x.count]), [['Target', 1], ['Confirmations', 2]]);
 });
 
 test('özet saklanma sırasından bağımsız (eşit zamanda kimlik sırası)', () => {
@@ -49,7 +51,7 @@ test('başlıklar: kullanıcının verdiği başlık kullanılır, yoksa varsay�
 });
 
 test('Ana Panel hatırlatması yalnızca verilen (zorunlu) alanlara bakar', () => {
-  const req = SETUP_FIELDS.filter((f) => ['level', 'poiTimeframe'].includes(f.field));
+  const req = SETUP_FIELDS.filter((f) => ['level', 'sweepTime'].includes(f.field));
   const t = trade({ ...full, id: 'z', confirmationTags: [], asiaRange: undefined });
   assert.equal(summarizeIncomplete([t], req).trades.length, 0);
   assert.equal(summarizeIncomplete([{ ...t, level: undefined }], req).trades.length, 1);

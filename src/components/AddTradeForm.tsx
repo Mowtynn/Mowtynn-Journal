@@ -8,7 +8,6 @@ import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
   DEFAULT_PREMIUM_DISCOUNTS,
-  DEFAULT_POI_TIMEFRAMES,
   DEFAULT_LEVELS,
   getTradeAccountKind,
 } from "../constants/constants";
@@ -16,7 +15,8 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
 import { Plus, X, Zap, Copy } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR } from './tradeForm/shared';
-import { roundR, tradeConfirmations } from '../lib/tradeModel';
+import { roundR } from '../lib/tradeModel';
+import { formSetupFromTrade, isSmtSweepTag, tradePoiLabel } from '../lib/setupScorecard';
 import { autoSessionForNyTime } from '../lib/sessions';
 import { nyInputToTs, newTradeDateInput } from '../lib/tradingTime';
 import { BasicInfoCard } from './tradeForm/BasicInfoCard';
@@ -38,8 +38,6 @@ interface AddTradeFormProps {
   assets: string[];
   trendTypes?: string[];
   premiumDiscounts?: string[];
-  /** POI Timeframe seçenekleri (Tanımlamalar) */
-  poiTimeframes?: string[];
   levels?: string[];
   definitionTitles?: DefinitionTitles;
   /** En son kaydedilen işlem: "Son kurulumu kopyala" için */
@@ -69,7 +67,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
-  poiTimeframes = DEFAULT_POI_TIMEFRAMES,
   levels = DEFAULT_LEVELS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   lastTrade = null,
@@ -105,7 +102,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
   // Asia Range formdan kalktı: düzenlenen eski işlemdeki değer olduğu gibi korunur
   const [asiaRange] = useState(init.asiaRange);
   const [sweepTime, setSweepTime] = useState(init.sweepTime);
-  const [poiTimeframe, setPoiTimeframe] = useState(init.poiTimeframe);
+  // POI Timeframe formdan kalktı (bölge İşlem Tipi ve SMT Sweep etiketinden türetilir): eski işlemdeki değer korunur
+  const keptPoiTimeframe = init.keptPoiTimeframe;
   const [level, setLevel] = useState(init.level);
   const [target, setTarget] = useState(init.target);
   // Session POI Sweep saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
@@ -171,19 +169,22 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
 
   // Alt çubuk özeti: işlemin tek satırlık "fişi" — parite · yön · hesap · R, ardından kurulum akışının izi
-  // (Asia Range › işlem tipi › sweep saati + session · POI TF › confirmations). Varlık yazılınca ya da R girilince görünür.
+  // (işlem tipi › seviye › POI bölgesi · sweep saati + session › target › confirmations). Varlık yazılınca ya da R girilince görünür.
   const summary = useMemo(() => {
     const r = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
     const a = asset.trim();
     if (!a && r === null) return null;
     const trail: { text: string; cls?: string }[] = [];
-    // Kurulum akışıyla aynı sıra: İşlem Tipi › Seviye › POI › Confirmations
+    // Kurulum akışıyla aynı sıra: İşlem Tipi › Seviye › POI (türetilen bölge · sweep saati) › Target › Confirmations
     if (selectedTrend) trail.push({ text: selectedTrend });
     if (level) trail.push({ text: level });
-    const poi = [poiTimeframe, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+    const zone = tradePoiLabel({ trend: selectedTrend, confirmationTags: selectedConfirmations, poiTimeframe: keptPoiTimeframe });
+    const poi = [zone, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     if (poi) trail.push({ text: poi });
     if (target) trail.push({ text: `TP ${target}` });
-    if (selectedConfirmations.length) trail.push({ text: selectedConfirmations.length === 1 ? selectedConfirmations[0] : `${selectedConfirmations.length} confirmation` });
+    // SMT Sweep POI bölümünde görünür; confirmation sayısına ayrıca eklenmez
+    const confs = selectedConfirmations.filter((x) => !isSmtSweepTag(x));
+    if (confs.length) trail.push({ text: confs.length === 1 ? confs[0] : `${confs.length} confirmation` });
     return {
       asset: a,
       dir: a && type ? type : null,
@@ -191,7 +192,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       r,
       trail,
     };
-  }, [asset, type, accountKind, rrValue, level, target, sweepTime, session, poiTimeframe, selectedConfirmations, selectedTrend]);
+  }, [asset, type, accountKind, rrValue, level, target, sweepTime, session, keptPoiTimeframe, selectedConfirmations, selectedTrend]);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -267,7 +268,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
       asiaRangeFvg: editingTrade?.asiaRangeFvg || undefined,
       asiaRange: (asiaRange || undefined) as Trade["asiaRange"],
       sweepTime: sweepTime || undefined,
-      poiTimeframe: poiTimeframe || undefined,
+      // Formdan kalktı: düzenlenen eski işlemin değeri korunur (eski "SMT Sweep" artık Confirmations etiketi, alan kalkar)
+      poiTimeframe: keptPoiTimeframe,
       level: level || undefined,
       target: target || undefined,
       notes: safeNotes || undefined,
@@ -299,7 +301,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const snapshot = JSON.stringify([
     asset, type, accountKind, tradeDate,
     rrValue, notes, screenshot, selectedTrend,
-    selectedConfirmations, asiaRange, sweepTime, session, poiTimeframe, level, target,
+    selectedConfirmations, asiaRange, sweepTime, session, level, target,
   ]);
   const baselineRef = useRef(snapshot);
   // Hazır bekleyen form açılınca tarih "şimdi"ye çekilir; bu değişiklik kirli sayılmasın diye taban yenilenir
@@ -365,8 +367,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
     setAccountKind(getTradeAccountKind(t));
     setAccountError(false);
     setSelectedTrend(t.trend || "");
-    setPoiTimeframe(t.poiTimeframe || "");
-    setSelectedConfirmations(tradeConfirmations(t));
+    // Eski işlemde POI Timeframe "SMT Sweep" ise etiket olarak gelir (diğer eski POI değerleri yeni işleme taşınmaz)
+    setSelectedConfirmations(formSetupFromTrade(t).confirmations);
     toast.success("Son işlemin kurulumu uygulandı. Sonucu gir.");
   };
 
@@ -486,9 +488,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 session={session}
                 sessions={sessions}
                 onSessionChange={pickSession}
-                poiTimeframes={poiTimeframes}
-                poiTimeframe={poiTimeframe}
-                setPoiTimeframe={setPoiTimeframe}
                 premiumDiscounts={premiumDiscounts}
                 selectedConfirmations={selectedConfirmations}
                 setSelectedConfirmations={setSelectedConfirmations}

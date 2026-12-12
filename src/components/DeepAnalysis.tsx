@@ -450,7 +450,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
         <motion.div variants={itemVariants} className={`${PANEL} min-w-0`}>
           <PanelHead icon={Crosshair} title="POI Bölgesi" aside={metrics.tfStats.totalWith > 0 ? "WR · R/işlem · adet" : undefined} />
           {metrics.tfStats.options.length === 0 ? (
-            <p className="text-xs text-zinc-500">POI Timeframe girilmiş işlem yok.</p>
+            <p className="text-xs text-zinc-500">POI bölgesi belirlenebilen işlem yok (İşlem Tipi ya da SMT Sweep etiketi gerekir).</p>
           ) : (
             <div className="flex flex-col gap-0.5">
               {metrics.tfStats.options.map((opt) => (
@@ -462,7 +462,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                   onClick={() =>
                     handleMetricClick(`poiZone_${opt.name}`, `%${opt.winRate.toFixed(1)} WR (${opt.count} İşlem)`, {
                       title: `${opt.name} (POI bölgesi)`,
-                      description: `POI Timeframe'i "${opt.name}" grubuna giren işlemlerin kazanma oranı ve getirisi.`,
+                      description: `POI bölgesi "${opt.name}" olan işlemlerin kazanma oranı ve getirisi. Bölge türetilir: SMT Sweep etiketi; yoksa eski işlemde kayıtlı POI Timeframe; yoksa Reversal 4H+, Continuation 1H.`,
                       type: opt.theme.type,
                       icon: Crosshair,
                       formula: `(Kazanılan "${opt.name}" / Toplam "${opt.name}" işlem) × 100`,

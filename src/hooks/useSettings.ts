@@ -1,5 +1,5 @@
 /**
- * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, POI Timeframe, Confirmations), form başlıkları,
+ * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, Seviye, Confirmations; eski POI Timeframe yedek uyumu için), form başlıkları,
  * zorunlu alanlar, payout'lar ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
  * belgesinde (settings/{uid}) tutulur; belge canlı dinlenir, diğer sekmedeki değişiklikler de eşitlenir.
  *
@@ -163,14 +163,14 @@ export function useSettings(user: User | null) {
     };
   }, [persistList]);
 
-  // Model güncellemeleri: POI Timeframe / Confirmations / Seviye listeleri cihazda bir kez yenilenir (kullanıcının ekledikleri kalır).
+  // Model güncellemeleri: Confirmations / Seviye (ve eski POI Timeframe) listeleri cihazda bir kez yenilenir (kullanıcının ekledikleri kalır).
   // Bulut ayar belgesi kendi göçünü aşağıdaki dinleyicide yapar.
   useEffect(() => {
     const pending = pendingListMigration(false);
     if (!pending) return;
     STRATEGY_LIST_NAMES.forEach((name) => {
       const n = name as DefinitionListName;
-      const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults, pending.withRenames);
+      const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults, pending.withRenames, pending.withTagUpdates);
       if (next) persistList(n, next, false);
     });
   }, [persistList]);
@@ -190,11 +190,11 @@ export function useSettings(user: User | null) {
   }, [persistList, user]);
 
   /**
-   * İşlemde kullanılan yeni parite / session / işlem tipi / POI zaman dilimi tanım listelerine eklenir
-   * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir). Değişen listeler tek bulut yazımıyla gider.
+   * İşlemde kullanılan yeni parite / session / işlem tipi / seviye tanım listelerine eklenir
+   * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir; POI Timeframe formdan kalktı). Değişen listeler tek bulut yazımıyla gider.
    */
   const learnFromTrade = useCallback(
-    (t: { asset?: string; session?: string; trend?: string; poiTimeframe?: string; level?: string; target?: string }) => {
+    (t: { asset?: string; session?: string; trend?: string; level?: string; target?: string }) => {
       const patch: Partial<Lists> = {};
       const asset = canonicalAsset(t.asset);
       if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
@@ -206,7 +206,6 @@ export function useSettings(user: User | null) {
       };
       add('sessions', t.session);
       add('trendTypes', t.trend);
-      add('poiTimeframes', t.poiTimeframe);
       add('levels', t.level);
       add('levels', t.target);
       const u = userRef.current;
@@ -374,14 +373,14 @@ export function useSettings(user: User | null) {
         }
         if (!snap.exists()) return;
         const data = snap.data();
-        // Model güncellemesi: buluttaki POI Timeframe / Confirmations listesi bu cihazda bir kez yenilenir ve geri yazılır
+        // Model güncellemesi: buluttaki Confirmations / Seviye listeleri bu cihazda bir kez yenilenir ve geri yazılır
         const migrateCloud = pendingListMigration(true);
         // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa yeniden yazılmaz
         DEFINITION_LIST_NAMES.forEach((name) => {
           let value = data[name];
           if (!Array.isArray(value)) return;
           if (migrateCloud) {
-            const next = migrateStrategyList(name, onlyStrings(value), migrateCloud.withDefaults, migrateCloud.withRenames);
+            const next = migrateStrategyList(name, onlyStrings(value), migrateCloud.withDefaults, migrateCloud.withRenames, migrateCloud.withTagUpdates);
             if (next) {
               value = next;
               saveSettings(uid, { [name]: next }, 'tanım listesi güncelleme');

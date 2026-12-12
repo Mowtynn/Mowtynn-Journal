@@ -94,7 +94,6 @@ export const SCAN_DIMENSIONS: SetupDimension[] = [
   'sweptSide',
   'sweepHour',
   'sweepHour1h',
-  'poiTimeframe',
   'tradeOfDay',
   'prevTrade',
   'streakBefore',
@@ -128,8 +127,13 @@ export function scanDimensionsFor(trades: Trade[], minSample = SETUP_MIN_SAMPLE)
     withConf++;
     const seen = new Set<string>();
     for (const raw of tags) {
-      const label = raw.trim();
-      const k = label.toLocaleLowerCase('tr');
+      let label = raw.trim();
+      let k = label.toLocaleLowerCase('tr');
+      // SMT Sweep POI Bölgesi boyutunda taranır; confirmation olarak SMT sayılır (ayrı boyut aynı bulguyu tekrarlardı)
+      if (k === 'smt sweep') {
+        label = 'SMT';
+        k = 'smt';
+      }
       if (!label || seen.has(k)) continue;
       seen.add(k);
       const c = counts.get(k);

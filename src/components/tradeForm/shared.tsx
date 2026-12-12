@@ -4,7 +4,7 @@ import { motion } from "motion/react";
 import { Trade, DefinitionTitles, AccountCategory } from "../../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, getTradeAccountKind } from "../../constants/constants";
 import { toNyInput, newTradeDateInput } from '../../lib/tradingTime';
-import { tradeConfirmations } from '../../lib/tradeModel';
+import { formSetupFromTrade } from '../../lib/setupScorecard';
 
 /** İşlem formu: bölümlerin ortak sabitleri, türleri ve yardımcıları */
 
@@ -30,16 +30,18 @@ export { statusOfR } from '../../lib/tradeModel';
  * ardından bir efekt ~30 alanı tek tek doldurup/sıfırlıyordu: açılışta fazladan bir tam çizim.
  */
 export function buildInitial(t: Trade | null) {
+  // POI Timeframe formdan kalktı: eski "SMT Sweep" Confirmations'a etiket olarak gelir, diğer eski değerler korunur
+  const legacy = formSetupFromTrade(t);
   return {
     asset: t?.asset || "",
     // Yön yeni işlemde boş başlar (unutulup LONG kalmasın); kayıt için seçmek zorunlu
     type: (t?.type === "LONG" || t?.type === "SHORT" ? t.type : "") as Direction,
     accountKind: (t ? getTradeAccountKind(t) : null) as AccountCategory | null,
     trend: t?.trend || "",
-    confirmations: t ? tradeConfirmations(t) : [],
+    confirmations: legacy.confirmations,
     asiaRange: (t?.asiaRange || "") as string,
     sweepTime: t?.sweepTime || "",
-    poiTimeframe: t?.poiTimeframe || "",
+    keptPoiTimeframe: legacy.keptPoiTimeframe,
     level: t?.level || "",
     target: t?.target || "",
     rrValue: numOr(t?.rr),

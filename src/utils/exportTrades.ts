@@ -4,6 +4,7 @@ import { getNyParts, getSweepSide, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/t
 import { getTradeAccountName } from '../constants/constants';
 import { sweepHourBucket, tradeOfDayBucket } from '../lib/asiaAnalytics';
 import { edgeReportRows } from '../lib/edgeSummary';
+import { tradePoiLabel } from '../lib/setupScorecard';
 import { breakevenWinRateOf } from '../lib/stats';
 import { saveBlob } from '../lib/download';
 import { weekLabel } from '../lib/weeklyReview';
@@ -190,13 +191,14 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       // Kurulum: formdaki sırayla
       [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       [T('levels', 'Seviye')]: t.level || '-',
-      [T('poiTimeframes', 'POI Timeframe')]: t.poiTimeframe || '-',
       [T('sweepTime', 'POI Sweep Time')]: t.sweepTime || '-',
       [T('sessions', 'Session')]: t.session || '-',
       [T('target', 'Target')]: t.target || '-',
       [T('premiumDiscounts', 'Confirmations')]: listText(tradeConfirmations(t)),
       [T('asiaRange', 'Asia Range')]: t.asiaRange || '-',
       // Analizlerde kullanılan türetilmiş değerler (Excel'de ayrıca süzülüp pivotlanabilsin)
+      // POI bölgesi: SMT Sweep etiketi; yoksa eski işlemde kayıtlı POI Timeframe; yoksa Reversal 4H+, Continuation 1H
+      'POI Bölgesi': tradePoiLabel(t) || '-',
       'POI Sweep Saati (30 dk)': sweepHourBucket(t.sweepTime) || '-',
       'Günün İşlemi': tradeOfDayBucket(t) || '-',
       // Yalnızca Reversal işlemlerde yönden: short → High, long → Low; Continuation işlemlerde "-"

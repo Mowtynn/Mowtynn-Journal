@@ -1,7 +1,7 @@
 import { Trade } from '../types';
 import { byEntryTime, tradeConfirmations } from './tradeModel';
 import { edgeFromR, EdgeStats, sweepHourBucket, sweepHour1hBucket, tradeOfDayBucket, indexTradeOrder, prevTradeBucket, streakBeforeBucket, ddStateBucket, dayClusterKey } from './asiaAnalytics';
-import { getTradeNyWeekday, getSweepSide, WEEKDAY_NAMES_TR } from './tradingTime';
+import { getTradeNyWeekday, getSweepSide, isReversalTrend, WEEKDAY_NAMES_TR } from './tradingTime';
 import { EDGE_PROOF_MIN, MIN_SAMPLE } from './sampleSize';
 import { driftFromR, type EdgeDrift } from './edgeDrift';
 
@@ -18,7 +18,6 @@ export type SetupDimension =
   | 'sweptSide'
   | 'sweepHour'
   | 'sweepHour1h'
-  | 'poiTimeframe'
   | 'poiZone'
   | 'level'
   | 'target'
@@ -43,7 +42,6 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
   { id: 'level', label: 'Seviye' },
   { id: 'target', label: 'Target' },
   { id: 'poiZone', label: 'POI Bölgesi' },
-  { id: 'poiTimeframe', label: 'POI Timeframe' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
   { id: 'prevTrade', label: 'Gün İçi Önceki İşlem' },
   { id: 'streakBefore', label: 'Önceki Sonuç Serisi' },
@@ -96,7 +94,7 @@ const joinList = (xs?: string[]) => {
 
 /**
  * Zaman dilimi değerlerinin küçükten büyüğe sırası (15M < 1H < 4H < Daily < Weekly); tanınmayan değerler sona.
- * Filtre ve tablolarda POI Timeframe seçenekleri bu sırayla dizilir.
+ * Eski işlemlerdeki POI Timeframe değerleri bu sırayla POI bölgesine çevrilir.
  */
 export function timeframeOrder(v: string): number {
   const s = v.trim().toLowerCase();
@@ -117,10 +115,11 @@ export function timeframeOrder(v: string): number {
 }
 
 /**
- * POI Timeframe'in model gruplaması: 4H ve üstü gap'ler "4H+", tek başına 1H (ve altı) "1H", gap'siz (SMT ile) seviye işlemi "SMT Sweep".
- * "Yalnızca 4H+ gap" kararı bu gruplamayla veriden okunur.
+ * POI bölgeleri: 4H ve üstü gap "4H+", tek başına 1H gap (Asia içindeki continuation FVG'si) "1H",
+ * gap'siz (SMT ile alınan) seviye işlemi "SMT Sweep".
  */
 export const POI_ZONES = ['4H+', '1H', 'SMT Sweep'] as const;
+/** Eski işlemlerdeki POI Timeframe değerinin bölgesi (4H gap içindeki 1H dahil 4H ve üstü "4H+") */
 export function poiZone(tf?: string): string {
   const v = (tf || '').trim();
   if (!v) return UNSPECIFIED;
@@ -129,6 +128,49 @@ export function poiZone(tf?: string): string {
   if (o === Number.MAX_SAFE_INTEGER) return v; // tanınmayan özel değer olduğu gibi
   return o >= 240 ? '4H+' : '1H';
 }
+
+/** Confirmations'taki gap'siz seviye işlemi etiketi: SMT ile alınan sweep (SMT'yi de içerir, ayrıca işaretlenmez) */
+export const SMT_SWEEP_TAG = 'SMT Sweep';
+const isSmtSweep = (x: string) => x.trim().toLocaleLowerCase('tr') === 'smt sweep';
+export const hasSmtSweepTag = (t: Pick<Trade, 'confirmationTags' | 'premiumDiscount'>): boolean => tradeConfirmations(t).some(isSmtSweep);
+
+/**
+ * İşlemin POI bölgesi (tek tanım: analiz, filtre, liste, dışa aktarım). POI Timeframe Aralık 2026'da formdan kalktı:
+ * 1. Confirmations'ta SMT Sweep → "SMT Sweep" (gap'siz seviye işlemi)
+ * 2. Eski işlemde kayıtlı POI Timeframe → onun bölgesi
+ * 3. İşlem Tipi: Continuation (Asia içindeki 1H FVG) → "1H", Reversal (4H gap) → "4H+"
+ */
+export function tradePoiZone(t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe' | 'trend'>): string {
+  if (hasSmtSweepTag(t)) return 'SMT Sweep';
+  if (typeof t.poiTimeframe === 'string' && t.poiTimeframe.trim()) return poiZone(t.poiTimeframe);
+  if (isReversalTrend(t.trend)) return '4H+';
+  if (/cont|devam/.test((t.trend || '').toLocaleLowerCase('tr'))) return '1H';
+  return UNSPECIFIED;
+}
+/** Listelerde Seviye'nin altında gösterilen POI etiketi (bölge belirlenemiyorsa boş) */
+export const tradePoiLabel = (t: Parameters<typeof tradePoiZone>[0]): string => {
+  const z = tradePoiZone(t);
+  return z === UNSPECIFIED ? '' : z;
+};
+
+/**
+ * Düzenleme formu (ve "son kurulumu kopyala"): eski işlemde POI Timeframe "SMT Sweep" ise Confirmations'ta SMT Sweep
+ * seçili gelir ve kayıtta eski alan kalkar (yerini etiket alır; etiket kaldırılırsa bölge İşlem Tipi'nden gelir).
+ * Diğer eski değerler (4H, Daily, 1H …) formda görünmez, kayıtta olduğu gibi korunur.
+ */
+export function formSetupFromTrade(
+  t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe'> | null | undefined,
+): { confirmations: string[]; keptPoiTimeframe?: string } {
+  if (!t) return { confirmations: [] };
+  const confirmations = tradeConfirmations(t);
+  const stored = typeof t.poiTimeframe === 'string' ? t.poiTimeframe.trim() : '';
+  if (stored && poiZone(stored) === 'SMT Sweep') {
+    return { confirmations: hasSmtSweepTag(t) ? confirmations : [...confirmations, SMT_SWEEP_TAG] };
+  }
+  return { confirmations, keptPoiTimeframe: stored || undefined };
+}
+/** SMT Sweep etiketi mi (büyük-küçük harf duyarsız) */
+export const isSmtSweepTag = (x: string): boolean => isSmtSweep(x);
 
 export function dimensionValue(t: Trade, d: SetupDimension): string {
   switch (d) {
@@ -139,8 +181,9 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
     case 'sweepHour1h':
       return sweepHour1hBucket(t.sweepTime) ?? UNSPECIFIED;
     case 'confCount': {
-      // Confirmation girilmemiş işlem (ör. hızlı kayıt) bilinmiyor sayılır, "0" değil
-      const n = tradeConfirmations(t).length;
+      // Confirmation girilmemiş işlem (ör. hızlı kayıt) bilinmiyor sayılır, "0" değil.
+      // SMT Sweep confirmation olarak SMT sayılır (ikisi birlikte işaretlense de tek)
+      const n = new Set(tradeConfirmations(t).map((x) => (isSmtSweep(x) ? 'smt' : x.trim().toLocaleLowerCase('tr')))).size;
       return n === 0 ? UNSPECIFIED : n >= 3 ? '3+ confirmation' : `${n} confirmation`;
     }
     case 'sweptSide': {
@@ -163,13 +206,15 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
     case 'type':
       return t.type === 'SHORT' ? 'Short' : 'Long';
     case 'poiZone':
-      return poiZone(t.poiTimeframe);
+      return tradePoiZone(t);
     default: {
       if (isConfDimension(d)) {
+        const want = d.slice(5).trim().toLocaleLowerCase('tr');
+        // SMT Sweep (gap'siz seviye işlemi) SMT ile alınır: SMT etiketi ayrıca işaretlenmese de var sayılır
+        if (want === 'smt' && tradePoiZone(t) === 'SMT Sweep') return 'Var';
         // Confirmation hiç girilmemişse bilinmiyor; girilmişse bu etiket var mı
         const tags = tradeConfirmations(t);
         if (!tags.length) return UNSPECIFIED;
-        const want = d.slice(5).trim().toLocaleLowerCase('tr');
         return tags.some((x) => x.trim().toLocaleLowerCase('tr') === want) ? 'Var' : 'Yok';
       }
       const v = (t as unknown as Record<string, unknown>)[d];

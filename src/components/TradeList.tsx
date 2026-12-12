@@ -1,11 +1,18 @@
 import { POPOVER } from '../lib/motion';
 import { smartUpper, getTradeAccountName } from '../constants/constants';
-import { timeframeOrder } from '../lib/setupScorecard';
+import { tradePoiLabel } from '../lib/setupScorecard';
 
-/** POI sıralaması: sweep saati (NY "HH:mm") ve POI timeframe sırası; girilmemiş değer her iki yönde de en sonda */
+/**
+ * POI sıralaması: sweep saati (NY "HH:mm") ve POI bölgesi (türetilir: 1H < 4H+ < SMT Sweep, eski zaman dilimi sırası gibi);
+ * belirlenemeyen değer her iki yönde de en sonda
+ */
 const MISSING = Number.MAX_SAFE_INTEGER;
 const sweepRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
-const tfRank = (v?: string) => (v && v.trim() ? timeframeOrder(v) : MISSING);
+const ZONE_RANK: Record<string, number> = { '1H': 1, '4H+': 2, 'SMT Sweep': 3 };
+const zoneRank = (t: Trade) => {
+  const z = tradePoiLabel(t);
+  return z ? ZONE_RANK[z] ?? 4 : MISSING;
+};
 const byRank = (ra: number, rb: number, asc: boolean) =>
   ra === rb ? 0 : ra === MISSING ? 1 : rb === MISSING ? -1 : asc ? ra - rb : rb - ra;
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -258,7 +265,7 @@ const TradeList = React.memo(function TradeList({
           caseInsensitiveMatch(trade.asiaRange, deferredFilter.search) ||
           caseInsensitiveMatch(trade.session, deferredFilter.search) ||
           caseInsensitiveMatch(getTradeAccountName(trade), deferredFilter.search) ||
-          caseInsensitiveMatch(trade.poiTimeframe, deferredFilter.search) ||
+          caseInsensitiveMatch(tradePoiLabel(trade), deferredFilter.search) ||
           caseInsensitiveMatch(trade.level, deferredFilter.search) ||
           caseInsensitiveMatch(trade.target, deferredFilter.search) ||
           caseInsensitiveMatch(trade.sweepTime, deferredFilter.search) ||
@@ -291,13 +298,13 @@ const TradeList = React.memo(function TradeList({
             return TR_COLLATOR.compare(getTradeAccountName(a), getTradeAccountName(b));
           case 'platformDes':
             return TR_COLLATOR.compare(getTradeAccountName(b), getTradeAccountName(a));
-          // POI: sweep saati; POI TF: zaman dilimi sırası (15M < 1H < 4H < Daily). Boşlar en sonda, eşitlikte yeni işlem önce
+          // POI: sweep saati; Seviye · POI: POI bölgesi (1H < 4H+ < SMT Sweep). Boşlar en sonda, eşitlikte yeni işlem önce
           case 'poiAsc':
           case 'poiDes':
             return byRank(sweepRank(a.sweepTime), sweepRank(b.sweepTime), filter.sortBy === 'poiAsc') || b.createdAt - a.createdAt;
           case 'tfAsc':
           case 'tfDes':
-            return byRank(tfRank(a.poiTimeframe), tfRank(b.poiTimeframe), filter.sortBy === 'tfAsc') || b.createdAt - a.createdAt;
+            return byRank(zoneRank(a), zoneRank(b), filter.sortBy === 'tfAsc') || b.createdAt - a.createdAt;
           default:
             return b.createdAt - a.createdAt;
         }
@@ -840,7 +847,7 @@ const TradeList = React.memo(function TradeList({
                     </div>
                   </th>
                   <th className="py-2 px-2 text-center font-sans select-none min-w-[110px] w-[15%] text-zinc-400">{definitionTitles.trendTypes || "İşlem Tipi"}</th>
-                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Yerine Seviye · POI TF ve POI (sweep saati · session) */}
+                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Yerine Seviye · POI bölgesi ve POI (sweep saati · session) */}
                   <th
                     className={`py-2 px-2 text-center font-sans select-none w-[14%] min-w-[90px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
                       filter.sortBy === 'tfAsc' || filter.sortBy === 'tfDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
@@ -848,7 +855,7 @@ const TradeList = React.memo(function TradeList({
                     onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'tfAsc' ? 'tfDes' : 'tfAsc' })}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'tfAsc' ? 'asc' : filter.sortBy === 'tfDes' ? 'des' : null}>Seviye · TF</HeaderLabel>
+                      <HeaderLabel sortState={filter.sortBy === 'tfAsc' ? 'asc' : filter.sortBy === 'tfDes' ? 'des' : null}>Seviye · POI</HeaderLabel>
                     </div>
                   </th>
                   <th

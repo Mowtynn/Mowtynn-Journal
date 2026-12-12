@@ -30,6 +30,7 @@ import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { computeTradeInsight } from "../lib/tradeInsight";
 import { tradeConfirmations } from "../lib/tradeModel";
+import { tradePoiLabel } from "../lib/setupScorecard";
 import { useAllTrades } from "../lib/allTradesContext";
 import { dayContextOf } from "../lib/dayContext";
 import { usdSideLabel } from "../lib/usdExposure";
@@ -561,7 +562,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   {currentTrade.quickEntry === true && !isExporting && (() => {
                     const missing = [
                       !currentTrade.level && (cleanDefinitionTitleString(definitionTitles.levels) || "Seviye"),
-                      !currentTrade.poiTimeframe && (cleanDefinitionTitleString(definitionTitles.poiTimeframes) || "POI Timeframe"),
                       !currentTrade.sweepTime && (cleanDefinitionTitleString(definitionTitles.sweepTime) || "POI Sweep Time"),
                       !currentTrade.trend && (cleanDefinitionTitleString(definitionTitles.trendTypes) || "İşlem Tipi"),
                     ].filter(Boolean) as string[];
@@ -639,6 +639,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                     const T = (v: string | undefined, fb: string) => smartUpper(cleanDefinitionTitleString(v) || fb);
                     const conf = tradeConfirmations(currentTrade);
                     const steps = flowSteps(currentTrade);
+                    // POI bölgesi girilmez: SMT Sweep etiketi, eski işlemde kayıtlı POI Timeframe ya da İşlem Tipi'nden türetilir
+                    const zone = tradePoiLabel(currentTrade);
                     return (
                       <section className={cardCls(dense)}>
                         <div className={headCls(dense)}>
@@ -653,8 +655,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={!currentTrade.level}>
                             <SpecValue>{currentTrade.level}</SpecValue>
                           </SpecRow>
-                          <SpecRow icon={Layers} label={T(definitionTitles.poiTimeframes, "POI TIMEFRAME")} empty={!currentTrade.poiTimeframe}>
-                            <SpecValue>{currentTrade.poiTimeframe}</SpecValue>
+                          <SpecRow icon={Layers} label={smartUpper("POI Bölgesi")} empty={!zone}>
+                            <span title="Türetilir: SMT Sweep etiketi; yoksa Reversal 4H+, Continuation 1H" className="min-w-0 flex justify-end">
+                              <SpecValue>{zone}</SpecValue>
+                            </span>
                           </SpecRow>
                           <SpecRow icon={Timer} label={T(definitionTitles.sweepTime, "POI SWEEP TIME")} empty={!currentTrade.sweepTime}>
                             <span className="text-base font-bold tabular-nums text-zinc-100">

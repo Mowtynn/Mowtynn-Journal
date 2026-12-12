@@ -1,5 +1,5 @@
 import React from "react";
-import { TrendingUp, Timer, Crosshair, Layers, Scale, Globe, Target, Flag } from "lucide-react";
+import { TrendingUp, Timer, Crosshair, Scale, Globe, Target, Flag } from "lucide-react";
 import { SweepTimePicker } from "./SweepTimePicker";
 import { SetState, withSelected, Titles, SlideBg } from './shared';
 import { keepCase } from '../../constants/constants';
@@ -14,7 +14,7 @@ const segBtn = (on: boolean, onText = "text-blue-300") =>
   }`;
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
 /*
- * Seçim çipleri (Seviye, POI Timeframe, Confirmations): kısa, yan yana dizilen düğmeler. Girdiler İngilizce ve büyük harf
+ * Seçim çipleri (Seviye, Target, Confirmations): kısa, yan yana dizilen düğmeler. Girdiler İngilizce ve büyük harf
  * (İngilizce harf kuralıyla).
  */
 const PILL = "h-8 px-3 rounded-lg border text-xs font-sans font-semibold tracking-wide whitespace-nowrap transition-ui duration-150 cursor-pointer select-none";
@@ -38,10 +38,11 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
 }
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI (Tynn bölgesi, sweep saati · session) → 4. Target (hedef likidite;
+ * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI sweep saati · session → 4. Target (hedef likidite;
  * seçenekleri Seviye listesi: karşı Asia ucu, CRT ucu, PDH/PDL …).
- * Altında Confirmations (SMT, cTrend …). Session her zaman görünür:
- * POI Sweep saatinden otomatik seçilir, tıklanarak değiştirilebilir.
+ * Altında Confirmations (SMT, cTrend, SMT Sweep …). POI bölgesi seçilmez: Reversal 4H+ gap, Continuation Asia içi 1H gap,
+ * gap'siz seviye işlemi Confirmations'taki SMT Sweep. Session her zaman görünür: POI Sweep saatinden otomatik seçilir,
+ * tıklanarak değiştirilebilir.
  */
 export const SetupChips = React.memo(function SetupChips({
   titles,
@@ -53,9 +54,6 @@ export const SetupChips = React.memo(function SetupChips({
   session = "",
   sessions = [],
   onSessionChange,
-  poiTimeframes,
-  poiTimeframe,
-  setPoiTimeframe,
   premiumDiscounts,
   selectedConfirmations,
   setSelectedConfirmations,
@@ -80,9 +78,6 @@ export const SetupChips = React.memo(function SetupChips({
   sessions?: string[];
   /** Session seçildiğinde (boş değer seçimi kaldırır) */
   onSessionChange?: (v: string) => void;
-  poiTimeframes: string[];
-  poiTimeframe: string;
-  setPoiTimeframe: SetState<string>;
   premiumDiscounts: string[];
   selectedConfirmations: string[];
   setSelectedConfirmations: SetState<string[]>;
@@ -100,11 +95,10 @@ export const SetupChips = React.memo(function SetupChips({
   className?: string;
 }) {
   const { L, H } = titles;
-  const tfOptions = withSelected(poiTimeframes, poiTimeframe ? [poiTimeframe] : []);
   const trendOptions = trendTypes.length > 0 ? trendTypes : ["Continuation", "Reversal"];
   const levelOptions = withSelected(levels, level ? [level] : []);
   const targetOptions = withSelected(levels, target ? [target] : []);
-  const steps = flowSteps({ level, sweepTime, poiTimeframe, trend: selectedTrend, target });
+  const steps = flowSteps({ level, sweepTime, trend: selectedTrend, target });
   // Session seçenekleri: tanımlı liste + (eski kayıtta listede olmayan) mevcut değer
   const sessionOptions = withSelected(sessions, session ? [session] : []);
   // Zorunlu alan işareti ve (kaydetme denendikten sonra) eksik vurgusu
@@ -114,7 +108,6 @@ export const SetupChips = React.memo(function SetupChips({
     target: flagMissing && isReq("target") && !target,
     trend: flagMissing && isReq("trend") && !selectedTrend,
     sweepTime: flagMissing && isReq("sweepTime") && !sweepTime,
-    poiTimeframe: flagMissing && isReq("poiTimeframe") && !poiTimeframe,
     premiumDiscount: flagMissing && isReq("premiumDiscount") && selectedConfirmations.length === 0,
   };
   const lbl = (err: boolean) => (err ? LABEL.replace("text-zinc-300", "text-rose-300") : LABEL);
@@ -168,61 +161,50 @@ export const SetupChips = React.memo(function SetupChips({
           )}
         </FlowStep>
 
-        {/* 3. POI: Tynn'in oluştuğu bölge (timeframe), altında SWEEP TIME (NY) · SESSION.
+        {/* 3. POI: SWEEP TIME (NY) · SESSION (bölge türetilir, seçilmez).
             Session her zaman görünür: sweep saati seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir. */}
-        <FlowStep n={3} done={steps[2]} error={miss.sweepTime || miss.poiTimeframe}>
-          <div className="flex flex-col gap-3.5">
+        <FlowStep n={3} done={steps[2]} error={miss.sweepTime}>
+          <div className={`grid grid-cols-1 ${stackPoi ? "" : "sm:grid-cols-2"} gap-x-4 gap-y-3.5`}>
             <div className="min-w-0">
-              <span lang="en" className={lbl(miss.poiTimeframe)}>
-                <Layers size={13} className="text-blue-400 shrink-0" />
-                {H("poiTimeframes", "POI TIMEFRAME")}
-                {star("poiTimeframe")}
+              <span lang="en" className={lbl(miss.sweepTime)}>
+                <Timer size={13} className="text-blue-400 shrink-0" />
+                <span className="truncate">{L("sweepTime")}</span>
+                {star("sweepTime")}
               </span>
-              <PillGroup label="POI Timeframe" options={tfOptions} value={poiTimeframe} onChange={setPoiTimeframe} />
+              <SweepTimePicker value={sweepTime} onChange={setSweepTime} />
             </div>
 
-            <div className={`grid grid-cols-1 ${stackPoi ? "" : "sm:grid-cols-2"} gap-x-4 gap-y-3.5`}>
-              <div className="min-w-0">
-                <span lang="en" className={lbl(miss.sweepTime)}>
-                  <Timer size={13} className="text-blue-400 shrink-0" />
-                  <span className="truncate">{L("sweepTime")}</span>
-                  {star("sweepTime")}
-                </span>
-                <SweepTimePicker value={sweepTime} onChange={setSweepTime} />
-              </div>
-
-              <div className="min-w-0">
-                <span lang="en" className={LABEL}>
-                  <Globe size={13} className="text-blue-400 shrink-0" />
-                  <span className="truncate">{H("sessions", "SESSION")}</span>
-                </span>
-                {sessionOptions.length === 0 ? (
-                  <div className="h-10 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
-                    Tanımlamalar'dan session ekle
-                  </div>
-                ) : (
-                <div role="radiogroup" aria-label="Session" className={`${SEGMENT} h-10`}>
-                  {sessionOptions.map((opt) => {
-                    const on = session === opt;
-                    return (
-                      <button
-                        lang="en"
-                        key={opt}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        data-selected={on}
-                        onClick={() => onSessionChange?.(on ? "" : opt)}
-                        className={segBtn(on)}
-                      >
-                        {on && <SlideBg id="sessionSlide" className={SEG_ON} />}
-                        <span className="relative z-10 truncate">{opt}</span>
-                      </button>
-                    );
-                  })}
+            <div className="min-w-0">
+              <span lang="en" className={LABEL}>
+                <Globe size={13} className="text-blue-400 shrink-0" />
+                <span className="truncate">{H("sessions", "SESSION")}</span>
+              </span>
+              {sessionOptions.length === 0 ? (
+                <div className="h-10 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
+                  Tanımlamalar'dan session ekle
                 </div>
-                )}
+              ) : (
+              <div role="radiogroup" aria-label="Session" className={`${SEGMENT} h-10`}>
+                {sessionOptions.map((opt) => {
+                  const on = session === opt;
+                  return (
+                    <button
+                      lang="en"
+                      key={opt}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      data-selected={on}
+                      onClick={() => onSessionChange?.(on ? "" : opt)}
+                      className={segBtn(on)}
+                    >
+                      {on && <SlideBg id="sessionSlide" className={SEG_ON} />}
+                      <span className="relative z-10 truncate">{opt}</span>
+                    </button>
+                  );
+                })}
               </div>
+              )}
             </div>
           </div>
         </FlowStep>
@@ -244,7 +226,7 @@ export const SetupChips = React.memo(function SetupChips({
         </FlowStep>
       </div>
 
-      {/* CONFIRMATIONS (çoklu): SMT, cTrend … — kurulumu niteleyen etiketler */}
+      {/* CONFIRMATIONS (çoklu): SMT, cTrend, SMT Sweep (gap'siz seviye işlemi) … — kurulumu niteleyen etiketler */}
       <div className="min-w-0 pt-3.5 border-t border-zinc-800/60">
         <span lang="en" className={lbl(miss.premiumDiscount)}>
           <Scale size={13} className="text-blue-400 shrink-0" />

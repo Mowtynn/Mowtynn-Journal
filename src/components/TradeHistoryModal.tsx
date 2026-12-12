@@ -16,6 +16,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
 import { localDateKey } from '../utils/math';
 import { nyWallDate } from '../lib/tradingTime';
+import { tradePoiLabel } from '../lib/setupScorecard';
 
 interface TradeHistoryModalProps {
   isOpen: boolean;
@@ -36,7 +37,7 @@ const HISTORY_COLS = [
   { label: 'Parite', width: '14%' },
   { label: 'Yön', width: '11%' },
   { label: 'R', width: '11%' },
-  { label: 'Seviye · TF', width: '17%' },
+  { label: 'Seviye · POI', width: '17%' },
   { label: 'İşlem Tipi', width: '18%' },
   { label: 'Hesap', width: '15%' },
 ] as const;
@@ -403,7 +404,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   <thead className="sticky top-0 z-20 hidden sm:table-header-group">
                     <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
                       {HISTORY_COLS.map((c) => (
-                        <th key={c.label} lang={c.label === 'Seviye · TF' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
+                        <th key={c.label} lang={c.label === 'Seviye · POI' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
                       ))}
                     </tr>
                   </thead>
@@ -444,7 +445,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                             </td>
                             <td className={HCELL}>
                               <div>
-                                <TimeframeCell value={t.poiTimeframe} level={t.level} />
+                                <TimeframeCell value={tradePoiLabel(t)} level={t.level} />
                               </div>
                             </td>
                             <td className={HCELL}>

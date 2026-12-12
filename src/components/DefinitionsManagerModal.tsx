@@ -22,7 +22,6 @@ import {
   TrendingUp,
   Layers,
   Type,
-  Timer,
   Target,
 } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
@@ -67,7 +66,8 @@ interface DefinitionsManagerModalProps {
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }
 
-type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'poiTimeframes' | 'levels' | 'formLabels' | 'requiredFields';
+// POI Timeframe sekmesi yok: alan formdan kalktı (bölge türetilir); listesi yedek / içe aktarma uyumu için tutulur
+type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'levels' | 'formLabels' | 'requiredFields';
 
 /** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok) */
 const titleKeyFor = (tab: TabType): keyof DefinitionTitles =>
@@ -232,7 +232,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       if (t.asset) counts[`assets:${t.asset}`] = (counts[`assets:${t.asset}`] || 0) + 1;
       if (t.session) counts[`sessions:${t.session}`] = (counts[`sessions:${t.session}`] || 0) + 1;
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
-      if (t.poiTimeframe) counts[`poiTimeframes:${t.poiTimeframe}`] = (counts[`poiTimeframes:${t.poiTimeframe}`] || 0) + 1;
       if (t.level) counts[`levels:${t.level}`] = (counts[`levels:${t.level}`] || 0) + 1;
       // Target da Seviye listesinden seçilir; aynı işlemde aynı değerse bir kez sayılır
       if (t.target && t.target !== t.level) counts[`levels:${t.target}`] = (counts[`levels:${t.target}`] || 0) + 1;
@@ -247,7 +246,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
     { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
-    { id: 'poiTimeframes', label: definitionTitles.poiTimeframes || DEFAULT_DEFINITION_TITLES.poiTimeframes || "POI Timeframe", icon: Timer, list: poiTimeframes, persist: persistPoiTimeframes, defaultList: DEFAULT_POI_TIMEFRAMES },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     { id: 'premiumDiscounts', label: definitionTitles.premiumDiscounts || DEFAULT_DEFINITION_TITLES.premiumDiscounts || "Confirmations", icon: Layers, list: premiumDiscounts, persist: persistPremiumDiscounts, defaultList: DEFAULT_PREMIUM_DISCOUNTS },
     // Listesi olmayan form alanlarının (Yön, Stop, R:R, Notlar...) başlıkları

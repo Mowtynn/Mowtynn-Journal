@@ -9,7 +9,6 @@ import { tradeConfirmations } from './tradeModel';
 export const REQUIRABLE_FIELDS = [
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
   { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level },
-  { id: 'poiTimeframe', label: 'POI Timeframe', missing: (t: Partial<Trade>) => !t.poiTimeframe },
   { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
   { id: 'target', label: 'Target', missing: (t: Partial<Trade>) => !t.target },
   { id: 'premiumDiscount', label: 'Confirmations', missing: (t: Partial<Trade>) => tradeConfirmations(t).length === 0 },
@@ -18,11 +17,12 @@ export const REQUIRABLE_FIELDS = [
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
 
 /**
- * Varsayılan: Seviye, POI zaman dilimi, POI Sweep saati ve işlem tipi (edge analizinin dayandığı dört alan).
- * Asia Range ve Confirmations isteğe bağlı.
+ * Varsayılan: İşlem Tipi, Seviye ve POI Sweep saati (edge analizinin dayandığı alanlar; POI bölgesi İşlem Tipi ve
+ * SMT Sweep etiketinden türetilir). Target ve Confirmations isteğe bağlı. POI Timeframe formdan kalktı: kayıtlı
+ * listelerdeki kimliği okunurken düşer.
  */
 export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = [
-  'trend', 'level', 'poiTimeframe', 'sweepTime',
+  'trend', 'level', 'sweepTime',
 ];
 /** Eski varsayılanlar: bunlardan biri kayıtlıysa bir kez yeni varsayılana geçilir (kullanıcının özel seçimi korunur) */
 const LEGACY_DEFAULTS: string[][] = [

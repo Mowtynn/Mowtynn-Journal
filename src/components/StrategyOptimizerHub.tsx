@@ -74,7 +74,7 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
         <Compass className="w-10 h-10 text-zinc-600 mx-auto mb-3" />
         <h4 className="text-sm font-bold text-zinc-200 font-sans">Strateji Geliştirme İçin Yeterli Veri Yok</h4>
         <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto font-sans">
-          İşlem eklerken girdiğin Seviye, POI Timeframe, POI Sweep Time, İşlem Tipi ve Confirmations burada Model Kontrolü'ne ve kurulum karnesine dönüştürülür.
+          İşlem eklerken girdiğin Seviye, POI Sweep Time, İşlem Tipi ve Confirmations burada Model Kontrolü'ne ve kurulum karnesine dönüştürülür.
         </p>
       </div>
     );

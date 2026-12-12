@@ -4,13 +4,14 @@ import { Trade } from '../../types';
 import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
-import { smartUpper, keepCase } from '../../constants/constants';
+import { smartUpper } from '../../constants/constants';
+import { tradePoiLabel } from '../../lib/setupScorecard';
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Telefonda işlem satırı: tablo sütunları yerine tek bakışta okunan kart.
- * Solda parite + yön, altında tarih · POI saati + session · işlem tipi, en altta POI timeframe;
+ * Solda parite + yön, altında tarih · POI saati + session · işlem tipi, en altta seviye · POI bölgesi (türetilir);
  * sağda büyük R (renk yalnızca sonuçta). Hesap gösterilmez: Prop / Hesapsız üstteki seçiciyle zaten ayrılır.
  * İşlem listesi ve İşlem Geçmişi penceresi aynı kartı kullanır; düzenle / sil yalnızca verilirse görünür.
  */
@@ -33,6 +34,7 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
   const date = Number.isFinite(trade.createdAt) ? dateFmt.format(nyWallDate(trade.createdAt)) : '—';
   const poi = [trade.sweepTime, trade.session].filter(Boolean).join(' ');
   const meta = [date, poi, trade.trend].filter(Boolean).join(' · ');
+  const zone = tradePoiLabel(trade);
   const long = trade.type === 'LONG';
 
   return (
@@ -66,11 +68,11 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
           )}
         </div>
         <div className="mt-1 text-label leading-snug text-zinc-500 whitespace-normal">{meta}</div>
-        {(trade.level || trade.poiTimeframe) && (
+        {(trade.level || zone) && (
           <div lang="en" className="mt-1 text-label font-sans font-bold uppercase tracking-wide">
             {trade.level && <span className="text-zinc-200">{trade.level}</span>}
-            {trade.level && trade.poiTimeframe && <span aria-hidden className="text-zinc-600"> · </span>}
-            {trade.poiTimeframe && <span className={`text-blue-300 ${keepCase(trade.poiTimeframe) ? "normal-case" : ""}`}>{trade.poiTimeframe}</span>}
+            {trade.level && zone && <span aria-hidden className="text-zinc-600"> · </span>}
+            {zone && <span className="text-blue-300">{zone}</span>}
           </div>
         )}
         {dayNote && <div className="mt-1 text-label leading-snug text-zinc-400 whitespace-normal">{dayNote}</div>}

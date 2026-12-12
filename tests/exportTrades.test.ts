@@ -11,7 +11,7 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
     platform: 'FTMO 10K · Phase 1', accountId: 'acc1', accountCategory: 'CHALLENGE', accountStage: 1,
     riskPct: 0.5, riskAmount: 50, stopPips: 10, tpPips: 30, asiaRangePips: 18,
     asiaRange: 'Trend', sweepTime: '02:15', planFidelity: 'A+', trend: 'Continuation', newsDay: false, asiaRangeFvg: 'Var',
-    session: 'London', htfTimeframe: '1H', timeframe: '5M', confirmations: ['FVG', 'OB'], entryModels: ['Breaker'],
+    session: 'London', htfTimeframe: '15M', timeframe: '5M', confirmations: ['FVG', 'OB'], entryModels: ['Breaker'],
     tpTargets: ['PDH / PDL'], target: 'CRT', confirmationTags: ['Discount'], quickEntry: true,
     notes: 'satır 1\nsatır 2', screenshot: 'https://www.tradingview.com/x/abc/',
   });
@@ -26,7 +26,9 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
   for (const gone of ['Saat', 'Çıkış', 'Süre', 'Giriş Saati (saatlik)', 'Timeframe', 'Entry Timeframe', 'PD Array', 'Stop Pip', 'TP Pip', 'İşlem Yönetimi', 'Planlanan R:R', 'Kaçırılan R', 'Asia Range Pip', "Çıkış Sonrası TP'ye Ulaştı", 'İşlem Durumu', 'News Day', 'Entry Model', 'Asia Range FVG (1H)', 'Hesap ID', 'Hesap Türü', 'Aşama', 'Risk (%)', 'Risk ($)', 'Setup Kalitesi']) {
     assert.ok(!(gone in row), `sütun kaldırılmalıydı: ${gone}`);
   }
-  assert.ok(!values.includes('09:30') && !values.includes('FVG, OB') && !values.includes('1H'));
+  assert.ok(!values.includes('09:30') && !values.includes('FVG, OB') && !values.includes('15M') && !values.includes('5M'));
+  // POI bölgesi türetilir (Continuation → Asia içi 1H gap)
+  assert.equal(row['POI Bölgesi'], '1H');
   assert.ok(!values.includes('Breaker') && !values.includes('PDH / PDL') && !values.includes('Var') && !values.includes('A+'));
   assert.match(String(row['Hızlı Kayıt']), /Evet/);
   // kullanıcının başlıkları sütun adı olur
@@ -86,13 +88,18 @@ test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cev
 test('dışa aktarım: yeni girdiler ve türetilmiş analiz sütunları eksiksiz', async () => {
   const { prepareTradeExportRows } = await import('../src/utils/exportTrades');
   const { trade } = await import('./fixtures');
-  const t = trade({ status: 'BREAKEVEN', rr: 0, asiaRange: 'Trend', sweepTime: '02:40', createdAt: Date.UTC(2026, 9, 20, 7, 10) });
+  const t = trade({ status: 'BREAKEVEN', rr: 0, asiaRange: 'Trend', sweepTime: '02:40', trend: 'Reversal', createdAt: Date.UTC(2026, 9, 20, 7, 10) });
   const row = prepareTradeExportRows([t])[0] as Record<string, unknown>;
-  for (const k of ['Asia Range', 'POI Sweep Time', 'POI Sweep Saati (30 dk)', 'Günün İşlemi', 'Durum']) {
+  for (const k of ['Asia Range', 'POI Sweep Time', 'POI Bölgesi', 'POI Sweep Saati (30 dk)', 'Günün İşlemi', 'Durum']) {
     assert.ok(k in row, `sütun yok: ${k}`);
   }
   assert.equal(row['POI Sweep Saati (30 dk)'], '02:30–03:00');
   assert.equal(row['Durum'], 'BREAKEVEN');
+  // POI Timeframe formdan kalktı: sütunu yok, bölge türetilir
+  assert.equal('POI Timeframe' in row, false);
+  assert.equal(row['POI Bölgesi'], '4H+');
+  const sweep = prepareTradeExportRows([trade({ status: 'WIN', rr: 1, trend: 'Continuation', confirmationTags: ['SMT Sweep'] })])[0] as Record<string, unknown>;
+  assert.equal(sweep['POI Bölgesi'], 'SMT Sweep');
 });
 
 test('dışa aktarım: süpürülen Asia tarafı yalnızca Reversal işlemlerde, yönden', () => {

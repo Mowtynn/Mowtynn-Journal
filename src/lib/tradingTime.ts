@@ -127,7 +127,7 @@ type SweepSide = 'HIGH' | 'LOW';
  * short → High, long → Low. Continuation işlemlerinde Asia high/low süpürmesi girişle ilgisiz olduğu için null.
  * (Asia Range "Swept" alanından türetilmez; Trend Yapısı alanına bakılır.)
  */
-function isReversalTrend(trend?: string | null): boolean {
+export function isReversalTrend(trend?: string | null): boolean {
   const v = (trend || '').toLocaleLowerCase('tr');
   return v.includes('reversal') || v.includes('dönüş') || v.includes('ters');
 }
