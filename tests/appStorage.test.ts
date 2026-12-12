@@ -77,6 +77,7 @@ test('ayar listesi anahtarları: tanım listeleri ve zorunlu alanlar, cihazdaki 
     ['poiTimeframes', 'trading_poi_timeframes_list'],
     ['premiumDiscounts', 'trading_premium_discounts_list'],
     ['levels', 'trading_levels_list'],
+    ['targets', 'trading_targets_list'],
     ['requiredFields', 'tj_required_fields'],
   ]);
 });

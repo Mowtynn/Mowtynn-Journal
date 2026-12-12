@@ -23,10 +23,12 @@ import {
   Layers,
   Type,
   Target,
+  Flag,
 } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
 import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
 import { tradeConfirmations } from '../lib/tradeModel';
+import { splitSharedLevels } from '../lib/strategyLists';
 import {
   DEFAULT_SESSIONS,
   DEFAULT_ASSETS,
@@ -34,6 +36,7 @@ import {
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_POI_TIMEFRAMES,
   DEFAULT_LEVELS,
+  DEFAULT_TARGETS,
   FORM_LABEL_KEYS,
   DEFAULT_DEFINITION_TITLES,
   caseInsensitiveMatch,
@@ -54,6 +57,7 @@ interface DefinitionsManagerModalProps {
   premiumDiscounts?: string[];
   poiTimeframes?: string[];
   levels?: string[];
+  targets?: string[];
   definitionTitles?: DefinitionTitles;
   persistSessions: (list: string[]) => void;
   persistAssets: (list: string[]) => void;
@@ -61,17 +65,18 @@ interface DefinitionsManagerModalProps {
   persistPremiumDiscounts?: (list: string[]) => void;
   persistPoiTimeframes?: (list: string[]) => void;
   persistLevels?: (list: string[]) => void;
+  persistTargets?: (list: string[]) => void;
   /** Bir öğe yeniden adlandırılınca işlemlerdeki değeri de günceller; güncellenen işlem sayısını döndürür. */
   onRenameDefinition?: (category: string, from: string, to: string) => number;
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }
 
 // POI Timeframe sekmesi yok: alan formdan kalktı (bölge türetilir); listesi yedek / içe aktarma uyumu için tutulur
-type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'levels' | 'formLabels' | 'requiredFields';
+type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'levels' | 'targets' | 'formLabels' | 'requiredFields';
 
-/** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok) */
+/** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok; Target'ın başlığı "target") */
 const titleKeyFor = (tab: TabType): keyof DefinitionTitles =>
-  tab === 'formLabels' || tab === 'requiredFields' ? 'basicInfoCard' : tab;
+  tab === 'formLabels' || tab === 'requiredFields' ? 'basicInfoCard' : tab === 'targets' ? 'target' : tab;
 
 const FORM_LABEL_HINTS: Record<string, string> = {
   basicInfoCard: 'Kart başlığı: Temel Bilgiler',
@@ -84,7 +89,6 @@ const FORM_LABEL_HINTS: Record<string, string> = {
   chartLink: 'Grafik bağlantısı alanı',
   asiaRange: 'Range / Trend seçimi',
   sweepTime: 'POI Sweep saati (NY)',
-  target: 'Hedef likidite (Seviye listesinden)',
 };
 
 /** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı Kayıt muaf) */
@@ -201,6 +205,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
   poiTimeframes = DEFAULT_POI_TIMEFRAMES,
   levels = DEFAULT_LEVELS,
+  targets = DEFAULT_TARGETS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   persistSessions,
   persistAssets,
@@ -208,6 +213,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   persistPremiumDiscounts = () => {},
   persistPoiTimeframes = () => {},
   persistLevels = () => {},
+  persistTargets = () => {},
   onRenameDefinition,
   persistDefinitionTitles,
 }) => {
@@ -233,8 +239,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       if (t.session) counts[`sessions:${t.session}`] = (counts[`sessions:${t.session}`] || 0) + 1;
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
       if (t.level) counts[`levels:${t.level}`] = (counts[`levels:${t.level}`] || 0) + 1;
-      // Target da Seviye listesinden seçilir; aynı işlemde aynı değerse bir kez sayılır
-      if (t.target && t.target !== t.level) counts[`levels:${t.target}`] = (counts[`levels:${t.target}`] || 0) + 1;
+      if (t.target) counts[`targets:${t.target}`] = (counts[`targets:${t.target}`] || 0) + 1;
       tradeConfirmations(t).forEach((c) => {
         counts[`premiumDiscounts:${c}`] = (counts[`premiumDiscounts:${c}`] || 0) + 1;
       });
@@ -246,6 +251,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
     { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
+    { id: 'targets', label: definitionTitles.target || DEFAULT_DEFINITION_TITLES.target || "Target", icon: Flag, list: targets, persist: persistTargets, defaultList: DEFAULT_TARGETS },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     { id: 'premiumDiscounts', label: definitionTitles.premiumDiscounts || DEFAULT_DEFINITION_TITLES.premiumDiscounts || "Confirmations", icon: Layers, list: premiumDiscounts, persist: persistPremiumDiscounts, defaultList: DEFAULT_PREMIUM_DISCOUNTS },
     // Listesi olmayan form alanlarının (Yön, Stop, R:R, Notlar...) başlıkları
@@ -381,6 +387,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       premiumDiscounts,
       poiTimeframes,
       levels,
+      targets,
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -421,7 +428,10 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         apply(data.trendTypes, persistTrendTypes);
         apply(data.premiumDiscounts, persistPremiumDiscounts);
         apply(data.poiTimeframes, persistPoiTimeframes);
-        apply(data.levels, persistLevels);
+        // Eski dosya: Seviye ve Target tek listeyi paylaşıyordu; ikiye ayrılarak yüklenir
+        const shared = !Array.isArray(data.targets) && Array.isArray(data.levels) ? splitSharedLevels(data.levels) : null;
+        apply(shared ? shared.levels : data.levels, persistLevels);
+        apply(shared ? shared.targets : data.targets, persistTargets);
         if (applied === 0) {
           toast.error('Dosyada içe aktarılabilecek tanımlama bulunamadı.');
         } else {

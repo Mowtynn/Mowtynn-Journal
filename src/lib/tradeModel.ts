@@ -83,6 +83,14 @@ export function normalizeClock(v: unknown): string | undefined {
   return `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
 }
 
+/** Harf duyarsız karşılaştırma anahtarı (Türkçe "I" → "ı" farkı da yok sayılır) */
+const lowerKey = (s: string) => s.trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
+/**
+ * Seviye / Target ayrımının yürürlüğe girdiği an (13 Aralık 2026 00:00 TSİ). Bundan önceki işlemlerde Seviye = Asia H/L
+ * okunurken yeni karşılığına çevrilir; sonrakilere dokunulmaz (Asia H/L sonradan Seviye'ye geri eklenirse korunur).
+ */
+export const LEVEL_SPLIT_CUTOFF = Date.UTC(2026, 11, 12, 21, 0, 0);
+
 export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(raw: T): Trade {
   const t: Record<string, any> = { ...raw };
   const models = cleanList(t.entryModels) ?? cleanList(splitList(t.entry));
@@ -117,6 +125,16 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   // buluta yazılmaz, Yedek Kurtarma'da görünür ve analizlerden çıkarılır (applyGlobalFilters).
   if ((typeof t.createdAt !== 'number' || !Number.isFinite(t.createdAt)) && typeof t.exitAt === 'number' && Number.isFinite(t.exitAt)) {
     t.createdAt = t.exitAt;
+  }
+  // Seviye'den Asia H/L kalktı (Aralık 2026): önceki işlemlerde gap'siz (SMT Sweep) işlem → SMT Sweep, gap'li işlem → FVG.
+  // Target'taki Asia H/L hedef olarak kalır. Bölgesi bilinmeyen (İşlem Tipi ve POI girilmemiş) işlem olduğu gibi kalır.
+  if (typeof t.level === 'string' && lowerKey(t.level) === 'asia h/l' && typeof t.createdAt === 'number' && t.createdAt < LEVEL_SPLIT_CUTOFF) {
+    const gapless =
+      (Array.isArray(t.confirmationTags) && t.confirmationTags.some((x: unknown) => typeof x === 'string' && lowerKey(x) === 'smt sweep')) ||
+      (typeof t.poiTimeframe === 'string' && lowerKey(t.poiTimeframe) === 'smt sweep');
+    const known = (typeof t.trend === 'string' && t.trend.trim() !== '') || (typeof t.poiTimeframe === 'string' && t.poiTimeframe.trim() !== '');
+    if (gapless) t.level = 'SMT Sweep';
+    else if (known) t.level = 'FVG';
   }
   // R her zaman sonlu bir sayı: metin "2.5" → 2.5; bozuk / sonsuz değer → 0 (istatistikleri NaN/∞ ile bozmasın)
   if (typeof t.rr !== 'number' || !Number.isFinite(t.rr)) {

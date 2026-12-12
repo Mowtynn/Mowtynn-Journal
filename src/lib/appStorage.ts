@@ -6,6 +6,7 @@
 import type { DefinitionTitles, Payout } from '../types';
 import { sanitizeDefinitionTitles } from '../constants/constants';
 import { payoutsFromLegacyAccounts, sanitizePayouts } from './payouts';
+import { splitSharedLevels } from './strategyLists';
 
 /** Cihazdaki kayıt anahtarları (işlem / not / haftalık değerlendirme) */
 export const TRADES_KEY = 'trading_journal_db';
@@ -24,6 +25,8 @@ export const DEFINITION_LIST_KEYS = {
   poiTimeframes: 'trading_poi_timeframes_list',
   premiumDiscounts: 'trading_premium_discounts_list',
   levels: 'trading_levels_list',
+  // Target, Seviye'den ayrı liste (Aralık 2026); önceden iki alan Seviye listesini paylaşıyordu
+  targets: 'trading_targets_list',
 } as const;
 export type DefinitionListName = keyof typeof DEFINITION_LIST_KEYS;
 export const DEFINITION_LIST_NAMES = Object.keys(DEFINITION_LIST_KEYS) as DefinitionListName[];
@@ -77,6 +80,7 @@ export interface ImportedSettings {
   premiumDiscounts?: string[];
   poiTimeframes?: string[];
   levels?: string[];
+  targets?: string[];
   definitionTitles?: DefinitionTitles;
   payouts?: Payout[];
 }
@@ -100,6 +104,8 @@ export const sanitizeImportedSettings = (raw: unknown): ImportedSettings | null 
     const v = strList(src[k]);
     if (v) out[k] = v;
   });
+  // Eski yedek: Seviye ve Target tek listeyi paylaşıyordu; yüklenirken iki listeye ayrılır (Seviye'ye Asia H/L dönmez)
+  if (out.levels && !out.targets) Object.assign(out, splitSharedLevels(out.levels));
   if (src.definitionTitles && typeof src.definitionTitles === 'object') {
     out.definitionTitles = sanitizeDefinitionTitles(src.definitionTitles as Partial<DefinitionTitles>);
   }

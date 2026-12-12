@@ -38,8 +38,8 @@ function PillGroup({ label, options, value, onChange }: { label: string; options
 }
 
 /* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * Sıra: 1. İşlem Tipi → 2. Seviye (alınan likidite) → 3. POI sweep saati · session → 4. Target (hedef likidite;
- * seçenekleri Seviye listesi: karşı Asia ucu, CRT ucu, PDH/PDL …).
+ * Sıra: 1. İşlem Tipi → 2. Seviye (Asia'nın ötesindeki referans: alınan seviye, yalnızca FVG ya da Asia'da gap'siz
+ * SMT Sweep) → 3. POI sweep saati · session → 4. Target (hedef likidite; kendi listesi: Asia ucu, CRT ucu, PDH/PDL …).
  * Altında Confirmations (SMT, cTrend, SMT Sweep …). POI bölgesi seçilmez: Reversal 4H+ gap, Continuation Asia içi 1H gap,
  * gap'siz seviye işlemi Confirmations'taki SMT Sweep. Session her zaman görünür: POI Sweep saatinden otomatik seçilir,
  * tıklanarak değiştirilebilir.
@@ -60,6 +60,7 @@ export const SetupChips = React.memo(function SetupChips({
   levels = [],
   level = "",
   setLevel,
+  targets = [],
   target = "",
   setTarget,
   required = [],
@@ -81,11 +82,13 @@ export const SetupChips = React.memo(function SetupChips({
   premiumDiscounts: string[];
   selectedConfirmations: string[];
   setSelectedConfirmations: SetState<string[]>;
-  /** Seviye seçenekleri (Tanımlamalar) */
+  /** Seviye seçenekleri (Tanımlamalar > Seviye) */
   levels?: string[];
   level?: string;
   setLevel: SetState<string>;
-  /** Hedef likidite (seçenekler Seviye listesinden) */
+  /** Target seçenekleri (Tanımlamalar > Target; Seviye'den ayrı liste) */
+  targets?: string[];
+  /** Hedef likidite */
   target?: string;
   setTarget: SetState<string>;
   /** Zorunlu alanlar (Tanımlamalar > Zorunlu Alanlar): başlıkta * ile işaretlenir */
@@ -97,7 +100,7 @@ export const SetupChips = React.memo(function SetupChips({
   const { L, H } = titles;
   const trendOptions = trendTypes.length > 0 ? trendTypes : ["Continuation", "Reversal"];
   const levelOptions = withSelected(levels, level ? [level] : []);
-  const targetOptions = withSelected(levels, target ? [target] : []);
+  const targetOptions = withSelected(targets, target ? [target] : []);
   const steps = flowSteps({ level, sweepTime, trend: selectedTrend, target });
   // Session seçenekleri: tanımlı liste + (eski kayıtta listede olmayan) mevcut değer
   const sessionOptions = withSelected(sessions, session ? [session] : []);
@@ -145,7 +148,7 @@ export const SetupChips = React.memo(function SetupChips({
           </div>
         </FlowStep>
 
-        {/* 2. SEVİYE: alınan likidite (tek seçim) */}
+        {/* 2. SEVİYE: Asia'nın ötesindeki referans (tek seçim) */}
         <FlowStep n={2} done={steps[1]} error={miss.level}>
           <span lang="en" className={lbl(miss.level)}>
             <Target size={13} className="text-blue-400 shrink-0" />
@@ -209,7 +212,7 @@ export const SetupChips = React.memo(function SetupChips({
           </div>
         </FlowStep>
 
-        {/* 4. TARGET: hedeflenen likidite (tek seçim; seçenekler Seviye listesinden) */}
+        {/* 4. TARGET: hedeflenen likidite (tek seçim; kendi listesi) */}
         <FlowStep n={4} done={steps[3]} error={miss.target} last>
           <span lang="en" className={lbl(miss.target)}>
             <Flag size={13} className="text-blue-400 shrink-0" />
@@ -218,7 +221,7 @@ export const SetupChips = React.memo(function SetupChips({
           </span>
           {targetOptions.length === 0 ? (
             <div className="h-9 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
-              Tanımlamalar'dan seviye ekle
+              Tanımlamalar'dan target ekle
             </div>
           ) : (
             <PillGroup label="Target" options={targetOptions} value={target} onChange={setTarget} />

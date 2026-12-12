@@ -56,8 +56,8 @@ export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
 ];
 
 /**
- * Varsayılan "kurulum" tanımı: Seviye (alınan likidite) · POI Bölgesi (4H+ gap / 1H / SMT Sweep).
- * Model seviye süpürmesi + HTF gap'te Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
+ * Varsayılan "kurulum" tanımı: Seviye (Asia'nın ötesindeki referans) · POI Bölgesi (4H+ gap / 1H / SMT Sweep).
+ * Model Asia süpürmesi + HTF gap ya da seviyede Tynn üzerine kurulu; kurulumu bu ikisi tanımlar. Kurulum Karnesi'nde
  * boyutlar yine elle değiştirilebilir.
  */
 export const DEFAULT_SETUP_DIMENSIONS: SetupDimension[] = ['level', 'poiZone'];
@@ -129,19 +129,24 @@ export function poiZone(tf?: string): string {
   return o >= 240 ? '4H+' : '1H';
 }
 
-/** Confirmations'taki gap'siz seviye işlemi etiketi: SMT ile alınan sweep (SMT'yi de içerir, ayrıca işaretlenmez) */
+/**
+ * Gap'siz (SMT ile alınan) seviye işlemi: Asia high/low'un kendisindeyse Seviye "SMT Sweep"; PDH/PWH/PMH/CRT'deyse
+ * Seviye o seviye ve Confirmations'ta "SMT Sweep" etiketi. İkisi de SMT'yi içerir (SMT ayrıca işaretlenmez).
+ */
 export const SMT_SWEEP_TAG = 'SMT Sweep';
 const isSmtSweep = (x: string) => x.trim().toLocaleLowerCase('tr') === 'smt sweep';
 export const hasSmtSweepTag = (t: Pick<Trade, 'confirmationTags' | 'premiumDiscount'>): boolean => tradeConfirmations(t).some(isSmtSweep);
+/** Seviye'si SMT Sweep mi (Asia high/low'da gap'siz SMT işlemi) */
+export const isSmtSweepLevel = (t: Pick<Trade, 'level'>): boolean => typeof t.level === 'string' && isSmtSweep(t.level);
 
 /**
  * İşlemin POI bölgesi (tek tanım: analiz, filtre, liste, dışa aktarım). POI Timeframe Aralık 2026'da formdan kalktı:
- * 1. Confirmations'ta SMT Sweep → "SMT Sweep" (gap'siz seviye işlemi)
+ * 1. Seviye ya da Confirmations'ta SMT Sweep → "SMT Sweep" (gap'siz seviye işlemi)
  * 2. Eski işlemde kayıtlı POI Timeframe → onun bölgesi
  * 3. İşlem Tipi: Continuation (Asia içindeki 1H FVG) → "1H", Reversal (4H gap) → "4H+"
  */
-export function tradePoiZone(t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe' | 'trend'>): string {
-  if (hasSmtSweepTag(t)) return 'SMT Sweep';
+export function tradePoiZone(t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe' | 'trend' | 'level'>): string {
+  if (isSmtSweepLevel(t) || hasSmtSweepTag(t)) return 'SMT Sweep';
   if (typeof t.poiTimeframe === 'string' && t.poiTimeframe.trim()) return poiZone(t.poiTimeframe);
   if (isReversalTrend(t.trend)) return '4H+';
   if (/cont|devam/.test((t.trend || '').toLocaleLowerCase('tr'))) return '1H';
@@ -154,18 +159,18 @@ export const tradePoiLabel = (t: Parameters<typeof tradePoiZone>[0]): string => 
 };
 
 /**
- * Düzenleme formu (ve "son kurulumu kopyala"): eski işlemde POI Timeframe "SMT Sweep" ise Confirmations'ta SMT Sweep
- * seçili gelir ve kayıtta eski alan kalkar (yerini etiket alır; etiket kaldırılırsa bölge İşlem Tipi'nden gelir).
- * Diğer eski değerler (4H, Daily, 1H …) formda görünmez, kayıtta olduğu gibi korunur.
+ * Düzenleme formu (ve "son kurulumu kopyala"): eski işlemde POI Timeframe "SMT Sweep" ise kayıtta eski alan kalkar,
+ * yerini SMT Sweep alır: Seviye zaten SMT Sweep değilse Confirmations'ta SMT Sweep seçili gelir (seçim kaldırılırsa
+ * bölge İşlem Tipi'nden gelir). Diğer eski değerler (4H, Daily, 1H …) formda görünmez, kayıtta olduğu gibi korunur.
  */
 export function formSetupFromTrade(
-  t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe'> | null | undefined,
+  t: Pick<Trade, 'confirmationTags' | 'premiumDiscount' | 'poiTimeframe' | 'level'> | null | undefined,
 ): { confirmations: string[]; keptPoiTimeframe?: string } {
   if (!t) return { confirmations: [] };
   const confirmations = tradeConfirmations(t);
   const stored = typeof t.poiTimeframe === 'string' ? t.poiTimeframe.trim() : '';
   if (stored && poiZone(stored) === 'SMT Sweep') {
-    return { confirmations: hasSmtSweepTag(t) ? confirmations : [...confirmations, SMT_SWEEP_TAG] };
+    return { confirmations: hasSmtSweepTag(t) || isSmtSweepLevel(t) ? confirmations : [...confirmations, SMT_SWEEP_TAG] };
   }
   return { confirmations, keptPoiTimeframe: stored || undefined };
 }

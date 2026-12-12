@@ -46,10 +46,17 @@ export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / O
 export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /**
- * Seviye: işlemin dayandığı seviye (tek seçim): reversal'da alınan likidite, continuation'da akışı başlatan FVG olabilir.
- * Target seçenekleri de bu listedir (FVG: yakında likidite yokken fiyatın sürüldüğü HTF FVG). Tanımlamalar'dan değiştirilir.
+ * Seviye (tek seçim): Asia'nın ötesindeki referans. Yolda PDH/PWH/PMH ya da CRT ucu alındıysa o seviye; alınmadıysa
+ * FVG (yalnızca gap; continuation'da Asia içindeki 1H FVG de FVG); fiyat Asia high/low'un kendisinde gap'siz, SMT ile
+ * döndüyse SMT Sweep. Asia H/L seviye değildir: her reversal'ın ön koşulu (süpürülen taraf yönden türetilir).
+ * Target'ın ayrı listesi var (Aralık 2026'ya kadar iki alan bu listeyi paylaşıyordu). Tanımlamalar'dan değiştirilir.
  */
-export const DEFAULT_LEVELS = ["Asia H/L", "PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG"];
+export const DEFAULT_LEVELS = ["PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG", "SMT Sweep"];
+/**
+ * Target (tek seçim): hedeflenen likidite, hedef sırasıyla: Asia high/low, CRT ucu, PDH/PWH/PMH, LRLR; yakında
+ * likidite yoksa HTF FVG. Tanımlamalar'dan değiştirilir.
+ */
+export const DEFAULT_TARGETS = ["Asia H/L", "CRT", "PDH/PDL", "PWH/PWL", "PMH/PML", "LRLR", "FVG"];
 
 /**
  * Girdi değerlerinin yeni adları (Aralık 2026): girdiler İngilizce; CRT mumları tek "CRT".
@@ -66,10 +73,10 @@ export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string
 /** Büyük harfe çevrilmeyen değer (şu an yok: tüm girdiler büyük harf). Eski kayıt uyumu için tutulur. */
 export const keepCase = (_v?: string | null): boolean => false;
 
-/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
+/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir (Target'ın başlığı kendi sekmesinde). */
 export const FORM_LABEL_KEYS = [
   "basicInfoCard", "financialCard", "setupCard", "notesCard", "direction", "tradeDate",
-  "rr", "chartLink", "sweepTime", "target",
+  "rr", "chartLink", "sweepTime",
 ] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {

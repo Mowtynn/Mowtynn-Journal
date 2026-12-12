@@ -9,6 +9,7 @@ import {
   DEFAULT_DEFINITION_TITLES,
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_LEVELS,
+  DEFAULT_TARGETS,
   getTradeAccountKind,
 } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
@@ -38,7 +39,10 @@ interface AddTradeFormProps {
   assets: string[];
   trendTypes?: string[];
   premiumDiscounts?: string[];
+  /** Seviye seçenekleri (Tanımlamalar > Seviye) */
   levels?: string[];
+  /** Target seçenekleri (Tanımlamalar > Target) */
+  targets?: string[];
   definitionTitles?: DefinitionTitles;
   /** En son kaydedilen işlem: "Son kurulumu kopyala" için */
   lastTrade?: Trade | null;
@@ -68,6 +72,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   trendTypes = DEFAULT_TREND_TYPES,
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
   levels = DEFAULT_LEVELS,
+  targets = DEFAULT_TARGETS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   lastTrade = null,
   registerCloseGuard,
@@ -178,8 +183,9 @@ const AddTradeForm = React.memo(function AddTradeForm({
     // Kurulum akışıyla aynı sıra: İşlem Tipi › Seviye › POI (türetilen bölge · sweep saati) › Target › Confirmations
     if (selectedTrend) trail.push({ text: selectedTrend });
     if (level) trail.push({ text: level });
-    const zone = tradePoiLabel({ trend: selectedTrend, confirmationTags: selectedConfirmations, poiTimeframe: keptPoiTimeframe });
-    const poi = [zone, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
+    const zone = tradePoiLabel({ trend: selectedTrend, level, confirmationTags: selectedConfirmations, poiTimeframe: keptPoiTimeframe });
+    // Seviye SMT Sweep ise bölge de SMT Sweep: iki kez yazılmaz
+    const poi = [zone.toLowerCase() === level.trim().toLowerCase() ? "" : zone, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
     if (poi) trail.push({ text: poi });
     if (target) trail.push({ text: `TP ${target}` });
     // SMT Sweep POI bölümünde görünür; confirmation sayısına ayrıca eklenmez
@@ -494,6 +500,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 levels={levels}
                 level={level}
                 setLevel={setLevel}
+                targets={targets}
                 target={target}
                 setTarget={setTarget}
                 required={requiredFields}

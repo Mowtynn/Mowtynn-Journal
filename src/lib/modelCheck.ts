@@ -7,7 +7,7 @@ import type { Trade } from '../types';
 import { edgeFromR, type EdgeStats } from './asiaAnalytics';
 import { dimensionValue, verdictFor, POI_ZONES, UNSPECIFIED, type SetupVerdict } from './setupScorecard';
 import { tradeConfirmations, byEntryTime } from './tradeModel';
-import { DEFAULT_LEVELS } from '../constants/constants';
+import { DEFAULT_LEVELS, DEFAULT_TARGETS } from '../constants/constants';
 
 /** Kararların verileceği işlem sayısı */
 export const MODEL_CHECK_TARGET = 100;
@@ -64,8 +64,12 @@ function group(
   return { rows, unspecified };
 }
 
-/** İşlemler (kapanmış; R girilmiş) için yedi karar sorusu */
-export function buildModelCheck(input: readonly Trade[], levelOrder: readonly string[] = DEFAULT_LEVELS): ModelQuestion[] {
+/** İşlemler (kapanmış; R girilmiş) için yedi karar sorusu. Satır sırası: Seviye ve Target kendi tanım listelerinin sırası */
+export function buildModelCheck(
+  input: readonly Trade[],
+  levelOrder: readonly string[] = DEFAULT_LEVELS,
+  targetOrder: readonly string[] = DEFAULT_TARGETS,
+): ModelQuestion[] {
   const trades = input.filter((t) => Number.isFinite(Number(t.rr))).slice().sort(byEntryTime);
   const q = (
     id: ModelQuestion['id'],
@@ -77,8 +81,9 @@ export function buildModelCheck(input: readonly Trade[], levelOrder: readonly st
   return [
     // POI bölgesi türetilir: SMT Sweep etiketi → gap'siz; yoksa Reversal → 4H+ gap, Continuation → Asia içi 1H gap
     q('zone', 'POI bölgesi', '4H+ gap, Asia içi 1H continuation ve gap\'siz SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
-    q('level', 'Seviye', 'Hangi likidite seviyesi kazandırıyor?', (t) => dimensionValue(t, 'level'), levelOrder),
-    q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), levelOrder),
+    // Seviye: Asia'nın ötesindeki referans (alınan seviye, yalnızca FVG ya da Asia'da gap'siz SMT Sweep)
+    q('level', 'Seviye', 'Asia\'nın ötesinde hangisi kazandırıyor: alınan seviye, yalnızca FVG ya da SMT Sweep?', (t) => dimensionValue(t, 'level'), levelOrder),
+    q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), targetOrder),
     // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
     q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
     // SMT Sweep seviyeyi SMT ile alır: SMT etiketi ayrıca işaretlenmese de SMT var sayılır

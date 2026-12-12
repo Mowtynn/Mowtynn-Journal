@@ -48,7 +48,7 @@ export interface Breakdowns {
   confirmations: BreakdownRow[];
   /** İşlem Tipi (Continuation / Reversal). Net R'ye göre azalan */
   trendTypes: BreakdownRow[];
-  /** Seviye (alınan likidite). Net R'ye göre azalan */
+  /** Seviye (Asia'nın ötesindeki referans: alınan seviye, yalnızca FVG ya da SMT Sweep). Net R'ye göre azalan */
   levels: BreakdownRow[];
   targets: BreakdownRow[];
 }

@@ -34,7 +34,9 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
   const date = Number.isFinite(trade.createdAt) ? dateFmt.format(nyWallDate(trade.createdAt)) : '—';
   const poi = [trade.sweepTime, trade.session].filter(Boolean).join(' ');
   const meta = [date, poi, trade.trend].filter(Boolean).join(' · ');
-  const zone = tradePoiLabel(trade);
+  // Seviye SMT Sweep ise bölge de SMT Sweep: bir kez yazılır
+  const zoneRaw = tradePoiLabel(trade);
+  const zone = trade.level && zoneRaw.toLowerCase() === trade.level.trim().toLowerCase() ? '' : zoneRaw;
   const long = trade.type === 'LONG';
 
   return (

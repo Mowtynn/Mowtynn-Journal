@@ -352,7 +352,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
       {(breakdowns.trendTypes.length > 0 || breakdowns.levels.length > 0) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80">
           <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
-          <RankingPanel icon={<ListChecks size={12} />} title="Seviye" desc="Alınan likidite seviyesi başına net R." rows={breakdowns.levels} />
+          <RankingPanel icon={<ListChecks size={12} />} title="Seviye" desc="Asia ötesindeki seviye başına net R (alınan seviye, yalnızca FVG ya da SMT Sweep)." rows={breakdowns.levels} />
         </div>
       )}
       {/* Target (hedef likidite) ve Confirmations: Target verisi varsa yan yana, yoksa Confirmations tam genişlik */}

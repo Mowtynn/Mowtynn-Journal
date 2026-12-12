@@ -47,17 +47,23 @@ export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: 
 }
 
 /**
- * Seviye (alınan likidite) üstte, POI bölgesi (türetilir: 4H+ / 1H / SMT Sweep) altında düz mavi metin.
- * Her zaman iki satır: satır yükseklikleri eşit kalır
+ * Seviye üstte, POI bölgesi (türetilir: 4H+ / 1H / SMT Sweep) altında düz mavi metin.
+ * Her zaman iki satır: satır yükseklikleri eşit kalır. Seviye SMT Sweep ise bölge de SMT Sweep: alt satır boş kalır.
  */
 export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
-  const v = (value || "").trim();
   const l = (level || "").trim();
+  const raw = (value || "").trim();
+  const same = !!l && raw.toLowerCase() === l.toLowerCase();
+  const v = same ? "" : raw;
   if (!v && !l) return <span className="text-zinc-600">—</span>;
   return (
     <span lang="en" className="inline-flex flex-col items-center leading-tight font-sans">
       <span className={`text-xs font-bold tracking-wide uppercase whitespace-nowrap ${l ? "text-zinc-200" : "text-zinc-600"}`}>{l || "—"}</span>
-      <span className={`text-label font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} whitespace-nowrap ${v ? "text-blue-300" : "text-zinc-600"}`}>{v || "—"}</span>
+      {same ? (
+        <span aria-hidden className="text-label invisible">—</span>
+      ) : (
+        <span className={`text-label font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} whitespace-nowrap ${v ? "text-blue-300" : "text-zinc-600"}`}>{v || "—"}</span>
+      )}
     </span>
   );
 }

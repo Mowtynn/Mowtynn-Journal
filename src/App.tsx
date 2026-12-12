@@ -97,6 +97,7 @@ export default function App() {
     poiTimeframes,
     premiumDiscounts,
     levels,
+    targets,
     definitionTitles,
     payouts,
     persistSessions,
@@ -105,6 +106,7 @@ export default function App() {
     persistPoiTimeframes,
     persistPremiumDiscounts,
     persistLevels,
+    persistTargets,
     persistDefinitionTitles,
     persistPayouts,
     setPayouts,
@@ -901,13 +903,9 @@ export default function App() {
           case "sessions": return same(t.session) ? { session: to } : null;
           case "trendTypes": return same(t.trend) ? { trend: to } : null;
           case "poiTimeframes": return same(t.poiTimeframe) ? { poiTimeframe: to } : null;
-          case "levels": {
-            // Seviye listesi Target seçeneklerini de besler: iki alan birlikte yeniden adlandırılır
-            const p: Partial<Trade> = {};
-            if (same(t.level)) p.level = to;
-            if (same(t.target)) p.target = to;
-            return Object.keys(p).length ? p : null;
-          }
+          // Seviye ve Target ayrı listeler: her biri yalnızca kendi alanını yeniden adlandırır
+          case "levels": return same(t.level) ? { level: to } : null;
+          case "targets": return same(t.target) ? { target: to } : null;
           case "premiumDiscounts": return hasInArr(tradeConfirmations(t)) ? { confirmationTags: mapArr(tradeConfirmations(t)), premiumDiscount: undefined } : null;
           default: return null;
         }
@@ -1351,6 +1349,7 @@ export default function App() {
     premiumDiscounts,
     poiTimeframes,
     levels,
+    targets,
     definitionTitles,
     payouts,
   }), [
@@ -1360,6 +1359,7 @@ export default function App() {
     premiumDiscounts,
     poiTimeframes,
     levels,
+    targets,
     definitionTitles,
     payouts,
   ]);
@@ -1605,6 +1605,7 @@ export default function App() {
           premiumDiscounts={premiumDiscounts}
           poiTimeframes={poiTimeframes}
           levels={levels}
+          targets={targets}
           definitionTitles={definitionTitles}
           persistSessions={persistSessions}
           persistAssets={persistAssets}
@@ -1612,6 +1613,7 @@ export default function App() {
           persistPremiumDiscounts={persistPremiumDiscounts}
           persistPoiTimeframes={persistPoiTimeframes}
           persistLevels={persistLevels}
+          persistTargets={persistTargets}
           onRenameDefinition={handleRenameDefinition}
           persistDefinitionTitles={persistDefinitionTitles}
         />
@@ -1647,6 +1649,7 @@ export default function App() {
                     trendTypes={trendTypes}
                     premiumDiscounts={premiumDiscounts}
                     levels={levels}
+                    targets={targets}
                     definitionTitles={definitionTitles}
                     lastTrade={latestTrade}
                     registerCloseGuard={registerFormCloseGuard}

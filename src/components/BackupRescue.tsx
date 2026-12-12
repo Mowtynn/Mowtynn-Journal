@@ -57,6 +57,7 @@ interface BackupRescueProps {
     premiumDiscounts?: string[];
     poiTimeframes?: string[];
     levels?: string[];
+    targets?: string[];
     definitionTitles?: DefinitionTitles;
     payouts?: Payout[];
   };

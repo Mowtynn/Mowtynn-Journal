@@ -6,6 +6,8 @@
  *    Gap Yok / No Gap → SMT Sweep, 2. Giriş → 2nd Entry, CRT 01:00 / CRT 05:00 → CRT (VALUE_RENAMES).
  * 3. POI Timeframe formdan kalktı (bölge türetilir): gap'siz seviye işlemi artık Confirmations'taki "SMT Sweep" etiketi;
  *    FVG IN FVG Confirmations listesinden çıkar (eski işlemlerdeki etiketler kalır).
+ * 4. Seviye ile Target ayrı listeler (splitSharedLevels): Seviye'den Asia H/L çıkar, SMT Sweep eklenir; Target listesi
+ *    ortak listeden doğar. Bayraksız, durum tabanlı: kayıtta (cihaz / bulut belgesi) Target listesi yoksa uygulanır.
  * Kullanıcının kendi eklediği değerler korunur. Eski işlemlerdeki değerler okunurken yeni ada çevrilir (tradeModel).
  */
 import {
@@ -14,6 +16,7 @@ import {
   LEGACY_POI_TIMEFRAMES,
   LEGACY_PREMIUM_DISCOUNTS,
   VALUE_RENAMES,
+  renameValue,
 } from '../constants/constants';
 
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
@@ -100,3 +103,45 @@ export function pendingListMigration(cloud: boolean): { withDefaults: boolean; w
   const v5 = takeFlag(cloud ? SMT_SWEEP_LIST_CLOUD_FLAG : SMT_SWEEP_LIST_FLAG);
   return v1 || v2 || v5 ? { withDefaults: v1, withRenames: v2, withTagUpdates: v5 } : null;
 }
+
+/* ---------------- 4. adım: Seviye / Target ayrımı ---------------- */
+
+const ASIA = 'Asia H/L';
+const SMT_SWEEP = 'SMT Sweep';
+const LRLR = 'LRLR';
+
+/** Ortak listedeki değerler eski adlardan arındırılmış ve tekrarsız (CRT 01:00 → CRT) */
+function cleanShared(shared: readonly unknown[]): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  shared.forEach((raw) => {
+    if (typeof raw !== 'string') return;
+    const v = renameValue('level', raw.trim());
+    const k = key(v);
+    if (!k || seen.has(k)) return;
+    seen.add(k);
+    out.push(v);
+  });
+  return out;
+}
+
+/**
+ * Seviye ve Target eskiden tek listeyi paylaşıyordu. Ayrılırken:
+ * - Seviye: Asia H/L çıkar (seviye değil, reversal'ın ön koşulu), Asia'da gap'siz SMT işlemi için SMT Sweep eklenir.
+ * - Target: ortak liste olduğu gibi (Asia H/L ilk hedef; yoksa başa eklenir), SMT Sweep çıkar, LRLR eklenir (FVG'den önce).
+ * Kullanıcının sırası ve kendi eklediği değerler korunur.
+ */
+export function splitSharedLevels(shared: readonly unknown[]): { levels: string[]; targets: string[] } {
+  const base = cleanShared(shared);
+  const levels = base.filter((v) => key(v) !== key(ASIA));
+  if (!levels.some((v) => key(v) === key(SMT_SWEEP))) levels.push(SMT_SWEEP);
+  const targets = base.filter((v) => key(v) !== key(SMT_SWEEP));
+  if (!targets.some((v) => key(v) === key(ASIA))) targets.unshift(ASIA);
+  if (!targets.some((v) => key(v) === key(LRLR))) {
+    const fvg = targets.findIndex((v) => key(v) === 'fvg');
+    if (fvg >= 0) targets.splice(fvg, 0, LRLR);
+    else targets.push(LRLR);
+  }
+  return { levels, targets };
+}
+

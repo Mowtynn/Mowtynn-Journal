@@ -29,7 +29,7 @@ test('POI bölgesi gruplaması', () => {
 test('Model Kontrolü: sorular, sıralama, boş alanlar ve etiket varsayımları', () => {
   const trades = [
     tr({ poiTimeframe: '4H', level: 'PDH/PDL', rr: 2 }),
-    tr({ poiTimeframe: 'Daily', level: 'Asia H/L', rr: -1, status: 'LOSS', confirmationTags: ['cTrend'] }),
+    tr({ poiTimeframe: 'Daily', level: 'FVG', rr: -1, status: 'LOSS', confirmationTags: ['cTrend'] }),
     tr({ poiTimeframe: 'SMT Sweep', level: 'PDH/PDL', rr: 3, confirmationTags: ['SMT'] }),
     tr({ poiTimeframe: '1H', rr: -1, status: 'LOSS' }),
     tr({ poiTimeframe: '1H', rr: 2, confirmationTags: ['FVG IN FVG'] }), // etiket artık bölgeyi değiştirmez
@@ -38,7 +38,8 @@ test('Model Kontrolü: sorular, sıralama, boş alanlar ve etiket varsayımları
   const zone = qs.find((q) => q.id === 'zone')!;
   assert.deepEqual(zone.rows.map((r) => [r.label, r.edge.n]), [['4H+', 2], ['1H', 2], ['SMT Sweep', 1]]);
   const level = qs.find((q) => q.id === 'level')!;
-  assert.deepEqual(level.rows.map((r) => r.label), ['Asia H/L', 'PDH/PDL']);
+  // Seviye listesinin sırasıyla (PDH/PDL … FVG, SMT Sweep)
+  assert.deepEqual(level.rows.map((r) => r.label), ['PDH/PDL', 'FVG']);
   assert.equal(level.unspecified, 2);
   const bias = qs.find((q) => q.id === 'bias')!;
   assert.deepEqual(bias.rows.map((r) => [r.label, r.edge.n]), [['Bias yönünde', 4], ['cTrend', 1]]);

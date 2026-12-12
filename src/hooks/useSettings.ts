@@ -1,5 +1,5 @@
 /**
- * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, Seviye, Confirmations; eski POI Timeframe yedek uyumu için), form başlıkları,
+ * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, Seviye, Target, Confirmations; eski POI Timeframe yedek uyumu için), form başlıkları,
  * zorunlu alanlar, payout'lar ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
  * belgesinde (settings/{uid}) tutulur; belge canlı dinlenir, diğer sekmedeki değişiklikler de eşitlenir.
  *
@@ -17,6 +17,7 @@ import {
   DEFAULT_POI_TIMEFRAMES,
   DEFAULT_PREMIUM_DISCOUNTS,
   DEFAULT_SESSIONS,
+  DEFAULT_TARGETS,
   DEFAULT_TREND_TYPES,
   sanitizeDefinitionTitles,
   titleCaseList,
@@ -35,7 +36,7 @@ import {
   type ImportedSettings,
 } from '../lib/appStorage';
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
-import { migrateStrategyList, pendingListMigration, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
+import { migrateStrategyList, pendingListMigration, splitSharedLevels, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
 
 type Lists = Record<DefinitionListName, string[]>;
@@ -47,6 +48,7 @@ const LIST_DEFAULTS: Lists = {
   poiTimeframes: DEFAULT_POI_TIMEFRAMES,
   premiumDiscounts: DEFAULT_PREMIUM_DISCOUNTS,
   levels: DEFAULT_LEVELS,
+  targets: DEFAULT_TARGETS,
 };
 
 // Pariteler tek biçimde (EUR/USD → EURUSD); diğer listelerde her kelimenin ilk harfi büyük (Asia Range, Entry Model).
@@ -160,6 +162,7 @@ export function useSettings(user: User | null) {
       persistPoiTimeframes: make('poiTimeframes'),
       persistPremiumDiscounts: make('premiumDiscounts'),
       persistLevels: make('levels'),
+      persistTargets: make('targets'),
     };
   }, [persistList]);
 
@@ -173,6 +176,15 @@ export function useSettings(user: User | null) {
       const next = migrateStrategyList(n, listsRef.current[n], pending.withDefaults, pending.withRenames, pending.withTagUpdates);
       if (next) persistList(n, next, false);
     });
+  }, [persistList]);
+
+  // Seviye / Target ayrımı (cihaz): kayıtlı ortak Seviye listesi var, Target listesi yoksa bir kez ikiye ayrılır.
+  // Hiç kayıt yoksa (yeni cihaz) varsayılanlar zaten ayrı. Bulut belgesi aşağıdaki dinleyicide aynı kuralla ayrılır.
+  useEffect(() => {
+    if (readStoredArray(DEFINITION_LIST_KEYS.targets) || !readStoredArray(DEFINITION_LIST_KEYS.levels)) return;
+    const split = splitSharedLevels(listsRef.current.levels);
+    persistList('targets', split.targets, false);
+    persistList('levels', split.levels, false);
   }, [persistList]);
 
   // Eski yazımlı (EUR/USD) parite listesi bir kez tek biçimle kayda (ve oturum açıksa buluta) yazılır
@@ -190,7 +202,7 @@ export function useSettings(user: User | null) {
   }, [persistList, user]);
 
   /**
-   * İşlemde kullanılan yeni parite / session / işlem tipi / seviye tanım listelerine eklenir
+   * İşlemde kullanılan yeni parite / session / işlem tipi / seviye / target tanım listelerine eklenir
    * (Confirmations listesi yalnızca Tanımlamalar'dan yönetilir; POI Timeframe formdan kalktı). Değişen listeler tek bulut yazımıyla gider.
    */
   const learnFromTrade = useCallback(
@@ -207,7 +219,7 @@ export function useSettings(user: User | null) {
       add('sessions', t.session);
       add('trendTypes', t.trend);
       add('levels', t.level);
-      add('levels', t.target);
+      add('targets', t.target);
       const u = userRef.current;
       if (u && Object.keys(patch).length) {
         saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');
@@ -346,11 +358,20 @@ export function useSettings(user: User | null) {
     return onSnapshot(
       settingsDoc(uid),
       (snap) => {
+        const raw: Record<string, any> | undefined = snap.exists() ? snap.data() : undefined;
+        // Seviye / Target ayrımı (bulut): belgede ortak Seviye listesi var, Target listesi yoksa ikiye ayrılır ve
+        // (sunucu görüntüsünde) geri yazılır. Önbellekten gelen görüntüde yalnızca ekrana ayrılmış hali uygulanır.
+        let cloudDoc = raw;
+        if (raw && Array.isArray(raw.levels) && !Array.isArray(raw.targets)) {
+          const split = splitSharedLevels(raw.levels);
+          cloudDoc = { ...raw, ...split };
+          if (!snap.metadata.fromCache) saveSettings(uid, split, 'Seviye / Target listelerini ayırma');
+        }
         // İlk SUNUCU okumasında bulutta hiç olmayan ayarlar (misafirken ya da çevrimdışıyken yapılmış tanım listeleri,
         // payout'lar) buluta tamamlanır; böylece diğer cihazlar da görür.
         if (!initialSyncDone && !snap.metadata.fromCache) {
           initialSyncDone = true;
-          const cloud: Record<string, unknown> = snap.exists() ? snap.data() : {};
+          const cloud: Record<string, unknown> = cloudDoc ?? {};
           const missing: Record<string, unknown> = {};
           SETTINGS_LIST_KEYS.forEach(([field, key]) => {
             if (Array.isArray(cloud[field])) return;
@@ -371,8 +392,8 @@ export function useSettings(user: User | null) {
             saveSettings(uid, missing, 'yerel ayarları buluta aktarma', 'Bazı yerel ayarlar buluta aktarılamadı; cihazda tutuluyor.');
           }
         }
-        if (!snap.exists()) return;
-        const data = snap.data();
+        if (!cloudDoc) return;
+        const data = cloudDoc;
         // Model güncellemesi: buluttaki Confirmations / Seviye listeleri bu cihazda bir kez yenilenir ve geri yazılır
         const migrateCloud = pendingListMigration(true);
         // Kendi yazdığımız değişikliklerin yankısı aynı değeri getirir; aynıysa yeniden yazılmaz
