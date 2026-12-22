@@ -183,7 +183,8 @@ export function RollingExpectancyPanel({ trades }: { trades: Trade[] }) {
           {hover === null ? 'Şu an' : `#${cur.index} · ${SHORT_DATE.format(new Date(cur.createdAt))}`}
           {' · '}son {Math.min(cur.index, win)}:{' '}
           <span className={`text-sm font-bold ${rTone(cur.value)}`}>{formatR(cur.value)}</span>
-          {cur.partial && <span className="ml-1">(pencere dolmadı)</span>}
+          {/* Telefonda yer yok: "son 12" zaten pencerenin dolmadığını gösterir */}
+          {cur.partial && <span className="ml-1 max-sm:hidden">(pencere dolmadı)</span>}
         </span>
         <span className="shrink-0">
           Genel <span className={`font-bold ${rTone(overall)}`}>{formatR(overall)}</span> · {points.length} işlem
