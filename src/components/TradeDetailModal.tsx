@@ -13,6 +13,7 @@ import { Trade, DefinitionTitles } from "../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, keepCase } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
+import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
 import {
   X, Edit3, Trash2, Calendar, Clock, Maximize2,
   Compass, Flag, TrendingUp, Globe, Timer, Scale, ArrowUpRight, ArrowDownRight,
@@ -56,14 +57,9 @@ const DenseCtx = React.createContext(0);
 /** Notlar kartının metin dışındaki yüksekliği: başlık satırı + aradaki boşluk + iç boşluk + çerçeve */
 const notesCardChrome = (dense = 0) => (dense ? 66 : 82);
 
-/**
- * Başvuru oranı (TradingView ≈ 1.73, OpenMarket ≈ 1.98). Pencerenin GENİŞLİĞİ ve ÜST KENARI yalnızca ekrandan ve bu orandan
- * çıkar, işlemden işleme değişmez: oklarla gezerken başlık ve oklar imlecin altından kaymaz. Grafik kutusu yine görselin
- * kendi oranındadır (etrafında boşluk kalmaz); oran farkı yalnızca pencerenin alt kenarını oynatır.
- */
-const CHART_ASPECT = 1.73;
-/** Görselin gerçek oranı (en/boy) — grafik kutusu görsele tam oturur, üst/alt boşluk kalmaz. Aynı görsel yeniden açılınca pencere zıplamasın diye saklanır. */
-const ASPECT_CACHE = new Map<string, number>();
+/** Sol sütunun en dolu hali (aynı gün kartı, eski kayıtların alanları, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
+const LEFT_FULL = 600;
+/** Çok dar ya da çok geniş görselde kutu bu oranda kalır (görsel içine sığar, kırpılmaz) */
 const clampAspect = (a: number) => Math.min(2.6, Math.max(1.2, a));
 
 const TradeDetailModal = React.memo(function TradeDetailModal({ 
@@ -128,6 +124,13 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const goNext = React.useCallback(() => { if (nextTrade && onNavigate) { navDirRef.current = 1; onNavigate(nextTrade); } }, [nextTrade, onNavigate]);
 
   const [imgAspect, setImgAspect] = useState<number | null>(null);
+  // Pencerenin çerçevesi listedeki grafiklerin ortanca oranına göre, yalnızca açılışta seçilir: gezerken değişmez
+  const wasOpen = useRef(false);
+  const frameRatio = useRef(DEFAULT_CHART_RATIO);
+  if (!!trade !== wasOpen.current) {
+    wasOpen.current = !!trade;
+    if (trade) frameRatio.current = frameRatioOf((navList?.length ? navList : [trade]).map((t) => t.screenshot));
+  }
   // Görseli gösterilen link: geç gelen kurtarma sonucu başka işleme geçildiyse uygulanmaz
   const shotRef = useRef('');
   React.useEffect(() => {
@@ -135,7 +138,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     setNoCors(false);
     const screenshot = trade?.screenshot || (!trade ? displayedTrade?.screenshot : undefined);
     shotRef.current = screenshot || '';
-    setImgAspect(screenshot ? ASPECT_CACHE.get(screenshot) ?? null : null);
+    const known = chartRatio(screenshot);
+    setImgAspect(known === null ? null : clampAspect(known));
     if (!screenshot) {
       setResolvedImageUrl(null);
       setIsImageLoading(false);
@@ -168,8 +172,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
   /**
    * Masaüstü (≥1024px) boyutlandırma.
-   * - Genişlik ve üst kenar her işlemde aynı (yalnızca ekrana bağlı): işlemler arasında gezerken pencere zıplamaz.
-   * - Grafik kutusu tam olarak görselin oranında (üst / alt / yan boşluk yok).
+   * - Genişlik ve üst kenar her işlemde aynı (ekrana ve başvuru oranına bağlı): gezerken pencere zıplamaz, oklar yerinde kalır.
+   * - Grafik kutusu tam olarak görselin oranında (kutunun içinde boşluk yok); oran farkı yalnızca alt kenarı oynatır.
    * - Yükseklik: grafik ya da sol sütun, hangisi uzunsa. Sol sütunun doğal yüksekliği çocukların toplamıdır
    *   (notlar en küçük boyutuyla sayılır).
    */
@@ -257,33 +261,35 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       leftNeed += m + (k.dataset.notes ? notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) : k.offsetHeight);
     });
     const BORDER = 2;
-    // Sol sütun pencereye sığmıyorsa bir kademe sıklaştır ve yeniden ölç (en çok 3 kademe)
-    if (dense < 3 && headerH + leftNeed + BORDER > maxH + 0.5) {
+    const padX = 40;
+    const fixedR = BORDER + 34 + 40; // grafik kutusunun kenarı + "Grafik" başlığı + panelin iç boşluğu
+    const frame = chartFrame({
+      ratio: frameRatio.current,
+      maxW: maxW - leftW - padX - BORDER * 2,
+      maxH: maxH - headerH - fixedR - BORDER,
+      chrome: headerH + fixedR + BORDER,
+      room: maxH,
+      tallest: headerH + LEFT_FULL + BORDER,
+    });
+    // Sol sütun pencereye sığmıyorsa bir kademe sıklaştır ve yeniden ölç (en çok 3 kademe). İlk kademe üst kenarı korumak için
+    if (dense < 3 && headerH + leftNeed + BORDER > maxH - (dense === 0 ? frame.top : 0) + 0.5) {
       setDense(dense + 1);
       return;
     }
-    const padX = 40;
-    const fixedR = BORDER + 34 + 40; // grafik kutusunun kenarı + "Grafik" başlığı + panelin iç boşluğu
-    const chartHMax = maxH - headerH - fixedR - BORDER;
-    // Çerçeve: genişlik ve üst kenar yalnızca ekrana bağlı (başvuru oranındaki grafik)
-    const frameCw = Math.floor(Math.min(maxW - leftW - padX - BORDER * 2, chartHMax * CHART_ASPECT));
-    if (frameCw < 200) {
+    if (frame.w < 200) {
       setFit({ h: Math.min(maxH, headerH + leftNeed + BORDER) });
       return;
     }
-    const w = leftW + frameCw + BORDER + padX + BORDER;
-    const frameH = Math.min(maxH, headerH + Math.floor(frameCw / CHART_ASPECT) + fixedR + BORDER);
+    const w = leftW + frame.w + BORDER + padX + BORDER;
     // Grafik kutusu görselin kendi oranında: etrafında boşluk kalmaz (görsel yoksa ya da açılmadıysa kutu çerçeveyi doldurur)
-    const a = hasChart ? imgAspect ?? CHART_ASPECT : CHART_ASPECT;
-    const cw = Math.floor(Math.min(frameCw, chartHMax * a));
-    const ch = Math.floor(cw / a);
+    const { w: cw, h: ch } = fitChart(frame, hasChart ? imgAspect ?? frameRatio.current : frameRatio.current);
     // Sol sütun grafikten uzunsa en çok iki kademe sıklaşır (grafiğin altında boşluk kalmasın)
     if (dense < 2 && leftNeed > ch + fixedR + 24) {
       setDense(dense + 1);
       return;
     }
     const h = Math.min(maxH, headerH + Math.max(leftNeed, ch + fixedR) + BORDER);
-    const top = Math.max(0, Math.min(Math.round((maxH - frameH) / 2), maxH - h));
+    const top = Math.max(0, Math.min(frame.top, maxH - h));
     setFit(hasChart ? { w, h, top, leftW, cw, ch } : { w, h, top, leftW });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrade?.id, hasChart, viewport.w, viewport.h, isExporting, measureTick, imgAspect, dense]);
@@ -715,7 +721,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`max-lg:order-2 max-lg:mb-3 max-lg:p-0 w-full lg:w-[60%] min-w-0 lg:bg-zinc-950 flex flex-col p-5 space-y-4 shrink-0 lg:shrink lg:min-h-0 ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
                   
                   {/* Technical Chart — masaüstünde sağ sütunun tüm yüksekliğini kaplar */}
-                  <section className={`flex flex-col ${isExporting || fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
+                  <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${isExporting || fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
                     <div className="flex justify-between items-center mb-2">
                       <h4 className="heading-2">
                         <ImageIcon size={12}/> GRAFİK
@@ -727,7 +733,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       )}
                     </div>
                     
-                    <div style={fit?.cw && fit.ch ? { width: fit.cw + 2, height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? CHART_ASPECT) } : undefined} className={`bg-zinc-900/40 border border-zinc-800/60 rounded-xl overflow-hidden relative group w-full flex items-center justify-center p-2 ${
+                    <div style={fit?.cw && fit.ch ? { height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className={`bg-zinc-900/40 border border-zinc-800/60 rounded-xl overflow-hidden relative group w-full flex items-center justify-center p-2 ${
                       isExporting 
                         ? 'h-auto max-h-none' 
                         : currentTrade.screenshot 
@@ -774,7 +780,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                               const im = e.currentTarget;
                               if (im.naturalWidth > 0 && im.naturalHeight > 0) {
                                 const a = clampAspect(im.naturalWidth / im.naturalHeight);
-                                if (currentTrade?.screenshot) ASPECT_CACHE.set(currentTrade.screenshot, a);
+                                rememberChartRatio(currentTrade?.screenshot, im.naturalWidth, im.naturalHeight);
                                 setImgAspect((prev) => (prev && Math.abs(prev - a) < 0.01 ? prev : a));
                               }
                             }}

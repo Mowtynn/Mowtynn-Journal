@@ -1,6 +1,7 @@
 import { isImageRef, loadImage } from './imageStore';
 import { authFetch } from './api';
 import { normalizeChartLink, isChartShareLink, isHttpLink, isTradingViewShare, isOpenMarketShare, tvSnapshotUrl } from './chartUrls';
+import { rememberChartRatio } from './chartRatio';
 
 export { normalizeChartLink, isChartShareLink, isHttpLink };
 
@@ -160,6 +161,7 @@ export function prefetchChart(link?: string | null) {
       if (co) img.crossOrigin = co;
       img.referrerPolicy = 'no-referrer';
       img.decoding = 'async';
+      img.onload = () => rememberChartRatio(url, img.naturalWidth, img.naturalHeight);
       img.src = src;
       preloaded.set(src, img);
       if (preloaded.size > PRELOAD_MAX) preloaded.delete(preloaded.keys().next().value as string);

@@ -135,6 +135,9 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   const shownDays = review.days.filter((d) => d.index < 5 || d.n > 0);
   const maxAbs = Math.max(1, ...shownDays.map((d) => Math.abs(d.netR)));
 
+  // İşlemsiz haftada sağ sütun boş kalırdı: sorular bütün genişliği yan yana kullanır
+  const support = t.n > 0 || observations.length > 0;
+
   const card = "bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-3.5";
   const tile = "bg-zinc-950/60 border border-zinc-800/70 rounded-xl px-3 py-2 min-w-0";
 
@@ -180,79 +183,88 @@ export const WeeklyReview = React.memo(function WeeklyReview({
       </div>
 
       <div className="p-3.5 sm:p-4 flex flex-col gap-3">
-        {/* Otomatik özet: işlem sayısına ve günlere tıklayınca o işlemler açılır */}
-        <section className={`${card} shrink-0`}>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            <div className={tile}>
-              <p className="heading-3">Net R</p>
-              <div className="flex items-baseline justify-between gap-2">
-                <p className={`text-lg font-bold tabular-nums leading-tight ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
-                {p.n > 0 && (
-                  <span className={`text-label font-bold tabular-nums whitespace-nowrap ${tone(delta)}`}>
-                    {delta > 0 ? "▲" : delta < 0 ? "▼" : "="} {rnum(Math.abs(delta))}R
-                  </span>
-                )}
-              </div>
-              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> {fmtR(p.netR)}</> : "geçen hafta işlem yok"}</p>
-            </div>
-            <button
-              type="button"
-              disabled={!t.n}
-              onClick={() => openList(`${review.label} · ${t.n} işlem`, review.trades)}
-              aria-label={t.n ? `Haftanın ${t.n} işlemini listele` : "Bu hafta işlem yok"}
-              className={`${tile} text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70 group`}
-            >
-              <p className="heading-3 flex items-center justify-between gap-1">
-                İşlem
-                {t.n > 0 && <ListChecks size={13} className="text-zinc-500 group-hover:text-zinc-300 transition-colors" aria-hidden />}
-              </p>
-              <p className="text-lg font-bold tabular-nums leading-tight text-zinc-100">{t.n}</p>
-              <p className="text-label text-zinc-500 tabular-nums truncate">
-                {t.wins}W · {t.losses}L{t.breakevens ? ` · ${t.breakevens}BE` : ""}
-              </p>
-            </button>
-            <div className={tile}>
-              <p className="heading-3">Kazanma oranı</p>
-              <p className="text-lg font-bold tabular-nums leading-tight text-blue-300">{t.n ? `%${t.winRate.toFixed(0)}` : "—"}</p>
-              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> %{p.winRate.toFixed(0)}</> : "—"}</p>
-            </div>
-            <div className={tile}>
-              <p className="heading-3">Beklenti</p>
-              <p className={`text-lg font-bold tabular-nums leading-tight ${tone(t.expectancy)}`}>{t.n ? fmtR(t.expectancy) : "—"}</p>
-              <p className="text-label text-zinc-500 truncate">işlem başına</p>
-            </div>
-          </div>
-
-          <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
-            {shownDays.map((d) => (
-              <button
-                key={d.key}
-                type="button"
-                disabled={!d.n}
-                onClick={() => openList(`${dayTitle(d.key, d.index)} · ${d.n} işlem`, review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
-                aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} işlem, ${fmtR(d.netR)}. İşlemleri listele` : `${DAY_FULL[d.index]}: işlem yok`}
-                className="rounded-lg border border-zinc-800/70 bg-zinc-950/40 px-2 py-1.5 min-w-0 text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70"
-              >
-                <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-label font-bold text-zinc-400">{DAY_SHORT[d.index]}</span>
-                  <span className="text-label text-zinc-500 tabular-nums">{d.n || ""}</span>
-                </div>
-                {/* Telefonda hücre ~34px: tek ondalık; geniş ekranda diğer ekranlarla aynı iki ondalık */}
-                <p className={`text-xs font-bold tabular-nums whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-500 font-normal"}`}>
-                  {d.n ? <><span className="sm:hidden">{rsigned(d.netR, 1)}</span><span className="hidden sm:inline">{fmtR(d.netR)}</span></> : "—"}
-                </p>
-                <div className="h-1 mt-1 rounded-full bg-zinc-800/80 overflow-hidden" aria-hidden>
-                  {d.n > 0 && (
-                    <div className={`h-full rounded-full ${d.netR >= 0 ? "bg-emerald-500/70" : "bg-rose-500/70"}`} style={{ width: `${Math.max(6, (Math.abs(d.netR) / maxAbs) * 100)}%` }} />
+        {/* Otomatik özet: işlem sayısına ve günlere tıklayınca o işlemler açılır. İşlemsiz haftada boş kutular yerine tek satır */}
+        {t.n === 0 ? (
+          <p className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-2.5 text-xs text-zinc-400">
+            {isFuture ? "Bu hafta henüz başlamadı." : `${weekStart === thisWeek ? "Bu hafta henüz işlem yok" : "Bu hafta işlem yok"}. Yine de haftayı değerlendirebilirsin.`}
+            {p.n > 0 && (
+              <span className="text-zinc-500 tabular-nums"> Önceki hafta {p.n} işlem, <span className={tone(p.netR)}>{fmtR(p.netR)}</span>.</span>
+            )}
+          </p>
+        ) : (
+          <section className={`${card} shrink-0`}>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+              <div className={tile}>
+                <p className="heading-3">Net R</p>
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className={`text-lg font-bold tabular-nums leading-tight ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
+                  {p.n > 0 && (
+                    <span className={`text-label font-bold tabular-nums whitespace-nowrap ${tone(delta)}`}>
+                      {delta > 0 ? "▲" : delta < 0 ? "▼" : "="} {rnum(Math.abs(delta))}R
+                    </span>
                   )}
                 </div>
+                <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> {fmtR(p.netR)}</> : "geçen hafta işlem yok"}</p>
+              </div>
+              <button
+                type="button"
+                disabled={!t.n}
+                onClick={() => openList(`${review.label} · ${t.n} işlem`, review.trades)}
+                aria-label={t.n ? `Haftanın ${t.n} işlemini listele` : "Bu hafta işlem yok"}
+                className={`${tile} text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70 group`}
+              >
+                <p className="heading-3 flex items-center justify-between gap-1">
+                  İşlem
+                  {t.n > 0 && <ListChecks size={13} className="text-zinc-500 group-hover:text-zinc-300 transition-colors" aria-hidden />}
+                </p>
+                <p className="text-lg font-bold tabular-nums leading-tight text-zinc-100">{t.n}</p>
+                <p className="text-label text-zinc-500 tabular-nums truncate">
+                  {t.wins}W · {t.losses}L{t.breakevens ? ` · ${t.breakevens}BE` : ""}
+                </p>
               </button>
-            ))}
-          </div>
-        </section>
+              <div className={tile}>
+                <p className="heading-3">Kazanma oranı</p>
+                <p className="text-lg font-bold tabular-nums leading-tight text-blue-300">{t.n ? `%${t.winRate.toFixed(0)}` : "—"}</p>
+                <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> %{p.winRate.toFixed(0)}</> : `${t.wins} / ${t.n} işlem`}</p>
+              </div>
+              <div className={tile}>
+                <p className="heading-3">Beklenti</p>
+                <p className={`text-lg font-bold tabular-nums leading-tight ${tone(t.expectancy)}`}>{t.n ? fmtR(t.expectancy) : "—"}</p>
+                <p className="text-label text-zinc-500 truncate">işlem başına</p>
+              </div>
+            </div>
+
+            <div className="mt-2 grid gap-1.5" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
+              {shownDays.map((d) => (
+                <button
+                  key={d.key}
+                  type="button"
+                  disabled={!d.n}
+                  onClick={() => openList(`${dayTitle(d.key, d.index)} · ${d.n} işlem`, review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
+                  aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} işlem, ${fmtR(d.netR)}. İşlemleri listele` : `${DAY_FULL[d.index]}: işlem yok`}
+                  className="rounded-lg border border-zinc-800/70 bg-zinc-950/40 px-2 py-1.5 min-w-0 text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70"
+                >
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-label font-bold text-zinc-400">{DAY_SHORT[d.index]}</span>
+                    <span className="text-label text-zinc-500 tabular-nums">{d.n || ""}</span>
+                  </div>
+                  {/* Telefonda hücre ~34px: tek ondalık; geniş ekranda diğer ekranlarla aynı iki ondalık */}
+                  <p className={`text-xs font-bold tabular-nums whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-500 font-normal"}`}>
+                    {d.n ? <><span className="sm:hidden">{rsigned(d.netR, 1)}</span><span className="hidden sm:inline">{fmtR(d.netR)}</span></> : "—"}
+                  </p>
+                  <div className="h-1 mt-1 rounded-full bg-zinc-800/80 overflow-hidden" aria-hidden>
+                    {d.n > 0 && (
+                      <div className={`h-full rounded-full ${d.netR >= 0 ? "bg-emerald-500/70" : "bg-rose-500/70"}`} style={{ width: `${Math.max(6, (Math.abs(d.netR) / maxAbs) * 100)}%` }} />
+                    )}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Solda sorular, sağda destek kartları. Gözlemler cevap yazmaya yardım eder: telefonda soruların üstünde durur */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 lg:grid-rows-[auto_1fr] gap-3 items-start">
+        <div className={`grid grid-cols-1 gap-3 items-start ${support ? "lg:grid-cols-5 lg:grid-rows-[auto_1fr]" : ""}`}>
           {observations.length > 0 && (
             <section className={`${card} lg:col-span-2 lg:col-start-4 lg:row-start-1`}>
               <h4 className="heading-3 mb-1.5">Otomatik gözlemler</h4>
@@ -266,7 +278,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </ul>
             </section>
           )}
-          <section className={`${card} lg:col-span-3 lg:col-start-1 lg:row-start-1 ${observations.length > 0 ? "lg:row-span-2" : ""} flex flex-col gap-3`}>
+          <section className={`${card} ${support ? "lg:col-span-3 lg:col-start-1 lg:row-start-1" : ""} ${observations.length > 0 ? "lg:row-span-2" : ""} flex flex-col gap-3`}>
             {prevFocus && !isFuture && (
               <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-2.5 flex flex-col gap-2">
                 <div className="flex items-start gap-2 min-w-0">
@@ -298,117 +310,113 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                 </div>
               </div>
             )}
-            {QUESTIONS.map((q) => (
-              <label key={q.key} className="flex flex-col gap-1.5">
-                <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-                  <span className="text-label font-bold text-zinc-300 uppercase tracking-wide">{smartUpper(q.label)}</span>
-                  {q.key === "focus" && <span className="text-label text-zinc-500">Gelecek hafta Ana Panel'de görünür</span>}
-                </span>
-                <textarea
-                  value={answers[q.key]}
-                  onChange={(e) => change(q.key, e.target.value)}
-                  onBlur={() => autosave.flush()}
-                  onKeyDown={(e) => {
-                    if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key.toLowerCase() === "s")) {
-                      e.preventDefault();
-                      autosave.flush();
-                    }
-                  }}
-                  placeholder={q.placeholder}
-                  rows={q.key === "focus" ? 2 : 3}
-                  maxLength={5000}
-                  className="w-full min-h-[3rem] bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-2.5 py-2 text-[13px] text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-y leading-relaxed custom-scrollbar"
-                />
-              </label>
-            ))}
+            <div className={support ? "flex flex-col gap-3" : "grid grid-cols-1 lg:grid-cols-3 gap-3"}>
+              {QUESTIONS.map((q) => (
+                <label key={q.key} className="flex flex-col gap-1.5">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
+                    <span className="text-label font-bold text-zinc-300 uppercase tracking-wide">{smartUpper(q.label)}</span>
+                    {q.key === "focus" && <span className={`text-label text-zinc-500 ${support ? "" : "lg:hidden"}`}>Gelecek hafta Ana Panel'de görünür</span>}
+                  </span>
+                  <textarea
+                    value={answers[q.key]}
+                    onChange={(e) => change(q.key, e.target.value)}
+                    onBlur={() => autosave.flush()}
+                    onKeyDown={(e) => {
+                      if ((e.ctrlKey || e.metaKey) && (e.key === "Enter" || e.key.toLowerCase() === "s")) {
+                        e.preventDefault();
+                        autosave.flush();
+                      }
+                    }}
+                    placeholder={q.placeholder}
+                    rows={!support ? 5 : q.key === "focus" ? 2 : 3}
+                    maxLength={5000}
+                    className="w-full min-h-[3rem] bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-2.5 py-2 text-[13px] text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-y leading-relaxed custom-scrollbar"
+                  />
+                </label>
+              ))}
+            </div>
             <div className="flex items-center justify-between gap-2 min-h-5">
               <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle="Yazdıkların kendiliğinden kaydedilir" />
               <span className="text-label text-zinc-500 hidden sm:inline">Ctrl + Enter ile hemen kaydet</span>
             </div>
           </section>
 
-          <div className={`lg:col-span-2 lg:col-start-4 ${observations.length > 0 ? "lg:row-start-2" : "lg:row-start-1"} flex flex-col gap-3`}>
-            {t.n === 0 ? (
-              <div className={`${card} text-center text-xs text-zinc-500 py-6`}>
-                {isFuture ? "Bu hafta henüz başlamadı." : "Bu hafta işlem yok. Yine de haftayı değerlendirebilirsin."}
-              </div>
-            ) : (
-              <>
-                {review.violations.length > 0 ? (
-                  <section className={`${card} flex flex-col gap-2`}>
-                    <h4 className="heading-2">
-                      <ShieldAlert size={12} /> Kurallarım
-                      <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal">Verinden çıkan ALMA kuralları</span>
-                    </h4>
-                    <ul className="flex flex-col gap-1.5">
-                      {review.violations.map((v) => (
-                        <li key={v.id}>
-                          <button
-                            type="button"
-                            onClick={() => openList(`${v.title} · ${v.count} işlem`, review.trades.filter((x) => v.tradeIds.includes(x.id)))}
-                            className="w-full flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/5 hover:bg-rose-500/10 px-3 py-1.5 text-left cursor-pointer transition-colors"
-                          >
-                            <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-200 min-w-0">
-                              <ShieldAlert size={13} className="text-rose-300 shrink-0" />
-                              <span className="truncate">{v.title}</span>
-                            </span>
-                            <span className="text-label font-bold tabular-nums text-zinc-400 shrink-0">
-                              {v.count}× · <span className={tone(v.costR)}>{fmtR(v.costR)}</span>
-                            </span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                ) : review.avoidRules.length > 0 ? (
-                  <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 flex flex-col gap-1">
-                    <span className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
-                      <ShieldCheck size={14} className="shrink-0" /> {review.avoidRules.length} ALMA kuralı var, bu hafta hiçbirine girmedin
-                    </span>
-                    <span className="text-label text-zinc-400 leading-snug">{review.avoidRules.join(" · ")}</span>
-                  </div>
-                ) : (
-                  // Kural yokken tek satır: yer sorulara kalır
-                  <p
-                    className="flex items-center gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs text-zinc-500"
-                    title="Bir kurulum grubu %95 güvenle kaybettirdiğinde verinden otomatik bir ALMA kuralı oluşur."
-                  >
-                    <ShieldCheck size={14} className="shrink-0 text-zinc-500" />
-                    <span>
-                      Verinden çıkan ALMA kuralı henüz yok · {review.priorTrades} işlem incelendi
-                    </span>
-                  </p>
-                )}
-
+          {t.n > 0 && (
+            <div className={`lg:col-span-2 lg:col-start-4 ${observations.length > 0 ? "lg:row-start-2" : "lg:row-start-1"} flex flex-col gap-3`}>
+              {review.violations.length > 0 ? (
                 <section className={`${card} flex flex-col gap-2`}>
                   <h4 className="heading-2">
-                    <Trophy size={12} /> Kurulumlar
-                    <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal text-right">İşlem Tipi · Session</span>
+                    <ShieldAlert size={12} /> Kurallarım
+                    <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal">Verinden çıkan ALMA kuralları</span>
                   </h4>
-                  {[
-                    { label: "En iyi", row: review.best, icon: <Trophy size={13} className="text-emerald-300 shrink-0" />, empty: "Kazandıran kurulum yok" },
-                    { label: "En kötü", row: review.worst, icon: <TrendingDown size={13} className="text-rose-300 shrink-0" />, empty: "Kaybettiren kurulum yok" },
-                  ].map((x) => (
-                    <div key={x.label} className="flex flex-col gap-1 rounded-xl border border-zinc-800/70 bg-zinc-950/40 px-3 py-2.5 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5">
-                          {x.icon}
-                          <span className="text-label font-bold uppercase tracking-wider text-zinc-500">{smartUpper(x.label)}</span>
-                        </span>
-                        {x.row && (
-                          <span className="text-label font-bold tabular-nums shrink-0">
-                            <span className={tone(x.row.netR)}>{fmtR(x.row.netR)}</span>
-                            <span className="text-zinc-500"> · {x.row.n} işlem</span>
+                  <ul className="flex flex-col gap-1.5">
+                    {review.violations.map((v) => (
+                      <li key={v.id}>
+                        <button
+                          type="button"
+                          onClick={() => openList(`${v.title} · ${v.count} işlem`, review.trades.filter((x) => v.tradeIds.includes(x.id)))}
+                          className="w-full flex items-center justify-between gap-2 rounded-xl border border-rose-500/25 bg-rose-500/5 hover:bg-rose-500/10 px-3 py-1.5 text-left cursor-pointer transition-colors"
+                        >
+                          <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-200 min-w-0">
+                            <ShieldAlert size={13} className="text-rose-300 shrink-0" />
+                            <span className="truncate">{v.title}</span>
                           </span>
-                        )}
-                      </div>
-                      <p className={`text-xs font-semibold leading-snug break-words ${x.row ? "text-zinc-200" : "text-zinc-500"}`}>{x.row ? x.row.label : x.empty}</p>
-                    </div>
-                  ))}
+                          <span className="text-label font-bold tabular-nums text-zinc-400 shrink-0">
+                            {v.count}× · <span className={tone(v.costR)}>{fmtR(v.costR)}</span>
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </section>
-              </>
-            )}
-          </div>
+              ) : review.avoidRules.length > 0 ? (
+                <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/5 px-3.5 py-2.5 flex flex-col gap-1">
+                  <span className="flex items-center gap-2 text-xs font-semibold text-emerald-300">
+                    <ShieldCheck size={14} className="shrink-0" /> {review.avoidRules.length} ALMA kuralı var, bu hafta hiçbirine girmedin
+                  </span>
+                  <span className="text-label text-zinc-400 leading-snug">{review.avoidRules.join(" · ")}</span>
+                </div>
+              ) : (
+                // Kural yokken tek satır: yer sorulara kalır
+                <p
+                  className="flex items-center gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs text-zinc-500"
+                  title="Bir kurulum grubu %95 güvenle kaybettirdiğinde verinden otomatik bir ALMA kuralı oluşur."
+                >
+                  <ShieldCheck size={14} className="shrink-0 text-zinc-500" />
+                  <span>
+                    Verinden çıkan ALMA kuralı henüz yok · {review.priorTrades} işlem incelendi
+                  </span>
+                </p>
+              )}
+
+              <section className={`${card} flex flex-col gap-2`}>
+                <h4 className="heading-2">
+                  <Trophy size={12} /> Kurulumlar
+                  <span className="ml-auto text-label font-bold text-zinc-500 normal-case tracking-normal text-right">İşlem Tipi · Session</span>
+                </h4>
+                {[
+                  { label: "En iyi", row: review.best, icon: <Trophy size={13} className="text-emerald-300 shrink-0" />, empty: "Kazandıran kurulum yok" },
+                  { label: "En kötü", row: review.worst, icon: <TrendingDown size={13} className="text-rose-300 shrink-0" />, empty: "Kaybettiren kurulum yok" },
+                ].map((x) => (
+                  <div key={x.label} className="flex flex-col gap-1 rounded-xl border border-zinc-800/70 bg-zinc-950/40 px-3 py-2.5 min-w-0">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="flex items-center gap-1.5">
+                        {x.icon}
+                        <span className="text-label font-bold uppercase tracking-wider text-zinc-500">{smartUpper(x.label)}</span>
+                      </span>
+                      {x.row && (
+                        <span className="text-label font-bold tabular-nums shrink-0">
+                          <span className={tone(x.row.netR)}>{fmtR(x.row.netR)}</span>
+                          <span className="text-zinc-500"> · {x.row.n} işlem</span>
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-xs font-semibold leading-snug break-words ${x.row ? "text-zinc-200" : "text-zinc-500"}`}>{x.row ? x.row.label : x.empty}</p>
+                  </div>
+                ))}
+              </section>
+            </div>
+          )}
         </div>
       </div>
 

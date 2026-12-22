@@ -11,6 +11,7 @@ import {
   isChartShareLink,
   isHttpLink,
 } from '../../lib/chartLink';
+import { chartRatio, DEFAULT_CHART_RATIO, rememberChartRatio } from '../../lib/chartRatio';
 import { isImageRef } from '../../lib/imageStore';
 import { nyWallDate } from '../../lib/tradingTime';
 import { RBadge } from './TradeBadges';
@@ -39,7 +40,6 @@ const FRAME = 2; // çerçeve çizgisi (üst + alt)
 const MIN_W = 300;
 const MAX_W = 460;
 const MAX_IMG_H = 300;
-const DEFAULT_ASPECT = 16 / 9;
 
 let current: Peek | null = null;
 const subs = new Set<() => void>();
@@ -124,11 +124,10 @@ export const peekRowProps = (trade: Trade) => ({
 
 /* ---------- Görsel hazırlığı: adres çözülür, indirilir ve çözümlenir (decode); gösterim ancak sonra ---------- */
 
-const ASPECTS = new Map<string, number>();
 const READY = new Map<string, Ready>();
 const READY_MAX = 150;
 const clampAspect = (a: number) => Math.min(3.2, Math.max(0.9, a));
-const aspectOf = (link: string) => ASPECTS.get(link) ?? DEFAULT_ASPECT;
+const aspectOf = (link: string) => clampAspect(chartRatio(link) ?? DEFAULT_CHART_RATIO);
 
 /** Görseli bellekte hazırlar; en/boy oranını, yüklenemezse null döndürür */
 function decodeImage(src: string, co: 'anonymous' | undefined): Promise<number | null> {
@@ -144,7 +143,7 @@ function decodeImage(src: string, co: 'anonymous' | undefined): Promise<number |
       resolve(v);
     };
     im.onload = () => {
-      const ratio = im.naturalWidth > 0 && im.naturalHeight > 0 ? im.naturalWidth / im.naturalHeight : DEFAULT_ASPECT;
+      const ratio = im.naturalWidth > 0 && im.naturalHeight > 0 ? im.naturalWidth / im.naturalHeight : DEFAULT_CHART_RATIO;
       if (typeof im.decode === 'function') im.decode().then(() => finish(ratio), () => finish(ratio));
       else finish(ratio);
     };
@@ -181,7 +180,7 @@ async function prepareChart(link: string): Promise<Ready | null> {
   }
   if (!got) return null;
   const ready = { src: finalSrc, noCors: got[1], aspect: clampAspect(got[0]) };
-  ASPECTS.set(link, ready.aspect);
+  rememberChartRatio(link, got[0], 1);
   READY.set(link, ready);
   if (READY.size > READY_MAX) READY.delete(READY.keys().next().value as string);
   return ready;
@@ -287,7 +286,7 @@ export function ChartPeekLayer() {
   }, [visible]);
 
   // Yerleşim: hedef satıra göre (içerik bir an geride kalsa da kart yeni satıra hemen gider)
-  const aspect = shown?.cur.aspect ?? DEFAULT_ASPECT;
+  const aspect = shown?.cur.aspect ?? DEFAULT_CHART_RATIO;
   const anchor = peek?.anchor ?? null;
   const open = !!(anchor && shown);
   useLayoutEffect(() => {

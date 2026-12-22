@@ -115,7 +115,7 @@ function QuestionCard({ q, total, onShowTrades, wide = false }: { q: ModelQuesti
           ))}
         </div>
       )}
-      {q.unspecified > 0 && (
+      {q.unspecified > 0 && q.rows.length > 0 && (
         <p className="px-4 py-2 mt-auto border-t border-zinc-800/50 text-label text-zinc-500">
           {q.unspecified}/{total} işlemde girilmemiş; bu işlemler tabloya dahil değil.
         </p>

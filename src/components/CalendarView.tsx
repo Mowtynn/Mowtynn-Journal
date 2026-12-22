@@ -177,7 +177,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
   }, [firstDay, daysInMonth]);
 
   const todayStr = formatDateLocal(trNow());
-  const cellHeight = 'min-h-[62px] sm:min-h-[88px] lg:min-h-[clamp(56px,calc((100dvh_-_372px)/6),88px)]';
+  const cellHeight = 'min-h-[62px] sm:min-h-[88px] lg:min-h-[clamp(56px,calc((100dvh_-_372px)/6),116px)]';
 
   const renderDay = (day: number | null, key: string) => {
     if (day === null) {

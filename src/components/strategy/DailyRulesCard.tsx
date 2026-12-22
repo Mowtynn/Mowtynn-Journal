@@ -4,6 +4,7 @@ import { Trade } from '../../types';
 import { simulateDailyRules, type DailyRuleVerdict } from '../../lib/dayAnalytics';
 import type { HalfStatus } from '../../lib/ruleSimulator';
 import { formatR, rnum } from '../../lib/format';
+import { MIN_SAMPLE } from '../../lib/sampleSize';
 
 const VERDICT: Record<DailyRuleVerdict, { label: string; cls: string; hint: string }> = {
   HELPS: { label: 'Kazandırır', cls: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10', hint: 'Vazgeçtirdiği işlemler %95 güvenle kaybettiriyor.' },
@@ -54,7 +55,7 @@ export const DailyRulesCard = React.memo(function DailyRulesCard({ trades }: { t
       {active.length === 0 ? (
         <p className="text-label text-zinc-500 py-2">Bu işlemlerde hiçbir günlük kural sonucu değiştirmezdi (her gün tek işlem alınmış).</p>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5 xl:[&>:last-child:nth-child(odd)]:col-span-2">
           {active.map((r) => {
             const v = VERDICT[r.verdict];
             const half = HALF[r.halves];
@@ -75,7 +76,7 @@ export const DailyRulesCard = React.memo(function DailyRulesCard({ trades }: { t
                   <Cell
                     label="Alınmayanların ort."
                     value={`${formatR(r.skipped.expectancy)}/işlem`}
-                    sub={r.skipped.n > 1 ? `%95: ${rnum(r.skipped.expLo)} – ${rnum(r.skipped.expHi)}` : undefined}
+                    sub={r.skipped.n >= MIN_SAMPLE ? `%95: ${rnum(r.skipped.expLo)} – ${rnum(r.skipped.expHi)}` : 'az veri'}
                     cls={tone(r.skipped.expectancy)}
                   />
                   <Cell label="Net R Farkı" value={formatR(r.netDelta)} sub={`${formatR(r.taken.netR)} · tümü ${formatR(r.all.netR)}`} cls={tone(r.netDelta)} />

@@ -32,6 +32,8 @@ type DashboardProps = {
 const StrategyOptimizerHub = lazyWithPreload(() => named(import('./StrategyOptimizerHub'), 'StrategyOptimizerHub'));
 /** Parite kartları sayfa başına: masaüstünde 3 sütun × 2 satır */
 const ASSETS_PER_PAGE = 6;
+/** Kart sayısına göre sütun: iki paritede satırın üçte biri boş kalmasın */
+const cardColumns = (n: number) => (n <= 1 ? '' : n === 2 || n === 4 ? 'min-[480px]:grid-cols-2' : 'min-[480px]:grid-cols-2 md:grid-cols-3');
 
 /** Laboratuvar parçasını önden indirir (sekme arka planda hazırlanırken) */
 export const preloadStrategyHub = () => StrategyOptimizerHub.preload();
@@ -286,7 +288,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         ) : (
           <div className="space-y-3">
             {/* Sayfa değişince kartlar kısa bir CSS geçişiyle gelir (eski ve yeni sayfa üst üste binmez) */}
-            <div key={assetPage} className="pane-content-in grid grid-cols-1 min-[480px]:grid-cols-2 md:grid-cols-3 gap-2.5">
+            <div key={assetPage} className={`pane-content-in grid grid-cols-1 gap-2.5 ${cardColumns(processedAssets.length)}`}>
               {pageAssets.map((a) => (
                 <PairCard key={a.label} a={a} selected={selectedAsset === a.label} showLowSample={!assetsAllLow} onSelect={toggleAsset} />
               ))}

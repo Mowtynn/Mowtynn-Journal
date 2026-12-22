@@ -1,11 +1,13 @@
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 
 /** "Az Veri" rozeti: bölümün tamamı (all) ya da tek satır MIN_SAMPLE işlemin altındaysa */
-export function LowSampleBadge({ all = false }: { all?: boolean }) {
+export function LowSampleBadge({ all = false, hint }: { all?: boolean; hint?: string }) {
   return (
     <span
       title={
-        all
+        hint
+          ? hint
+          : all
           ? `Bu bölümdeki her satır ${MIN_SAMPLE} işlemin altında: sonuçlar yön gösterir, karar verdirmez`
           : `${MIN_SAMPLE} işlemden az: sonuç yön gösterir, karar verdirmez`
       }

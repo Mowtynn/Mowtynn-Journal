@@ -64,7 +64,7 @@ export const HourPairTab = React.memo(function HourPairTab({ trades }: { trades:
       </Card>
 
       <Card title="Veri Eksiği" hint="Hangi alan ne kadar dolu. Yüzde düşükse o analiz eksik kalır.">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className={`grid grid-cols-1 gap-2.5 ${coverage.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           {coverage.map((c) => (
             <div key={c.field} className="p-3 bg-zinc-950/50 border border-zinc-800/80 rounded-xl text-xs">
               <div className="flex items-baseline justify-between gap-2">

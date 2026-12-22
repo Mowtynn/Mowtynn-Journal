@@ -60,7 +60,7 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
       {/* Telefon: kart */}
       <tr className="block sm:hidden">
         <td className="block pb-2" colSpan={7}>
-          <TradeMobileCard trade={trade} onOpen={onViewDetails} onEdit={onEdit} onDelete={onDelete} dayNote={dayHead ? dayTitle(dayHead) : undefined} />
+          <TradeMobileCard trade={trade} onOpen={onViewDetails} onEdit={onEdit} onDelete={onDelete} dayNote={dayHead ? `Aynı gün ${dayHead.n} işlem · ${formatR(dayHead.netR)}` : undefined} />
         </td>
       </tr>
       {/* Masaüstü: tablo satırı */}

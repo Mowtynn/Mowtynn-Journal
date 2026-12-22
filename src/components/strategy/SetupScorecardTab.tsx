@@ -170,7 +170,7 @@ export const SetupScorecardTab = React.memo(function SetupScorecardTab({ trades 
                       <span className="shrink-0"><b className={`text-xs ${rTone}`}>{sR(e.expectancy)}</b>/işlem</span>
                     </div>
                     <div className="flex items-baseline justify-between gap-2 text-label text-zinc-500 tabular-nums">
-                      <span className="min-w-0">Net {sR(e.netR)}{e.n > 1 ? ` · %95: ${rnum(e.expLo)} – ${rnum(e.expHi)}` : ''}</span>
+                      <span className="min-w-0">Net {sR(e.netR)}{e.n >= SETUP_MIN_SAMPLE ? ` · %95: ${rnum(e.expLo)} – ${rnum(e.expHi)}` : ''}</span>
                       {drift}
                     </div>
                   </div>
@@ -180,7 +180,7 @@ export const SetupScorecardTab = React.memo(function SetupScorecardTab({ trades 
                     <span className="text-right text-zinc-300 tabular-nums">%{fmt(e.winRate, 0)}</span>
                     <span className={`text-right tabular-nums font-bold ${rTone}`}>
                       {sR(e.expectancy)}
-                      {e.n > 1 && <span className="text-label font-normal text-zinc-500 whitespace-nowrap"> {rnum(e.expLo)} – {rnum(e.expHi)}</span>}
+                      {e.n >= SETUP_MIN_SAMPLE && <span className="text-label font-normal text-zinc-500 whitespace-nowrap"> {rnum(e.expLo)} – {rnum(e.expHi)}</span>}
                     </span>
                     <span className={`text-right tabular-nums ${e.netR > 0 ? 'text-emerald-300' : e.netR < 0 ? 'text-rose-300' : 'text-zinc-400'}`}>{sR(e.netR)}</span>
                     <span className="text-right text-zinc-400 tabular-nums">{formatPF(e.profitFactor)}</span>

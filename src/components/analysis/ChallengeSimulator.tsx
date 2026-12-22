@@ -1,7 +1,7 @@
 import { useDeferredValue, useMemo, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
 import type { Trade } from '../../types';
-import { MIN_SAMPLE } from '../../lib/sampleSize';
+import { EDGE_PROOF_MIN } from '../../lib/sampleSize';
 import { formatR } from '../../lib/format';
 import { daysFromTrades, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
 import { LowSampleBadge } from '../common/LowSampleBadge';
@@ -93,7 +93,9 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
   );
   const twoPhase = !!plan?.target2;
   const timeLimited = !!num(form.maxDays);
-  const low = days.reduce((s, d) => s + d.length, 0) < MIN_SAMPLE;
+  // Oran, geçmişteki işlemlerin tekrarıdır: az işlemde (ör. 12 işlemde 11 kazanç) %100 çıkabilir ve yanıltır
+  const tradeCount = days.reduce((s, d) => s + d.length, 0);
+  const low = tradeCount < EDGE_PROOF_MIN;
 
   const segs = res
     ? [
@@ -110,12 +112,17 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
         <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider flex items-center gap-2 min-w-0">
           <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center"><FlaskConical size={12} /></span>
           <span className="truncate">Challenge simülatörü</span>
-          {low && <LowSampleBadge all />}
+          {low && tradeCount > 0 && <LowSampleBadge hint={`${EDGE_PROOF_MIN} işlemden az: oran güvenilir değil`} />}
         </h3>
       </div>
       <p className="text-label text-zinc-500 -mt-1.5">
         Kendi işlem günlerin rastgele sırayla {RUNS.toLocaleString('tr-TR')} kez denenir{scopeName ? ` (kapsam: ${scopeName})` : ''}. Risk, başlangıç bakiyesinin yüzdesi. Geçmişin tekrarıdır, gelecek garantisi değildir.
       </p>
+      {low && tradeCount > 0 && (
+        <p className="text-label text-amber-200 -mt-1.5">
+          Dayanak yalnızca {tradeCount} işlem. En az {EDGE_PROOF_MIN} işlem olmadan bu oran gerçekte olduğundan çok daha iyi görünebilir.
+        </p>
+      )}
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
         <Field label="Risk / işlem" value={form.risk} onChange={(v) => setForm({ risk: v })} suffix="%" />
