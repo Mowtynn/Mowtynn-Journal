@@ -69,13 +69,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           key="auth-modal-backdrop"
           {...MODAL_BACKDROP}
           onClick={onClose}
-           className="fixed inset-0 modal-layer modal-dim z-[1500] flex items-center justify-center p-4  "
+           className="fixed inset-0 modal-layer modal-dim z-[1500] flex items-center justify-center p-4"
         >
           <motion.div
             key="auth-modal-content"
             {...MODAL_PANEL}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-sm bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl p-5 overflow-hidden text-center"
+            className="relative w-full max-w-sm bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl p-6 overflow-hidden text-center"
           >
             <button aria-label="Kapat"
               type="button"
@@ -83,7 +83,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                 e.stopPropagation();
                 onClose();
               }}
-              className="btn-icon absolute top-4 right-4 w-8 h-8"
+              className="btn-icon absolute top-4 right-4"
             >
               <X size={16} />
             </button>
@@ -92,18 +92,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               <ShieldCheck size={26} />
             </div>
 
-            <h2 className="heading-1 flex items-center gap-3">
-              Hesabınıza Giriş Yapın
-            </h2>
+            <h2 className="heading-1">Hesabına giriş yap</h2>
             <p className="text-xs text-zinc-400 mt-1.5 mb-6 font-sans leading-relaxed">
-              İşlem günlüğünü, analizlerini ve grafik notlarını tüm cihazlarında güvenle sakla ve senkronize et.
+              İşlemlerin, notların ve payout'ların bulutta saklanır, telefonda ve bilgisayarda aynı görünür.
             </p>
 
             <button
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-3 py-3 px-4 bg-white hover:bg-zinc-100 rounded-xl text-xs font-bold font-sans text-zinc-900 transition-colors duration-200 ease-out shadow-sm cursor-pointer disabled:opacity-50"
+              className="w-full flex items-center justify-center gap-3 h-11 px-4 bg-zinc-950 hover:bg-zinc-800 border border-zinc-600 hover:border-zinc-500 rounded-xl text-xs font-bold font-sans text-zinc-100 transition-colors cursor-pointer disabled:opacity-50"
             >
               <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                 <path
@@ -123,12 +121,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.7 1.26 6.61l4.02 3.15c.95-2.85 3.6-4.96 6.72-4.96z"
                 />
               </svg>
-              <span>{loading ? 'Yönlendiriliyor...' : 'Google ile Giriş Yap'}</span>
+              <span>{loading ? 'Yönlendiriliyor…' : 'Google ile giriş yap'}</span>
             </button>
 
-            <p className="text-label text-zinc-500 font-sans mt-4">
-              Tek tıkla güvenli ve hızlı Google doğrulama
-            </p>
           </motion.div>
         </motion.div>
       )}

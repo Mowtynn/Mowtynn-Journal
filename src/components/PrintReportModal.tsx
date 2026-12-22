@@ -1,5 +1,5 @@
 import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
-import { smartUpper, getTradeAccountName } from '../constants/constants';
+import { smartUpper, getTradeAccountKind, ACCOUNT_KIND_LABELS } from '../constants/constants';
 import React, { useEffect, useState, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -92,6 +92,8 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
     return f(lo) === f(hi) ? f(lo) : `${f(lo)} – ${f(hi)}`;
   })();
   const shorts = activeTrades.filter((t) => t.type === 'SHORT').length;
+  // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Hesapsız); tabloda ayrı sütun yerine başlıkta yazar
+  const reportKind = activeTrades.length > 0 ? getTradeAccountKind(activeTrades[0]) : 'PROP';
 
   /**
    * Gerçek PDF: rapor ayrı bir pencerede uygulamanın stilleriyle açılır ve tarayıcının yazdırma penceresi
@@ -123,9 +125,9 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
       const esc = (v: string) => v.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] as string);
       const styles = Array.from(document.querySelectorAll('link[rel="stylesheet"], style')).map((n) => n.outerHTML).join('\n');
       doc.open();
-      doc.write(`<!doctype html><html lang="tr" class="${esc(document.documentElement.className)}"><head><meta charset="utf-8"><title>${esc(activeTitle)} · İşlem Raporu</title><base href="${esc(window.location.origin)}/">${styles}<style>
+      doc.write(`<!doctype html><html lang="tr" class="${esc(document.documentElement.className)}"><head><meta charset="utf-8"><title>${esc(activeTitle)} · Trading Journal</title><base href="${esc(window.location.origin)}/">${styles}<style>
         @page { size: A4 landscape; margin: 10mm; }
-        html, body { background: #09090b !important; margin: 0; }
+        html, body { background: #0a0a0a !important; margin: 0; }
         body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         #print-report-root { min-width: 0 !important; overflow: visible !important; }
         #print-report-root * { overflow: visible !important; }
@@ -165,7 +167,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
       const htmlToImage = await import("html-to-image");
       const node = reportRef.current;
       const dataUrl = await withExportSafeText(node, () => htmlToImage.toPng(node, {
-        backgroundColor: "#09090b",
+        backgroundColor: "#0a0a0a",
         pixelRatio: 2,
         imagePlaceholder: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
         filter: (node) => {
@@ -176,7 +178,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
         }
       }));
       
-      await saveBlob(dataUrlToBlob(dataUrl), `${fileSlug(activeTitle)}_islem_raporu.png`);
+      await saveBlob(dataUrlToBlob(dataUrl), `${fileSlug(activeTitle)}.png`);
       toast.success("Rapor başarıyla indirildi.");
     } catch (error) {
       console.error('Failed to generate image:', error);
@@ -208,14 +210,12 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
           <motion.div
             key="print-generating"
             {...MODAL_BACKDROP}
-            className="fixed inset-0 modal-layer bg-zinc-950/95 z-[3600] flex flex-col items-center justify-center text-zinc-100 font-medium no-print">
-            <div className="p-5 bg-zinc-900 text-white rounded-3xl flex flex-col items-center gap-4 shadow-2xl max-w-sm text-center border border-white/10">
-              <RefreshCw size={32} className="animate-spin text-blue-400" />
-              <div>
-                <h3 className="text-sm font-bold tracking-wider text-white">GÖRÜNTÜ HAZIRLANIYOR</h3>
-                <p className="text-xs text-zinc-400 mt-2 leading-relaxed font-medium">
-                  İşlem verileri okunuyor ve yüksek çözünürlüklü görüntü oluşturuluyor. Lütfen pencereyi kapatma...
-                </p>
+            className="fixed inset-0 modal-layer bg-zinc-950/95 z-[3600] flex flex-col items-center justify-center font-sans no-print">
+            <div role="status" className="px-5 py-4 bg-zinc-900 rounded-2xl flex items-center gap-3 shadow-2xl border border-zinc-700/80">
+              <RefreshCw size={18} className="animate-spin text-blue-400 shrink-0" aria-hidden />
+              <div className="text-left">
+                <h3 className="text-sm font-bold text-zinc-100">Görüntü hazırlanıyor</h3>
+                <p className="text-xs text-zinc-400 mt-0.5">Birkaç saniye sürebilir, pencereyi kapatma.</p>
               </div>
             </div>
           </motion.div>
@@ -231,7 +231,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
           {/* Header */}
           <div className="modal-header">
             <h2 className="heading-1 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.15)]">
+              <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 max-sm:hidden">
                 <FileText size={16} />
               </div>
               İşlem Raporu
@@ -241,7 +241,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
                 onClick={() => void handlePrintPdf()}
                 aria-label="PDF olarak kaydet / yazdır"
                 disabled={isGenerating || isPrinting || activeTrades.length === 0}
-                className="flex items-center justify-center gap-1.5 h-9 px-3 rounded-xl border transition-colors cursor-pointer shrink-0 text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 border-blue-500/20 disabled:opacity-50 text-label font-bold uppercase tracking-wide"
+                className="btn-primary h-9 px-3.5"
               >
                 {isPrinting ? <Loader2 size={15} className="animate-spin" /> : <Printer size={15} />} PDF
               </button>
@@ -265,20 +265,20 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
 
           
           {/* Paper Frame */}
-          <div className={`w-full bg-zinc-950/40 text-zinc-100 ${isGenerating ? "h-auto overflow-visible" : "h-[75vh] overflow-y-auto overflow-x-hidden"} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
+          <div className={`w-full bg-zinc-950/40 text-zinc-100 ${isGenerating ? "h-auto overflow-visible" : "max-h-[calc(100dvh-var(--nav-h)-9rem)] overflow-y-auto overflow-x-auto custom-scrollbar"}`}>
             
             {/* START OF PRINT REPORT WRAPPER */}
-            <div id="print-report-root" ref={reportRef} className={`w-full min-h-full text-zinc-100 select-text p-6 md:p-8 relative mx-auto bg-[#09090b] ${isGenerating ? "overflow-visible min-w-[1024px]" : "overflow-hidden"} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
+            <div id="print-report-root" ref={reportRef} className={`w-full min-h-full text-zinc-100 select-text p-6 md:p-8 relative mx-auto bg-[#0a0a0a] ${isGenerating ? "overflow-visible min-w-[1024px]" : "overflow-hidden"}`}>
               
-              <div className="relative z-10 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <div className="relative z-10">
                 {/* Header Branding Section */}
                 <div className="flex flex-col md:flex-row justify-between items-start border-b border-white/10 pb-6 mb-6">
                   <div>
-                    <h3 className="text-label font-bold text-zinc-500 uppercase tracking-widest mb-1 font-sans">Kurumsal Performans Raporu</h3>
+                    <h3 className="text-label font-bold text-zinc-500 uppercase tracking-widest mb-1 font-sans">Performans Raporu · {ACCOUNT_KIND_LABELS[reportKind]}</h3>
                     <h1 className="text-3xl font-black text-white tracking-tight">{activeTitle}</h1>
                     <div className="flex items-center gap-4 mt-2">
                       <p className="text-label text-zinc-400 font-medium">
-                        <span className="text-zinc-500">İşlem Tarihleri:</span> <span className="text-zinc-300 font-semibold">{activeDateRangeText}{span && activeDateRangeText !== span ? ` · ${span}` : ''}</span>
+                        <span className="text-zinc-500">Kapsam:</span> <span className="text-zinc-300 font-semibold">{activeDateRangeText}{span && activeDateRangeText !== span ? ` · ${span}` : ''}</span>
                       </p>
                       <p className="text-label text-zinc-400 font-medium">
                         <span className="text-zinc-500">Oluşturulma Tarihi:</span> <span className="text-zinc-300 font-semibold">{trNow().toLocaleDateString('tr-TR')}</span>
@@ -287,43 +287,40 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
                   </div>
                   <div className="mt-4 md:mt-0 text-right">
                     <div className="text-lg font-black tracking-tight text-white flex items-center justify-end">
-                      Trading Journal <span className="text-blue-500 ml-1">by Mowtynn</span>
+                      Trading Journal <span className="text-blue-400 ml-1">by Mowtynn</span>
                     </div>
-                    <p className="text-label text-zinc-500 font-medium mt-1 uppercase tracking-widest">
-                      {smartUpper("Gelişmiş İşlem Takip ve Analiz Sistemi")}
-                    </p>
                   </div>
                 </div>
 
                 {/* Grid Metric Cards Dashboard Block */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
                   {/* Total Trades Card */}
-                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 shadow-lg relative overflow-hidden">
+                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 relative overflow-hidden">
                     <span className="text-label font-bold tracking-wider text-zinc-400 font-sans uppercase">TOPLAM İŞLEM</span>
-                    <span className="text-3xl font-black drop-shadow-sm text-zinc-100 font-sans tracking-tight">{totalTrades}</span>
+                    <span className="text-3xl font-black text-zinc-100 font-sans tracking-tight">{totalTrades}</span>
                     <div className="text-label text-zinc-400 font-medium mt-1">
-                      <span className="text-emerald-400 font-bold">{longs} L</span> <span className="text-zinc-600 mx-1">/</span> <span className="text-rose-400 font-bold">{shorts} S</span>
+                      <span className="text-emerald-400 font-bold">{longs} L</span> <span className="text-zinc-500 sm:mx-1">/</span> <span className="text-rose-400 font-bold">{shorts} S</span>
                     </div>
                   </div>
                   {/* Win Rate Card */}
-                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 shadow-lg relative overflow-hidden">
+                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 relative overflow-hidden">
                     <span className="text-label font-bold tracking-wider text-zinc-400 font-sans uppercase">KAZANMA ORANI</span>
-                    <span className={`text-3xl font-black drop-shadow-sm font-sans tracking-tight ${(beWinRate === null ? totalR >= 0 : winRate >= beWinRate) ? 'text-emerald-400' : 'text-rose-400'}`}>%{winRate.toFixed(1)}</span>
+                    <span className={`text-3xl font-black font-sans tracking-tight ${(beWinRate === null ? totalR >= 0 : winRate >= beWinRate) ? 'text-emerald-400' : 'text-rose-400'}`}>%{winRate.toFixed(1)}</span>
                     {beWinRate !== null && <span className="text-label text-zinc-500">başabaş %{beWinRate.toFixed(0)}</span>}
                     <div className="text-label text-zinc-400 font-medium mt-1">
-                      <span className="text-emerald-400 font-bold">{wins} W</span> <span className="text-zinc-600 mx-1">/</span> <span className="text-rose-400 font-bold">{losses} L</span> <span className="text-zinc-600 mx-1">/</span> <span className="text-zinc-400 font-bold">{breakevens} BE</span>
+                      <span className="text-emerald-400 font-bold">{wins} W</span> <span className="text-zinc-500 sm:mx-1">/</span> <span className="text-rose-400 font-bold">{losses} L</span> <span className="text-zinc-500 sm:mx-1">/</span> <span className="text-zinc-400 font-bold">{breakevens} BE</span>
                     </div>
                   </div>
                   {/* Net Profit Card */}
-                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 shadow-lg relative overflow-hidden">
+                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 relative overflow-hidden">
                     <span className="text-label font-bold tracking-wider text-zinc-400 font-sans uppercase">BEKLENTİ</span>
-                    <span className={`text-3xl font-black drop-shadow-sm font-sans tracking-tight ${totalR > 0 ? 'text-emerald-400' : totalR < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatR(totalTrades > 0 ? totalR / totalTrades : 0)}</span>
+                    <span className={`text-3xl font-black font-sans tracking-tight ${totalR > 0 ? 'text-emerald-400' : totalR < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatR(totalTrades > 0 ? totalR / totalTrades : 0)}</span>
                     <span className="text-label text-zinc-400 font-medium mt-1">İşlem başına</span>
                   </div>
                   {/* Net R multiple Card */}
-                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 shadow-lg relative overflow-hidden">
+                  <div className="border border-zinc-800 bg-zinc-900/60 rounded-2xl p-4 flex flex-col items-center justify-center text-center gap-1.5 relative overflow-hidden">
                     <span className="text-label font-bold tracking-wider text-zinc-400 font-sans uppercase">NET R</span>
-                    <span className={`text-3xl font-black drop-shadow-sm font-sans tracking-tight ${totalR > 0 ? 'text-emerald-400' : totalR < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
+                    <span className={`text-3xl font-black font-sans tracking-tight ${totalR > 0 ? 'text-emerald-400' : totalR < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
                       {formatR(totalR)}
                     </span>
                     <span className="text-label text-zinc-400 font-medium mt-1">Toplam R</span>
@@ -341,16 +338,16 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
                   </div>
                 </div>
                 
-                <div className={`bg-zinc-900/60 border border-white/10 rounded-2xl p-2 sm:p-3 shadow-inner ${isGenerating ? 'overflow-visible' : 'overflow-hidden'} [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
+                <div className={`bg-zinc-900/60 border border-white/10 rounded-2xl p-2 sm:p-3 shadow-inner ${isGenerating ? 'overflow-visible' : 'overflow-hidden'}`}>
                   <table className="w-full text-left border-collapse text-label font-sans">
                     <thead>
                       <tr className="border-b border-zinc-800 text-label text-zinc-400 uppercase tracking-widest font-sans select-none">
-                        <th className="py-2.5 px-3 text-left font-bold font-sans">TARİH</th>
-                        <th className="py-2.5 px-2 text-left font-bold font-sans">PARİTE</th>
-                        <th className="py-2.5 px-2 text-center font-bold font-sans">YÖN</th>
-                        <th className="py-2.5 px-2 text-center font-bold font-sans">SONUÇ</th>
-                        <th className="py-2.5 px-2 text-center font-bold font-sans">R</th>
-                        <th className="py-2.5 px-3 text-right font-bold font-sans">HESAP</th>
+                        <th className="py-2.5 px-3 text-left font-bold">TARİH</th>
+                        <th className="py-2.5 px-2 text-left font-bold">PARİTE</th>
+                        <th className="py-2.5 px-2 text-center font-bold">YÖN</th>
+                        <th className="py-2.5 px-2 text-left font-bold">İŞLEM TİPİ</th>
+                        <th className="py-2.5 px-2 text-left font-bold">GİRİŞ (TSİ) · SESSION</th>
+                        <th className="py-2.5 px-3 text-right font-bold">R</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-zinc-800/80">
@@ -369,10 +366,7 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
                             year: 'numeric',
                           });
                           
-                          const isWin = trade.status === 'WIN';
-                          const isLoss = trade.status === 'LOSS';
-                          const isBe = trade.status === 'BREAKEVEN';
-                          
+                          const r = typeof trade.rr === 'number' && Number.isFinite(trade.rr) ? trade.rr : 0;
                           return (
                             <tr key={trade.id} className="hover:bg-white/[0.02] transition-colors group">
                               {/* Date */}
@@ -394,34 +388,12 @@ export const PrintReportModal: React.FC<PrintReportModalProps> = ({
                                 )}
                               </td>
 
-                              {/* Result Status */}
-                              <td className="py-2.5 px-2 text-center whitespace-nowrap">
-                                {isWin ? (
-                                  <span className="whitespace-nowrap inline-flex items-center justify-center min-w-[45px] px-2 py-0.5 rounded-md border border-emerald-500/20 bg-emerald-500/10 text-label font-black text-emerald-400 uppercase tracking-wider font-sans">{smartUpper("WIN")}</span>
-                                ) : isLoss ? (
-                                  <span className="whitespace-nowrap inline-flex items-center justify-center min-w-[45px] px-2 py-0.5 rounded-md border border-rose-500/20 bg-rose-500/10 text-label font-black text-rose-400 uppercase tracking-wider font-sans">LOSS</span>
-                                ) : isBe ? (
-                                  <span className="whitespace-nowrap inline-flex items-center justify-center min-w-[45px] px-2 py-0.5 rounded-md border border-zinc-500/20 bg-zinc-500/10 text-label font-black text-zinc-400 uppercase tracking-wider font-sans">BE</span>
-                                ) : (
-                                  <span className="whitespace-nowrap inline-flex items-center justify-center min-w-[45px] px-2 py-0.5 rounded-md border border-blue-500/20 bg-blue-500/10 text-label font-black text-blue-400 uppercase tracking-wider font-sans">{smartUpper("AÇIK")}</span>
-                                )}
+                              <td className="py-2.5 px-2 text-zinc-300 font-medium whitespace-nowrap" lang="en">{trade.trend || '—'}</td>
+                              <td className="py-2.5 px-2 text-zinc-300 font-medium whitespace-nowrap tabular-nums" lang="en">
+                                {[trade.entryClock, trade.session].filter(Boolean).join(' · ') || '—'}
                               </td>
-
-                              {/* R multiple */}
-                              <td className="py-2.5 px-2 text-center font-sans font-bold whitespace-nowrap">
-                                {(() => {
-                                  const r = typeof trade.rr === 'number' && Number.isFinite(trade.rr) ? trade.rr : 0;
-                                  const txt = formatR(r);
-                                  const tone = r > 0 ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-400' : r < 0 ? 'border-rose-500/20 bg-rose-500/10 text-rose-400' : 'border-zinc-500/20 bg-zinc-500/10 text-zinc-400';
-                                  return <span className={`whitespace-nowrap inline-flex items-center justify-center min-w-[48px] px-2 py-0.5 rounded-md border text-label font-black tracking-wider font-sans ${tone}`}>{txt}</span>;
-                                })()}
-                              </td>
-
-                              {/* Platform */}
-                              <td className="py-2.5 px-3 text-right text-zinc-400 font-medium uppercase font-sans tracking-wider">
-                                <span className="whitespace-nowrap inline-flex items-center justify-center px-2 py-0.5 rounded-md bg-zinc-800/80 border border-zinc-700/60 text-zinc-300 text-label font-bold uppercase font-sans">
-                                  {getTradeAccountName(trade)}
-                                </span>
+                              <td className={`py-2.5 px-3 text-right font-bold tabular-nums whitespace-nowrap ${r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-blue-300'}`}>
+                                {r === 0 ? 'BE' : formatR(r)}
                               </td>
                             </tr>
                           );

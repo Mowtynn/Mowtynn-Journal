@@ -20,9 +20,9 @@ export function AppToaster() {
           padding: '12px 18px',
           maxWidth: '380px',
         },
-        success: { style: { ...base, borderLeft: '4px solid #2FA376' }, iconTheme: { primary: '#2FA376', secondary: '#131720' } },
-        error: { style: { ...base, borderLeft: '4px solid #D65A5A' }, iconTheme: { primary: '#D65A5A', secondary: '#131720' } },
-        loading: { style: { ...base, borderLeft: '4px solid #3b82f6' } },
+        success: { style: { ...base, borderLeft: '4px solid #34A87C' }, iconTheme: { primary: '#34A87C', secondary: '#131720' } },
+        error: { style: { ...base, borderLeft: '4px solid #DA6B6B' }, iconTheme: { primary: '#DA6B6B', secondary: '#131720' } },
+        loading: { style: { ...base, borderLeft: '4px solid #5B88D6' } },
       }}
     />
   );

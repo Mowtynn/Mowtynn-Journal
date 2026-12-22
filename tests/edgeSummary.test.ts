@@ -31,35 +31,6 @@ test('boş liste güvenli', () => {
   assert.deepEqual(s.bestSetups, []);
 });
 
-
-test('kural zamanları: kaldırılan girdiler temizlenir, Trend → İşlem Tipi (birleşik kurallarda da)', async () => {
-  const { migrateRuleSince } = await import('../src/lib/ruleSince');
-  const out = migrateRuleSince({
-    'TAKE|Sweep Saati (NY, 30 dk): 02:00–02:30': 5,
-    'TAKE|POI Sweep Saati (NY, 1 saat): 02:00–03:00': 7,
-    'TAKE|Seviye: PDH/PDL': 1,
-    'TAKE|Target: Asia H/L': 1,
-    'TAKE|POI Bölgesi: 4H+': 1,
-    'AVOID|Confirmations: SMT': 1,
-    'AVOID|Confirmation: SMT: Var': 1,
-    'AVOID|Confirmation Sayısı: 1 confirmation': 1,
-    'TAKE|Entry TF: 5M': 1,
-    'AVOID|Trend: Reversal + Session: NY AM': 3,
-    'AVOID|İşlem Tipi: Reversal + Session: NY AM': 6,
-    'AVOID|Trend: Reversal + PD Array: Premium': 4,
-    'AVOID|Session: London + Seviye: FVG': 4,
-    'TAKE|Giriş Saati (NY, 1 saat): 05:00–06:00': 8,
-    'TAKE|Session: London': 2,
-    bozuk: 'x',
-  });
-  assert.deepEqual(out, {
-    'AVOID|İşlem Tipi: Reversal + Session: NY AM': 3,
-    'TAKE|Giriş Saati (NY, 1 saat): 05:00–06:00': 8,
-    'TAKE|Session: London': 2,
-  });
-  assert.deepEqual(migrateRuleSince(null), {});
-});
-
 test('cachedEdgeAnalysis: aynı liste ve gün için sonuç yeniden kullanılır, değişince yeniden hesaplanır', () => {
   const list = Array.from({ length: 24 }, (_, i) => t(i % 3 === 0 ? -1 : 2, { session: i % 2 ? 'London' : 'NY AM' }, i));
   const a = cachedEdgeAnalysis(list, NOW);

@@ -1,10 +1,8 @@
 import { saveBlob } from '../lib/download';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { smartUpper } from '../constants/constants';
-import { Download, Upload, Database, AlertTriangle, Cloud, X, CheckCircle2, Pencil, ChevronDown } from 'lucide-react';
+import { Download, Upload, AlertTriangle, Cloud, X, CheckCircle2, Pencil, ChevronDown } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { motion, AnimatePresence } from 'motion/react';
-import { PANE } from '../lib/motion';
 import { Trade, Note, DefinitionTitles, Payout, FOCUS_KEPT_VALUES } from '../types';
 import { missingFields, logicProblem } from '../lib/integrity';
 import { tradeConfirmations } from '../lib/tradeModel';
@@ -361,124 +359,78 @@ const BackupRescue = React.memo(function BackupRescue({
   };
 
   return (
-    <div id="settings-backup-panel" className="bg-zinc-900/70 border border-zinc-700/50 /80 rounded-2xl p-4 sm:p-5 mt-6 shadow-xl">
-      <h2 className="text-xs font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2 mb-4">
-        <Database size={14} className="text-blue-400" /> {"Veritabanı ve Yedekleme (Güvenlik)"}
-      </h2>
-
-      <div className={`grid grid-cols-1 md:grid-cols-3 gap-4 mb-4`}>
-        <div className="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between shadow-md">
-          <div>
-            <span className="heading-3 mb-1.5 font-sans">{"Depolama Durumu"}</span>
-            <div className="flex flex-col gap-1.5 mb-1">
-              <div className="flex justify-between items-center text-xs pb-1.5 border-b border-zinc-800">
-                <span className="text-zinc-400">Kullanılan Alan (Yerel):</span>
-                <span className="text-zinc-200 font-bold">{formatBytes(usedBytes)}</span>
-              </div>
-              <div className="flex justify-between items-center text-xs pt-1.5">
-                <span className="text-zinc-400 flex items-center gap-1.5"><Cloud size={10} /> Firebase (Bulut):</span>
-                <span className="text-zinc-200 font-bold">Hesapla eşitlenir</span>
-              </div>
-            </div>
-          </div>
-
-          <p className="text-label text-zinc-500 mt-3 leading-relaxed">
-            * Giriş yapınca tüm verilerin (fotoğraflar dahil) Firebase bulutunda saklanır; ücretsiz kota bu günlük için fazlasıyla yeterli.
+    <div id="settings-backup-panel" className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <section className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+          <h3 className="heading-3 m-0">Yedek</h3>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            İşlemler, notlar, haftalık değerlendirmeler, payout'lar ve ayarların tek dosyada iner; aynı dosyayı buradan geri yükleyebilirsin.
           </p>
-        </div>
-
-        {true && (
-          <div className="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between shadow-md">
-            <div>
-              <span className="heading-3 mb-2">Günlüğü Yedekle</span>
-              <p className="text-label text-zinc-400 leading-relaxed">
-                Kayıtlı kullanıcılar için veriler Google Cloud altyapısında (Firebase) gerçek zamanlı yedeklenir ve korunur. Alternatif olarak çevrimdışı arşivleme ve taşıma için aşağıdaki butonu kullanarak tüm işlem, not, haftalık değerlendirme, sertifika ve ayarlarını indirebilirsin.
-              </p>
+          <dl className="m-0 mt-auto text-label border-t border-zinc-800/80 pt-3 flex flex-col gap-1.5">
+            <div className="flex justify-between gap-3">
+              <dt className="text-zinc-400">Bu cihazdaki kayıt</dt>
+              <dd className="m-0 text-zinc-200 font-semibold tabular-nums">{formatBytes(usedBytes)}</dd>
             </div>
-
-            <div className="flex flex-col gap-1.5 mt-3">
-              <button
-                type="button"
-                onClick={handleExport}
-                className="h-8 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800/80 text-zinc-100 text-label font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-200 ease-out disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs"
-              >
-                <Download size={12} className="text-blue-400" /> Yedek İndir (JSON)
-              </button>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="h-8 rounded-xl bg-zinc-800 hover:bg-zinc-800 border border-zinc-800/60 text-zinc-400 hover:text-zinc-200 text-label font-bold uppercase tracking-wider flex items-center justify-center gap-1.5 transition-colors duration-200 ease-out cursor-pointer shadow-xs"
-              >
-                <Upload size={12} /> Yedekten Veri Yükle
-              </button>
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleImport}
-                accept=".json"
-                className="hidden"
-              />
+            <div className="flex justify-between gap-3">
+              <dt className="text-zinc-400 flex items-center gap-1.5"><Cloud size={12} aria-hidden /> Firebase bulutu</dt>
+              <dd className="m-0 text-zinc-200 font-semibold">Giriş yapınca eşitlenir</dd>
             </div>
+          </dl>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" onClick={handleExport} className="btn-primary px-3">
+              <Download size={14} /> Yedek indir
+            </button>
+            <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary px-3">
+              <Upload size={14} /> Yedekten yükle
+            </button>
+            <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
           </div>
-        )}
+        </section>
 
-        <div className="bg-zinc-950/80 border border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between shadow-md">
-            <>
-              <div>
-                <span className="text-label font-bold text-rose-400 uppercase tracking-widest block mb-2">{smartUpper("Tehlikeli Bölge")}</span>
-                <p className="text-label text-zinc-400 leading-relaxed">
-                  Bu cihazdaki ve buluttaki (Firebase) tüm işlemleri, notları, haftalık değerlendirmeleri, prop hesaplarını, görselleri ve tanımlamaları kalıcı olarak siler; tanımlamalar varsayılana döner. Giriş ve site şifresi korunur. Bu işlem geri alınamaz.
-                </p>
+        <section className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
+          <h3 className="heading-3 m-0 text-rose-400">Tehlikeli Bölge</h3>
+          <p className="text-xs text-zinc-400 leading-relaxed">
+            Bu cihazdaki ve buluttaki tüm işlemleri, notları, haftalık değerlendirmeleri, payout'ları ve görselleri kalıcı olarak siler; tanımlamalar varsayılana döner. Giriş ve site şifresi korunur. Geri alınamaz; önce yedek indir.
+          </p>
+          <div className="mt-auto">
+            {!showClearConfirm ? (
+              <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger w-full">
+                Verileri Sıfırla
+              </button>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <label htmlFor="wipe-confirm" className="text-label text-zinc-300">Onaylamak için <b>SIFIRLA</b> yaz</label>
+                <div className="flex gap-2">
+                  <input
+                    id="wipe-confirm"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="SIFIRLA"
+                    value={confirmInput}
+                    disabled={isWiping}
+                    onChange={(e) => setConfirmInput(e.target.value)}
+                    className="flex-1 min-w-0 h-10 bg-zinc-900 border border-rose-500/40 rounded-xl px-3 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-rose-500/70"
+                  />
+                  <button type="button" disabled={isWiping} onClick={executeWipe} className="btn-danger flex-none px-4 disabled:opacity-50">
+                    {isWiping ? 'Siliniyor…' : 'Sil'}
+                  </button>
+                  <button
+                    aria-label="Vazgeç"
+                    type="button"
+                    disabled={isWiping}
+                    onClick={() => {
+                      setShowClearConfirm(false);
+                      setConfirmInput('');
+                    }}
+                    className="btn-icon w-10 h-10"
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
               </div>
-
-              <AnimatePresence mode="wait" initial={false}>
-              {!showClearConfirm ? (
-                <motion.div key="wipe-start" {...PANE}>
-                <button
-                  type="button"
-                  onClick={() => setShowClearConfirm(true)}
-                  className="h-8 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-label font-bold uppercase tracking-wider transition-colors duration-200 ease-out mt-3 cursor-pointer"
-                >
-                  Verileri Sıfırla
-                </button>
-                </motion.div>
-              ) : (
-                <motion.div key="wipe-confirm" {...PANE} className="bg-rose-950/40 border border-rose-500/30 p-3 rounded-xl mt-2 space-y-1.5">
-                  <span className="text-label text-zinc-300 font-bold block font-sans">Onay için &apos;SIFIRLA&apos; yazın:</span>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      placeholder="SIFIRLA"
-                      value={confirmInput}
-                      disabled={isWiping}
-                      onChange={(e) => setConfirmInput(e.target.value)}
-                      className="bg-zinc-900 border border-rose-500/40 rounded-lg px-2.5 text-label font-sans font-bold text-white w-full h-8 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      disabled={isWiping}
-                      onClick={executeWipe}
-                      className="bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 font-bold text-label px-3 py-1 rounded-lg transition-colors uppercase cursor-pointer disabled:opacity-50 flex items-center justify-center min-w-[50px]"
-                    >
-                      {isWiping ? 'Siliniyor...' : 'Sil'}
-                    </button>
-                    <button aria-label="Vazgeç"
-                      type="button"
-                      disabled={isWiping}
-                      onClick={() => {
-                        setShowClearConfirm(false);
-                        setConfirmInput('');
-                      }}
-                      className="bg-zinc-800 text-zinc-400 p-1.5 rounded-lg hover:text-zinc-100 cursor-pointer"
-                    >
-                      <X size={12} />
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-              </AnimatePresence>
-            </>
-        </div>
+            )}
+          </div>
+        </section>
       </div>
 
       <IntegrityPanel trades={trades} onEditTrade={onEditTrade} />
@@ -508,15 +460,15 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
   const visible = expanded ? rows : rows.slice(0, 4);
 
   return (
-    <div className={`mt-5 rounded-2xl p-4 border shadow-sm ${ok ? 'bg-emerald-500/5 border-emerald-500/20' : problemCount > 0 ? 'bg-rose-500/5 border-rose-500/20' : 'bg-amber-500/5 border-amber-500/20'}`}>
+    <div className={`rounded-2xl p-4 border ${ok ? 'bg-emerald-500/5 border-emerald-500/20' : problemCount > 0 ? 'bg-rose-500/5 border-rose-500/20' : 'bg-amber-500/5 border-amber-500/20'}`}>
       <div className="flex gap-3 items-start w-full">
         <div className="mt-0.5">{ok ? <CheckCircle2 size={16} className="text-emerald-500" /> : <AlertTriangle size={16} className={problemCount > 0 ? 'text-rose-400' : 'text-amber-500'} />}</div>
         <div className="w-full min-w-0">
-          <span className={`text-label font-bold uppercase tracking-widest block mb-1 ${ok ? 'text-emerald-500' : problemCount > 0 ? 'text-rose-400' : 'text-amber-500'}`}>
+          <span className={`text-label font-bold uppercase tracking-wide block mb-1 ${ok ? 'text-emerald-400' : problemCount > 0 ? 'text-rose-400' : 'text-amber-400'}`}>
             Sistem Bütünlüğü ve Veri Analizi
           </span>
           {ok ? (
-            <p className="text-xs text-emerald-500/80 leading-relaxed max-w-2xl">
+            <p className="text-xs text-emerald-300 leading-relaxed max-w-2xl">
               {trades.length === 0
                 ? 'Henüz kayıt yok.'
                 : `${trades.length} işlemin tamamı eksiksiz ve tutarlı. Analizler tüm örneklemi kullanıyor.`}

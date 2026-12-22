@@ -37,7 +37,7 @@ export function WeeklyHistory({
 
   if (rows.length === 0) {
     return (
-      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 shadow-sm px-6 py-12 flex flex-col items-center text-center">
+      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 px-6 py-12 flex flex-col items-center text-center">
         <div className="w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 flex items-center justify-center mb-4">
           <CalendarRange size={20} />
         </div>
@@ -63,7 +63,7 @@ export function WeeklyHistory({
             <button
               type="button"
               onClick={() => onOpen(e.date)}
-              className="w-full text-left rounded-2xl border border-zinc-800/80 bg-zinc-950/60 hover:border-zinc-700 hover:bg-zinc-900/50 shadow-sm px-4 py-3.5 transition-colors cursor-pointer"
+              className="w-full text-left rounded-2xl border border-zinc-800/80 bg-zinc-950/60 hover:border-zinc-700 hover:bg-zinc-900/50 px-4 py-3.5 transition-colors cursor-pointer"
             >
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="text-sm font-bold text-zinc-100">{weekLabel(e.date)}</span>

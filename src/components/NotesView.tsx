@@ -1,6 +1,4 @@
-import { SPRING } from '../lib/motion';
 import React, { useState, memo, useMemo } from 'react';
-import { motion } from 'motion/react';
 import { FileText, CalendarRange } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DefinitionTitles, JournalEntry, Note, Trade } from '../types';
@@ -10,6 +8,7 @@ import { WeeklyReview } from './journal/WeeklyReview';
 import { WeeklyHistory } from './journal/WeeklyHistory';
 import { NotesWorkspace } from './notes/NotesWorkspace';
 import { ExportMenu } from './common/ExportMenu';
+import { SubTabs, type SubTab } from './common/SubTabs';
 import { currentWeekStart, isAnswered, isWeeklyEntry, weeklyEntryScope } from '../lib/weeklyReview';
 
 interface NotesViewProps {
@@ -32,11 +31,11 @@ interface NotesViewProps {
   definitionTitles?: DefinitionTitles;
 }
 
-const NOTE_SECTIONS = [
-  { id: 'notes', label: 'Notlar', short: 'Notlar', icon: FileText },
+type NoteSection = 'notes' | 'weekly';
+const NOTE_SECTIONS: SubTab<NoteSection>[] = [
+  { id: 'notes', label: 'Notlar', icon: FileText },
   { id: 'weekly', label: 'Haftalık Değerlendirme', short: 'Haftalık', icon: CalendarRange },
-] as const;
-type NoteSection = (typeof NOTE_SECTIONS)[number]['id'];
+];
 const SECTION_KEY = 'tj.notes.section';
 const loadSection = (): NoteSection => {
   try {
@@ -89,56 +88,13 @@ const NotesView = memo(function NotesView({
 
   return (
     <div className="w-full max-w-6xl mx-auto space-y-3">
-      {/* Notlar alt menüsü: Detaylı Analiz'deki alt menüyle aynı görünüm (kayan gösterge, ok tuşları) */}
-      <div
-        role="tablist"
-        aria-label="Notlar bölümleri"
-        className="grid grid-cols-2 gap-1 bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
-          const els = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-          const idx = els.findIndex((el) => el === document.activeElement);
-          if (idx < 0) return;
-          e.preventDefault();
-          const next = e.key === 'Home' ? 0 : e.key === 'End' ? els.length - 1 : (idx + (e.key === 'ArrowRight' ? 1 : -1) + els.length) % els.length;
-          els[next].focus();
-          els[next].click();
-        }}
-      >
-        {NOTE_SECTIONS.map((sec) => {
-          const Icon = sec.icon;
-          const active = section === sec.id;
-          return (
-            <button
-              key={sec.id}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              tabIndex={active ? 0 : -1}
-              onClick={() => setSection(sec.id)}
-              className={`relative min-w-0 px-2 py-2 text-xs font-bold rounded-xl transition-ui duration-150 cursor-pointer select-none ${
-                active ? 'text-blue-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
-              }`}
-            >
-              {active && (
-                <motion.div
-                  layoutId="activeNotesSectionIndicator"
-                  className="absolute inset-0 bg-blue-500/15 rounded-xl border border-blue-500/30 shadow-xs"
-                  transition={SPRING.indicator}
-                />
-              )}
-              <span className="relative z-10 flex items-center justify-center gap-1.5 min-w-0">
-                <Icon size={14} className={`shrink-0 ${active ? 'text-blue-400' : 'text-zinc-500'}`} />
-                <span className="truncate sm:hidden">{sec.short}</span>
-                <span className="truncate hidden sm:inline">{sec.label}</span>
-                {sec.id === 'weekly' && weeklyDue && (
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" title="Bu haftanın değerlendirmesi bekliyor" aria-label="bekliyor" />
-                )}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+      <SubTabs
+        items={NOTE_SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Bu haftanın değerlendirmesi bekliyor' } : x))}
+        active={section}
+        onChange={setSection}
+        label="Notlar bölümleri"
+        indicatorId="activeNotesSectionIndicator"
+      />
 
       {section === 'weekly' ? (
         <div key="weekly-section" className="pane-content-in">
@@ -259,7 +215,7 @@ const WeeklySection = memo(function WeeklySection({
           }}
         />
       ) : (
-        <div className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl overflow-hidden shadow-sm">
+        <div className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl overflow-hidden">
           <WeeklyReview
             key={`${scope}|${week}`}
             trades={trades}

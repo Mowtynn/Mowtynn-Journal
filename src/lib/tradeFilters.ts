@@ -70,6 +70,30 @@ export function countExtraFilters(e: ExtraTradeFilters | undefined): number {
   );
 }
 
+const DATE_LIMIT_LABELS: Record<string, string> = { '1w': 'Son 1 hafta', '1m': 'Son 1 ay', '3m': 'Son 3 ay', '6m': 'Son 6 ay', '1y': 'Son 1 yıl' };
+const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Win', LOSS: 'Loss', BREAKEVEN: 'BE' };
+
+/** Açık filtrelerin kısa metinleri, pencere sırasıyla (hesap kapsamı hariç: o üst seçicide görünür). Filtre yoksa boş dizi. */
+export function describeFilters(f: Omit<GlobalTradeFilters, 'activeAccountCategory'>): string[] {
+  const extra = f.globalExtra || EMPTY_EXTRA_FILTERS;
+  const dim = (d: FilterDimension) => extra.dims[d] || [];
+  const groups: string[][] = [
+    f.globalDateLimit === DEFAULT_DATE_LIMIT ? [] : [DATE_LIMIT_LABELS[f.globalDateLimit] || 'Seçili aralık'],
+    dim('weekday'),
+    f.globalSelectedAssets,
+    f.globalSelectedTypes,
+    f.globalSelectedTrendTypes,
+    f.globalSelectedStatuses,
+    f.globalSelectedSessions,
+    dim('entryHour1h').map((h) => `${h} NY`),
+    dim('tradeOfDay').map((v) => `Günün ${v.toLocaleLowerCase('tr')}i`),
+    dim('prevTrade'),
+    extra.asiaRanges.map((v) => `Asia Range: ${v}`),
+    extra.onlyIncomplete ? ['Tamamlanmamış hızlı kayıtlar'] : [],
+  ];
+  return groups.filter((g) => g.length).map((g) => g.map((v) => VALUE_LABELS[v] || v).join(' / '));
+}
+
 export interface GlobalTradeFilters {
   /** Üst seçici: Prop ya da Hesapsız */
   activeAccountCategory: AccountCategory;

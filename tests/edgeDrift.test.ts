@@ -25,8 +25,8 @@ test('zamanla değişim: 40 işlemden önce kapalı, son 20 belirgin kötüleşi
 
 test('birbirine bağlı alanlar: Swept işlemlerinin çoğu London ise bulguya örtüşme notu düşer', () => {
   const list = [
-    ...Array.from({ length: 12 }, (_, i) => t(i % 4 === 0 ? -1 : 2, i, { asiaRange: 'Swept', session: 'London' })),
-    ...Array.from({ length: 12 }, (_, i) => t(i % 3 === 0 ? 1 : -1, i + 20, { asiaRange: 'Range', session: i % 2 ? 'London' : 'NY AM' })),
+    ...Array.from({ length: 12 }, (_, i) => t(i % 4 === 0 ? -1 : 2, i, { trend: 'Swept', session: 'London' })),
+    ...Array.from({ length: 12 }, (_, i) => t(i % 3 === 0 ? 1 : -1, i + 20, { trend: 'Range', session: i % 2 ? 'London' : 'NY AM' })),
   ];
   const s = computeEdgeSummary(list);
   const swept = s.strengths.find((x) => x.value === 'Swept');
@@ -39,9 +39,9 @@ test('kombinasyon: tek başına nötr iki alan birlikte belirgin iyi olunca bulu
   const list: Trade[] = [];
   let i = 0;
   // Swept + London: güçlü; Swept + NY AM ve Range + London: zayıf → alanlar tek başına ortalama
-  for (let k = 0; k < 12; k++) list.push(t(k % 4 === 0 ? -1 : 2, i++, { asiaRange: 'Swept', session: 'London' }));
-  for (let k = 0; k < 12; k++) list.push(t(k % 2 ? 1 : -1, i++, { asiaRange: 'Swept', session: 'NY AM' }));
-  for (let k = 0; k < 12; k++) list.push(t(k % 2 ? 1 : -1, i++, { asiaRange: 'Range', session: 'London' }));
+  for (let k = 0; k < 12; k++) list.push(t(k % 4 === 0 ? -1 : 2, i++, { trend: 'Swept', session: 'London' }));
+  for (let k = 0; k < 12; k++) list.push(t(k % 2 ? 1 : -1, i++, { trend: 'Swept', session: 'NY AM' }));
+  for (let k = 0; k < 12; k++) list.push(t(k % 2 ? 1 : -1, i++, { trend: 'Range', session: 'London' }));
   const s = computeEdgeSummary(list);
   const best = s.bestPairs.find((p) => p.title.includes('Swept') && p.title.includes('London'));
   assert.ok(best, 'Swept + London bulunmalı');

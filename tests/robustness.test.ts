@@ -6,7 +6,7 @@ import { computeEdgeSummary, validateOutOfSample, edgeReportRows } from '../src/
 import { buildSetupScorecard, SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { computeEdgeDrift } from '../src/lib/edgeDrift';
 import { simulateRule } from '../src/lib/ruleSimulator';
-import { analyzeAsia, computeEdge } from '../src/lib/asiaAnalytics';
+import { hourPairTable, computeEdge } from '../src/lib/asiaAnalytics';
 import { computeTradeInsight } from '../src/lib/tradeInsight';
 import { computeWeekReview, currentWeekStart } from '../src/lib/weeklyReview';
 import { trade, NOW, DAY } from './fixtures';
@@ -76,7 +76,7 @@ for (const size of [0, 1, 2, 7, 60, 400]) {
     for (const d of SETUP_DIMENSIONS) finiteDeep(buildSetupScorecard(trades, [d.id], { includeUnspecified: true }), `card.${d.id}`);
     finiteDeep(computeEdgeDrift(trades), 'drift');
     finiteDeep(simulateRule(trades, []), 'rule');
-    finiteDeep(analyzeAsia(trades, { pair: 'ALL', minSample: 3 }), 'asia');
+    finiteDeep(hourPairTable(trades), 'asia');
     finiteDeep(computeEdge(trades), 'edge');
     finiteDeep(computeWeekReview(trades, currentWeekStart(NOW)), 'week');
     if (trades.length) finiteDeep(computeTradeInsight(trades[0], trades), 'insight');

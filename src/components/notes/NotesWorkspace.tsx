@@ -122,7 +122,7 @@ export function NotesWorkspace({
 
   if (notes.length === 0 && !draftLive) {
     return (
-      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 shadow-sm px-6 py-14 flex flex-col items-center text-center">
+      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 px-6 py-14 flex flex-col items-center text-center">
         <div className="w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 flex items-center justify-center mb-4">
           <FileText size={20} />
         </div>
@@ -133,7 +133,7 @@ export function NotesWorkspace({
         <button
           type="button"
           onClick={create}
-          className="mt-5 h-9 px-4 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-ui"
+          className="btn-primary mt-5"
         >
           <Plus size={14} /> Yeni not
         </button>
@@ -169,7 +169,7 @@ export function NotesWorkspace({
       {/* Liste */}
       <aside
         aria-label="Not listesi"
-        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/60 shadow-sm overflow-hidden lg:sticky lg:top-[calc(var(--nav-h,52px)+0.75rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-1.5rem)]`}
+        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/60 overflow-hidden lg:sticky lg:top-[calc(var(--nav-h,52px)+0.75rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-1.5rem)]`}
       >
         <div className="p-2.5 flex items-center gap-2 border-b border-zinc-800/60">
           <div className="relative flex-1 min-w-0">
@@ -180,7 +180,7 @@ export function NotesWorkspace({
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Notlarda ara"
               aria-label="Notlarda ara"
-              className="w-full h-8 bg-zinc-900 border border-zinc-800 focus:border-zinc-600 rounded-xl pl-8 pr-7 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
+              className="w-full h-9 bg-zinc-900 border border-zinc-800 focus:border-zinc-600 rounded-xl pl-8 pr-7 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button type="button" aria-label="Aramayı temizle" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 hover:text-zinc-200 cursor-pointer">
@@ -199,7 +199,7 @@ export function NotesWorkspace({
             onClick={create}
             aria-label="Yeni not"
             title="Yeni not"
-            className="h-8 px-2.5 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-200 text-xs font-bold flex items-center gap-1 cursor-pointer transition-ui shrink-0"
+            className="btn-primary h-9 px-3 gap-1 shrink-0"
           >
             <Plus size={14} />
             <span className="max-[420px]:hidden">Yeni</span>

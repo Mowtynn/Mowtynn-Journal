@@ -1,6 +1,6 @@
 # Trading Journal
 
-React + Vite + Express + Firebase işlem günlüğü (Asia Range edge analizi dahil).
+React + Vite + Express + Firebase işlem günlüğü (işlem tipi, giriş saati, session ve parite analizleri dahil).
 
 ## Yerel çalıştırma
 1. `npm install` (package-lock.json güncellenir; yeni halini commit et)

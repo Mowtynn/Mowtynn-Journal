@@ -244,6 +244,9 @@ export function nyHourInTr(bucket: string, now: number = Date.now()): string {
   return `TSİ ${pad(h)}–${pad((h + 1) % 24)}`;
 }
 
+/** Tablolarda saat diliminin kısa hali: "05:00–06:00" → "05–06" (yanındaki "TSİ 13–14" ile aynı biçim); tanınmazsa aynısı */
+export const shortHour = (bucket: string): string => bucket.replace(/^(\d{2}):00\D+(\d{2}):00$/, '$1–$2');
+
 /**
  * NY duvar saati "YYYY-MM-DDTHH:mm" → gerçek zaman damgası. Yaz/kış saati geçişlerine karşı korumalı:
  * - Normal saat: tek karşılığı vardır.

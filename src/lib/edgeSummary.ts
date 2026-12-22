@@ -95,8 +95,6 @@ export const SCAN_DIMENSIONS: SetupDimension[] = [
   'prevTrade',
   'streakBefore',
   'ddState',
-  'sweptSide',
-  'asiaRange',
 ];
 
 /**

@@ -22,12 +22,9 @@ test('giriş saati boyutu New York saatiyle: 1 saatlik ve 30 dakikalık dilimler
   // Saati girilmemiş eski işlem: POI Sweep Time giriş saati yerine geçmez
   assert.equal(dimensionValue(t(1, { sweepTime: '02:05' }), 'entryHour1h'), UNSPECIFIED);
   assert.equal(dimensionLabel('entryHour1h'), 'Giriş Saati (NY, 1 saat)');
-  assert.equal(dimensionValue(t(1, { trend: 'Reversal', type: 'SHORT' }), 'sweptSide'), 'Asia High');
-  assert.equal(dimensionValue(t(1, { trend: 'Reversal', type: 'LONG' }), 'sweptSide'), 'Asia Low');
-  assert.equal(dimensionValue(t(1, { trend: 'Continuation', type: 'LONG' }), 'sweptSide'), UNSPECIFIED);
   // Tek değerli boyutlar bütünü böler
   const list = [t(1, { entryClock: '13:20' }), t(1), t(-1, { entryClock: '15:10', trend: 'Reversal' })];
-  for (const d of ['trend', 'session', 'sweptSide', 'entryHour1h', 'entryHour'] as const) {
+  for (const d of ['trend', 'session', 'type', 'entryHour1h', 'entryHour'] as const) {
     const card = buildSetupScorecard(list, [d], { minSample: 1, includeUnspecified: true });
     assert.equal(card.rows.reduce((s, r) => s + r.edge.n, 0), list.length, d);
   }
@@ -52,7 +49,6 @@ test('tarama alanları: az veride 1 saatlik, çok veride 30 dakikalık giriş sa
 
 test('birleşim taraması: saat ile session eşleşmez; aynı işlemleri kapsayan birleşimler tek kez listelenir', () => {
   const trades: Trade[] = [];
-  // İşlem Tipi ile Süpürülen Asia Tarafı (Short) aynı işlemleri ayırır
   for (let i = 0; i < 48; i++) {
     const rev = i % 2 === 1;
     trades.push(t(i % 3 === 0 ? 2 : -1, {
@@ -65,8 +61,6 @@ test('birleşim taraması: saat ile session eşleşmez; aynı işlemleri kapsaya
   assert.ok(!pairs.some((p) => p.dims.includes('session') && (p.dims.includes('entryHour1h') || p.dims.includes('entryHour'))));
   const sigs = pairs.map((p) => trades.filter((x) => dimensionValue(x, p.dims[0]) === p.values[0] && dimensionValue(x, p.dims[1]) === p.values[1]).map((x) => x.id).join(','));
   assert.equal(new Set(sigs).size, sigs.length, 'tekrar eden birleşim yok');
-  // Alan sırasında önce gelen kalır: Reversal + EURUSD bulunur, eşdeğeri Asia High + EURUSD düşer
   const withAsset = pairs.filter((p) => p.dims.includes('asset'));
   assert.ok(withAsset.some((p) => p.dims.includes('trend')));
-  assert.ok(!withAsset.some((p) => p.dims.includes('sweptSide')));
 });

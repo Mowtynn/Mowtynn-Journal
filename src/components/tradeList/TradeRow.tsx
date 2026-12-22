@@ -8,7 +8,7 @@ import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
 import { formatR } from '../../lib/format';
 import type { DaySummary } from '../../lib/dayContext';
-import { peekEnter, peekLeave, peekHide } from './ChartPeek';
+import { peekEnter, peekLeave, peekPress } from './ChartPeek';
 
 const tradeRowDateFormatter = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 export const TR_COLLATOR = new Intl.Collator('tr', { sensitivity: 'base' });
@@ -71,26 +71,26 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
           peekEnter(trade, e);
         }}
         onPointerLeave={peekLeave}
-        onPointerDown={peekHide}
+        onPointerDown={peekPress}
         className="group select-none relative hidden sm:table-row bg-zinc-900 align-middle cursor-pointer hover:bg-zinc-800/50 transition-colors duration-100">
         <td className={`${CELL} relative px-3 text-zinc-400 rounded-l-xl border-l w-[15%] min-w-[110px] group-hover:text-zinc-100`} title={dayHead ? dayTitle(dayHead) : undefined}>
           {dayLink > 0 && <DayRail link={dayLink} />}
           <div>
             {dayHead ? (
               <span className="flex flex-col items-center min-w-0 max-w-full">
-                <span className="text-label text-zinc-400 font-medium leading-tight">{formattedDateOnly}</span>
+                <span className="text-label text-zinc-300 font-medium leading-tight">{formattedDateOnly}</span>
                 <span className="text-label text-zinc-500 leading-tight whitespace-nowrap truncate max-w-full">
                   Gün <b className={`font-bold tabular-nums ${dayTone(dayHead.netR)}`}>{formatR(dayHead.netR)}</b>
                 </span>
               </span>
             ) : (
-              <span className="text-label text-zinc-400 font-medium">{formattedDateOnly}</span>
+              <span className="text-label text-zinc-300 font-medium">{formattedDateOnly}</span>
             )}
           </div>
         </td>
         <td className={`${CELL} px-3 w-[13%] min-w-[90px]`}>
           <div className="flex flex-col items-center gap-0.5">
-            <span className="text-white font-bold text-label uppercase">{trade.asset}</span>
+            <span className="text-white font-bold text-xs">{trade.asset}</span>
             {trade.quickEntry === true && <span className="px-1 py-px rounded text-label font-bold uppercase border border-amber-500/30 bg-amber-500/10 text-amber-300 leading-none">{smartUpper("Hızlı")}</span>}
           </div>
         </td>

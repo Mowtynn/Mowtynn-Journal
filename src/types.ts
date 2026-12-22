@@ -145,7 +145,7 @@ export interface TradeStats {
 /** İşlem listesinin kendi süzgeçleri: arama, sıralama, tarih aralığı (diğerleri üstteki Filtreleme Menüsü'nde) */
 export interface TradeFilter {
   search: string;
-  sortBy: 'dateDes' | 'dateAsc' | 'assetAsc' | 'assetDes' | 'typeAsc' | 'typeDes' | 'rrAsc' | 'rrDes' | 'platformAsc' | 'platformDes' | 'timeAsc' | 'timeDes';
+  sortBy: 'dateDes' | 'dateAsc' | 'assetAsc' | 'assetDes' | 'typeAsc' | 'typeDes' | 'rrAsc' | 'rrDes' | 'timeAsc' | 'timeDes';
   startDate?: string;
   endDate?: string;
 }

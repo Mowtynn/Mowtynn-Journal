@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, Suspense, startTransition, type ReactNode } from 'react';
-import { PaneLoader } from '../common/Deferred';
+import { PaneLoader } from '../common/PaneLoader';
 
 const paneFallback = <PaneLoader minHeight={420} />;
 
@@ -49,18 +49,21 @@ export function TabPane({ active, warm = false, className = '', children }: { ac
   );
 }
 
-/** İlk yüklemede (bulut verisi gelirken) sekmelerin yerinde duran iskelet */
+/**
+ * İlk yüklemede (bulut verisi gelirken) Ana Panel'in yerinde duran iskelet: gerçek kartlarla aynı ölçüler, veri gelince
+ * sayfa kaymaz. Yanıp sönmez; kısa yüklemelerde hiç görünmesin diye gecikmeyle belirir.
+ */
 export function PanesSkeleton() {
+  const box = 'rounded-2xl border border-zinc-800/60 bg-zinc-900/60';
   return (
-    <div className="w-full space-y-3">
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse" />
-        <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse" />
-        <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse" />
-        <div className="h-[110px] bg-zinc-800/50 rounded-2xl animate-pulse" />
+    <div className="pane-skeleton w-full flex flex-col gap-2.5" role="status" aria-label="Yükleniyor">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className={`h-[132px] lg:h-[148px] ${box}`} />
+        <div className={`h-[132px] lg:h-[148px] ${box}`} />
+        <div className={`h-[148px] col-span-2 ${box}`} />
       </div>
-      <div className="h-[60px] bg-zinc-800/50 rounded-2xl animate-pulse w-full" />
-      <div className="h-[380px] bg-zinc-900 rounded-2xl border border-zinc-800 animate-pulse w-full" />
+      <div className={`h-[70px] ${box}`} />
+      <div className={`h-[420px] mt-1 ${box}`} />
     </div>
   );
 }

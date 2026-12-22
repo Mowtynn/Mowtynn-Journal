@@ -16,12 +16,12 @@ test('edge raporu: her girdi değeri bir satır, kurulumlar dahil', async () => 
   const { edgeReportRows } = await import('../src/lib/edgeSummary');
   const { trade } = await import('./fixtures');
   const rows = edgeReportRows([
-    trade({ id: 'a', status: 'WIN', rr: 2, level: 'PDH/PDL', asiaRange: 'Swept', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
-    trade({ id: 'b', status: 'LOSS', rr: -1, level: 'PDH/PDL', asiaRange: 'Range', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
+    trade({ id: 'a', status: 'WIN', rr: 2, level: 'PDH/PDL', trend: 'Reversal', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
+    trade({ id: 'b', status: 'LOSS', rr: -1, level: 'PDH/PDL', trend: 'Continuation', session: 'London', entryModels: ['FVG'], riskPct: 0.5 }),
   ]);
-  const asia = rows.filter((r) => r.Girdi === 'Asia Range').map((r) => r['Değer']);
-  assert.deepEqual(asia, ['Swept', 'Range']);
+  const tip = rows.filter((r) => r.Girdi === 'İşlem Tipi').map((r) => r['Değer']);
+  assert.deepEqual(tip, ['Reversal', 'Continuation']);
   assert.ok(!rows.some((r) => r.Girdi === 'Risk %'), 'risk artık girdi değil');
   assert.ok(rows.some((r) => String(r.Girdi).startsWith('Kurulum')));
-  assert.equal(rows.find((r) => r.Girdi === 'Asia Range')!['Hüküm'], 'Az Veri');
+  assert.equal(rows.find((r) => r.Girdi === 'İşlem Tipi')!['Hüküm'], 'Az Veri');
 });

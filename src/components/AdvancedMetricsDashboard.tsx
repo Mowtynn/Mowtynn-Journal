@@ -1,9 +1,9 @@
-import { EASE, POPOVER, PANE } from '../lib/motion';
-import { smartUpper, caseInsensitiveMatch, keepCase } from '../constants/constants';
+import { POPOVER, PANE } from '../lib/motion';
+import { smartUpper, caseInsensitiveMatch } from '../constants/constants';
 import { FilterChip, FILTER_INPUT, FILTER_LABEL } from './filters/FilterControls';
-import React, { Suspense, useCallback, useMemo, useEffect } from 'react';
+import React, { Suspense, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Target, AlertTriangle, Activity, Layers, Percent, Filter, ChevronLeft, ChevronRight, Grid, Clock, ListChecks, ArrowLeftRight, DollarSign } from 'lucide-react';
+import { Target, AlertTriangle, Activity, Layers, CalendarDays, Filter, ChevronLeft, ChevronRight, Grid, Clock, ListChecks, ArrowLeftRight, DollarSign } from 'lucide-react';
 import { Trade } from '../types';
 import { HeatmapModal } from './HeatmapModal';
 import { MIN_SAMPLE } from '../lib/sampleSize';
@@ -11,21 +11,22 @@ import { LowSampleBadge } from './common/LowSampleBadge';
 import { DayOrderPanel, RollingExpectancyPanel, PeriodComparePanel } from './analysis/EdgePanels';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { lazyWithPreload, named } from '../lib/lazyWithPreload';
-import { Deferred, PaneLoader } from './common/Deferred';
-import { normalizePair, nyHourInTr, nyWallDate, trNow } from '../lib/tradingTime';
+import { PaneLoader } from './common/PaneLoader';
+import { useEscapeLayer } from '../hooks/useEscapeLayer';
+import { normalizePair, nyHourInTr, nyWallDate, shortHour, trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
 import { computeBreakdowns, WEEK_ORDER, winRatePct, avgR, type AssetBreakdown, type BreakdownRow } from '../lib/breakdowns';
 import { computeUsdExposure, usdSideOf, type UsdBucket } from '../lib/usdExposure';
 import { byEntryTime } from '../lib/tradeModel';
 
 // Strateji laboratuvarı ayrı parçada; ekrana yaklaşınca indirilip çizilir
-/** breakdowns: Session · Gün · Parite kırılımları · lab: Strateji Laboratuvarı · all: ikisi */
-type MetricsPart = 'all' | 'breakdowns' | 'lab';
+/** breakdowns: Session · İşlem Tipi · Gün · Giriş Saati · Parite kırılımları — lab: Strateji Laboratuvarı */
+type MetricsPart = 'breakdowns' | 'lab';
 type DashboardProps = {
   trades: Trade[];
   onMetricClick?: (id: string, val: string | number) => void;
   onEdit?: (trade: Trade) => void;
-  part?: MetricsPart;
+  part: MetricsPart;
 };
 
 const StrategyOptimizerHub = lazyWithPreload(() => named(import('./StrategyOptimizerHub'), 'StrategyOptimizerHub'));
@@ -43,50 +44,24 @@ const allLowSample = (rows: readonly { total: number }[]) => rows.length > 0 && 
 
 
 
-const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboardInner({ trades, onEdit, part = 'all' }: DashboardProps) {
+const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboardInner({ trades, onEdit }: Omit<DashboardProps, 'part'>) {
   const [selectedAsset, setSelectedAsset] = React.useState<string | null>(null);
 
   const [assetSort, setAssetSort] = React.useState<'pnl' | 'winrate' | 'rr' | 'trades_desc' | 'trades_asc'>('pnl');
   const [assetFilter, setAssetFilter] = React.useState<'all' | 'profitable' | 'loss'>('all');
   const [assetsPage, setAssetsPage] = React.useState(1);
-  const [sessionSort, setSessionSort] = React.useState<'pnl' | 'loss' | 'winrate'>('pnl');
   const [assetSearch, setAssetSearch] = React.useState('');
 
   const [isAssetFilterOpen, setIsAssetFilterOpen] = React.useState(false);
-  const [isSessionFilterOpen, setIsSessionFilterOpen] = React.useState(false);
   const [isHeatmapOpen, setIsHeatmapOpen] = React.useState(false);
   const [usdList, setUsdList] = React.useState<{ title: string; trades: Trade[] } | null>(null);
   const openList = useCallback((title: string, list: Trade[]) => setUsdList({ title, trades: list }), []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isHeatmapOpen) {
-          setIsHeatmapOpen(false);
-        } else if (selectedAsset) {
-          setSelectedAsset(null);
-        } else {
-          setIsAssetFilterOpen(false);
-          setIsSessionFilterOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isHeatmapOpen, selectedAsset]);
+  // Pencereler (ısı haritası, geçmiş) kendi Escape'ini yönetir; burada yalnızca parite süzgeci kapanır
+  useEscapeLayer(isAssetFilterOpen, () => setIsAssetFilterOpen(false));
 
   // Gün (NY), seans, parite, işlem tipi ve giriş saati kırılımları tek geçişte
   const breakdowns = useMemo(() => (trades && trades.length > 0 ? computeBreakdowns(trades) : null), [trades]);
-
-  const sortedSessions = useMemo(() => {
-    if (!breakdowns) return [];
-    // Varsayılan (Net R) sıralama hesapta yapıldı; diğerleri kopya üzerinde
-    if (sessionSort === 'loss') return [...breakdowns.sessions].sort((a, b) => a.rr - b.rr);
-    if (sessionSort === 'winrate') return [...breakdowns.sessions].sort((a, b) => winRatePct(b) - winRatePct(a));
-    return breakdowns.sessions;
-  }, [breakdowns, sessionSort]);
 
   const processedAssets = useMemo(() => {
     if (!breakdowns) return [];
@@ -164,209 +139,52 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
 
   if (!breakdowns) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 text-center bg-zinc-900/70 border border-zinc-700/50  rounded-xl transition-ui duration-200 shadow-sm mt-4">
-        <Target size={32} className="text-zinc-600 mb-4 opacity-50" />
-        <h3 className="text-sm font-bold text-zinc-300 font-sans mb-2">Henüz Yeterli Veri Yok</h3>
-        <p className="text-xs text-zinc-500 max-w-sm">Gelişmiş metriklerin hesaplanabilmesi için sonuçlanmış (WIN/LOSS) işlem eklemelisin.</p>
+      <div className="flex flex-col items-center justify-center p-12 text-center bg-zinc-900/70 border border-zinc-700/50 rounded-2xl">
+        <Target size={28} className="text-zinc-600 mb-3" />
+        <h3 className="text-sm font-bold text-zinc-300 font-sans mb-1.5">Henüz işlem yok</h3>
+        <p className="text-xs text-zinc-500 max-w-sm">Sonucu girilmiş ilk işlemle birlikte dağılımlar burada görünür.</p>
       </div>
     );
   }
 
-  const sessionMax = Math.max(...sortedSessions.map((s) => Math.abs(s.rr)), 1);
-  const sessionsAllLow = allLowSample(breakdowns.sessions);
-
   // Hafta sonu satırı yalnızca o gün işlem varsa görünür (forex / metal haftası pazartesi–cuma)
   const dayRows = WEEK_ORDER.filter((k) => (k !== 'Cmt' && k !== 'Paz') || breakdowns.days[k].total > 0).map((k) => breakdowns.days[k]);
-  const dayMax = Math.max(...dayRows.map((d) => Math.abs(d.rr)), 1);
-  const daysAllLow = allLowSample(dayRows.filter((d) => d.total > 0));
+  const hasHours = breakdowns.hours.length > 0;
 
   const assetsAllLow = allLowSample(processedAssets);
   const pageAssets = processedAssets.slice((assetPage - 1) * ASSETS_PER_PAGE, assetPage * ASSETS_PER_PAGE);
 
   return (
-    <div className="flex flex-col bg-zinc-900/70 border border-zinc-700/50 rounded-2xl transition-ui duration-200 shadow-sm divide-y divide-zinc-800/80 w-full">
-      {/* SESSION PERFORMANSI & NET KAZANÇ GÜN DAĞILIMI */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-0 divide-y lg:divide-y-0 lg:divide-x divide-zinc-800/80">
-        {/* SESSION PERFORMANSI */}
-        <div className="p-3.5 sm:p-4 flex flex-col h-full">
-          <div className="flex items-center gap-1.5 h-6 mb-2.5">
-            <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-              <Clock size={12} />
-            </span>
-            <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper('Session Performansı')}</h3>
-            {sessionsAllLow && <LowSampleBadge all />}
-            {/* Sıralama menüsü düğmenin altında açılır (başlık satırına sığmayan satır içi düğmeler telefonda taşıyordu) */}
-            <div className="relative flex items-center gap-1 ml-1 shrink-0">
-              <button
-                type="button"
-                aria-label="Sırala"
-                aria-expanded={isSessionFilterOpen}
-                onClick={() => setIsSessionFilterOpen(!isSessionFilterOpen)}
-                className={`flex items-center justify-center w-7 h-7 rounded-lg border transition-colors duration-200 ease-out ${
-                  isSessionFilterOpen || sessionSort !== 'pnl'
-                    ? 'bg-blue-500/10 border-blue-500/30 text-blue-400'
-                    : 'bg-zinc-900/50 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800'
-                } shrink-0`}
-              >
-                <Filter size={9} />
-              </button>
+    <div className="flex flex-col bg-zinc-900/70 border border-zinc-700/50 rounded-2xl divide-y divide-zinc-800/80 w-full">
+      {/* Kırılımlar tek biçimde ve yan yana: kısa listeler (Session, İşlem Tipi) ilk sütunda üst üste, uzun listeler (gün, giriş saati)
+          kendi sütununda; hiçbir panelin altında büyük boşluk kalmaz */}
+      <div className={`grid grid-cols-1 md:grid-cols-2 ${hasHours ? 'lg:grid-cols-3' : ''} divide-y md:divide-y-0 md:divide-x divide-zinc-800/80`}>
+        <div className="flex flex-col divide-y divide-zinc-800/80 min-w-0">
+          <BreakdownPanel
+            icon={<Clock size={12} />}
+            title="Session"
+            rows={breakdowns.sessions}
+            action={
               <button
                 type="button"
                 aria-label="Izgara görünümü"
-                title="Seans × gün ızgarası"
+                title="Session × gün ısı haritası"
                 onClick={() => setIsHeatmapOpen(true)}
-                className="flex items-center justify-center w-7 h-7 rounded-lg border transition-colors duration-200 ease-out bg-zinc-900/50 border-zinc-700/50 text-zinc-300 hover:bg-blue-500/10 hover:border-blue-500/30 hover:text-blue-400 shrink-0"
+                className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg border border-zinc-700/60 bg-zinc-950/60 text-label font-semibold text-zinc-300 hover:text-zinc-100 hover:border-zinc-600 transition-colors cursor-pointer shrink-0"
               >
-                <Grid size={9} />
+                <Grid size={12} /> Isı haritası
               </button>
-              <AnimatePresence>
-                {isSessionFilterOpen && (
-                  <motion.div
-                    key="session-sort-panel"
-                    {...POPOVER}
-                    className="origin-top-right absolute right-0 top-full mt-2 z-30 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-xl p-2 flex flex-col gap-1 select-none"
-                  >
-                    <span className={FILTER_LABEL}>Sırala</span>
-                    <div className="flex gap-1.5">
-                      {([['pnl', 'Net R'], ['loss', 'Zarar'], ['winrate', 'WR']] as const).map(([v, label]) => (
-                        <FilterChip key={v} check={false} active={sessionSort === v} onClick={() => setSessionSort(v)}>
-                          {label}
-                        </FilterChip>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-          <p className="text-label text-zinc-500 -mt-1 mb-2">Seans başına toplam R ve kazanma oranı.</p>
-
-          <div className="flex flex-col gap-2 w-full py-0.5">
-            {sortedSessions.map((sr) => {
-              const barWidth = Math.min(100, (Math.abs(sr.rr) / sessionMax) * 100);
-              return (
-                <div key={sr.label} className="bg-zinc-800 px-2 py-1.5 flex flex-col justify-center rounded-lg border border-zinc-700/50">
-                  <div className="flex items-center justify-between gap-2 text-label font-sans mb-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <Clock size={9} className="text-zinc-200 shrink-0" />
-                      <span className="font-black tracking-wide uppercase text-zinc-200 truncate">{smartUpper(sr.label)}</span>
-                      <span className="text-zinc-500 font-normal text-label whitespace-nowrap tabular-nums">
-                        ({sr.total} işlem · %{winRatePct(sr).toFixed(0)} WR)
-                      </span>
-                      {!sessionsAllLow && sr.total < MIN_SAMPLE && <LowSampleBadge />}
-                    </div>
-                    <span className={`font-black tabular-nums shrink-0 ${tone(sr.rr)}`}>
-                      {rsigned(sr.rr)} <span className="text-label text-zinc-500">R</span>
-                    </span>
-                  </div>
-                  <div className="h-1 bg-zinc-950 rounded-full overflow-hidden">
-                    <motion.div
-                      initial={{ scaleX: 0 }}
-                      animate={{ scaleX: barWidth / 100 }}
-                      style={{ transformOrigin: 'left', width: '100%' }}
-                      transition={{ duration: 0.15, ease: EASE }}
-                      className={`h-full rounded-full ${sr.rr >= 0 ? 'bg-gradient-to-r from-emerald-500/20 to-emerald-500' : 'bg-gradient-to-r from-rose-500/20 to-rose-500'}`}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-            {sortedSessions.length === 0 && (
-              <div className="text-center py-6 text-label text-zinc-600 font-sans uppercase tracking-widest flex-1 flex items-center justify-center">
-                {smartUpper('Veri Yok')}
-              </div>
-            )}
-          </div>
+            }
+          />
+          {breakdowns.trendTypes.length > 0 && <BreakdownPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" rows={breakdowns.trendTypes} />}
         </div>
-
-        {/* NET KAZANÇ GÜN DAĞILIMI */}
-        <div className="p-3.5 sm:p-4 flex flex-col h-full">
-          <div className="flex justify-between items-center h-6 mb-2.5">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
-                <Percent size={12} />
-              </span>
-              <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper('Net Kazanç Gün Dağılımı')}</h3>
-              {daysAllLow && <LowSampleBadge all />}
-            </div>
+        <BreakdownPanel icon={<CalendarDays size={12} />} title="Gün" note="New York günü" rows={dayRows} />
+        {hasHours && (
+          <div className="md:col-span-2 lg:col-span-1 md:max-lg:border-t md:max-lg:border-l-0! border-zinc-800/80 min-w-0">
+            <BreakdownPanel icon={<Clock size={12} />} title="Giriş Saati" note="New York saati" rows={breakdowns.hours} hint={nyHourInTr} />
           </div>
-          <p className="text-label text-zinc-500 -mt-1 mb-2">Haftanın günlerine (NY) göre toplam R; parantezde işlem sayısı ve kazanma oranı.</p>
-
-          <div className="flex-1 flex flex-col justify-between gap-1.5 py-0.5">
-            {dayRows.map((d) => {
-              const has = d.total > 0;
-              const pct = Math.min((Math.abs(d.rr) / dayMax) * 100, 100);
-              return (
-                <div key={d.label}>
-                  <div className="flex justify-between items-baseline gap-2 mb-0.5">
-                    <span className={`text-xs font-bold tracking-tight font-sans flex items-center gap-1.5 min-w-0 ${has ? 'text-zinc-200' : 'text-zinc-500'}`}>
-                      {d.label}
-                      {has && (
-                        <span className="text-label font-normal text-zinc-500 tabular-nums whitespace-nowrap">
-                          ({d.total} işlem · %{winRatePct(d).toFixed(0)} WR)
-                        </span>
-                      )}
-                      {has && !daysAllLow && d.total < MIN_SAMPLE && <LowSampleBadge />}
-                    </span>
-                    {has ? (
-                      <span className={`text-label font-bold font-sans tabular-nums shrink-0 ${tone(d.rr)}`}>
-                        {rsigned(d.rr)} <span className="text-label text-zinc-500">R</span>
-                      </span>
-                    ) : (
-                      <span className="text-label text-zinc-600 font-sans shrink-0">İşlem yok</span>
-                    )}
-                  </div>
-
-                  {/* Çift yönlü çubuk: eksi sola, artı sağa */}
-                  <div className="grid grid-cols-2 gap-[2px] h-1.5 rounded-full overflow-hidden bg-zinc-800/80 relative">
-                    <div className="absolute left-[50%] top-0 bottom-0 w-[1px] bg-zinc-600 z-10"></div>
-                    <div className="flex justify-end">
-                      {d.rr < -1e-9 && (
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: pct / 100 }}
-                          style={{ transformOrigin: 'right', width: '100%' }}
-                          className="bg-gradient-to-l from-rose-500 to-rose-600 rounded-l-full h-full"
-                        />
-                      )}
-                    </div>
-                    <div className="flex justify-start">
-                      {d.rr > 1e-9 && (
-                        <motion.div
-                          initial={{ scaleX: 0 }}
-                          animate={{ scaleX: pct / 100 }}
-                          style={{ transformOrigin: 'left', width: '100%' }}
-                          className="bg-gradient-to-r from-emerald-500 to-emerald-600 rounded-r-full h-full"
-                        />
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        )}
       </div>
-
-      {/* Kurulum girdileri formdaki sırayla: İşlem Tipi · Giriş saati (zaman kırılımlarının altında). Saati girilmiş işlem yoksa
-          İşlem Tipi tam genişlikte */}
-      {(breakdowns.trendTypes.length > 0 || breakdowns.hours.length > 0) && (
-        <div className={`grid grid-cols-1 ${breakdowns.trendTypes.length > 0 && breakdowns.hours.length > 0 ? "sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80" : ""}`}>
-          {breakdowns.trendTypes.length > 0 && (
-            <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
-          )}
-          {breakdowns.hours.length > 0 && (
-            <RankingPanel
-              icon={<Clock size={12} />}
-              title="Giriş Saati"
-              desc="Giriş saatine göre net R (New York saati, yanında Türkiye karşılığı)."
-              rows={breakdowns.hours}
-              limit={24}
-              hint={nyHourInTr}
-            />
-          )}
-        </div>
-      )}
 
       {/* USD YÖNÜ: parite + yönden USD long / short (aynı gün aynı yön tek karar) */}
       <UsdPanel trades={trades} onOpen={openList} />
@@ -378,10 +196,12 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
             <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
               <Layers size={12} />
             </span>
-            <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper('Parite İstatistikleri')}</h3>
+            <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper('Parite')}</h3>
             {assetsAllLow && <LowSampleBadge all />}
           </div>
 
+          {/* Süzgeç yalnızca parite çoksa: birkaç kartta aranacak / sıralanacak bir şey yok */}
+          {(breakdowns.assets.length > ASSETS_PER_PAGE || assetFilterActive) && (
           <div className="flex items-center gap-2 relative">
             <AnimatePresence>
               {isAssetFilterOpen && (
@@ -452,11 +272,11 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
                   : 'bg-zinc-900/50 border-zinc-700/50 text-zinc-300 hover:bg-zinc-800'
               } shrink-0`}
             >
-              <Filter size={12} />
+              <Filter size={13} />
             </button>
           </div>
+          )}
         </div>
-        <p className="text-label text-zinc-500 -mt-1 mb-2.5">Parite başına net R, kazanma oranı ve R eğrisi. İşlemleri görmek için karta tıkla.</p>
 
         {processedAssets.length === 0 ? (
           <div className="text-center py-8 rounded-lg border border-dashed border-zinc-800 bg-zinc-950 min-h-[140px] flex flex-col items-center justify-center">
@@ -516,15 +336,6 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
       <DayOrderPanel trades={trades} onOpen={openList} />
       <RollingExpectancyPanel trades={trades} />
       <PeriodComparePanel trades={trades} onOpen={openList} />
-
-      {/* Strateji & Edge Geliştirme Laboratuvarı (yalnızca 'all' görünümünde) */}
-      {part === 'all' && (
-        <div className="w-full my-3">
-          <Deferred minHeight={520} idleMs={800}>
-            <StrategyOptimizerHub trades={trades} onEdit={onEdit} />
-          </Deferred>
-        </div>
-      )}
 
       <TradeHistoryModal
         isOpen={!!selectedAsset}
@@ -616,12 +427,9 @@ function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string,
           {allLow && <LowSampleBadge all />}
         </div>
         <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap shrink-0">
-          {u.usdTrades} işlem · <span className="text-zinc-300 font-bold">{u.decisions}</span> bağımsız karar
+          <span className="max-sm:hidden">Aynı gün aynı yön tek karar · </span><span className="text-zinc-300 font-bold">{u.decisions}</span> karar
         </span>
       </div>
-      <p className="text-label text-zinc-500 -mt-1 mb-2.5">
-        Parite ve yönden çıkar (EURUSD short = USD long). Aynı gün aynı yöndeki işlemler tek karar sayılır. İşlemleri görmek için karta tıkla.
-      </p>
       <div className={`grid grid-cols-1 min-[480px]:grid-cols-2 ${cells.length > 2 ? 'md:grid-cols-3' : ''} gap-2.5`}>
         {cells.map(({ id, label, b }) => {
           const perDecision = b.decisions ? b.netR / b.decisions : 0;
@@ -636,7 +444,7 @@ function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string,
             >
               <div className="flex items-center justify-between gap-2 min-w-0 h-5">
                 <span className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-xs font-extrabold text-zinc-100 uppercase tracking-wider truncate">{label}</span>
+                  <span className="text-xs font-bold text-zinc-100 truncate">{label}</span>
                   {!allLow && b.n > 0 && b.n < MIN_SAMPLE && <LowSampleBadge />}
                 </span>
                 <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap shrink-0">{b.n} işlem</span>
@@ -644,7 +452,7 @@ function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string,
               <div className="flex items-baseline justify-between gap-2">
                 <span className={`text-xl font-bold tabular-nums leading-none ${tone(b.netR)}`}>
                   {rsigned(b.netR)}
-                  <span className="text-label font-bold ml-0.5 opacity-70">R</span>
+                  <span className="text-label font-bold ml-0.5">R</span>
                 </span>
                 <span className="text-sm font-bold tabular-nums leading-none text-zinc-200 whitespace-nowrap">
                   {b.n ? `%${wr.toFixed(0)}` : '—'} <span className="text-label font-bold text-zinc-500">WR</span>
@@ -671,61 +479,63 @@ function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string,
   );
 }
 
-/** Kısa sıralı liste (en çok 5): etiket, işlem sayısı · WR ve net R; çubuk en büyük mutlak R'ye göre */
-function RankingPanel({
+/**
+ * Kırılım listesi: bütün kırılımlar (session, işlem tipi, gün, giriş saati) aynı satırı kullanır — ad, işlem sayısı · kazanma
+ * oranı, net R ve altında en büyük mutlak R'ye göre çubuk. Az örneklemli satırın çubuğu soluktur.
+ */
+function BreakdownPanel({
   icon,
   title,
-  desc,
+  note,
   rows,
-  limit = 5,
   hint,
+  action,
 }: {
   icon: React.ReactNode;
   title: string;
-  desc: string;
+  /** Başlığın yanındaki kısa açıklama (ör. "New York günü") */
+  note?: string;
   rows: BreakdownRow[];
-  /** En çok bu kadar satır (varsayılan: ilk 5) */
-  limit?: number;
-  /** Etiketin yanındaki küçük bilgi */
+  /** Etiketin yanındaki küçük bilgi (ör. Türkiye karşılığı) */
   hint?: (label: string) => string;
+  action?: React.ReactNode;
 }) {
   const max = Math.max(...rows.map((r) => Math.abs(r.rr)), 1);
+  const allLow = allLowSample(rows.filter((r) => r.total > 0));
   return (
-    <div className="p-3.5 sm:p-4 min-w-0">
-      <div className="flex items-center gap-1.5 h-6 mb-2.5">
-        <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">{icon}</span>
-        <h3 className="heading-3 text-zinc-400 tracking-wider font-sans truncate min-w-0">{smartUpper(title)}</h3>
+    <section className="p-3.5 sm:p-4 min-w-0">
+      <div className="flex items-center gap-2 min-h-8 mb-2.5">
+        <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">{icon}</span>
+        <h3 className="heading-3 text-zinc-400 tracking-wider m-0 truncate">{smartUpper(title)}</h3>
+        {note && <span className="text-label text-zinc-500 truncate">{note}</span>}
+        {allLow && <LowSampleBadge all />}
+        {action && <span className="ml-auto">{action}</span>}
       </div>
-      <p className="text-label text-zinc-500 -mt-1 mb-2">{desc}</p>
       {rows.length === 0 ? (
-        <div className="text-label text-zinc-600">Veri yok</div>
+        <p className="text-label text-zinc-500 py-3">Veri yok</p>
       ) : (
-        <ul className="flex flex-col gap-1.5">
-          {rows.slice(0, limit).map((r) => (
+        <ul className="flex flex-col gap-3 m-0 p-0 list-none">
+          {rows.map((r) => (
             <li key={r.label} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-2 text-label">
-                <span className="min-w-0 truncate">
-                  <span lang="en" className={`font-bold text-zinc-200 ${keepCase(r.label) ? "" : "uppercase"} tracking-wide`}>{r.label}</span>
-                  {hint && <span className="ml-2 text-zinc-500 tabular-nums">{hint(r.label)}</span>}
+              <div className="flex items-baseline gap-2">
+                <span lang="en" className={`text-xs font-semibold tabular-nums truncate ${r.total ? 'text-zinc-200' : 'text-zinc-500'}`}>{shortHour(r.label)}</span>
+                {hint && <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{hint(r.label)}</span>}
+                <span className="ml-auto text-label text-zinc-400 tabular-nums whitespace-nowrap">
+                  {r.total ? `${r.total} işlem · %${Math.round(winRatePct(r))}` : 'İşlem yok'}
                 </span>
-                <span className={`font-bold tabular-nums shrink-0 ${tone(r.rr)}`}>{formatR(r.rr)}</span>
+                {r.total > 0 && <span className={`text-xs font-bold tabular-nums text-right min-w-[3.75rem] ${tone(r.rr)}`}>{formatR(r.rr)}</span>}
               </div>
-              <div className="flex items-center gap-2 mt-0.5">
-                <div className="flex-1 h-1 bg-zinc-950 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${r.rr >= 0 ? 'bg-emerald-500/70' : 'bg-rose-500/70'}`}
-                    style={{ width: `${Math.min(100, (Math.abs(r.rr) / max) * 100)}%` }}
-                  />
-                </div>
-                <span className="text-label text-zinc-500 tabular-nums shrink-0">
-                  {r.total} · %{Math.round(winRatePct(r))}
-                </span>
+              <div className="mt-1.5 h-1.5 bg-zinc-800/80 rounded-full overflow-hidden" aria-hidden>
+                <div
+                  className={`h-full rounded-full ${r.rr >= 0 ? 'bg-emerald-500' : 'bg-rose-500'} ${r.total < MIN_SAMPLE ? 'opacity-45' : 'opacity-90'}`}
+                  style={{ width: `${r.total ? Math.max(1.5, Math.min(100, (Math.abs(r.rr) / max) * 100)) : 0}%` }}
+                />
               </div>
             </li>
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -783,7 +593,7 @@ const PairCard = React.memo(function PairCard({
     >
       <div className="flex items-center justify-between gap-2 min-w-0 h-5">
         <span className="flex items-center gap-1.5 min-w-0">
-          <span lang="en" className="text-xs font-extrabold text-zinc-100 uppercase tracking-wider truncate">
+          <span lang="en" className="text-xs font-bold text-zinc-100 truncate">
             {a.label}
           </span>
           {showLowSample && a.total < MIN_SAMPLE && <LowSampleBadge />}
@@ -794,7 +604,7 @@ const PairCard = React.memo(function PairCard({
       <div className="flex items-baseline justify-between gap-2">
         <span className={`text-xl font-bold tabular-nums leading-none ${tone(a.rr)}`}>
           {rsigned(a.rr)}
-          <span className="text-label font-bold ml-0.5 opacity-70">R</span>
+          <span className="text-label font-bold ml-0.5">R</span>
         </span>
         <span className="text-sm font-bold tabular-nums leading-none text-zinc-200 whitespace-nowrap">
           %{winRatePct(a).toFixed(0)} <span className="text-label font-bold text-zinc-500">WR</span>
@@ -822,5 +632,5 @@ export const AdvancedMetricsDashboard = React.memo(function AdvancedMetricsDashb
       </Suspense>
     );
   }
-  return <AdvancedMetricsDashboardInner {...props} />;
+  return <AdvancedMetricsDashboardInner trades={props.trades} onEdit={props.onEdit} />;
 });

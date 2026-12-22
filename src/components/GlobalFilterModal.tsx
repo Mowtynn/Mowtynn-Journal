@@ -1,25 +1,8 @@
 import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
-import { smartUpper } from '../constants/constants';
-import React, { useState, useEffect } from 'react';
-import { useAfterPaint } from '../hooks/useAfterPaint';
+import React, { useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { SlidersHorizontal,
-  Filter,
-  RotateCcw,
-  Check,
-  Calendar,
-  Activity,
-  ArrowUpRight,
-  Coins,
-  Flame,
-  Eye,
-  EyeOff,
-  X,
-  TrendingUp,
-  BookOpen,
-  PenLine,
-} from 'lucide-react';
+import { Filter, RotateCcw, X } from 'lucide-react';
 import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
@@ -29,16 +12,21 @@ import { DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, countExtraFilters, FILTER_DIME
 import { dimensionLabel, dimensionValue, UNSPECIFIED } from '../lib/setupScorecard';
 import { PREV_TRADE_BUCKETS, hourBucketOrder } from '../lib/asiaAnalytics';
 import { trAheadOfNy, WEEKDAY_NAMES_TR } from '../lib/tradingTime';
+import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { PillMultiSelect, StatusMultiSelect, TypeMultiSelect, FilterField, FilterChip, FilterChipRow } from './filters/FilterControls';
 
 /** Gün filtresi seçenekleri Pazartesi'den başlar */
 const WEEKDAY_ORDER = [...WEEKDAY_NAMES_TR.slice(1), WEEKDAY_NAMES_TR[0]];
-import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
-import { PillMultiSelect, StatusMultiSelect, TypeMultiSelect, FilterAccordionRow, FilterChip, FilterChipRow } from './filters/FilterControls';
+/** Düğmede kısa gün adı (Pzt, Sal …): beş gün tek satıra sığar */
+const SHORT_DAY: Record<string, string> = { Pazartesi: 'Pzt', Salı: 'Sal', Çarşamba: 'Çar', Perşembe: 'Per', Cuma: 'Cum', Cumartesi: 'Cmt', Pazar: 'Paz' };
+const shortDay = (v: string) => SHORT_DAY[v] ?? v;
 
 interface GlobalFilterModalProps {
   isOpen: boolean;
   onClose: () => void;
   trades?: any[];
+  /** Seçili filtrelerle eşleşen işlem sayısı (filtreler anında uygulanır) */
+  matchCount?: number;
   // Options
   sessions: string[];
   assets: string[];
@@ -67,6 +55,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   isOpen,
   onClose,
   trades = [],
+  matchCount,
   sessions,
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
@@ -82,8 +71,9 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
 }) => {
   const patchExtra = (p: Partial<ExtraTradeFilters>) => setGlobalExtra?.({ ...globalExtra, ...p });
   useBodyScrollLock(isOpen);
-  // Seçenek listeleri (tüm işlemleri tarar) açılış animasyonu çizildikten sonra hesaplanır
-  const ready = useAfterPaint(isOpen);
+  // Seçenekler pencereyle birlikte hazır gelir: sonradan eklenseydi pencere açılırken boyu değişirdi.
+  // Kapalıyken hesap yapılmaz.
+  const ready = isOpen;
 
   // Dynamic extraction of unique options from both definitions and actual trade data
   const dynamicAssets = React.useMemo(() => {
@@ -131,41 +121,12 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   }, [ready, trades]);
   const patchDim = (d: FilterDimension, vals: string[]) => patchExtra({ dims: { ...(globalExtra.dims || {}), [d]: vals } });
 
-  // Asia Range (yalnızca eski kayıtlarda) ve tamamlanmamış hızlı kayıtlar
+  // Asia Range (eski kayıtlı filtre) ve tamamlanmamış hızlı kayıtlar
   const extraOptions = React.useMemo(() => ({
     // "Swept" formdan kaldırıldı: yalnızca eski kayıtlarda varsa seçenek olarak görünür
     asiaRanges: [...ASIA_RANGE_FORM_TYPES, ...(ready && trades.some((t) => t.asiaRange === 'Swept') ? ['Swept'] : [])] as string[],
     incomplete: ready ? trades.filter((t) => t.quickEntry === true).length : 0,
-    hasAsiaRange: ready && trades.some((t) => !!t.asiaRange),
   }), [ready, trades]);
-
-  // Keep track of which accordion categories are expanded
-  const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
-
-  const toggleSection = (key: string) => {
-    setOpenSections(prev => ({
-      ...prev,
-      [key]: !prev[key]
-    }));
-  };
-
-  const expandAll = () => {
-    setOpenSections({
-      trend: true,
-      date: true,
-      status: true,
-      type: true,
-      asset: true,
-      session: true,
-      asiaRangeType: true,
-      ...Object.fromEntries(FILTER_DIMENSIONS.map((d) => [`dim:${d}`, true])),
-      quickEntry: true,
-    });
-  };
-
-  const collapseAll = () => {
-    setOpenSections({});
-  };
 
   const handleReset = () => {
     setGlobalSelectedAssets([]);
@@ -201,20 +162,25 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
     countExtraFilters(globalExtra);
 
   const dateOptions = [
+    { value: 'all', label: 'Tümü' },
     { value: '1w', label: '1 Hafta' },
     { value: '1m', label: '1 Ay' },
     { value: '3m', label: '3 Ay' },
     { value: '6m', label: '6 Ay' },
     { value: '1y', label: '1 Yıl' },
-    { value: 'all', label: 'Tüm Zamanlar (Varsayılan)' }
   ];
 
-  const getDateLabel = (val: string) => {
-    const found = dateOptions.find(d => d.value === val);
-    return found ? found.label : 'Tüm Zamanlar';
+  /** İşlemden türetilen alan (Giriş Saati, Günün İşlemi, Gün İçi Önceki İşlem, Gün) */
+  const dimField = (d: FilterDimension) => {
+    const sel = globalExtra.dims?.[d] || [];
+    // Hiç değeri olmayan alan (ör. giriş saati girilmiş işlem yok) boş yer tutmaz; açık filtre varsa görünür
+    if (!dimOptions[d].length && !sel.length) return null;
+    return (
+      <FilterField key={d} title={dimensionLabel(d)} active={sel.length > 0} hint={d === 'entryHour1h' ? `New York saati; Türkiye ${trAheadOfNy()} saat ileride.` : undefined}>
+        <PillMultiSelect options={dimOptions[d]} selectedValues={sel} onChange={(vals) => patchDim(d, vals)} labelOf={d === 'weekday' ? shortDay : undefined} />
+      </FilterField>
+    );
   };
-
-  const isAnyOpen = Object.values(openSections).some(Boolean);
 
   return createPortal(
     <AnimatePresence>
@@ -230,226 +196,99 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
             {...MODAL_PANEL}
             onClick={(e) => e.stopPropagation()}
             id="global-filter-popup"
-            className="bg-zinc-900 border border-zinc-700/50 rounded-2xl w-full max-w-2xl lg:max-w-4xl h-[680px] lg:h-auto max-h-[88vh] min-h-[480px] lg:min-h-0 overflow-hidden flex flex-col relative shadow-2xl my-auto"
+            aria-label="Filtre Menüsü"
+            className="bg-zinc-900 border border-zinc-700/50 rounded-2xl w-full max-w-2xl lg:max-w-4xl max-h-[calc(100dvh-var(--nav-h)-1.5rem)] overflow-hidden flex flex-col relative shadow-2xl my-auto"
           >
-            
-          {/* Header */}
-          <div className="modal-header">
-            <h2 className="heading-1 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.15)]">
-                <Filter size={16} />
-              </div>
-              Filtre Menüsü
-            </h2>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={isAnyOpen ? collapseAll : expandAll}
-                className="btn-icon"
-              >
-                {isAnyOpen ? <EyeOff size={16} /> : <Eye size={16} />}
-              </button>
-              <button aria-label="Sıfırla"
-                type="button"
-                onClick={handleReset}
-                className="btn-icon"
-              >
-                <RotateCcw size={16} />
-              </button>
-              <button aria-label="Kapat"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose();
-                }}
-                className="btn-icon"
-              >
+            {/* Header */}
+            <div className="modal-header">
+              <h2 className="heading-1 flex items-center gap-3">
+                <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+                  <Filter size={16} />
+                </div>
+                Filtre Menüsü
+              </h2>
+              <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon">
                 <X size={16} />
               </button>
             </div>
-          </div>
 
+            {/* Alanlar: seçenekler hep açık. Geniş ekranda iki sütun (kaydırmasız sığar), telefonda tek sütun.
+                Solda işlemin kendisi, sağda zamanı. */}
+            <div className="p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto custom-scrollbar grid gap-x-8 gap-y-4 lg:grid-cols-2 content-start">
+              <div className="flex flex-col gap-4 min-w-0">
+                <FilterField title="Zaman Aralığı" active={globalDateLimit !== DEFAULT_DATE_LIMIT}>
+                  <FilterChipRow>
+                    {dateOptions.map((option) => (
+                      <FilterChip key={option.value} check={false} tone={option.value === 'all' ? 'neutral' : 'brand'} active={globalDateLimit === option.value} onClick={() => setGlobalDateLimit(option.value)}>
+                        {option.label}
+                      </FilterChip>
+                    ))}
+                  </FilterChipRow>
+                </FilterField>
 
-            {/* Filtre listesi: masaüstünde iki sütun (pencere kaydırmasız sığar), telefonda tek sütun */}
-            <div className="p-3 sm:p-4 flex-1 overflow-y-auto custom-scrollbar bg-zinc-950/30 min-h-0 [&>*]:mb-2 lg:columns-2 lg:gap-2 [&>*]:break-inside-avoid">
-              
-              {/* 1. ZAMAN ARALIĞI */}
-              <FilterAccordionRow title="Zaman Aralığı" 
-                icon={<Calendar size={14} className="text-blue-400" />}
-                summaryText={getDateLabel(globalDateLimit)}
-                badgeCount={globalDateLimit !== DEFAULT_DATE_LIMIT ? 1 : 0}
-                isOpen={!!openSections.date}
-                onToggle={() => toggleSection('date')}
-              >
-                <FilterChipRow>
-                  {dateOptions.map((option) => (
-                    <FilterChip key={option.value} check={false} tone={option.value === 'all' ? 'neutral' : 'brand'} active={globalDateLimit === option.value} onClick={() => setGlobalDateLimit(option.value)}>
-                      {option.label}
-                    </FilterChip>
-                  ))}
-                </FilterChipRow>
-              </FilterAccordionRow>
+                {dimField('weekday')}
 
-              {/* 2. PARİTE (ASSET) */}
-              <FilterAccordionRow title={definitionTitles.assets || "Parite"} 
-                icon={<Coins size={14} className="text-blue-400" />}
-                summaryText={globalSelectedAssets.length > 0 ? globalSelectedAssets.join(', ') : 'Tümü'}
-                badgeCount={globalSelectedAssets.length}
-                isOpen={!!openSections.asset}
-                onToggle={() => toggleSection('asset')}
-              >
-                <PillMultiSelect
-                  options={dynamicAssets}
-                  selectedValues={globalSelectedAssets}
-                  onChange={setGlobalSelectedAssets}
-                />
-              </FilterAccordionRow>
+                <FilterField title={definitionTitles.assets || 'Parite'} active={globalSelectedAssets.length > 0}>
+                  <PillMultiSelect options={dynamicAssets} selectedValues={globalSelectedAssets} onChange={setGlobalSelectedAssets} />
+                </FilterField>
 
-              {/* 3. İŞLEM YÖNÜ (TYPE) */}
-              <FilterAccordionRow title="İşlem Yönü" 
-                icon={<ArrowUpRight size={14} className="text-blue-400" />}
-                summaryText={globalSelectedTypes.length > 0 ? globalSelectedTypes.join(', ') : 'Tümü'}
-                badgeCount={globalSelectedTypes.length}
-                isOpen={!!openSections.type}
-                onToggle={() => toggleSection('type')}
-              >
-                <TypeMultiSelect
-                  selectedValues={globalSelectedTypes}
-                  onChange={setGlobalSelectedTypes}
-                />
-              </FilterAccordionRow>
+                <FilterField title="İşlem Yönü" active={globalSelectedTypes.length > 0}>
+                  <TypeMultiSelect selectedValues={globalSelectedTypes} onChange={setGlobalSelectedTypes} />
+                </FilterField>
 
-              {/* 4. SESSION */}
-              <FilterAccordionRow title={definitionTitles.sessions || "Session"} 
-                icon={<Flame size={14} className="text-blue-400" />}
-                summaryText={globalSelectedSessions.length > 0 ? globalSelectedSessions.join(', ') : 'Tümü'}
-                badgeCount={globalSelectedSessions.length}
-                isOpen={!!openSections.session}
-                onToggle={() => toggleSection('session')}
-              >
-                <PillMultiSelect
-                  options={dynamicSessions}
-                  selectedValues={globalSelectedSessions}
-                  onChange={setGlobalSelectedSessions}
-                />
-              </FilterAccordionRow>
+                <FilterField title={definitionTitles.trendTypes || 'İşlem Tipi'} active={globalSelectedTrendTypes.length > 0}>
+                  <PillMultiSelect options={dynamicTrendTypes} selectedValues={globalSelectedTrendTypes} onChange={(vals) => setGlobalSelectedTrendTypes?.(vals)} />
+                </FilterField>
 
-              {/* 9. İŞLEM TİPİ */}
-              <FilterAccordionRow title={definitionTitles.trendTypes || "İşlem Tipi"} 
-                icon={<TrendingUp size={14} className="text-blue-400" />}
-                summaryText={globalSelectedTrendTypes.length > 0 ? globalSelectedTrendTypes.join(', ') : 'Tümü'}
-                badgeCount={globalSelectedTrendTypes.length}
-                isOpen={!!openSections.trend}
-                onToggle={() => toggleSection('trend')}
-              >
-                <PillMultiSelect
-                  options={dynamicTrendTypes}
-                  selectedValues={globalSelectedTrendTypes}
-                  onChange={(vals) => setGlobalSelectedTrendTypes?.(vals)}
-                />
-              </FilterAccordionRow>
+                <FilterField title="İşlem Sonucu" active={globalSelectedStatuses.length > 0}>
+                  <StatusMultiSelect selectedValues={globalSelectedStatuses} onChange={setGlobalSelectedStatuses} />
+                </FilterField>
 
-              {/* ASIA RANGE: formdan kalktı; yalnızca değeri olan eski işlemler varsa (ya da filtre açıksa) görünür */}
-              {(extraOptions.hasAsiaRange || globalExtra.asiaRanges.length > 0) && (
-              <FilterAccordionRow title={definitionTitles.asiaRange || "Asia Range"}
-                icon={<BookOpen size={14} className="text-blue-400" />}
-                summaryText={globalExtra.asiaRanges.length > 0 ? globalExtra.asiaRanges.join(', ') : 'Tümü'}
-                badgeCount={globalExtra.asiaRanges.length}
-                isOpen={!!openSections.asiaRangeType}
-                onToggle={() => toggleSection('asiaRangeType')}
-              >
-                <PillMultiSelect
-                  options={extraOptions.asiaRanges}
-                  selectedValues={globalExtra.asiaRanges}
-                  onChange={(vals) => patchExtra({ asiaRanges: vals })}
-                />
-              </FilterAccordionRow>
-              )}
-
-              {/* Türetilmiş girdiler: Giriş Saati (NY), Günün İşlemi, Gün İçi Önceki İşlem, Gün */}
-              {FILTER_DIMENSIONS.map((d) => {
-                const sel = globalExtra.dims?.[d] || [];
-                return (
-                  <FilterAccordionRow key={d} title={dimensionLabel(d)}
-                    icon={<SlidersHorizontal size={14} className="text-blue-400" />}
-                    summaryText={sel.length > 0 ? sel.join(', ') : 'Tümü'}
-                    badgeCount={sel.length}
-                    isOpen={!!openSections[`dim:${d}`]}
-                    onToggle={() => toggleSection(`dim:${d}`)}
-                  >
-                    {dimOptions[d].length ? (
-                      <>
-                        <PillMultiSelect options={dimOptions[d]} selectedValues={sel} onChange={(vals) => patchDim(d, vals)} />
-                        {d === 'entryHour1h' && <p className="text-label text-zinc-500 px-1 mt-1.5">Saatler New York; Türkiye saati şu an {trAheadOfNy()} saat ileride.</p>}
-                      </>
-                    ) : (
-                      <p className="text-label text-zinc-500 px-1">Bu alanın girildiği işlem yok.</p>
-                    )}
-                  </FilterAccordionRow>
-                );
-              })}
-
-              {/* 17. HIZLI KAYIT */}
-              <FilterAccordionRow title="Hızlı Kayıt"
-                icon={<PenLine size={14} className="text-blue-400" />}
-                summaryText={globalExtra.onlyIncomplete ? 'Yalnızca tamamlanmamışlar' : `${extraOptions.incomplete} tamamlanmamış`}
-                badgeCount={globalExtra.onlyIncomplete ? 1 : 0}
-                isOpen={!!openSections.quickEntry}
-                onToggle={() => toggleSection('quickEntry')}
-              >
-                <label className="flex items-center gap-2 p-1 text-label font-bold text-zinc-300 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="accent-blue-500"
-                    checked={globalExtra.onlyIncomplete}
-                    onChange={(e) => patchExtra({ onlyIncomplete: e.target.checked })}
-                  />
-                  Yalnızca hızlı kayıtla girilip ayrıntısı tamamlanmamış işlemleri göster ({extraOptions.incomplete})
-                </label>
-              </FilterAccordionRow>
-
-              {/* 18. İŞLEM SONUCU */}
-              <FilterAccordionRow title="İşlem Sonucu" 
-                icon={<Activity size={14} className="text-blue-400" />}
-                summaryText={globalSelectedStatuses.length > 0 ? globalSelectedStatuses.join(', ') : 'Tümü'}
-                badgeCount={globalSelectedStatuses.length}
-                isOpen={!!openSections.status}
-                onToggle={() => toggleSection('status')}
-              >
-                <StatusMultiSelect
-                  selectedValues={globalSelectedStatuses}
-                  onChange={setGlobalSelectedStatuses}
-                />
-              </FilterAccordionRow>
-
-            </div>
-
-            {/* Footer */}
-            <div className="px-5 py-3 border-t border-zinc-700/40 bg-zinc-900/60 flex items-center justify-between">
-              <div className="text-label text-zinc-400 font-sans hidden sm:block">
-                {activeFilterCount > 0 ? (
-                  <span className="text-blue-400 font-semibold">{activeFilterCount} kriter aktif</span>
-                ) : (
-                  <span>Filtre yok · tüm zamanlar gösteriliyor</span>
+                {/* Asia Range: formdan kalktı; yalnızca eski bir kayıtlı filtre açık kaldıysa kapatılabilsin diye görünür */}
+                {globalExtra.asiaRanges.length > 0 && (
+                  <FilterField title={definitionTitles.asiaRange || 'Asia Range'} active>
+                    <PillMultiSelect options={extraOptions.asiaRanges} selectedValues={globalExtra.asiaRanges} onChange={(vals) => patchExtra({ asiaRanges: vals })} />
+                  </FilterField>
                 )}
               </div>
-              <div className="flex items-center gap-2.5 w-full sm:w-auto justify-end">
+
+              <div className="flex flex-col gap-4 min-w-0">
+                <FilterField title={definitionTitles.sessions || 'Session'} active={globalSelectedSessions.length > 0}>
+                  <PillMultiSelect options={dynamicSessions} selectedValues={globalSelectedSessions} onChange={setGlobalSelectedSessions} />
+                </FilterField>
+
+                {FILTER_DIMENSIONS.filter((d) => d !== 'weekday').map(dimField)}
+
+                {(extraOptions.incomplete > 0 || globalExtra.onlyIncomplete) && (
+                  <FilterField title="Hızlı Kayıt" active={globalExtra.onlyIncomplete}>
+                    <FilterChipRow>
+                      <FilterChip tone="neutral" check={false} active={!globalExtra.onlyIncomplete} onClick={() => patchExtra({ onlyIncomplete: false })}>
+                        Tümü
+                      </FilterChip>
+                      <FilterChip active={globalExtra.onlyIncomplete} onClick={() => patchExtra({ onlyIncomplete: true })}>
+                        {`Tamamlanmamış (${extraOptions.incomplete})`}
+                      </FilterChip>
+                    </FilterChipRow>
+                  </FilterField>
+                )}
+              </div>
+            </div>
+
+            {/* Footer: filtreler seçildikçe anında uygulanır; düğme yalnızca pencereyi kapatır */}
+            <div className="px-5 py-3 border-t border-zinc-800 flex items-center justify-between gap-3">
+              <p className="text-label text-zinc-400 min-w-0">
+                {activeFilterCount > 0 ? <b className="text-blue-300 font-semibold">{activeFilterCount} filtre açık</b> : 'Filtre yok'}
+                {typeof matchCount === 'number' && <span className="tabular-nums"> · {matchCount} işlem</span>}
+              </p>
+              <div className="flex items-center gap-2.5 shrink-0">
                 {activeFilterCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleReset}
-                    className="px-4 py-2 sm:px-3 sm:py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-sans font-bold uppercase tracking-wider transition-colors duration-200 ease-out cursor-pointer border border-zinc-700/60"
-                  >
-                    {smartUpper("Temizle")}
+                  <button type="button" onClick={handleReset} className="btn-secondary">
+                    <RotateCcw size={13} />
+                    Temizle
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={onClose}
-                  className="bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 font-sans font-black px-5 py-2 rounded-xl text-xs uppercase tracking-wider transition-colors duration-200 ease-out cursor-pointer shadow-xs flex items-center justify-center gap-1.5"
-                >
-                  <Check size={13} />
-                  Uygula
+                <button type="button" onClick={onClose} className="btn-primary">
+                  Tamam
                 </button>
               </div>
             </div>

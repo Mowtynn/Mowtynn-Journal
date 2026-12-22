@@ -30,9 +30,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
       <button
         type="button"
         onClick={install}
-        className={`flex items-center gap-1.5 h-6 px-2.5 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-400 hover:text-blue-300 text-label font-bold font-sans uppercase tracking-wider transition-ui duration-150 cursor-pointer shadow-xs ${className}`}
+        className={`flex items-center gap-1.5 h-8 px-3 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-400 hover:text-blue-300 text-label font-bold font-sans uppercase tracking-wider transition-ui cursor-pointer ${className}`}
       >
-        <Download size={11} className="text-blue-400" />
+        <Download size={13} className="text-blue-400" />
         <span>{variant === 'full' ? 'Uygulamayı Yükle' : 'Yükle'}</span>
       </button>
     );
@@ -45,9 +45,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className={`flex items-center gap-1.5 h-6 px-2.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 hover:text-blue-300 text-label font-bold font-sans uppercase tracking-wider transition-ui duration-150 cursor-pointer shadow-xs ${className}`}
+          className={`flex items-center gap-1.5 h-8 px-3 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-400 hover:text-blue-300 text-label font-bold font-sans uppercase tracking-wider transition-ui cursor-pointer ${className}`}
         >
-          <Smartphone size={11} className="text-blue-400" />
+          <Smartphone size={13} className="text-blue-400" />
           <span>{variant === 'full' ? 'iOS Uygulama Yükle' : 'iOS Yükle'}</span>
         </button>
 
@@ -56,7 +56,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
             <motion.div
               key="ios-pwa-modal-backdrop"
               {...MODAL_BACKDROP}
-              className="fixed inset-0 modal-layer modal-dim z-[100000]   flex items-center justify-center p-4 select-none"
+              className="fixed inset-0 modal-layer modal-dim z-[100000] flex items-center justify-center p-4 select-none"
               onClick={() => setShowIOSGuide(false)}
             >
               <motion.div
@@ -74,17 +74,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                       <h3 className="text-xs font-bold text-zinc-100 uppercase tracking-wide font-sans">
                         {smartUpper("iPhone / iPad Kurulumu")}
                       </h3>
-                      <p className="text-label text-zinc-400 font-sans">
-                        Tam Ekran PWA Deneyimi
-                      </p>
+                      <p className="text-label text-zinc-400 font-sans">Ana ekrandan tam ekran açılır</p>
                     </div>
                   </div>
                   <button aria-label="Kapat"
                     type="button"
                     onClick={() => setShowIOSGuide(false)}
-                    className="btn-icon w-7 h-7"
+                    className="btn-icon"
                   >
-                    <X size={14} />
+                    <X size={16} />
                   </button>
                 </div>
 
@@ -93,7 +91,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
                       <Share size={12} />
                     </div>
-                    <p className="text-label leading-relaxed">
+                    <p className="text-xs leading-relaxed">
                       1. Safari tarayıcısının altındaki <strong className="text-blue-400">Paylaş</strong> butonuna dokun.
                     </p>
                   </div>
@@ -102,7 +100,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <div className="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
                       <PlusSquare size={12} />
                     </div>
-                    <p className="text-label leading-relaxed">
+                    <p className="text-xs leading-relaxed">
                       2. Açılan menüyü aşağı kaydırıp <strong className="text-blue-400">"Ana Ekrana Ekle"</strong> seçeneğini seç.
                     </p>
                   </div>
@@ -111,7 +109,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                     <div className="w-6 h-6 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 mt-0.5">
                       <CheckCircle2 size={12} />
                     </div>
-                    <p className="text-label leading-relaxed">
+                    <p className="text-xs leading-relaxed">
                       3. Sağ üstteki <strong className="text-blue-400">"Ekle"</strong> butonuna dokun. Artık ana ekranında uygulama gibi çalışır.
                     </p>
                   </div>
@@ -120,9 +118,9 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
                 <button
                   type="button"
                   onClick={() => setShowIOSGuide(false)}
-                  className="w-full py-2 rounded-xl bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 font-sans text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                  className="btn-primary w-full"
                 >
-                  Anladım, Kapat
+                  Tamam
                 </button>
               </motion.div>
             </motion.div>

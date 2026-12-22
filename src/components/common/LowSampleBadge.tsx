@@ -9,7 +9,7 @@ export function LowSampleBadge({ all = false }: { all?: boolean }) {
           ? `Bu bölümdeki her satır ${MIN_SAMPLE} işlemin altında: sonuçlar yön gösterir, karar verdirmez`
           : `${MIN_SAMPLE} işlemden az: sonuç yön gösterir, karar verdirmez`
       }
-      className="px-1 py-px rounded border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide whitespace-nowrap shrink-0"
+      className="px-1.5 py-px rounded-md border border-zinc-700 bg-zinc-900 text-label font-bold text-zinc-400 uppercase tracking-wide whitespace-nowrap shrink-0"
     >
       Az Veri
     </span>

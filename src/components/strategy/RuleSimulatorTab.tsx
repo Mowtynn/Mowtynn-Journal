@@ -56,7 +56,7 @@ const HALF_TEXT: Record<HalfStatus, { label: string; cls: string; hint: string }
 function Stat({ label, value, sub, cls = 'text-zinc-100' }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
     <div className="p-2.5 bg-zinc-950/50 border border-zinc-800/80 rounded-xl min-w-0">
-      <span className="text-label uppercase tracking-wide text-zinc-500 block font-bold truncate">{label}</span>
+      <span className="text-label text-zinc-500 block truncate">{label}</span>
       <span className={`text-sm font-bold tabular-nums ${cls}`}>{value}</span>
       {sub && <span className="text-label text-zinc-500 block tabular-nums truncate">{sub}</span>}
     </div>
@@ -111,18 +111,19 @@ export const RuleSimulatorTab = React.memo(function RuleSimulatorTab({ trades }:
   const takenPct = res.total ? Math.round((res.taken.n / res.total) * 100) : 0;
   const ruleText = active.length
     ? active.map((c) => `${labelOf(c.dim)} ${c.exclude ? '≠' : '='} ${c.values.join(' / ')}`).join(' · ')
-    : 'Koşul yok: tüm işlemler';
+    : conds.length
+      ? 'Koşul için değer seç'
+      : '';
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 space-y-3">
         <div>
           <h3 className="text-sm font-bold text-zinc-100 font-sans flex items-center gap-2">
             <FlaskConical size={16} className="text-blue-400" /> Kural Simülatörü
           </h3>
-          <p className="text-label text-zinc-500 mt-0.5 max-w-2xl">
-            "Yalnızca şu koşullarla işlem alsaydım" sorusunu geçmiş işlemlerinle cevaplar. Koşullar birlikte uygulanır; her koşulda seçilen
-            değerlerden herhangi biri yeter. Yalnızca girişten önce bilinen alanlar kullanılır.
+          <p className="text-label text-zinc-500 mt-0.5">
+            "Yalnızca şu koşullarla işlem alsaydım" sorusunu geçmiş işlemlerinle cevaplar. Koşullar birlikte uygulanır.
           </p>
         </div>
 
@@ -177,7 +178,7 @@ export const RuleSimulatorTab = React.memo(function RuleSimulatorTab({ trades }:
             <button
               type="button"
               onClick={() => update([...conds, { dim: free[0], values: [] }])}
-              className="h-8 px-3 rounded-lg border border-blue-500/40 bg-blue-500/10 hover:bg-blue-500/20 text-blue-200 text-xs font-bold flex items-center gap-1.5 transition-ui cursor-pointer"
+              className="btn-primary h-9 px-3.5"
             >
               <Plus size={13} /> Koşul Ekle
             </button>
@@ -187,11 +188,13 @@ export const RuleSimulatorTab = React.memo(function RuleSimulatorTab({ trades }:
               Temizle
             </button>
           )}
-          <span className="ml-auto text-label font-medium text-zinc-500 truncate max-w-full">{ruleText}</span>
+          {ruleText && <span className="ml-auto text-label text-zinc-400 truncate max-w-full">{ruleText}</span>}
         </div>
       </div>
 
-      <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 space-y-4">
+      {/* Koşul seçilmeden sonuç kartı çizilmez: tüm işlemlerin özeti zaten Genel Bakış'ta */}
+      {active.length > 0 && (
+      <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 space-y-3 pane-content-in">
         <div className="flex flex-wrap items-center gap-2">
           <span className={`whitespace-nowrap px-2 py-0.5 rounded-lg border text-label font-bold uppercase ${v.cls}`}>{v.label}</span>
           {res.taken.n > 0 && signalStrength(res.taken) === 'EARLY' && res.taken.expectancy > 0 && (
@@ -206,7 +209,7 @@ export const RuleSimulatorTab = React.memo(function RuleSimulatorTab({ trades }:
           <Stat label="Net R" value={sR(res.taken.netR)} sub={`Tümü ${sR(res.all.netR)}`} cls={toneOf(res.taken.netR)} />
           <Stat label="Kazanma Oranı" value={`%${fixed(res.taken.winRate, 1)}`} sub={`Tümü %${fixed(res.all.winRate, 1)}`} />
           <Stat label="Max Drawdown" value={sR(-Math.abs(res.taken.maxDrawdownR))} sub={`Tümü ${sR(-Math.abs(res.all.maxDrawdownR))}`} cls={res.taken.maxDrawdownR > 0 ? 'text-rose-300' : undefined} />
-          <Stat label="Vazgeçilen" value={`${res.skipped.n} İşlem`} sub={res.skipped.n ? `${sR(res.skipped.netR)} · ${sR(res.skipped.expectancy)}/işlem` : undefined} cls={toneOf(-res.skipped.netR)} />
+          <Stat label="Alınmayan" value={`${res.skipped.n} İşlem`} sub={res.skipped.n ? `${sR(res.skipped.netR)} · ${sR(res.skipped.expectancy)}/işlem` : undefined} cls={toneOf(-res.skipped.netR)} />
         </div>
 
         <Curve points={res.curve} />
@@ -222,10 +225,10 @@ export const RuleSimulatorTab = React.memo(function RuleSimulatorTab({ trades }:
           ))}
         </div>
         <p className="text-label text-zinc-500">
-          Yarılar zamana göre: tüm işlemlerin ilk yarısı ve ikinci yarısı. Kural iki yarıda da aynı yönde sonuç vermiyorsa bulduğun fark tesadüf olabilir.
-          Vazgeçilen işlemlerin R'ı negatifse kural seni o kayıptan korurdu.
+          Yarılar zamana göre. Kural iki yarıda aynı yönde sonuç vermiyorsa bulduğun fark tesadüf olabilir.
         </p>
       </div>
+      )}
 
       <DailyRulesCard trades={trades} />
     </div>

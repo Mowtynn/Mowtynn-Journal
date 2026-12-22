@@ -3,13 +3,11 @@ import {
   Compass,
   TrendingUp,
   TrendingDown,
-  ShieldCheck,
   ChevronRight,
-  Info,
   Shuffle,
 } from 'lucide-react';
 import { Trade } from '../../types';
-import { cachedEdgeAnalysis, PAIR_MIN_LIFT, type DimensionSlice, type OosStatus } from '../../lib/edgeSummary';
+import { cachedEdgeAnalysis, type DimensionSlice, type OosStatus } from '../../lib/edgeSummary';
 import { HALF_MIN } from '../../lib/ruleSimulator';
 import { dimensionValue, verdictFor, signalStrength, DEFAULT_SETUP_DIMENSIONS, SETUP_MIN_SAMPLE, type SetupRow } from '../../lib/setupScorecard';
 import { EDGE_PROOF_MIN } from '../../lib/sampleSize';
@@ -27,24 +25,6 @@ const fmt = (v: number, d = 2) => v.toLocaleString('en-US', { maximumFractionDig
 // R değerleri her yerde sabit ondalıkla: "+0.80R" ("+0.8R" değil), sütunlar hizalı okunur
 const sR = (v: number, d = 2) => formatR(v, d);
 
-/**
- * Kural sonrası performans: bir kural ilk kez oluştuğu an cihazda saklanır; sonrasındaki işlemler ayrıca ölçülür
- * (kural kendi türetildiği veriyle değil, sonraki işlemlerle doğrulanır).
- */
-import { migrateRuleSince } from '../../lib/ruleSince';
-const RULE_SINCE_KEY = 'tj_rule_since';
-const ruleKey = (kind: string, title: string) => `${kind}|${title}`;
-function loadRuleSince(): Record<string, number> {
-  try {
-    const raw = localStorage.getItem(RULE_SINCE_KEY) || '{}';
-    const map = migrateRuleSince(JSON.parse(raw));
-    const next = JSON.stringify(map);
-    if (next !== raw) localStorage.setItem(RULE_SINCE_KEY, next);
-    return map;
-  } catch {
-    return {};
-  }
-}
 const tone = (v: number) => (v > 0 ? 'text-emerald-300' : v < 0 ? 'text-rose-300' : 'text-zinc-400');
 
 const VERDICT_PILL: Record<string, { label: string; cls: string }> = {
@@ -55,8 +35,9 @@ const VERDICT_PILL: Record<string, { label: string; cls: string }> = {
   LOW_SAMPLE: { label: 'Az örneklem', cls: 'text-zinc-400 border-zinc-700 bg-zinc-800/60' },
 };
 
-const card = 'bg-zinc-900/70 border border-zinc-700/50 rounded-2xl shadow-sm p-4 sm:p-5 flex flex-col gap-4 min-w-0';
+const card = 'bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-4 min-w-0';
 const sectionTitle = 'text-label font-bold uppercase tracking-wider flex items-center gap-1.5';
+const EMPTY = 'm-0 text-label text-zinc-500 rounded-xl border border-dashed border-zinc-800 px-3 py-2.5';
 
 /* ---------- bulgu güveni rozeti ---------- */
 /** relativeSure verilirse (Daha çok yap) "Kanıtlı", sıfıra göre değil geri kalandan iyi olmanın kesinliğine göre gösterilir */
@@ -101,7 +82,7 @@ function InsightRow({ title, sub, edge, onClick, relativeSure }: { title: string
         <div className={`text-sm font-bold tabular-nums ${tone(edge.expectancy)}`}>{sR(edge.expectancy)}</div>
         <div className="text-label text-zinc-500 tabular-nums">net {sR(edge.netR)}</div>
       </div>
-      <ChevronRight size={14} className="text-zinc-600 group-hover:text-zinc-300 shrink-0 transition-colors" />
+      <ChevronRight size={15} className="text-zinc-500 group-hover:text-zinc-300 shrink-0 transition-colors" />
     </button>
   );
 }
@@ -116,36 +97,12 @@ const e2s = (e: EdgeStats) => `${e.n} işlem · %${fmt(e.winRate, 0)} kazanma`;
 export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({
   trades,
   onShowTrades,
-  compact = false,
 }: {
   trades: Trade[];
   onShowTrades: ShowTrades;
-  /** Strateji Lab'da karnenin üstündeki kısa özet: kurallar ve kombinasyonlar gizli, tesadüf testi yalnızca hazır olunca */
-  compact?: boolean;
 }) {
   // Ağır hesap liste başına saklanır: alt sekme her açılışta yeniden kurulsa da sonuç anında gelir
   const { summary: s, oos } = useMemo(() => cachedEdgeAnalysis(trades), [trades]);
-  // Kuralın oluştuğu an: ilk görüldüğü son işlem zamanı (sonraki işlemler kural sonrası performans)
-  const ruleSince = useMemo(() => {
-    const map = loadRuleSince();
-    const last = trades.reduce((m, t) => Math.max(m, t.createdAt), 0);
-    let changed = false;
-    s.rules.forEach((r) => {
-      const k = ruleKey(r.kind, r.title);
-      if (map[k] === undefined) {
-        map[k] = last;
-        changed = true;
-      }
-    });
-    if (changed) {
-      try {
-        localStorage.setItem(RULE_SINCE_KEY, JSON.stringify(map));
-      } catch {
-        /* yok say */
-      }
-    }
-    return map;
-  }, [s, trades]);
   const verdict = verdictFor(s.overall, SETUP_MIN_SAMPLE);
   const pill = VERDICT_PILL[verdict];
 
@@ -155,7 +112,7 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({
 
   // Geri kalan işlemlere göre fark (kârlı sistemde "daha çok yap" buna dayanır)
   const restDiff = (e: EdgeStats) => (s.total - e.n > 0 ? e.expectancy - (s.overall.netR - e.netR) / (s.total - e.n) : 0);
-  const vsText = (d: number, sure?: boolean) => `geri kalandan ${sR(d)}/işlem${sure === false ? ' · fark henüz kesin değil' : ''}`;
+  const vsText = (d: number) => `geri kalandan ${sR(d)}`;
   const overlapText = (o: { pct: number; label: string }) => {
     const pct = Math.round(o.pct * 100);
     return `%${pct}'${trPossessive(pct)} ${o.label}`;
@@ -163,216 +120,110 @@ export const EdgeSummaryCard = React.memo(function EdgeSummaryCard({
   const goods = [
     ...s.bestSetups.map((r) => {
       const v = s.setupVsRest[r.key] ?? { vsRest: restDiff(r.edge), vsRestZ: 0 };
-      return { key: `s:${r.key}`, title: r.labels.join(' · '), sub: `kurulum · ${vsText(v.vsRest, v.vsRestZ >= 1.96)}`, edge: r.edge, sure: v.vsRestZ >= 1.96, open: () => onShowTrades(`Kurulum: ${r.labels.join(' · ')}`, setupTrades(r)) };
+      return { key: `s:${r.key}`, title: r.labels.join(' · '), sub: vsText(v.vsRest), edge: r.edge, sure: v.vsRestZ >= 1.96, open: () => onShowTrades(`Kurulum: ${r.labels.join(' · ')}`, setupTrades(r)) };
     }),
-    ...s.strengths.map((x) => ({ key: `d:${x.dimension}:${x.value}`, title: `${x.dimensionLabel}: ${x.value}`, sub: [vsText(x.vsRest, x.vsRestZ >= 1.96), x.overlap ? overlapText(x.overlap) : ''].filter(Boolean).join(' · '), edge: x.edge, sure: x.vsRestZ >= 1.96, open: () => onShowTrades(`${x.dimensionLabel}: ${x.value}`, sliceTrades(x)) })),
+    ...s.strengths.map((x) => ({ key: `d:${x.dimension}:${x.value}`, title: `${x.dimensionLabel}: ${x.value}`, sub: [vsText(x.vsRest), x.overlap ? overlapText(x.overlap) : ''].filter(Boolean).join(' · '), edge: x.edge, sure: x.vsRestZ >= 1.96, open: () => onShowTrades(`${x.dimensionLabel}: ${x.value}`, sliceTrades(x)) })),
   ].slice(0, 4);
   const bads = [
-    ...s.worstSetups.map((r) => ({ key: `s:${r.key}`, title: r.labels.join(' · '), sub: 'kurulum', edge: r.edge, open: () => onShowTrades(`Kurulum: ${r.labels.join(' · ')}`, setupTrades(r)) })),
+    ...s.worstSetups.map((r) => ({ key: `s:${r.key}`, title: r.labels.join(' · '), sub: undefined, edge: r.edge, open: () => onShowTrades(`Kurulum: ${r.labels.join(' · ')}`, setupTrades(r)) })),
     ...s.leaks.map((x) => ({ key: `d:${x.dimension}:${x.value}`, title: `${x.dimensionLabel}: ${x.value}`, sub: x.overlap ? overlapText(x.overlap) : undefined, edge: x.edge, open: () => onShowTrades(`${x.dimensionLabel}: ${x.value}`, sliceTrades(x)) })),
   ].slice(0, 4);
 
   return (
     <section className={card} aria-label="Edge Özeti">
-      <header className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-300 flex items-center justify-center shrink-0">
+          <span className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/25 text-blue-300 flex items-center justify-center shrink-0 max-sm:hidden">
             <Compass size={17} />
           </span>
           <div className="min-w-0">
             <h3 className="text-sm font-bold text-zinc-100">Edge Özeti</h3>
-            <p className="text-label text-zinc-500">Neyi daha çok yapmalı, neyi bırakmalı · {s.total} işlem</p>
+            <p className="text-label text-zinc-500">Neyi daha çok yapmalı, neyi bırakmalı</p>
           </div>
         </div>
-        <div className="flex items-center gap-2 min-w-0 ml-auto">
-          <div className="text-right min-w-0">
+        <div className="flex items-center gap-3 shrink-0">
+          <div className="text-right max-sm:hidden">
             <div className={`text-lg font-bold tabular-nums leading-tight ${tone(s.overall.expectancy)}`}>{sR(s.overall.expectancy)}</div>
-            <div className="text-label text-zinc-500 tabular-nums">
-              işlem başı · %95 GA {rnum(s.overall.expLo)} – {rnum(s.overall.expHi)}
-            </div>
+            <div className="text-label text-zinc-500 tabular-nums">işlem başı · %95 aralığı {rnum(s.overall.expLo)} – {rnum(s.overall.expHi)}</div>
           </div>
           <span className={`whitespace-nowrap px-2 py-1 rounded-lg border text-label font-bold uppercase ${pill.cls}`}>{pill.label}</span>
         </div>
       </header>
+      {/* Telefonda sayı kendi satırında: başlığın yanına sığmayıp kırılmaz */}
+      <p className="sm:hidden -mt-2 flex items-baseline justify-between gap-3 text-label text-zinc-500 tabular-nums">
+        <span><b className={`text-lg ${tone(s.overall.expectancy)}`}>{sR(s.overall.expectancy)}</b> işlem başı</span>
+        <span className="whitespace-nowrap">%95 aralığı {rnum(s.overall.expLo)} – {rnum(s.overall.expHi)}</span>
+      </p>
 
-      {compact && !goods.length && !bads.length ? (
-        <p className="text-label text-zinc-500 rounded-xl border border-dashed border-zinc-800 px-3 py-3">
-          Henüz öne çıkan ya da kaybettiren bir kurulum yok. İşlem sayısı arttıkça "Daha çok yap" ve "Azalt ya da bırak" burada belirir; ayrıntı aşağıdaki karnede.
-        </p>
-      ) : (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* İki sütun: solda öne çıkanlar, sağda sızıntılar ve altında tesadüf testi (sızıntı listesi çoğu zaman kısa; sağ yarı boş kalmaz) */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4 items-start">
         <div className="flex flex-col gap-2 min-w-0">
           <span className={`${sectionTitle} text-emerald-400`}>
-            <TrendingUp size={12} /> Daha çok yap
+            <TrendingUp size={13} /> Daha çok yap
           </span>
-          <p className="text-label text-zinc-500 -mt-1">Kârlı ve geri kalan işlemlerinden daha iyi sonuç veren kurulum / alanlar.</p>
           {goods.length ? (
             goods.map((g) => <InsightRow key={g.key} title={g.title} sub={g.sub} edge={g.edge} onClick={g.open} relativeSure={g.sure} />)
           ) : (
-            <p className="text-label text-zinc-500 rounded-xl border border-dashed border-zinc-800 px-3 py-3">
-              Henüz hem kârlı hem de geri kalan işlemlerinden daha iyi, en az {SETUP_MIN_SAMPLE * 2} işlemli (ya da kanıtlı) bir alan yok.
-            </p>
+            <p className={EMPTY}>Henüz kârlı ve geri kalan işlemlerinden daha iyi, en az {SETUP_MIN_SAMPLE * 2} işlemli bir alan yok.</p>
           )}
         </div>
+
         <div className="flex flex-col gap-2 min-w-0">
           <span className={`${sectionTitle} text-rose-400`}>
-            <TrendingDown size={12} /> Azalt ya da bırak
+            <TrendingDown size={13} /> Azalt ya da bırak
           </span>
-          <p className="text-label text-zinc-500 -mt-1">İşlem başına R'si negatif (kaybettiren) kurulum / alanlar.</p>
           {bads.length ? (
             bads.map((g) => <InsightRow key={g.key} title={g.title} sub={g.sub} edge={g.edge} onClick={g.open} />)
           ) : (
-            <p className="text-label text-zinc-500 rounded-xl border border-dashed border-zinc-800 px-3 py-3">
-              En az {SETUP_MIN_SAMPLE} işlemli negatif bir alan yok — sızıntı görünmüyor.
-            </p>
+            <p className={EMPTY}>En az {SETUP_MIN_SAMPLE} işlemli negatif bir alan yok.</p>
           )}
-        </div>
-      </div>
-      )}
 
-      {[...goods, ...bads].some((g) => signalStrength(g.edge) === 'EARLY') && (
-        <p className="text-label text-zinc-500 -mt-1 flex items-start gap-1.5">
-          <Info size={11} className="shrink-0 mt-px" />
-          <span>
-            Altındaki “%80'i …” notu, bulgunun büyük ölçüde başka bir alanla örtüştüğünü gösterir: ikisi aynı etki olabilir, Kurulum Karnesi'nde birlikte seçip ayır. Bu özet {s.testedSlices} farklı alan değerini karşılaştırıyor; bu kadar karşılaştırmada bazı sonuçlar yalnızca şans eseri iyi ya da kötü görünür. <b className="text-zinc-400">Erken</b> rozetli bulgular henüz istatistiksel olarak kesin değil (az işlem ya da güven aralığı sıfırı kapsıyor). Kural yapmadan önce yeni işlemlerle doğrula. Olumlu bulgu {EDGE_PROOF_MIN} işlemden sonra “Kanıtlı” olabilir; sızıntı uyarısı aralık tamamen negatife geçince “Kesin” olur. Aynı gün açılan işlemler birlikte kazanıp kaybediyorsa güven aralıkları gün bazında genişletilir (aynı günün işlemleri tek karar gibi sayılır).
-          </span>
-        </p>
-      )}
-
-      {/* Kurallar, tesadüf testi ve kombinasyonlar: geniş ekranda ikişerli (sayfa yarı uzunlukta).
-          Kısa özette (compact) kurallar ve kombinasyonlar gizli, tesadüf testi yalnızca hazır olunca görünür. */}
-      {(!compact || oos.ready) && (
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-x-6 gap-y-4 items-start">
-        {/* Kural kartı: kesinleşmiş bulgulardan "Al / Alma" kuralları; Alma kurallarında son 7 günün ihlalleri */}
-        {!compact && (
-        <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
-          <span className={`${sectionTitle} text-blue-300`}>
-            <ShieldCheck size={12} /> Kurallarım
-          </span>
-          <p className="text-label text-zinc-500 -mt-1">Verinden otomatik çıkan sonuçlar: kanıtlı kârlı ve geri kalan işlemlerinden %95 güvenle daha iyi olan "AL", kesin kaybettiren "ALMA" olur. Sabit kural değildir; yeni işlemlerle değişir.</p>
-          {s.rules.length ? (
-            <div className="flex flex-col gap-1.5">
-              {s.rules.slice(0, 10).map((r) => (
-                <button
-                  key={`r:${r.kind}:${r.title}`}
-                  type="button"
-                  onClick={() => onShowTrades(r.title, trades.filter(r.match))}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-left hover:border-zinc-700 cursor-pointer transition-ui min-w-0"
-                >
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
-                    <span className={`whitespace-nowrap shrink-0 px-1.5 py-0.5 rounded-md border text-label font-bold ${r.kind === 'TAKE' ? 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' : 'text-rose-300 border-rose-500/30 bg-rose-500/10'}`}>
-                      {r.kind === 'TAKE' ? 'AL' : 'ALMA'}
-                    </span>
-                    <span className="text-xs font-bold text-zinc-200 break-words min-w-0">{r.title}</span>
-                    {r.halves && r.halves.status !== 'THIN' && (
-                      <span
-                        className={`shrink-0 px-1.5 py-0.5 rounded-md border text-label font-bold ${r.halves.status === 'CONSISTENT' ? 'text-emerald-300 border-emerald-500/30' : 'text-amber-300 border-amber-500/30'}`}
-                      >
-                        {r.halves.status === 'CONSISTENT' ? 'İki Yarıda Tutarlı' : 'Şans Olabilir'}
-                      </span>
-                    )}
-                  </span>
-                  <span className="ml-auto text-right text-label tabular-nums text-zinc-400">
-                    {(() => {
-                      const since = ruleSince[ruleKey(r.kind, r.title)];
-                      const after = since !== undefined ? trades.filter((t) => t.createdAt > since && r.match(t)) : [];
-                      if (!after.length) return null;
-                      const ar = after.reduce((sum, t) => sum + (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0), 0);
-                      return (
-                        <span className={`mr-1.5 ${ar >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
-                          kural sonrası {after.length} işlem {sR(ar)} ·
-                        </span>
-                      );
-                    })()}
-                    {sR(r.edge.expectancy)} · {r.edge.n}
-                    {r.recentViolations && r.recentViolations.n > 0 && (
-                      <span className="ml-1.5 text-rose-300 font-bold">son 7 gün {r.recentViolations.n} ihlal ({sR(r.recentViolations.r)})</span>
-                    )}
-                  </span>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="text-label text-zinc-500">
-              Henüz kesinleşmiş bulgu yok. Bir kurulum ya da alan "Kanıtlı Edge" (en az {EDGE_PROOF_MIN} işlem) veya kesin sızıntı olunca burada kurala dönüşür.
-            </p>
-          )}
-        </div>
-        )}
-
-        {/* Tesadüf testi: bulgular ilk yarıda aranır, görülmemiş ikinci yarıda sınanır */}
-        <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
-          <span className={`${sectionTitle} text-blue-300`}>
-            <Shuffle size={12} /> Tesadüf Testi
-          </span>
-          <p className="text-label text-zinc-500 -mt-1">
-            Bulgular işlemlerinin yalnızca ilk yarısında aranır, sonra hiç görülmemiş ikinci yarıda sınanır. AL bulgusu ikinci yarıda da kârlı ve geri kalandan iyi, ALMA bulgusu yine kaybettiriyor ve geri kalandan kötüyse "Tuttu" sayılır; tutmayan şans eseri çıkmış olabilir.
-          </p>
-          {oos.ready ? (
-            oos.findings.length ? (
-              <>
-                <p className="text-label text-zinc-300">
-                  İlk yarıda bulunan <b>{oos.findings.length}</b> bulgudan <b className="text-emerald-300">{oos.held}</b> tanesi ikinci yarıda tuttu,{' '}
-                  <b className="text-rose-300">{oos.failed}</b> tanesi tutmadı
-                  {oos.untested > 0 && <>, {oos.untested} tanesi için ikinci yarıda yeterli işlem yok (en az {HALF_MIN})</>}.
-                  {oos.held + oos.failed > 0 && <> Tutma oranı <b>%{Math.round((oos.held / (oos.held + oos.failed)) * 100)}</b>.</>}
-                </p>
-                {/* Tek sütun: başlık tam okunur; ilk yarı → ikinci yarı beklentisi sağda, dar ekranda alt satırda */}
+          {/* Tesadüf testi: bulgular ilk yarıda aranır, görülmemiş ikinci yarıda sınanır */}
+          {oos.ready && (
+            <div className="flex flex-col gap-2 mt-3">
+              <span className={`${sectionTitle} text-blue-300`}>
+                <Shuffle size={13} /> Tesadüf testi
+              </span>
+              <p className="text-label text-zinc-500 leading-relaxed">
+                Bulgular işlemlerinin ilk yarısında aranır, hiç görülmemiş ikinci yarıda sınanır.
+                {oos.findings.length > 0 && (
+                  <>
+                    {' '}
+                    {oos.findings.length} bulgudan <b className="text-emerald-300">{oos.held}</b> tuttu, <b className="text-rose-300">{oos.failed}</b> tutmadı
+                    {oos.untested > 0 && <>, {oos.untested} için ikinci yarıda yeterli işlem yok (en az {HALF_MIN})</>}.
+                  </>
+                )}
+              </p>
+              {oos.findings.length ? (
                 <div className="flex flex-col gap-1.5">
                   {oos.findings.slice(0, 10).map((f) => (
                     <button
                       key={`oos:${f.kind}:${f.title}`}
                       type="button"
+                      title={`${f.test.n} işlem`}
                       onClick={() => onShowTrades(f.title, trades.filter(f.match))}
-                      className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-zinc-800 bg-zinc-950/40 px-3 py-2 text-left hover:border-zinc-700 cursor-pointer transition-ui min-w-0"
+                      className="flex items-center gap-2.5 rounded-xl border border-zinc-800/80 bg-zinc-950/40 px-3 min-h-10 py-1.5 text-left hover:border-zinc-700 hover:bg-zinc-900 cursor-pointer transition-ui min-w-0"
                     >
-                      <span className="flex items-center gap-2 min-w-0">
-                        <span className={`whitespace-nowrap shrink-0 w-[58px] text-center px-1.5 py-0.5 rounded-md border text-label font-bold ${OOS_PILL[f.status].cls}`}>{OOS_PILL[f.status].label}</span>
-                        <span className="text-xs font-bold text-zinc-200 break-words min-w-0">{f.title}</span>
-                      </span>
-                      <span className="ml-auto text-right text-label tabular-nums text-zinc-400 whitespace-nowrap">
+                      <span className={`whitespace-nowrap shrink-0 min-w-[66px] text-center px-1.5 py-0.5 rounded-md border text-label font-semibold ${OOS_PILL[f.status].cls}`}>{OOS_PILL[f.status].label}</span>
+                      <span className="flex-1 text-xs font-semibold text-zinc-200 break-words min-w-0">{f.title}</span>
+                      <span className="text-right text-label tabular-nums text-zinc-400 whitespace-nowrap">
                         {sR(f.discovery.expectancy)} → <b className={tone(f.test.expectancy)}>{f.test.n ? sR(f.test.expectancy) : '-'}</b>
-                        <span className="text-zinc-600"> · {f.test.n} işlem</span>
                       </span>
                     </button>
                   ))}
                 </div>
-              </>
-            ) : (
-              <p className="text-label text-zinc-500">İlk yarıda yeterli örneklemli bulgu çıkmadı.</p>
-            )
-          ) : (
-            <p className="text-label text-zinc-500">En az {oos.need} işlem gerekli (şu an {trades.length}).</p>
-          )}
-        </div>
-
-        {/* Güçlü / zayıf kombinasyonlar: iki giriş alanı birlikte, tek başlarına olduğundan belirgin farklı */}
-        {!compact && (
-        <div className="flex flex-col gap-2 pt-3 border-t border-zinc-800/70">
-          <span className={`${sectionTitle} text-blue-300`}>
-            <Compass size={12} /> Kombinasyonlar
-          </span>
-          <p className="text-label text-zinc-500 -mt-1">
-            İki giriş alanı birlikteyken, tek başlarına olduğundan en az {PAIR_MIN_LIFT}R/işlem daha iyi ya da kötü olan birleşimler (en az {SETUP_MIN_SAMPLE * 2} işlem).
-          </p>
-          {s.bestPairs.length || s.worstPairs.length ? (
-            <div className="flex flex-col gap-2">
-              {[...s.bestPairs, ...s.worstPairs].map((p) => (
-                <InsightRow
-                  key={`p:${p.title}`}
-                  title={p.title}
-                  sub={`tek başına göre ${sR(p.lift)}/işlem`}
-                  edge={p.edge}
-                  onClick={() => onShowTrades(p.title, trades.filter((t) => dimensionValue(t, p.dims[0]) === p.values[0] && dimensionValue(t, p.dims[1]) === p.values[1]))}
-                />
-              ))}
+              ) : (
+                <p className={EMPTY}>İlk yarıda yeterli örneklemli bulgu çıkmadı.</p>
+              )}
             </div>
-          ) : (
-            <p className="text-label text-zinc-500">Henüz en az {SETUP_MIN_SAMPLE * 2} işlemli, belirgin fark yaratan bir birleşim yok.</p>
           )}
         </div>
-        )}
       </div>
+
+      {[...goods, ...bads].some((g) => signalStrength(g.edge) === 'EARLY') && (
+        <p className="text-label text-zinc-500 leading-relaxed">
+          <b className="text-zinc-400">Erken:</b> henüz kesin değil. {s.testedSlices} alan değeri karşılaştırıldığı için bazı sonuçlar şans eseri iyi ya da kötü çıkabilir; kural yapmadan önce yeni işlemlerle doğrula. “%80'i …” notu, bulgunun büyük ölçüde o alanla aynı işlemlerden geldiğini söyler.
+        </p>
       )}
     </section>
   );

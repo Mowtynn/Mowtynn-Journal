@@ -2,7 +2,7 @@ import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
 import React, { useMemo, useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { Calendar as CalendarIcon, Info, Crown, Skull, X } from 'lucide-react';
+import { Calendar as CalendarIcon, Crown, Skull, X } from 'lucide-react';
 import { Trade } from '../types';
 import { getTradeNyWeekday } from '../lib/tradingTime';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -12,6 +12,16 @@ import { formatR } from '../lib/format';
 
 /** Seansı girilmemiş işlemlerin sütunu (Kurulum Karnesi / Edge Özeti ile aynı ad) */
 const UNSPECIFIED_SESSION = 'Belirtilmemiş';
+
+/** Telefonda satır başlığı kısa: hücrelere yer kalır */
+const DAY_SHORT: Record<string, string> = { Pazartesi: 'Pzt', Salı: 'Sal', Çarşamba: 'Çar', Perşembe: 'Per', Cuma: 'Cum', Cumartesi: 'Cmt', Pazar: 'Paz' };
+const RANGES = [
+  { id: '7', label: '7G' },
+  { id: '30', label: '1A' },
+  { id: '90', label: '3A' },
+  { id: '180', label: '6A' },
+  { id: 'all', label: 'Tümü' },
+] as const;
 
 interface HeatmapModalProps {
   isOpen: boolean;
@@ -115,21 +125,16 @@ export const HeatmapModal: React.FC<HeatmapModalProps> = ({ isOpen, onClose, tra
 
   const { matrix, sessions, days, bestCellKey, worstCellKey } = heatmapData;
 
-  // Renk yoğunluğu hücrenin net R'sine göre
-  const getCellColor = (r: number, count: number) => {
-    if (count === 0) return 'bg-zinc-800 border-zinc-800/60';
-    if (r > 0) {
-      if (r >= 4) return 'bg-emerald-500/80 border-emerald-500 shadow-[0_0_12px_rgba(16,185,129,0.25)]';
-      if (r >= 2) return 'bg-emerald-500/60 border-emerald-500/80';
-      if (r >= 1) return 'bg-emerald-500/40 border-emerald-500/60';
-      return 'bg-emerald-500/25 border-emerald-500/40';
-    } else if (r < 0) {
-      if (r <= -4) return 'bg-rose-500/80 border-rose-500 shadow-[0_0_12px_rgba(244,63,94,0.25)]';
-      if (r <= -2) return 'bg-rose-500/60 border-rose-500/80';
-      if (r <= -1) return 'bg-rose-500/40 border-rose-500/60';
-      return 'bg-rose-500/25 border-rose-500/40';
-    }
-    return 'bg-zinc-800 border-zinc-700'; // BE
+  // Hafta sonu yalnızca işlem varsa satır olur (piyasa kapalı; boş iki satır pencereyi uzatıyordu)
+  const shownDays = days.filter((d, i) => i < 5 || sessions.some((x) => (matrix[d]?.[x]?.count || 0) > 0));
+
+  // Renk yoğunluğu hücrenin net R'sine göre. Tonlar kısık: hücredeki yazı her yoğunlukta okunur kalır
+  const cellTone = (r: number, count: number) => {
+    if (count === 0) return 'bg-zinc-950/40 border-zinc-800/60';
+    const step = Math.abs(r) >= 4 ? 3 : Math.abs(r) >= 2 ? 2 : Math.abs(r) >= 1 ? 1 : 0;
+    if (r > 1e-9) return ['bg-emerald-500/10 border-emerald-500/25', 'bg-emerald-500/20 border-emerald-500/35', 'bg-emerald-500/32 border-emerald-500/50', 'bg-emerald-500/45 border-emerald-500/70'][step];
+    if (r < -1e-9) return ['bg-rose-500/10 border-rose-500/25', 'bg-rose-500/20 border-rose-500/35', 'bg-rose-500/32 border-rose-500/50', 'bg-rose-500/45 border-rose-500/70'][step];
+    return 'bg-zinc-800 border-zinc-700'; // başabaş
   };
 
   return createPortal(
@@ -138,177 +143,109 @@ export const HeatmapModal: React.FC<HeatmapModalProps> = ({ isOpen, onClose, tra
         <motion.div
           key="heatmap-modal-backdrop"
           {...MODAL_BACKDROP}
-          className="fixed inset-0 modal-layer modal-dim z-[1500] flex items-center justify-center p-5  overflow-y-auto"
+          className="fixed inset-0 modal-layer modal-dim z-[1500] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
           onClick={onClose}
         >
-        <motion.div
-          key="heatmap-modal-content"
-          {...MODAL_PANEL}
-          className="relative w-full max-w-4xl h-[620px] max-h-[90vh] min-h-0 sm:min-h-[480px] bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-auto"
-          onClick={e => e.stopPropagation()}
-        >
-          {/* Header */}
-          <div className="modal-header">
-            <h2 className="heading-1 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.15)]">
-                <CalendarIcon size={16} />
-              </div>
-              İşlem Isı Haritası
-            </h2>
-            
-            <div className="flex items-center gap-3">
-              <div className="flex bg-zinc-900 border border-zinc-700/50 rounded-xl p-0.5 overflow-x-auto hide-scrollbar">
-                {[
-                  { id: '7', label: '7G' },
-                  { id: '30', label: '1A' },
-                  { id: '90', label: '3A' },
-                  { id: '180', label: '6A' },
-                  { id: 'all', label: 'TÜMÜ' }
-                ].map(f => (
+          <motion.div
+            key="heatmap-modal-content"
+            {...MODAL_PANEL}
+            aria-label="İşlem Isı Haritası"
+            className="relative w-full max-w-4xl max-h-[calc(100dvh-var(--nav-h)-1.5rem)] bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-auto"
+            onClick={e => e.stopPropagation()}
+          >
+            <div className="modal-header flex-wrap gap-x-3 gap-y-3">
+              <h2 className="heading-1 flex items-center gap-3 mr-auto">
+                <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
+                  <CalendarIcon size={16} />
+                </div>
+                İşlem Isı Haritası
+              </h2>
+              {/* Aralık seçimi: telefonda başlığın altında tam genişlik */}
+              <div role="group" aria-label="Zaman aralığı" className="max-sm:order-3 max-sm:w-full grid grid-cols-5 bg-zinc-900 border border-zinc-700/50 rounded-xl p-0.5">
+                {RANGES.map(f => (
                   <button
                     key={f.id}
-                    onClick={() => setTimeFilter(f.id as typeof timeFilter)}
-                    className={`px-2.5 py-1 rounded-lg text-label font-sans font-bold transition-ui duration-150 ${
-                      timeFilter === f.id 
-                        ? 'bg-blue-500/20 text-blue-400 border border-blue-500/30' 
-                        : 'text-zinc-400 hover:text-zinc-200 border border-transparent'
+                    type="button"
+                    aria-pressed={timeFilter === f.id}
+                    onClick={() => setTimeFilter(f.id)}
+                    className={`h-8 px-3 rounded-lg text-label font-semibold transition-ui border cursor-pointer ${
+                      timeFilter === f.id ? 'bg-blue-500/20 text-blue-200 border-blue-500/30' : 'text-zinc-400 hover:text-zinc-200 border-transparent'
                     }`}
                   >
                     {f.label}
                   </button>
                 ))}
               </div>
-
-              <button aria-label="Kapat"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose();
-                }}
-                className="btn-icon"
-              >
+              <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon">
                 <X size={16} />
               </button>
             </div>
-          </div>
 
-          <div className="flex-1 overflow-auto p-5 pb-12 min-h-0 bg-zinc-950/30 custom-scrollbar">
-            <div className="w-full">
-              {/* Heatmap Grid */}
-              <div className="flex gap-2">
-                {/* Y Axis (Days) */}
-                <div className="flex flex-col gap-2 mt-8 mr-2">
-                  {days.map(day => (
-                    <div key={day} className="h-10 text-xs font-medium text-zinc-400 flex items-center justify-end pr-2 w-24 shrink-0 font-sans">
-                      {day}
+            {/* Satır: gün, sütun: session. Hücrede net R, altında kazanma oranı ve işlem sayısı (üzerine gelmek gerekmez) */}
+            <div className="flex-1 min-h-0 overflow-auto custom-scrollbar p-4 sm:p-5">
+              {sessions.length === 0 ? (
+                <p className="py-16 text-center text-xs text-zinc-500">Bu aralıkta işlem yok.</p>
+              ) : (
+                <div className="grid gap-1.5 sm:gap-2" style={{ gridTemplateColumns: `max-content repeat(${sessions.length}, minmax(0, 1fr))` }}>
+                  <span />
+                  {sessions.map(session => (
+                    <div key={session} lang="en" className="text-label uppercase font-bold text-zinc-400 text-center truncate tracking-wide pb-1">
+                      {smartUpper(session)}
                     </div>
                   ))}
-                </div>
-
-                {/* X Axis (Sessions) and Grid */}
-                <div className="flex-1">
-                  <div className="flex gap-2 mb-2">
-                    {sessions.map(session => (
-                      <div key={session} className="flex-1 text-xs font-bold font-sans text-zinc-400 flex items-center justify-center whitespace-nowrap overflow-hidden text-ellipsis px-1 uppercase tracking-wider">
-                        {smartUpper(session)}
+                  {shownDays.map(day => (
+                    <React.Fragment key={day}>
+                      <div className="text-xs font-medium text-zinc-300 flex items-center pr-2 sm:pr-4">
+                        <span className="sm:hidden">{DAY_SHORT[day]}</span>
+                        <span className="hidden sm:inline">{day}</span>
                       </div>
-                    ))}
-                  </div>
-
-                  <div className="flex flex-col gap-2">
-                    {days.map((day, dayIndex) => (
-                      <div key={day} className="flex gap-2 relative hover:z-50">
-                        {sessions.map((session, sessionIndex) => {
-                          const cellKey = `${day}-${session}`;
-                          const cell = matrix[day]?.[session];
-                          const hasTrades = cell && cell.count > 0;
-                          const isBest = cellKey === bestCellKey;
-                          const isWorst = cellKey === worstCellKey;
-                          const winRatePercent = hasTrades ? Math.round((cell.winCount / cell.count) * 100) : 0;
-
-                          // Smart directional tooltip positioning to prevent clipping outside overflow
-                          const vertPos = dayIndex <= 1 ? "top-full mt-2" : "bottom-full mb-2";
-                          let horizPos = "left-1/2 -translate-x-1/2";
-                          if (sessionIndex === 0) {
-                            horizPos = "left-0 translate-x-0";
-                          } else if (sessionIndex === sessions.length - 1) {
-                            horizPos = "right-0 left-auto translate-x-0";
-                          }
-
-                          return (
-                            <div
-                              key={cellKey}
-                              className="relative group cursor-crosshair flex-1 hover:z-50"
-                            >
-                              <div 
-                                className={`w-full h-10 rounded-xl border transition-ui duration-200 flex items-center justify-center overflow-hidden relative ${
-                                  getCellColor(cell?.r || 0, cell?.count || 0)
-                                } ${isWorst ? 'ring-1 ring-rose-500/50' : ''} ${hasTrades && (cell?.count || 0) < MIN_SAMPLE ? 'opacity-50' : ''}`}
-                              >
-                                {hasTrades && (
-                                  <span className="text-xs font-sans font-bold text-white select-none pointer-events-none">
-                                    %{winRatePercent}
-                                  </span>
-                                )}
-                              </div>
-                              
-                              {/* Tooltip on hover */}
-                              <div className={`absolute ${vertPos} ${horizPos} hidden group-hover:flex flex-col bg-zinc-950 border border-zinc-700 text-zinc-200 text-xs rounded-xl p-2.5 shadow-2xl z-50 whitespace-nowrap pointer-events-none font-sans`}>
-                                <span className="font-bold text-blue-400 border-b border-zinc-800 pb-1 mb-1">{day} — {session}</span>
-                                <div className="space-y-0.5 text-zinc-300">
-                                  <div>İşlem: <span className="text-white font-bold">{cell?.count || 0}</span></div>
-                                  <div>Net R: <span className={`font-bold tabular-nums ${(cell?.r || 0) > 1e-9 ? 'text-emerald-400' : (cell?.r || 0) < -1e-9 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatR(cell?.r || 0)}</span></div>
-                                  <div>Kazanma Oranı: <span className="text-zinc-100 font-bold">%{winRatePercent}</span></div>
-                                </div>
-                              </div>
-
-                              {isBest && (
-                                <div className="absolute -top-2 -right-1 z-10">
-                                  <Crown className="text-amber-400 drop-shadow-[0_0_6px_rgba(251,191,36,0.6)]" size={14} fill="currentColor" />
-                                </div>
-                              )}
-                              
-                              {isWorst && (
-                                <div className="absolute -top-2 -right-1 z-10">
-                                  <Skull className="text-rose-400 drop-shadow-[0_0_6px_rgba(244,63,94,0.6)]" size={14} fill="currentColor" />
-                                </div>
-                              )}
-                              
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ))}
-                  </div>
+                      {sessions.map(session => {
+                        const key = `${day}-${session}`;
+                        const cell = matrix[day]?.[session];
+                        const n = cell?.count || 0;
+                        const wr = n > 0 ? Math.round((cell.winCount / n) * 100) : 0;
+                        const mark = key === bestCellKey ? 'best' : key === worstCellKey ? 'worst' : null;
+                        return (
+                          <div
+                            key={key}
+                            title={n > 0 ? `${day} · ${session}: ${n} işlem, ${formatR(cell.r)}, %${wr} kazanma` : undefined}
+                            className={`relative h-[54px] rounded-xl border flex flex-col items-center justify-center leading-tight ${cellTone(cell?.r || 0, n)} ${n > 0 && n < MIN_SAMPLE ? 'border-dashed' : ''}`}
+                          >
+                            {n > 0 && (
+                              <>
+                                <span className="text-sm font-bold tabular-nums text-zinc-50">{formatR(cell.r)}</span>
+                                <span className="text-label text-zinc-300 tabular-nums whitespace-nowrap">
+                                  %{wr}
+                                  <span className="max-sm:hidden"> WR</span> · {n}
+                                  <span className="max-sm:hidden"> işlem</span>
+                                </span>
+                                {mark === 'best' && <Crown aria-label="En iyi hücre" className="absolute top-1.5 right-2 text-amber-400" size={13} fill="currentColor" />}
+                                {mark === 'worst' && <Skull aria-label="En kötü hücre" className="absolute top-1.5 right-2 text-rose-300" size={13} />}
+                              </>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </React.Fragment>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
-          </div>
-          
-          <div className="p-4 border-t border-zinc-700/40 bg-zinc-900/60 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-zinc-400 font-sans shrink-0">
-            <div className="flex items-center gap-1.5 text-zinc-400">
-              <Info size={13} className="text-blue-400 shrink-0" />
-              <span>Renk yoğunluğu net R büyüklüğünü, kutu içi değerler kazanma oranını belirtir. {MIN_SAMPLE} işlemden az hücreler soluktur ve en iyi / en kötü seçimine girmez.</span>
+
+            <div className="px-5 py-3 border-t border-zinc-800 flex flex-wrap items-center justify-between gap-x-5 gap-y-2 text-label text-zinc-400 shrink-0">
+              <span>Renk net R'nin büyüklüğü. Kesikli çerçeve: {MIN_SAMPLE} işlemden az, en iyi / en kötü seçimine girmez.</span>
+              <span className="flex items-center gap-1.5 shrink-0" aria-hidden>
+                Zarar
+                {['bg-rose-500/45', 'bg-rose-500/20', 'bg-zinc-800', 'bg-emerald-500/20', 'bg-emerald-500/45'].map((c) => (
+                  <span key={c} className={`w-4 h-3.5 rounded ${c}`} />
+                ))}
+                Kâr
+              </span>
             </div>
-            <div className="flex items-center gap-2 font-sans text-label shrink-0">
-              <span className="text-rose-400 font-bold">Zarar</span>
-              <div className="flex gap-1">
-                <div className="w-3.5 h-3.5 rounded-md bg-rose-500/80 border border-rose-500"></div>
-                <div className="w-3.5 h-3.5 rounded-md bg-rose-500/40 border border-rose-500/60"></div>
-              </div>
-              <div className="w-3.5 h-3.5 rounded-md bg-zinc-800 border border-zinc-700 mx-1"></div>
-              <div className="flex gap-1">
-                <div className="w-3.5 h-3.5 rounded-md bg-emerald-500/40 border border-emerald-500/60"></div>
-                <div className="w-3.5 h-3.5 rounded-md bg-emerald-500/80 border border-emerald-500"></div>
-              </div>
-              <span className="text-emerald-400 font-bold">Kâr</span>
-            </div>
-          </div>
+          </motion.div>
         </motion.div>
-      </motion.div>
       )}
     </AnimatePresence>,
     document.body
   );
 };
-

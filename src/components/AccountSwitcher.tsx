@@ -22,7 +22,7 @@ const OPTIONS: { id: AccountCategory; label: string; icon: React.ReactNode; pill
     id: 'PROP',
     label: 'PROP',
     icon: <Trophy size={12} className="shrink-0" />,
-    pill: { backgroundColor: 'rgba(59, 130, 246, 0.15)', borderColor: 'rgba(59, 130, 246, 0.4)' },
+    pill: { backgroundColor: 'rgba(51, 97, 173, 0.28)', borderColor: 'rgba(91, 136, 214, 0.45)' },
     text: 'text-blue-200',
     badgeOn: 'bg-blue-500/20 text-blue-200 border-blue-500/30',
   },
@@ -30,7 +30,7 @@ const OPTIONS: { id: AccountCategory; label: string; icon: React.ReactNode; pill
     id: 'DEMO',
     label: 'HESAPSIZ',
     icon: <Shield size={12} className="shrink-0" />,
-    pill: { backgroundColor: 'rgba(245, 158, 11, 0.15)', borderColor: 'rgba(245, 158, 11, 0.4)' },
+    pill: { backgroundColor: 'rgba(191, 128, 34, 0.2)', borderColor: 'rgba(210, 154, 69, 0.4)' },
     text: 'text-amber-200',
     badgeOn: 'bg-amber-500/20 text-amber-200 border-amber-500/30',
   },
@@ -43,7 +43,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ act
     mounted.current = true;
   }, []);
   return (
-  <div role="radiogroup" aria-label="Hesap türü" className="flex items-center h-7 p-0.5 gap-0.5 rounded-lg border border-zinc-700/60 bg-zinc-900 shrink-0 select-none">
+  <div role="radiogroup" aria-label="Hesap türü" className="flex items-center h-8 p-0.5 gap-0.5 rounded-lg border border-zinc-700/60 bg-zinc-900 shrink-0 select-none">
     {OPTIONS.map((o) => {
       const sel = activeCategory === o.id;
       return (
@@ -53,7 +53,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ act
           role="radio"
           aria-checked={sel}
           onClick={() => onSelect(o.id)}
-          className={`relative h-full flex items-center gap-1 px-1.5 sm:px-2 rounded-md text-label font-black font-sans tracking-wide transition-colors duration-200 cursor-pointer ${
+          className={`relative h-full flex items-center gap-1 px-1.5 sm:px-2 rounded-md text-label uppercase font-bold font-sans tracking-wide transition-colors duration-200 cursor-pointer ${
             sel ? o.text : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/80'
           }`}
         >

@@ -1,7 +1,7 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { formatR, rnum, rsigned } from "../../lib/format";
 import { smartUpper } from '../../constants/constants';
-import { ChevronLeft, ChevronRight, X, CalendarRange, ShieldCheck, ShieldAlert, Trophy, TrendingDown, Target, ListChecks } from "lucide-react";
+import { ChevronLeft, ChevronRight, CalendarRange, ShieldCheck, ShieldAlert, Trophy, TrendingDown, Target, ListChecks } from "lucide-react";
 import type { DefinitionTitles, FocusKept, JournalEntry, Trade, WeeklyAnswers } from "../../types";
 import {
   addDays,
@@ -58,7 +58,6 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   weekStart,
   onChangeWeek,
   onSave,
-  onClose,
   scope = "",
   scopeName = "Tüm hesaplar",
   onEditTrade,
@@ -74,8 +73,6 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   onChangeWeek: (weekStart: string) => void;
   /** Sessiz kayıt (otomatik kayıt bildirim göstermez) */
   onSave: (entry: JournalEntry) => void;
-  /** Verilirse başlıkta kapat düğmesi görünür */
-  onClose?: () => void;
   onEditTrade?: (trade: Trade) => void;
   onDeleteTrade?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
@@ -150,10 +147,10 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             <CalendarRange size={16} />
           </div>
           <div className="min-w-0">
-            <h2 className="text-xs sm:text-sm font-bold uppercase tracking-wide text-zinc-100 leading-none">Haftalık değerlendirme</h2>
+            <h2 className="text-sm font-bold text-zinc-100 leading-none tabular-nums">{review.label}</h2>
             <p className="text-label text-zinc-500 font-sans mt-1 sm:truncate">
-              {review.label} · <span className="text-zinc-300 font-semibold">{scopeName}</span>
-              {isAnswered(entry?.weekly) ? " · yazıldı" : ""}
+              {scopeName}
+              {isAnswered(entry?.weekly) ? " · yazıldı" : weekStart === thisWeek ? " · bu hafta" : ""}
             </p>
           </div>
         </div>
@@ -179,14 +176,6 @@ export const WeeklyReview = React.memo(function WeeklyReview({
           >
             <ChevronRight size={16} />
           </button>
-          {onClose && (
-            <>
-              <span className="w-px h-6 bg-zinc-800 mx-1" aria-hidden />
-              <button type="button" className="btn-icon" aria-label="Kapat" onClick={onClose}>
-                <X size={16} />
-              </button>
-            </>
-          )}
         </div>
       </div>
 
@@ -204,7 +193,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                   </span>
                 )}
               </div>
-              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? `geçen hafta ${fmtR(p.netR)}` : "geçen hafta işlem yok"}</p>
+              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> {fmtR(p.netR)}</> : "geçen hafta işlem yok"}</p>
             </div>
             <button
               type="button"
@@ -215,7 +204,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             >
               <p className="heading-3 flex items-center justify-between gap-1">
                 İşlem
-                {t.n > 0 && <ListChecks size={12} className="text-zinc-600 group-hover:text-zinc-300 transition-colors" aria-hidden />}
+                {t.n > 0 && <ListChecks size={13} className="text-zinc-500 group-hover:text-zinc-300 transition-colors" aria-hidden />}
               </p>
               <p className="text-lg font-bold tabular-nums leading-tight text-zinc-100">{t.n}</p>
               <p className="text-label text-zinc-500 tabular-nums truncate">
@@ -225,7 +214,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             <div className={tile}>
               <p className="heading-3">Kazanma oranı</p>
               <p className="text-lg font-bold tabular-nums leading-tight text-blue-300">{t.n ? `%${t.winRate.toFixed(0)}` : "—"}</p>
-              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? `geçen hafta %${p.winRate.toFixed(0)}` : "—"}</p>
+              <p className="text-label text-zinc-500 tabular-nums truncate">{p.n > 0 ? <><span className="sm:hidden">önceki</span><span className="max-sm:hidden">geçen hafta</span> %{p.winRate.toFixed(0)}</> : "—"}</p>
             </div>
             <div className={tile}>
               <p className="heading-3">Beklenti</p>
@@ -245,11 +234,11 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                 className="rounded-lg border border-zinc-800/70 bg-zinc-950/40 px-2 py-1.5 min-w-0 text-left transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900/70"
               >
                 <div className="flex items-baseline justify-between gap-1">
-                  <span className="text-label font-bold text-zinc-500">{DAY_SHORT[d.index]}</span>
-                  <span className="text-label text-zinc-600 tabular-nums">{d.n || ""}</span>
+                  <span className="text-label font-bold text-zinc-400">{DAY_SHORT[d.index]}</span>
+                  <span className="text-label text-zinc-500 tabular-nums">{d.n || ""}</span>
                 </div>
                 {/* Telefonda hücre ~34px: tek ondalık; geniş ekranda diğer ekranlarla aynı iki ondalık */}
-                <p className={`text-xs font-bold tabular-nums whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-700"}`}>
+                <p className={`text-xs font-bold tabular-nums whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-500 font-normal"}`}>
                   {d.n ? <><span className="sm:hidden">{rsigned(d.netR, 1)}</span><span className="hidden sm:inline">{fmtR(d.netR)}</span></> : "—"}
                 </p>
                 <div className="h-1 mt-1 rounded-full bg-zinc-800/80 overflow-hidden" aria-hidden>
@@ -260,10 +249,13 @@ export const WeeklyReview = React.memo(function WeeklyReview({
               </button>
             ))}
           </div>
+        </section>
 
+        {/* Solda sorular, sağda destek kartları. Gözlemler cevap yazmaya yardım eder: telefonda soruların üstünde durur */}
+        <div className="grid grid-cols-1 lg:grid-cols-5 lg:grid-rows-[auto_1fr] gap-3 items-start">
           {observations.length > 0 && (
-            <div className="mt-2.5 pt-2.5 border-t border-zinc-800/70">
-              <p className="heading-3 mb-1.5">Otomatik gözlemler</p>
+            <section className={`${card} lg:col-span-2 lg:col-start-4 lg:row-start-1`}>
+              <h4 className="heading-3 mb-1.5">Otomatik gözlemler</h4>
               <ul className="flex flex-col gap-1">
                 {observations.map((o) => (
                   <li key={o} className="flex items-start gap-2 text-xs leading-relaxed text-zinc-200">
@@ -272,13 +264,9 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                   </li>
                 ))}
               </ul>
-            </div>
+            </section>
           )}
-        </section>
-
-        {/* Sorular önde (telefonda özetin hemen altında); destek kartları yanda */}
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-3 items-start">
-          <section className={`${card} lg:col-span-3 flex flex-col gap-3`}>
+          <section className={`${card} lg:col-span-3 lg:col-start-1 lg:row-start-1 ${observations.length > 0 ? "lg:row-span-2" : ""} flex flex-col gap-3`}>
             {prevFocus && !isFuture && (
               <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 px-3 py-2.5 flex flex-col gap-2">
                 <div className="flex items-start gap-2 min-w-0">
@@ -335,11 +323,11 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             ))}
             <div className="flex items-center justify-between gap-2 min-h-5">
               <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle="Yazdıkların kendiliğinden kaydedilir" />
-              <span className="text-label text-zinc-600 hidden sm:inline">Ctrl + Enter ile hemen kaydet</span>
+              <span className="text-label text-zinc-500 hidden sm:inline">Ctrl + Enter ile hemen kaydet</span>
             </div>
           </section>
 
-          <div className="lg:col-span-2 flex flex-col gap-3">
+          <div className={`lg:col-span-2 lg:col-start-4 ${observations.length > 0 ? "lg:row-start-2" : "lg:row-start-1"} flex flex-col gap-3`}>
             {t.n === 0 ? (
               <div className={`${card} text-center text-xs text-zinc-500 py-6`}>
                 {isFuture ? "Bu hafta henüz başlamadı." : "Bu hafta işlem yok. Yine de haftayı değerlendirebilirsin."}
@@ -385,9 +373,9 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                     className="flex items-center gap-2 rounded-2xl border border-zinc-800/80 bg-zinc-900/40 px-3.5 py-2.5 text-xs text-zinc-500"
                     title="Bir kurulum grubu %95 güvenle kaybettirdiğinde verinden otomatik bir ALMA kuralı oluşur."
                   >
-                    <ShieldCheck size={14} className="shrink-0 text-zinc-600" />
+                    <ShieldCheck size={14} className="shrink-0 text-zinc-500" />
                     <span>
-                      Verinden çıkan ALMA kuralı henüz yok <span className="text-zinc-600">· {review.priorTrades} işlem incelendi</span>
+                      Verinden çıkan ALMA kuralı henüz yok · {review.priorTrades} işlem incelendi
                     </span>
                   </p>
                 )}

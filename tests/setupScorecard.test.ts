@@ -11,20 +11,19 @@ test('boyut değerleri: metin kırpılır, boşlar Belirtilmemiş', () => {
   const x = t(1, { trend: 'Reversal', session: '  London ' });
   assert.equal(dimensionValue(x, 'trend'), 'Reversal');
   assert.equal(dimensionValue(x, 'session'), 'London');
-  assert.equal(dimensionValue(x, 'asiaRange'), UNSPECIFIED);
   assert.equal(dimensionValue(t(1, { session: '  ' }), 'session'), UNSPECIFIED);
   assert.equal(dimensionValue(t(1, { type: 'SHORT' }), 'type'), 'Short');
 });
 
 test('kurulumlar gruplanır, puana göre sıralanır ve hüküm alır', () => {
-  const a = { asiaRange: 'Range', session: 'London' } satisfies Partial<Trade>;
-  const b = { asiaRange: 'Trend', session: 'NY' } satisfies Partial<Trade>;
+  const a = { trend: 'Range', session: 'London' } satisfies Partial<Trade>;
+  const b = { trend: 'Trend', session: 'NY' } satisfies Partial<Trade>;
   const trades = [
     ...Array.from({ length: 12 }, (_, i) => t(i % 4 === 0 ? -1 : 2, a, i)),   // güçlü pozitif
     ...Array.from({ length: 12 }, (_, i) => t(i === 0 ? 1 : -1, b, i + 20)), // güçlü negatif
-    t(3, { asiaRange: 'Swept', session: 'Asia' }, 50),                             // az örneklem
+    t(3, { trend: 'Swept', session: 'Asia' }, 50),                             // az örneklem
   ];
-  const res = buildSetupScorecard(trades, ['asiaRange', 'session']);
+  const res = buildSetupScorecard(trades, ['trend', 'session']);
   assert.equal(res.total, 25);
   assert.equal(res.rows.length, 3);
   assert.deepEqual(res.rows[0].labels, ['Range', 'London']);
@@ -37,30 +36,30 @@ test('kurulumlar gruplanır, puana göre sıralanır ve hüküm alır', () => {
 });
 
 test('hiçbir boyutu girilmemiş işlemler varsayılan olarak ayrı sayılır', () => {
-  const trades = [t(1, {}, 1), t(-1, {}, 2), t(2, { asiaRange: 'Range' }, 3)];
-  const res = buildSetupScorecard(trades, ['asiaRange', 'session']);
+  const trades = [t(1, {}, 1), t(-1, {}, 2), t(2, { trend: 'Range' }, 3)];
+  const res = buildSetupScorecard(trades, ['trend', 'session']);
   assert.equal(res.unspecifiedCount, 2);
   assert.equal(res.total, 1);
-  const all = buildSetupScorecard(trades, ['asiaRange', 'session'], { includeUnspecified: true });
+  const all = buildSetupScorecard(trades, ['trend', 'session'], { includeUnspecified: true });
   assert.equal(all.total, 3);
   assert.equal(all.rows.length, 2);
 });
 
 test('küçük örneklemde puan sıfıra çekilir: 1 işlemlik +3R, 12 işlemlik +1R/işlemi geçemez', () => {
   const trades = [
-    t(3, { asiaRange: 'Range' }, 1),
-    ...Array.from({ length: 12 }, (_, i) => t(1, { asiaRange: 'Trend' }, i + 2)),
+    t(3, { trend: 'Range' }, 1),
+    ...Array.from({ length: 12 }, (_, i) => t(1, { trend: 'Trend' }, i + 2)),
   ];
-  const res = buildSetupScorecard(trades, ['asiaRange']);
+  const res = buildSetupScorecard(trades, ['trend']);
   assert.equal(res.rows[0].labels[0], 'Trend');
 });
 
 test('kanıtlı edge en az 30 işlem ister; zarar uyarısı eşiği beklemez', () => {
-  const a = { asiaRange: 'Range', session: 'London' } satisfies Partial<Trade>;
+  const a = { trend: 'Range', session: 'London' } satisfies Partial<Trade>;
   const many = Array.from({ length: 30 }, (_, i) => t(i % 4 === 0 ? -1 : 2, a, i));
-  assert.equal(buildSetupScorecard(many, ['asiaRange', 'session']).rows[0].verdict, 'EDGE');
+  assert.equal(buildSetupScorecard(many, ['trend', 'session']).rows[0].verdict, 'EDGE');
   const losing = Array.from({ length: 12 }, (_, i) => t(i === 0 ? 1 : -1, a, i));
-  assert.equal(buildSetupScorecard(losing, ['asiaRange', 'session']).rows[0].verdict, 'LEAK');
+  assert.equal(buildSetupScorecard(losing, ['trend', 'session']).rows[0].verdict, 'LEAK');
 });
 
 test('varsayılan kurulum: İşlem Tipi · Session', () => {

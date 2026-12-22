@@ -1,7 +1,4 @@
-import { POPOVER } from '../../lib/motion';
-import { smartUpper } from '../../constants/constants';
-import React, { useState, useEffect, useRef } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import React from 'react';
 import { ChevronDown, ChevronUp, ArrowUp, ArrowDown } from 'lucide-react';
 
 function TableSortBadge({ sortState }: { sortState: 'asc' | 'des' | null }) {
@@ -15,7 +12,7 @@ function TableSortBadge({ sortState }: { sortState: 'asc' | 'des' | null }) {
   }
 
   return (
-    <span className="inline-flex items-center justify-center w-4 h-4 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-400 shadow-glow-sm shrink-0 transition-ui duration-150">
+    <span className="inline-flex items-center justify-center w-4 h-4 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-400 shrink-0 transition-ui duration-150">
       {sortState === 'asc' ? (
         <ArrowUp size={9} strokeWidth={2.5} />
       ) : (
@@ -37,88 +34,3 @@ export function HeaderLabel({ children, sortState }: { children: React.ReactNode
     </span>
   );
 }
-
-interface CustomSelectOption {
-  value: string;
-  label: string;
-}
-
-interface CustomSelectProps {
-  value: string;
-  onChange: (value: string) => void;
-  options: CustomSelectOption[];
-  placeholder?: string;
-  className?: string;
-}
-
-export const CustomSelect = React.memo(function CustomSelect({ value, onChange, options, placeholder = 'Seç...', className = '' }: CustomSelectProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    }
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setIsOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen]);
-
-  const selectedOption = options.find(o => o.value === value);
-
-  return (
-    <div className={`relative ${isOpen ? 'z-50' : 'z-10'} ${className}`} ref={dropdownRef}>
-      <button
-        type="button"
-        onClick={() => setIsOpen(!isOpen)}
-        className="w-full h-9 sm:h-8 bg-zinc-950 hover:bg-zinc-900/70 border border-zinc-700/50  hover:border-zinc-700/80 rounded-xl px-2.5 text-label text-zinc-300 font-bold flex items-center justify-between transition-colors duration-200 ease-out cursor-pointer focus:outline-none focus:ring-1 focus:ring-blue-500/20"
-      >
-        <span className="truncate uppercase">{selectedOption ? selectedOption.label : placeholder}</span>
-        <ChevronDown size={11} className={`text-zinc-500 transition-transform duration-200 shrink-0 ${isOpen ? 'rotate-180 text-blue-400' : ''}`} />
-      </button>
-
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            key="custom-select-dropdown"
-            {...POPOVER}
-            className="origin-top absolute z-50 mt-1 w-full max-h-56 overflow-y-auto bg-zinc-950 border border-zinc-800 rounded-xl shadow-md py-1 custom-scrollbar"
-          >
-            {options.map((option) => (
-              <button
-                lang="en"
-                key={option.value}
-                type="button"
-                onClick={() => {
-                  onChange(option.value);
-                  setIsOpen(false);
-                }}
-                className={`w-full px-2.5 py-1.5 text-left text-label font-bold transition-colors duration-200 ease-out flex items-center justify-between cursor-pointer ${
-                  option.value === value
-                    ? 'toggle-item-brand'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900'
-                }`}
-              >
-                <span className="truncate uppercase">{smartUpper(option.label)}</span>
-                {option.value === value && <span className="w-1.5 h-1.5 bg-blue-400 rounded-full shrink-0" />}
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
-  );
-});
-

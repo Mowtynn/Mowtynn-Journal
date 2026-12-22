@@ -67,7 +67,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
       const { width, height } = node.getBoundingClientRect();
       const dataUrl = await withExportSafeText(node, () =>
         htmlToImage.toPng(node, {
-          backgroundColor: '#0a0a0c',
+          backgroundColor: '#0A0A0A',
           pixelRatio: 2,
           width: Math.ceil(width) + pad * 2,
           height: Math.ceil(height) + pad * 2,
@@ -187,25 +187,21 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
     const stat = dailyStats[dateStr];
     const isToday = todayStr === dateStr;
 
-    let cardStyle = "bg-zinc-900 border-zinc-900 hover:border-zinc-800 hover:bg-zinc-800";
+    let cardStyle = "bg-zinc-900/80 border-zinc-900";
     let primaryColor = "text-zinc-400";
-    let secondaryColor = "text-zinc-500";
 
     if (stat) {
        // Kayan nokta toplamı (ör. +0.7 −0.4 −0.3 = −5.6e-17) sıfır sayılır: Gün Performansı ile aynı tolerans
        const val = Math.abs(stat.rr) < 1e-9 ? 0 : stat.rr;
        if (val > 0) {
-          cardStyle = "bg-emerald-500/[0.07] hover:bg-emerald-500/15 border-emerald-500/25 hover:border-emerald-500/50 cursor-pointer shadow-xs shadow-emerald-500/5";
+          cardStyle = "bg-emerald-500/[0.07] hover:bg-emerald-500/15 border-emerald-500/25 hover:border-emerald-500/50 cursor-pointer";
           primaryColor = "text-emerald-400";
-          secondaryColor = "text-emerald-500/80";
        } else if (val < 0) {
-          cardStyle = "bg-rose-500/[0.07] hover:bg-rose-500/15 border-rose-500/25 hover:border-rose-500/50 cursor-pointer shadow-xs shadow-rose-500/5";
+          cardStyle = "bg-rose-500/[0.07] hover:bg-rose-500/15 border-rose-500/25 hover:border-rose-500/50 cursor-pointer";
           primaryColor = "text-rose-400";
-          secondaryColor = "text-rose-500/80";
        } else {
           cardStyle = "bg-zinc-800 hover:bg-zinc-800/60 border-zinc-800/80 hover:border-zinc-700 cursor-pointer";
           primaryColor = "text-zinc-200";
-          secondaryColor = "text-zinc-400";
        }
     }
 
@@ -213,14 +209,14 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
       <div
          key={key}
          onClick={() => stat ? setSelectedDateStr(dateStr) : null}
-         className={`min-w-0 border rounded-[10px] sm:rounded-xl px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col justify-between transition-ui duration-200 ease-out group relative ${cardStyle}`}
+         className={`min-w-0 border rounded-[10px] sm:rounded-xl px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col justify-between transition-ui group relative ${cardStyle}`}
       >
         {/* Üst satır: gün ve işlem sayısı */}
         <div className="flex items-start justify-between gap-0.5 min-w-0">
           <span className={`whitespace-nowrap font-sans text-label sm:text-xs leading-none transition-ui ${
             isToday
               ? 'toggle-item-brand border border-blue-500/40 font-black px-1 sm:px-1.5 py-0.5 rounded-md sm:rounded-lg shadow-xs'
-              : stat ? 'text-zinc-300 font-bold' : 'text-zinc-600 font-medium'
+              : stat ? 'text-zinc-200 font-bold' : 'text-zinc-500 font-medium'
           }`}>
             {day}
           </span>
@@ -234,22 +230,20 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
         </div>
 
         {/* Alt satır: günün R'si */}
-        {stat ? (
+        {stat && (
           <div className="mt-auto flex flex-col items-center sm:items-end text-center sm:text-right min-w-0">
              {/* Telefonda hücre dar: tek ondalık; masaüstünde büyük ve okunur, "R" aynı taban çizgisinde */}
              <div className={`max-w-full flex items-baseline justify-center sm:justify-end gap-0.5 font-sans font-extrabold text-sm sm:text-base lg:text-lg leading-none ${primaryColor} tracking-tight tabular-nums whitespace-nowrap`}>
                {/* Dar hücrede taşmasın: |R| ≥ 10 ise tam sayı (+12.5 → +13) */}
                <span className="sm:hidden">{rsigned(stat.rr, Math.abs(stat.rr) >= 10 ? 0 : 1)}</span>
                <span className="hidden sm:inline">{rsigned(stat.rr)}</span>
-               <span className="hidden sm:inline text-label font-bold opacity-70">R</span>
+               <span className="hidden sm:inline text-label font-bold">R</span>
              </div>
              {/* Telefonda işlem sayısı R'nin altında, kısa biçimde (bugün rozetiyle üst satırda çakışmaz) */}
-             <div className={`sm:hidden font-sans text-label font-semibold mt-1 leading-none tabular-nums whitespace-nowrap ${secondaryColor}`}>
+             <div className="sm:hidden font-sans text-label font-semibold mt-1 leading-none tabular-nums whitespace-nowrap text-zinc-400">
                {stat.count}×
              </div>
           </div>
-        ) : (
-          <div className="hidden sm:block mt-auto text-right text-label text-zinc-800/80 font-sans select-none pointer-events-none leading-none">—</div>
         )}
       </div>
     );
@@ -271,24 +265,22 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
         disabled={!has}
         title={has ? `${label}: ${weekTrades.length} işlem · ${formatR(rr)}` : undefined}
         onClick={() => has && setSelectedWeek({ title: `${label} ${year} haftası`, trades: weekTrades })}
-        className={`min-w-0 rounded-[10px] sm:rounded-xl border border-dashed px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col items-center sm:items-end justify-end text-center sm:text-right transition-ui duration-200 ${
+        className={`min-w-0 rounded-[10px] sm:rounded-xl border border-dashed px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col items-center sm:items-end justify-end text-center sm:text-right transition-ui ${
           has ? 'border-zinc-700/80 bg-zinc-950/60 hover:border-zinc-600 hover:bg-zinc-900/80 cursor-pointer' : 'border-zinc-800/60 bg-transparent cursor-default'
         }`}
       >
-        {has ? (
+        {has && (
           <>
             <span className={`max-w-full font-sans font-extrabold text-sm sm:text-base leading-none tracking-tight tabular-nums whitespace-nowrap ${tone}`}>
               <span className="sm:hidden">{rsigned(rr, Math.abs(rr) >= 10 ? 0 : 1)}</span>
               <span className="hidden sm:inline">{rsigned(rr)}</span>
-              <span className="hidden sm:inline text-label font-bold opacity-70 ml-0.5">R</span>
+              <span className="hidden sm:inline text-label font-bold ml-0.5">R</span>
             </span>
             <span className="mt-1 text-label text-zinc-500 tabular-nums whitespace-nowrap leading-none">
               <span className="sm:hidden">{weekTrades.length}×</span>
               <span className="hidden sm:inline">{weekTrades.length} işlem</span>
             </span>
           </>
-        ) : (
-          <span className="text-label text-zinc-700 leading-none">—</span>
         )}
       </button>
     );
@@ -306,25 +298,25 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
                <button 
                  type="button"
                  onClick={goToToday}
-                 className="px-3 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/50 hover:border-zinc-600 rounded-xl transition-colors duration-150 shadow-xs cursor-pointer"
+                 className="no-export px-3 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 border border-zinc-700/50 hover:border-zinc-600 rounded-xl transition-colors cursor-pointer"
                >
                  Bugün
                </button>
-               <div className="flex-1 lg:flex-none flex items-center justify-between gap-1.5 bg-zinc-900 border border-zinc-700/50 rounded-xl p-1 shadow-xs">
+               <div className="flex-1 lg:flex-none flex items-center justify-between gap-1.5 bg-zinc-900 border border-zinc-700/50 rounded-xl p-1">
                  <button aria-label="Önceki" 
                    type="button"
                    onClick={prevMonth} 
-                   className="w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                   className="no-export w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors cursor-pointer"
                  >
                    <ChevronLeft size={13} />
                  </button>
-                 <span className="min-w-[110px] text-center font-sans font-semibold text-xs text-zinc-100 tracking-wide select-none">
+                 <span className="flex-1 min-w-[110px] text-center font-sans font-semibold text-xs text-zinc-100 tracking-wide select-none">
                    {monthNames[month]} {year}
                  </span>
                  <button aria-label="Sonraki" 
                    type="button"
                    onClick={nextMonth} 
-                   className="w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors duration-150 cursor-pointer"
+                   className="no-export w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors cursor-pointer"
                  >
                    <ChevronRight size={13} />
                  </button>
@@ -335,7 +327,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
              <div className="flex items-center gap-2 sm:gap-2.5 text-xs font-sans [&>div]:flex-1 lg:[&>div]:flex-none">
                {downloadButton('flex')}
                {/* Total PnL / RR */}
-               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl shadow-xs overflow-hidden">
+               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl overflow-hidden">
                  <div className="flex items-center gap-2">
                    <span className="text-zinc-500 font-bold uppercase text-label tracking-wider whitespace-nowrap">{smartUpper("Aylık R:")}</span>
                    <span className={`font-black font-sans text-xs tabular-nums ${monthlyStats.totalRr > 1e-9 ? 'text-emerald-400' : monthlyStats.totalRr < -1e-9 ? 'text-rose-400' : 'text-zinc-400'}`}>
@@ -345,7 +337,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
                </div>
 
                {/* Trading Days */}
-               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl shadow-xs">
+               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl">
                  <span className="text-zinc-500 font-bold uppercase text-label tracking-wider whitespace-nowrap">İşlem Günü:</span>
                  <span className="font-extrabold text-zinc-200 font-sans text-xs whitespace-nowrap">{monthlyStats.tradingDays}<span className="hidden sm:inline"> Gün</span></span>
                </div>
@@ -353,7 +345,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
           </div>
           
           {/* Calendar Grid Container */}
-          <div className="w-full sm:rounded-2xl sm:bg-zinc-950/80 p-0 sm:p-3 sm:border sm:border-zinc-800/80 sm:shadow-2xl">
+          <div className="w-full sm:rounded-2xl sm:bg-zinc-950/80 p-0 sm:p-3 sm:border sm:border-zinc-800/80">
              {/* Gün başlıkları + Hafta */}
              <div className="grid gap-[3px] sm:gap-1.5 mb-1.5 pb-1.5 border-b border-zinc-800/60" style={gridStyle}>
                {DAYS_OF_WEEK.slice(0, dayCols).map(day => (

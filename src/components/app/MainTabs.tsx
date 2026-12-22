@@ -8,11 +8,12 @@ export type MainTab = 'dashboard' | 'deep-analysis' | 'notes' | 'prop';
 /** Sekme sırası: 1–4 kısayolları bu sırayı kullanır */
 export const MAIN_TAB_ORDER: MainTab[] = ['dashboard', 'deep-analysis', 'notes', 'prop'];
 
-const TABS: { id: MainTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'dashboard', label: 'ANA PANEL', icon: LayoutDashboard },
-  { id: 'deep-analysis', label: 'DETAYLI ANALİZ', icon: BarChart3 },
-  { id: 'notes', label: 'NOTLAR', icon: FileText },
-  { id: 'prop', label: 'PROP', icon: Wallet },
+/** `short`: telefonda dört sekme birden sığsın diye (eskiden Notlar ve Prop ekran dışında kalıyordu) */
+const TABS: { id: MainTab; label: string; short: string; icon: typeof LayoutDashboard }[] = [
+  { id: 'dashboard', label: 'ANA PANEL', short: 'PANEL', icon: LayoutDashboard },
+  { id: 'deep-analysis', label: 'DETAYLI ANALİZ', short: 'ANALİZ', icon: BarChart3 },
+  { id: 'notes', label: 'NOTLAR', short: 'NOTLAR', icon: FileText },
+  { id: 'prop', label: 'PROP', short: 'PROP', icon: Wallet },
 ];
 
 /** Ana bölüm sekmeleri; ← / → / Home / End ile, sayfanın herhangi bir yerinden 1–4 ile gezilir */
@@ -23,7 +24,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, aside 
         id="navigation-tabs"
         role="tablist"
         aria-label="Ana bölümler"
-        className="flex items-center gap-1 w-fit max-w-full overflow-x-auto whitespace-nowrap no-scrollbar bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
+        className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-fit max-w-full whitespace-nowrap bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
         onKeyDown={(e) => {
           if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
           const tabsEls = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
@@ -46,9 +47,10 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, aside 
               role="tab"
               aria-selected={isActive}
               tabIndex={isActive ? 0 : -1}
+              aria-label={tab.label}
               title={`Kısayol: ${i + 1}`}
               onClick={() => onChange(tab.id)}
-              className={`relative px-3 py-1.5 text-xs font-bold tracking-wide rounded-xl transition-ui duration-150 flex items-center gap-2 cursor-pointer select-none shrink-0 ${
+              className={`relative px-1 sm:px-3 h-9 text-xs font-bold tracking-wide rounded-xl transition-ui flex items-center justify-center cursor-pointer select-none min-w-0 ${
                 isActive ? 'text-blue-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
               }`}
             >
@@ -59,9 +61,10 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, aside 
                   transition={SPRING.indicator}
                 />
               )}
-              <span className="relative z-10 flex items-center gap-2">
-                <Icon size={14} className={isActive ? 'text-blue-400' : 'text-zinc-500'} />
-                {tab.label}
+              <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
+                <Icon size={14} className={`shrink-0 max-[349px]:hidden ${isActive ? 'text-blue-400' : 'text-zinc-500'}`} />
+                <span className="sm:hidden">{tab.short}</span>
+                <span className="hidden sm:inline">{tab.label}</span>
               </span>
             </button>
           );

@@ -58,6 +58,7 @@ const setPeek = (p: Peek | null) => {
 
 let showTimer = 0;
 let hideTimer = 0;
+let pressed: { x: number; y: number } | null = null;
 let warmUntil = 0;
 
 /** Önizlenebilir grafik linki (kayıtlı görsel, data URL, paylaşım linki ya da düz görsel adresi); yoksa boş */
@@ -71,6 +72,9 @@ const chartLinkOf = (t: Trade): string => {
 
 export function peekEnter(trade: Trade, e: React.PointerEvent) {
   if (e.pointerType !== 'mouse') return;
+  // Fare basıldığı yerde duruyorsa satır onun altına kaymıştır (silme, pencere kapanması): önizleme kendiliğinden açılmaz
+  if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 6) return;
+  pressed = null;
   const anchor = e.currentTarget as HTMLElement;
   window.clearTimeout(hideTimer);
   window.clearTimeout(showTimer);
@@ -105,11 +109,17 @@ export function peekHide() {
   setPeek(null);
 }
 
+/** Satıra basıldı: önizleme kapanır, basılan yer hatırlanır */
+export function peekPress(e: React.PointerEvent) {
+  pressed = { x: e.clientX, y: e.clientY };
+  peekHide();
+}
+
 /** Satıra bağlanacak olaylar (masaüstü tablo satırı). Tıklama önizlemeyi kapatır, ardından satırın kendi işi çalışır. */
 export const peekRowProps = (trade: Trade) => ({
   onPointerEnter: (e: React.PointerEvent) => peekEnter(trade, e),
   onPointerLeave: peekLeave,
-  onPointerDown: peekHide,
+  onPointerDown: peekPress,
 });
 
 /* ---------- Görsel hazırlığı: adres çözülür, indirilir ve çözümlenir (decode); gösterim ancak sonra ---------- */
@@ -333,7 +343,7 @@ export function ChartPeekLayer() {
           ))}
           {cur.state === 'loading' && (
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="peek-pulse h-full w-full bg-zinc-900/70" />
+              <span className="h-full w-full bg-zinc-900/70" />
             </div>
           )}
           {cur.state === 'error' && (

@@ -57,12 +57,11 @@ const DenseCtx = React.createContext(0);
 const notesCardChrome = (dense = 0) => (dense ? 66 : 82);
 
 /**
- * Grafik kutusunun sabit oranı. Pencere ve grafik kutusu görselin kendi oranına / çözünürlüğüne göre değil yalnızca ekran
- * boyutuna göre ölçülür: TradingView, OpenMarket ya da başka bir görsel açılsa da pencere birebir aynı boyutta açılır.
- * Oran, kullanılan görsellerin ikisine de eşit uzaklıkta seçildi (TradingView ≈ 1.73, OpenMarket ≈ 1.98): ikisinde de
- * kenarlarda yalnızca ince, eşit bir boşluk kalır. Görsel kutuya orantısı bozulmadan (object-contain) sığdırılır, kırpılmaz.
+ * Başvuru oranı (TradingView ≈ 1.73, OpenMarket ≈ 1.98). Pencerenin GENİŞLİĞİ ve ÜST KENARI yalnızca ekrandan ve bu orandan
+ * çıkar, işlemden işleme değişmez: oklarla gezerken başlık ve oklar imlecin altından kaymaz. Grafik kutusu yine görselin
+ * kendi oranındadır (etrafında boşluk kalmaz); oran farkı yalnızca pencerenin alt kenarını oynatır.
  */
-const CHART_ASPECT = 1.85;
+const CHART_ASPECT = 1.73;
 /** Görselin gerçek oranı (en/boy) — grafik kutusu görsele tam oturur, üst/alt boşluk kalmaz. Aynı görsel yeniden açılınca pencere zıplamasın diye saklanır. */
 const ASPECT_CACHE = new Map<string, number>();
 const clampAspect = (a: number) => Math.min(2.6, Math.max(1.2, a));
@@ -168,11 +167,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const leftColRef = useRef<HTMLDivElement>(null);
 
   /**
-   * Masaüstü (≥1024px) boyutlandırma: pencere içeriğe göre ölçülür.
-   * - Grafik varsa: grafik kutusu tam olarak görselin oranında (üst / alt / yan boşluk yok); en büyük boyut
-   *   ekranın izin verdiği alan, pencere genişliği ve yüksekliği buna göre hesaplanır.
-   * - Grafik yoksa: pencere yüksekliği sol sütunun içeriği kadar.
-   * Sol sütunun doğal yüksekliği çocukların toplamıdır (notlar en küçük boyutuyla sayılır).
+   * Masaüstü (≥1024px) boyutlandırma.
+   * - Genişlik ve üst kenar her işlemde aynı (yalnızca ekrana bağlı): işlemler arasında gezerken pencere zıplamaz.
+   * - Grafik kutusu tam olarak görselin oranında (üst / alt / yan boşluk yok).
+   * - Yükseklik: grafik ya da sol sütun, hangisi uzunsa. Sol sütunun doğal yüksekliği çocukların toplamıdır
+   *   (notlar en küçük boyutuyla sayılır).
    */
   const [viewport, setViewport] = useState(() => ({ w: typeof window !== 'undefined' ? window.innerWidth : 0, h: typeof window !== 'undefined' ? window.innerHeight : 0 }));
   useEffect(() => {
@@ -207,7 +206,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       ro.disconnect();
     };
   }, [currentTrade?.id, isExporting]);
-  const [fit, setFit] = useState<{ w?: number; h: number; leftW?: number; cw?: number; ch?: number; chBox?: number } | null>(null);
+  const [fit, setFit] = useState<{ w?: number; h: number; top?: number; leftW?: number; cw?: number; ch?: number } | null>(null);
   const [dense, setDense] = useState(0);
   const denseKeyRef = useRef('');
   // Görsel yüklenirken de grafik alanı ayrılır; oran sabit olduğu için görsel gelince pencere yeniden boyutlanmaz. Yalnızca hata olursa grafik yok sayılır
@@ -236,17 +235,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     const overlay = contentRef.current?.parentElement;
     const navH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--nav-h')) || 0;
     // Pencere ekranın en çok %90'ı kadar geniş (kenarlarda nefes payı), çok geniş ekranlarda en çok 1600px
-    const MAX_W = Math.min(1600, Math.round(viewport.w * 0.9));
-    // Sol sütunu doldurmak için grafik biraz daha genişleyebilir (en çok ekranın %95'i): grafiğin altında boşluk kalmasın
-    const FILL_W = Math.min(1680, Math.round(viewport.w * 0.95));
-    let maxW = Math.min(viewport.w - 24, MAX_W);
-    let fillW = Math.min(viewport.w - 24, FILL_W);
+    let maxW = Math.min(viewport.w - 24, 1600, Math.round(viewport.w * 0.9));
     let maxH = viewport.h - navH - 24;
     if (overlay) {
       const os = getComputedStyle(overlay);
-      const innerW = overlay.clientWidth - parseFloat(os.paddingLeft) - parseFloat(os.paddingRight);
-      maxW = Math.min(MAX_W, innerW);
-      fillW = Math.min(FILL_W, innerW);
+      maxW = Math.min(maxW, overlay.clientWidth - parseFloat(os.paddingLeft) - parseFloat(os.paddingRight));
       maxH = Math.min(maxH, overlay.clientHeight - parseFloat(os.paddingTop) - parseFloat(os.paddingBottom));
     }
     const headerH = header.offsetHeight;
@@ -254,7 +247,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     // Sol sütunun doğal yüksekliği (notlar en küçük yüksekliğiyle)
     const kids = Array.from(left.children) as HTMLElement[];
     const cs = getComputedStyle(left);
-    let leftNeed = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    // +2: offsetHeight tam sayıya yuvarlar; birkaç kartın küsuratı toplanınca sütun 1px taşıp kaydırma çubuğu çıkarmasın
+    let leftNeed = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) + 2;
     kids.forEach((k) => {
       const ks = getComputedStyle(k);
       const m = (parseFloat(ks.marginTop) || 0) + (parseFloat(ks.marginBottom) || 0);
@@ -262,48 +256,35 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       // Notlar kartı stilindeki en küçük yüksekliğin aynısı sayılır (ölçüm ile yerleşim birebir)
       leftNeed += m + (k.dataset.notes ? notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) : k.offsetHeight);
     });
+    const BORDER = 2;
     // Sol sütun pencereye sığmıyorsa bir kademe sıklaştır ve yeniden ölç (en çok 3 kademe)
-    const BORDER0 = 2;
-    if (dense < 3 && headerH + leftNeed + BORDER0 > maxH + 0.5) {
+    if (dense < 3 && headerH + leftNeed + BORDER > maxH + 0.5) {
       setDense(dense + 1);
       return;
     }
-    const BORDER = 2;
-    if (hasChart) {
-      const a = imgAspect ?? CHART_ASPECT;
-      const padX = 40;
-      const padY = 40;
-      const headingH = 34;
-      const chartWMax = maxW - leftW - padX - BORDER * 2;
-      const chartHMax = maxH - headerH - padY - headingH - BORDER * 2;
-      let cw = Math.min(chartWMax, chartHMax * a);
-      let ch = cw / a;
-      if (cw < 200 || ch < 120) {
-        setFit({ h: Math.min(maxH, headerH + leftNeed + BORDER) });
-        return;
-      }
-      // Sol sütun grafikten uzunsa boşluk bırakmak yerine grafik (oranı korunarak) büyütülür
-      const fixedR = BORDER + headingH + padY;
-      if (leftNeed > ch + fixedR) {
-        const chartWFill = fillW - leftW - padX - BORDER * 2;
-        cw = Math.max(cw, Math.min(chartWFill, Math.min(chartHMax, leftNeed - fixedR) * a));
-        ch = cw / a;
-      }
-      // Genişlik sınırına dayanıp sol sütun hâlâ grafikten uzunsa: sol sütun en çok iki kademe sıklaşır (grafiğin altında boşluk kalmasın)
-      if (dense < 2 && leftNeed > ch + fixedR + 24) {
-        setDense(dense + 1);
-        return;
-      }
-      cw = Math.floor(cw);
-      ch = Math.floor(ch);
-      const rightH = ch + BORDER + headingH + padY;
-      const h = Math.min(maxH, headerH + Math.max(leftNeed, rightH) + BORDER);
-      // Grafik kutusu her zaman görselin kendi boyutunda: etrafında boşluk kalmaz
-      const chBox = ch;
-      setFit({ w: leftW + cw + BORDER + padX + BORDER, h, leftW, cw, ch, chBox });
-    } else {
-      setFit({ h: Math.min(maxH, Math.max(headerH + leftNeed + BORDER, 480)) });
+    const padX = 40;
+    const fixedR = BORDER + 34 + 40; // grafik kutusunun kenarı + "Grafik" başlığı + panelin iç boşluğu
+    const chartHMax = maxH - headerH - fixedR - BORDER;
+    // Çerçeve: genişlik ve üst kenar yalnızca ekrana bağlı (başvuru oranındaki grafik)
+    const frameCw = Math.floor(Math.min(maxW - leftW - padX - BORDER * 2, chartHMax * CHART_ASPECT));
+    if (frameCw < 200) {
+      setFit({ h: Math.min(maxH, headerH + leftNeed + BORDER) });
+      return;
     }
+    const w = leftW + frameCw + BORDER + padX + BORDER;
+    const frameH = Math.min(maxH, headerH + Math.floor(frameCw / CHART_ASPECT) + fixedR + BORDER);
+    // Grafik kutusu görselin kendi oranında: etrafında boşluk kalmaz (görsel yoksa ya da açılmadıysa kutu çerçeveyi doldurur)
+    const a = hasChart ? imgAspect ?? CHART_ASPECT : CHART_ASPECT;
+    const cw = Math.floor(Math.min(frameCw, chartHMax * a));
+    const ch = Math.floor(cw / a);
+    // Sol sütun grafikten uzunsa en çok iki kademe sıklaşır (grafiğin altında boşluk kalmasın)
+    if (dense < 2 && leftNeed > ch + fixedR + 24) {
+      setDense(dense + 1);
+      return;
+    }
+    const h = Math.min(maxH, headerH + Math.max(leftNeed, ch + fixedR) + BORDER);
+    const top = Math.max(0, Math.min(Math.round((maxH - frameH) / 2), maxH - h));
+    setFit(hasChart ? { w, h, top, leftW, cw, ch } : { w, h, top, leftW });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTrade?.id, hasChart, viewport.w, viewport.h, isExporting, measureTick, imgAspect, dense]);
 
@@ -321,7 +302,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       const node = contentRef.current;
       if (!node) return; // pencere bu arada kapandıysa
       const dataUrl = await withExportSafeText(node, () => htmlToImage.toPng(node, {
-        backgroundColor: "#0a0a0c",
+        backgroundColor: "#0A0A0A",
         pixelRatio: 2,
         // Removed cacheBust: true to prevent TradingView S3 403 Forbidden errors
         imagePlaceholder: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -383,11 +364,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     navDirRef.current = 0;
     if (!dir || typeof window === 'undefined' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     // Geçiş: pencere ve zemin sabit kalır. İçerik tek parça halinde, geldiği yönden kısa bir kaymayla ve
-    // hızlı bir solmayla yerine oturur (kademesiz, ~0.2 sn): art arda ok tuşuyla gezerken bile takılmaz,
+    // hızlı bir solmayla yerine oturur (kademesiz, 0,16 sn): art arda ok tuşuyla gezerken bile takılmaz,
     // her basış önceki animasyonu keser. Sayaç (n / toplam) hareket etmez: oklarla aynı hizada sabit durur.
     const controls = [
-      bodyRef.current && animate(bodyRef.current, { opacity: [0.35, 1], x: [dir * 18, 0] }, { duration: 0.22, ease: EASE }),
-      headInfoRef.current && animate(headInfoRef.current, { opacity: [0.35, 1], x: [dir * 10, 0] }, { duration: 0.2, ease: EASE }),
+      bodyRef.current && animate(bodyRef.current, { opacity: [0.5, 1], x: [dir * 6, 0] }, { duration: 0.16, ease: EASE }),
+      headInfoRef.current && animate(headInfoRef.current, { opacity: [0.5, 1] }, { duration: 0.16, ease: 'easeOut' }),
     ];
     return () => controls.forEach((c) => c && c.stop());
   }, [currentTrade?.id]);
@@ -441,17 +422,15 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               ref={contentRef}
               {...MODAL_PANEL}
               style={{ 
-                willChange: "transform, opacity", 
                 // Dışa aktarırken pencere ekran yüksekliğiyle sınırlanmaz (.modal-layer > * kuralı): uzun notlar PNG'de kesilmesin
                 ...(isExporting ? { margin: 0, padding: 0, boxShadow: 'none', borderRadius: 0, border: 'none', transform: 'none', maxHeight: 'none' } : {}),
-                // Grafiksiz işlemde pencere dar (sağda yalnızca boş grafik alanı var); grafikli işlemde genişlik grafiğe göre
-                ...(fit && !isExporting ? { height: fit.h, ...(fit.w ? { width: fit.w, maxWidth: 'none' } : { maxWidth: 1080 }) } : {}),
+                ...(fit && !isExporting ? { height: fit.h, ...(fit.w ? { width: fit.w, maxWidth: 'none', marginTop: fit.top, marginBottom: 'auto' } : { maxWidth: 1080 }) } : {}),
               }}
               onClick={(e) => e.stopPropagation()}
               // İşlem ekleme penceresiyle aynı boyut: aynı genişlik basamakları ve ekranın %96'sına kadar yükseklik
               className={`w-full modal-content detail-soft relative ${
                 isExporting 
-                  ? 'max-w-6xl h-auto max-h-none overflow-visible shadow-none rounded-none border-0 m-0 p-0 bg-[#0a0a0c]' 
+                  ? 'max-w-6xl h-auto max-h-none overflow-visible shadow-none rounded-none border-0 m-0 p-0 bg-zinc-950' 
                   // Yükseklik = üst çubuğun altındaki alan − katmanın iç boşluğu (mobil 0.5rem, masaüstü 1rem; üst + alt).
                   // Eskiden 96vh / genel sınır yalnızca 1rem düşüyordu: masaüstünde pencere 16px taşıp katmanı kaydırıyordu.
                   : 'max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[calc(100dvh_-_var(--nav-h,0px)_-_1rem)] sm:h-[calc(100dvh_-_var(--nav-h,0px)_-_2rem)] overflow-hidden'
@@ -459,10 +438,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
             >
               {/* Header */}
               <div ref={headerRef} className="modal-header gap-3 relative">
-                <div ref={headInfoRef} className="flex flex-col xl:flex-row xl:items-center gap-1.5 xl:gap-5 min-w-0 flex-1">
-                  <div className="flex flex-wrap xl:flex-nowrap items-center gap-x-3 gap-y-1.5 min-w-0">
+                <div ref={headInfoRef} className="flex flex-col xl:flex-row xl:items-center gap-1 xl:gap-5 min-w-0 flex-1">
+                  <div className="flex items-center gap-x-3 min-w-0">
                     <h2 className="heading-1 flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0 shadow-[0_0_15px_rgba(59,130,246,0.15)]">
+                      <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
                         <Activity size={16} />
                       </div>
                       {currentTrade.asset}
@@ -476,15 +455,16 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                     </div>
                   </div>
                   <div className="hidden xl:block w-px h-8 bg-zinc-800"></div>
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-zinc-400 text-xs xl:text-sm font-sans min-w-0">
-                    <Calendar size={14} className="text-zinc-500 shrink-0"/>
-                    <span className="whitespace-nowrap">{formatDate(currentTrade.createdAt)}</span>
+                  <div className={`flex ${isExporting ? '' : 'flex-wrap'} items-center gap-x-2.5 gap-y-0.5 text-zinc-300 text-xs xl:text-sm font-sans min-w-0`}>
+                    <span className="flex items-center gap-1.5 whitespace-nowrap">
+                      <Calendar size={14} className="text-zinc-500 shrink-0"/>
+                      {formatDate(currentTrade.createdAt)}
+                    </span>
                     {(currentTrade.entryClock || currentTrade.session) && (
-                      <span className="flex items-center gap-1.5 whitespace-nowrap text-zinc-500">
-                        <span className="hidden sm:inline text-zinc-700">·</span>
-                        <Clock size={13} className="shrink-0" />
-                        {currentTrade.entryClock && <span className="tabular-nums text-zinc-300">{currentTrade.entryClock}</span>}
-                        {currentTrade.session && <span lang="en" className="text-zinc-400">{currentTrade.session}</span>}
+                      <span className="flex items-center gap-1.5 whitespace-nowrap">
+                        <Clock size={13} className="shrink-0 text-zinc-500" />
+                        {currentTrade.entryClock && <span className="tabular-nums text-zinc-200">{currentTrade.entryClock}</span>}
+                        {currentTrade.session && <span lang="en">{currentTrade.session}</span>}
                       </span>
                     )}
                   </div>
@@ -493,7 +473,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 <div className="flex items-center gap-2 shrink-0 no-export">
                   {canNav && (
                     <>
-                      <div className="flex items-center gap-1">
+                      <div className="hidden sm:flex items-center gap-1">
                         <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade}
                           className="btn-icon disabled:opacity-30 disabled:cursor-not-allowed">
                           <ChevronLeft size={16} />
@@ -551,10 +531,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 </div>
               </div>
               {/* Main Content Layout */}
-              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className={`flex flex-col lg:flex-row flex-1 min-h-0 ${isExporting ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden custom-scrollbar'}`}>
+              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className={`flex flex-col lg:flex-row flex-1 min-h-0 max-lg:p-4 max-lg:bg-zinc-950/40 ${isExporting ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden custom-scrollbar'}`}>
                 
-                {/* Left Sidebar - Meta & Context (approx 35%) */}
-                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`w-full lg:w-[40%] bg-zinc-950/40 border-r border-zinc-800/60 ${dense >= 3 ? 'p-2.5 space-y-1.5' : dense ? 'p-3 space-y-2' : 'p-4 space-y-3 lg:[@media(max-height:820px)]:space-y-2.5'} shrink-0 flex flex-col ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
+                {/* Sol sütun. Telefon / tablette sütun kabı kalkar (contents): kartlar tek akışta sonuç → grafik → kurulum → not sırasıyla dizilir */}
+                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`max-lg:contents max-lg:[&>*]:order-3 w-full lg:w-[40%] bg-zinc-950/40 border-r border-zinc-800/60 ${dense >= 3 ? 'p-2.5 space-y-1.5' : dense ? 'p-3 space-y-2' : 'p-4 space-y-3 lg:[@media(max-height:820px)]:space-y-2.5'} shrink-0 flex flex-col ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
                   <DenseCtx.Provider value={isExporting ? 0 : dense}>
                   
                   {/* Hızlı kayıt: ayrıntılar eksik */}
@@ -564,7 +544,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       !currentTrade.entryClock && asksEntryClock(currentTrade) && (cleanDefinitionTitleString(definitionTitles.entryClock) || "Giriş Saati"),
                     ].filter(Boolean) as string[];
                     return (
-                      <div className={`flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 ${dense ? 'px-3 py-2' : 'p-3'}`}>
+                      <div className={`max-lg:order-none! flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 ${dense ? 'px-3 py-2' : 'p-3'}`}>
                         <PenLine size={14} className="text-amber-300 shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
                           <p className="text-label font-bold text-amber-200">Hızlı kayıt · ayrıntılar tamamlanmadı</p>
@@ -586,12 +566,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   {/* Sonuç kartı: R, durum, hesap, risk ve hesaba dolar etkisi */}
                   <ResultPanel dense={isExporting ? 0 : dense} expectancy={insight?.expectancy ?? null} trade={currentTrade} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
 
-                  {/* Aynı gün: o günün diğer işlemleri (tıklayınca o işleme geçilir), gün toplamı ve USD yönü */}
-                  {dayCtx && (
-                    <section className={`no-export rounded-2xl border border-zinc-800/80 bg-zinc-900/45 shadow-sm flex flex-col ${dense ? 'px-3.5 py-2 gap-1.5' : 'px-4 py-2.5 gap-2'}`}>
+                  {/* Aynı gün: o günün diğer işlemleri (tıklayınca o işleme geçilir), gün toplamı ve USD yönü. İndirilen görselde yok */}
+                  {dayCtx && !isExporting && (
+                    <section className={`rounded-2xl border border-zinc-800/80 bg-zinc-900/45 flex flex-col ${dense ? 'px-3.5 py-2 gap-1.5' : 'px-4 py-2.5 gap-2'}`}>
                       <div className="flex items-center gap-2 min-w-0">
                         <CalendarDays size={14} className="text-zinc-400 shrink-0" />
-                        <span className={CARD_TITLE}>Aynı gün</span>
+                        <span className={`${CARD_TITLE} whitespace-nowrap`}>Aynı gün</span>
                         {dayCtx.usdAll ? (
                           <span className="text-label text-zinc-400 truncate">hepsi {usdSideLabel(dayCtx.usdAll)}</span>
                         ) : dayCtx.usdLong + dayCtx.usdShort > 0 ? (
@@ -699,6 +679,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
                   {/* Notlar: kart; en az 2-3 cümlelik alan, sol sütunda yer kalırsa onu doldurur, daha uzun not kendi içinde kayar */}
                   {/* Kart en az başlık + en küçük not alanı kadar yer kaplar (sütun dolarsa sol sütun kayar; metin kartın dışına taşmaz) */}
+                  {/* İndirilen görselde not yoksa kart hiç çizilmez ("eklemek için dokun" görüntüye girmez) */}
+                  {(currentTrade.notes || !isExporting) && (
                   <section
                     data-notes="1"
                     style={isExporting ? undefined : { minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
@@ -725,11 +707,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       )}
                     </div>
                   </section>
+                  )}
                   </DenseCtx.Provider>
                 </div>
 
                 {/* Sağ panel: teknik analiz görseli (masaüstünde tüm yükseklik) */}
-                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`w-full lg:w-[60%] min-w-0 bg-[#0a0a0c] flex flex-col p-5 space-y-4 lg:min-h-0 ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
+                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`max-lg:order-2 max-lg:mb-3 max-lg:p-0 w-full lg:w-[60%] min-w-0 lg:bg-zinc-950 flex flex-col p-5 space-y-4 shrink-0 lg:shrink lg:min-h-0 ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
                   
                   {/* Technical Chart — masaüstünde sağ sütunun tüm yüksekliğini kaplar */}
                   <section className={`flex flex-col ${isExporting || fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
@@ -738,24 +721,24 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                         <ImageIcon size={12}/> GRAFİK
                       </h4>
                       {currentTrade.screenshot && !imageError && (
-                        <a href={/^https?:\/\//i.test(currentTrade.screenshot || "") ? currentTrade.screenshot! : undefined} target="_blank" rel="noopener noreferrer" className="text-label text-blue-400 hover:text-blue-300 flex items-center gap-1 font-sans uppercase font-bold bg-blue-500/10 px-2.5 py-1 rounded-md transition-colors">
+                        <a href={/^https?:\/\//i.test(currentTrade.screenshot || "") ? currentTrade.screenshot! : undefined} target="_blank" rel="noopener noreferrer" className="no-export text-label text-blue-400 hover:text-blue-300 flex items-center gap-1 font-sans uppercase font-bold bg-blue-500/10 px-2.5 py-1 rounded-md transition-colors">
                           Tam Boyut <ExternalLink size={10}/>
                         </a>
                       )}
                     </div>
                     
-                    <div style={fit?.cw && fit.ch ? { width: fit.cw + 2, height: (fit.chBox ?? fit.ch) + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? CHART_ASPECT) } : undefined} className={`bg-zinc-900/40 border border-zinc-800/60 rounded-xl overflow-hidden relative group w-full flex items-center justify-center p-2 ${
+                    <div style={fit?.cw && fit.ch ? { width: fit.cw + 2, height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? CHART_ASPECT) } : undefined} className={`bg-zinc-900/40 border border-zinc-800/60 rounded-xl overflow-hidden relative group w-full flex items-center justify-center p-2 ${
                       isExporting 
                         ? 'h-auto max-h-none' 
                         : currentTrade.screenshot 
                           ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]' 
-                          : 'h-[180px] lg:h-auto lg:flex-1 lg:min-h-[180px]'
+                          : 'lg:flex-1 lg:min-h-[180px]'
                     }`}>
                     {currentTrade.screenshot ? (
                       <>
                         {/* Consistent Loading Overlay - Prevents container shrinking/jumping */}
                         {isImageLoading && !imageError && (
-                          <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-zinc-400 bg-zinc-950/60 backdrop-blur-sm z-10">
+                          <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-zinc-400 bg-zinc-950/60 z-10">
                             <div className="w-8 h-8 border-2 border-zinc-700 border-t-blue-400 rounded-full animate-spin mb-3"></div>
                             <p className="text-xs text-zinc-400 font-sans">
                               {isChartShareLink(currentTrade.screenshot) && !resolvedImageUrl
@@ -819,19 +802,19 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             type="button"
                             aria-label="Grafiği büyüt"
                             onClick={() => setZoomOpen(true)}
-                            className="no-export absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-700/70 bg-zinc-950/80 backdrop-blur-sm text-label font-bold uppercase text-zinc-300 hover:text-white hover:border-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
+                            className="no-export absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-700/70 bg-zinc-950/90 text-label font-bold uppercase text-zinc-300 hover:text-white hover:border-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
                           >
                             <Maximize2 size={12} /> Büyüt
                           </button>
                         )}
                       </>
                     ) : (
-                      <div className="flex flex-col items-center justify-center p-6 text-center text-zinc-600">
-                        <Monitor size={32} className="mb-3 opacity-20" />
-                        <p className="text-sm font-bold font-sans text-zinc-400">Grafik Linki Yok</p>
-                        <p className="text-xs text-zinc-500 mt-2 font-sans max-w-xs">Bu işleme henüz bir grafik linki eklenmemiş.</p>
-                        <button onClick={() => { onEdit(currentTrade); onClose(); }} className="mt-4 text-xs font-sans font-bold text-blue-400 bg-blue-500/10 px-4 py-2 rounded-lg hover:bg-blue-500/20 transition-colors uppercase cursor-pointer">
-                          Grafik Linki Ekle
+                      // Telefonda tek satır (boş kutu ekranı kaplamasın), masaüstünde grafik alanının ortasında
+                      <div className="flex items-center justify-between gap-3 w-full px-2 py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
+                        <Monitor size={32} className="hidden lg:block text-zinc-700" />
+                        <p className="text-sm font-medium text-zinc-400">Grafik linki yok</p>
+                        <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="h-9 px-4 text-xs font-bold text-blue-300 bg-blue-500/10 border border-blue-500/25 rounded-xl hover:bg-blue-500/20 transition-colors cursor-pointer">
+                          Link ekle
                         </button>
                       </div>
                     )}
@@ -841,30 +824,34 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 </div>
               </div>
               
-              {/* Mobile Actions Footer */}
-              <div className="sm:hidden flex items-center gap-2 p-4 border-t border-zinc-800/80 bg-zinc-950/80 shrink-0 no-export">
-                 <button aria-label="Düzenle"
-                    onClick={() => { onEdit(currentTrade); onClose(); }}
-                    className="flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border-blue-500/20 flex-1"
-                  >
-                    <Edit3 size={16} />
+              {/* Telefon alt çubuğu: gezinme solda (başparmağın altında), işlem düğmeleri sağda */}
+              <div className="sm:hidden flex items-center justify-between gap-2 max-[379px]:gap-1 px-3 max-[379px]:px-2 py-2.5 border-t border-zinc-800/80 bg-zinc-950/80 shrink-0 no-export max-[379px]:[&_button]:w-10">
+                {canNav ? (
+                  <div className="flex items-center gap-1">
+                    <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11 disabled:opacity-30">
+                      <ChevronLeft size={18} />
+                    </button>
+                    <span className="text-label font-semibold tabular-nums text-zinc-400 text-center whitespace-nowrap" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
+                      {navIndex + 1} / {navList!.length}
+                    </span>
+                    <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon w-11 h-11 disabled:opacity-30">
+                      <ChevronRight size={18} />
+                    </button>
+                  </div>
+                ) : <span />}
+                <div className="flex items-center gap-2 max-[379px]:gap-1.5">
+                  <button aria-label="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-blue-300 bg-blue-500/10 border-blue-500/25 active:bg-blue-500/20">
+                    <Edit3 size={17} />
                   </button>
-                 {onDelete && (
-                    <button aria-label="Sil"
-                      onClick={() => { onDelete?.(currentTrade.id); onClose(); }}
-                      className="flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20 flex-1"
-                    >
-                      <Trash2 size={16} />
+                  {onDelete && (
+                    <button aria-label="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-rose-300 bg-rose-500/10 border-rose-500/25 active:bg-rose-500/20">
+                      <Trash2 size={17} />
                     </button>
                   )}
-                  <button
-                    onClick={handleDownload}
-                    aria-label="Görsel olarak indir (PNG)"
-                    disabled={isDownloading}
-                    className="flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/20 flex-1 disabled:opacity-50"
-                  >
-                    {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+                  <button onClick={handleDownload} aria-label="Görsel olarak indir (PNG)" disabled={isDownloading} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-emerald-300 bg-emerald-500/10 border-emerald-500/25 active:bg-emerald-500/20 disabled:opacity-50">
+                    {isDownloading ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
                   </button>
+                </div>
               </div>
             </motion.div>
           </motion.div>
@@ -878,7 +865,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
             key="trade-chart-zoom"
             {...MODAL_BACKDROP}
             onClick={() => setZoomOpen(false)}
-            className="fixed inset-0 z-[4600] flex items-center justify-center p-3 sm:p-6 bg-black/90 backdrop-blur-sm cursor-zoom-out"
+            className="fixed inset-0 z-[4600] flex items-center justify-center p-3 sm:p-6 bg-black/90 cursor-zoom-out"
           >
             <img
               src={resolvedImageUrl}
@@ -895,8 +882,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
             >
               <X size={16} />
             </button>
-            <span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-label text-zinc-400 bg-zinc-950/70 border border-zinc-800 rounded-lg px-2.5 py-1 select-none">
-              {currentTrade.asset} · {formatDate(currentTrade.createdAt)} · kapatmak için Esc
+            <span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-label text-zinc-400 whitespace-nowrap bg-zinc-950/70 border border-zinc-800 rounded-lg px-2.5 py-1 select-none">
+              {currentTrade.asset} · {formatDate(currentTrade.createdAt)}<span className="max-sm:hidden"> · kapatmak için tıkla</span>
             </span>
           </motion.div>
         )}
@@ -950,13 +937,13 @@ function SpecRow({
   }
   return (
     <div className={`flex ${top ? "items-start" : "items-center"} justify-between gap-4 border-b border-zinc-800/50 last:border-b-0 ${dense >= 3 ? "py-0.5 min-h-[28px]" : dense === 2 ? "py-0.5 min-h-[31px]" : dense ? "py-1 min-h-[34px]" : "py-1.5 min-h-[40px]"}`}>
-      <dt className={`flex items-center gap-2 shrink-0 text-xs font-bold uppercase tracking-wider font-sans ${top ? "pt-0.5" : ""} ${empty ? "text-zinc-600" : "text-zinc-400"}`}>
-        <Icon size={14} className={empty ? "text-zinc-700" : "text-blue-400/80"} />
+      <dt className={`flex items-center gap-2 shrink-0 text-xs font-bold uppercase tracking-wider font-sans ${top ? "pt-0.5" : ""} ${empty ? "text-zinc-500" : "text-zinc-400"}`}>
+        <Icon size={14} className={empty ? "text-zinc-600" : "text-blue-400/80"} />
         {label}
         {aside && !empty && aside}
       </dt>
       <dd className="min-w-0 flex-1 flex justify-end text-right">
-        {empty ? <span className="text-sm font-bold text-zinc-700">—</span> : children}
+        {empty ? <span className="text-sm text-zinc-500">—</span> : children}
       </dd>
     </div>
   );

@@ -238,31 +238,6 @@ export function computeEdge(trades: Trade[]): EdgeStats {
 }
 
 /* ------------------------------------------------------------------ */
-/* Grouping                                                            */
-/* ------------------------------------------------------------------ */
-
-interface GroupRow {
-  key: string;
-  stats: EdgeStats;
-}
-
-function groupTrades(trades: Trade[], keyFn: (t: Trade) => string | string[] | null): GroupRow[] {
-  const map = new Map<string, Trade[]>();
-  trades.forEach((t) => {
-    const raw = keyFn(t);
-    if (raw === null) return;
-    const keys = Array.from(new Set((Array.isArray(raw) ? raw : [raw]).filter(Boolean)));
-    keys.forEach((k) => {
-      if (!map.has(k)) map.set(k, []);
-      map.get(k)!.push(t);
-    });
-  });
-  return Array.from(map.entries())
-    .map(([key, list]) => ({ key, stats: computeEdge(list) }))
-    .sort((a, b) => b.stats.expectancy - a.stats.expectancy);
-}
-
-/* ------------------------------------------------------------------ */
 /* Data completeness                                                   */
 /* ------------------------------------------------------------------ */
 
@@ -436,82 +411,41 @@ interface HourPairCell {
   netR: number;
 }
 
-export interface AsiaLabResult {
-  trades: Trade[];
-  overall: EdgeStats;
-  hourPair: { hours: string[]; pairs: string[]; cells: Record<string, HourPairCell> };
-  rolling: Array<{ index: number; date: string; expectancy: number }>;
-  coverage: CoverageRow[];
+export interface HourPairTable {
+  hours: string[];
+  pairs: string[];
+  /** Anahtar: "saat dilimi|parite" */
+  cells: Record<string, HourPairCell>;
 }
 
-interface AsiaLabOptions {
-  pair: string; // 'ALL' or normalized pair
-  minSample: number;
-}
-
-export function listPairs(trades: Trade[]): string[] {
-  const counts = new Map<string, number>();
-  trades.forEach((t) => {
-    const p = normalizePair(t.asset);
-    counts.set(p, (counts.get(p) || 0) + 1);
-  });
-  return Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1])
-    .map(([p]) => p);
-}
-
-export function analyzeAsia(allTrades: Trade[], opts: AsiaLabOptions): AsiaLabResult {
-  const trades = allTrades.filter((t) => {
-    if (opts.pair !== 'ALL' && normalizePair(t.asset) !== opts.pair) return false;
-    return true;
-  });
-
-  indexTradeOrder(trades);
-  const overall = computeEdge(trades);
-
-  const pairRows = groupTrades(trades, (t) => normalizePair(t.asset));
-
-  // Saat ekseni giriş saatidir (NY karşılığı); giriş saati girilmemiş işlem tabloda yer almaz
-  const entryHour = (t: Trade): string | null => {
+/**
+ * Giriş saati (NY, 1 saatlik dilim) × parite tablosu. Yalnızca giriş saati girilmiş işlemler sayılır; bu yüzden saatli
+ * işlemi olmayan parite sütun açmaz. Pariteler işlem sayısına göre (eşitlikte ada göre), saatler işlem gününün sırasıyla.
+ */
+export function hourPairTable(trades: Trade[]): HourPairTable {
+  const lists = new Map<string, Trade[]>();
+  const pairN = new Map<string, number>();
+  const hours = new Set<string>();
+  for (const t of trades) {
     const m = entryNyClock(t)?.match(/^(\d{2}):\d{2}$/);
-    return m ? hourToBucket(Number(m[1])) : null;
-  };
-  const hours = groupTrades(trades, (t) => entryHour(t)).sort((a, b) => hourBucketOrder(a.key) - hourBucketOrder(b.key));
-
-  // Hour x pair matrix
-  const pairKeys = pairRows.map((p) => p.key);
-  const hourKeys = hours.map((h) => h.key);
-  // Saat × parite: tek geçişte gruplanır (eskiden her hücre için tüm işlemler yeniden süzülüyordu)
+    if (!m) continue;
+    const h = hourToBucket(Number(m[1]));
+    const pair = normalizePair(t.asset);
+    hours.add(h);
+    pairN.set(pair, (pairN.get(pair) || 0) + 1);
+    const k = `${h}|${pair}`;
+    const list = lists.get(k);
+    if (list) list.push(t);
+    else lists.set(k, [t]);
+  }
   const cells: Record<string, HourPairCell> = {};
-  const cellLists = new Map<string, Trade[]>();
-  trades.forEach((t) => {
-    const h = entryHour(t);
-    if (h === null) return;
-    const k = `${h}|${normalizePair(t.asset)}`;
-    (cellLists.get(k) || cellLists.set(k, []).get(k)!).push(t);
-  });
-  cellLists.forEach((list, k) => {
+  lists.forEach((list, k) => {
     const e = computeEdge(list);
     cells[k] = { n: e.n, expectancy: e.expectancy, netR: e.netR };
   });
-
-
-  // Rolling expectancy (edge stability), window of 20 trades
-  const sorted = chronological(trades);
-  const WINDOW = 20;
-  const rolling: AsiaLabResult['rolling'] = [];
-  for (let i = WINDOW; i <= sorted.length; i++) {
-    const slice = sorted.slice(i - WINDOW, i);
-    const exp = slice.reduce((s, t) => s + (t.rr || 0), 0) / WINDOW;
-    const last = slice[slice.length - 1];
-    rolling.push({ index: i, date: nyDateKey(last.createdAt), expectancy: round(exp, KEEP) });
-  }
-
   return {
-    trades,
-    overall,
-    hourPair: { hours: hourKeys, pairs: pairKeys, cells },
-    rolling: rolling.slice(-80),
-    coverage: computeCoverage(trades),
+    hours: [...hours].sort((a, b) => hourBucketOrder(a) - hourBucketOrder(b)),
+    pairs: [...pairN.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k]) => k),
+    cells,
   };
 }

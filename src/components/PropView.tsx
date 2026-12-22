@@ -9,7 +9,7 @@ import { trNow, newTradeDateInput } from '../lib/tradingTime';
 import { formatMoney } from '../lib/format';
 import { newPayoutId, summarizePayouts, sortPayouts, yearRhythm, type YearRhythm, type QuarterRow, type PayoutGroup } from '../lib/payouts';
 import { titleCase } from '../constants/constants';
-import { TurkishDatePicker } from './TurkishDateTimePicker';
+import { TurkishDatePicker } from './TurkishDatePicker';
 
 /**
  * Prop sekmesi: alınan payout'lar (tarih, tutar, firma, not) ve kendi R geçmişinden challenge simülatörü. Hesap / bakiye takibi yok.
@@ -63,7 +63,7 @@ function PayoutForm({
         onSave();
       }}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-      className="bg-zinc-900/60 border border-emerald-500/25 rounded-2xl p-4 flex flex-col gap-3 shadow-xs"
+      className="bg-zinc-900/60 border border-emerald-500/25 rounded-2xl p-4 flex flex-col gap-3"
     >
       <h3 className="text-xs font-bold text-zinc-100 uppercase tracking-wider flex items-center gap-2">
         <Wallet size={14} className="text-emerald-400" />
@@ -73,7 +73,7 @@ function PayoutForm({
         <div>
           <label className={labelCls}>Tarih</label>
           <div className="h-9 flex items-center">
-            <TurkishDatePicker value={draft.date} onChange={(v) => v && set({ date: v })} className="w-full" showPresets={false} />
+            <TurkishDatePicker value={draft.date} onChange={(v) => v && set({ date: v })} className="w-full" />
           </div>
         </div>
         <div>
@@ -163,14 +163,14 @@ function IncomeRhythm({ payouts, years, defaultYear }: { payouts: Payout[]; year
           <span className="truncate">Gelir düzeni</span>
         </h3>
         {years.length > 1 && (
-          <div className="flex items-center gap-0.5 p-0.5 rounded-[8px] border border-zinc-800 bg-zinc-950/60 shrink-0" role="group" aria-label="Yıl">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-800 bg-zinc-950/60 shrink-0" role="group" aria-label="Yıl">
             {years.map((y) => (
               <button
                 key={y}
                 type="button"
                 aria-pressed={year === y}
                 onClick={() => setYear(y)}
-                className={`px-2 py-0.5 rounded-[6px] text-label font-bold tabular-nums transition-ui duration-150 cursor-pointer ${year === y ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
+                className={`px-2.5 h-7 rounded-lg text-label font-bold tabular-nums transition-ui cursor-pointer ${year === y ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}
               >
                 {y}
               </button>
@@ -181,7 +181,7 @@ function IncomeRhythm({ payouts, years, defaultYear }: { payouts: Payout[]; year
       <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
         <div className="flex items-baseline gap-2">
           <span className="text-2xl font-bold tabular-nums text-zinc-100">{r.monthlyAvg !== null ? money(r.monthlyAvg) : '—'}</span>
-          <span className="text-label font-bold text-zinc-500">aylık ortalama</span>
+          <span className="text-label text-zinc-400" title="Yılın toplamı ÷ geçen ay sayısı">aylık ortalama</span>
         </div>
         <span className="text-label text-zinc-500 tabular-nums">
           {money(r.total)} · {r.count} payout{r.months ? ` · ${r.months === 12 ? '12 ay' : `geçen ${r.months} ay`}` : ''}
@@ -191,23 +191,26 @@ function IncomeRhythm({ payouts, years, defaultYear }: { payouts: Payout[]; year
         {r.quarters.map((q: QuarterRow) => {
           const future = q.months === 0;
           return (
-            <div key={q.q} className={`rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-2.5 flex flex-col gap-1.5 min-w-0 ${future ? 'opacity-50' : ''}`}>
+            <div key={q.q} className={`rounded-xl border p-2.5 flex flex-col gap-1.5 min-w-0 ${future ? 'border-dashed border-zinc-800/70' : 'border-zinc-800/80 bg-zinc-950/60'}`}>
               <div className="flex items-baseline justify-between gap-2">
-                <span className="text-label font-bold text-zinc-300">Ç{q.q}</span>
-                <span className="text-label text-zinc-600 truncate">{QUARTER_MONTHS[q.q - 1]}</span>
+                <span className={`text-label font-bold ${future ? 'text-zinc-500' : 'text-zinc-300'}`}>Ç{q.q}</span>
+                <span className="text-label text-zinc-500 truncate">{QUARTER_MONTHS[q.q - 1]}</span>
               </div>
-              <span className="text-sm font-bold tabular-nums text-zinc-100">{future ? '—' : money(q.total)}</span>
-              <span className="block w-full h-1 rounded-full bg-zinc-900 overflow-hidden">
-                <span className="block h-full rounded-full bg-emerald-500/50" style={{ width: `${max > 0 ? (q.total / max) * 100 : 0}%` }} />
-              </span>
-              <span className="text-label text-zinc-500 tabular-nums truncate">
+              {!future && (
+                <>
+                  <span className="text-sm font-bold tabular-nums text-zinc-100">{money(q.total)}</span>
+                  <span className="block w-full h-1 rounded-full bg-zinc-800/80 overflow-hidden">
+                    <span className="block h-full rounded-full bg-emerald-500/60" style={{ width: `${max > 0 ? (q.total / max) * 100 : 0}%` }} />
+                  </span>
+                </>
+              )}
+              <span className="text-label text-zinc-500 tabular-nums lg:truncate">
                 {future ? 'henüz gelmedi' : `ayda ${money(q.monthlyAvg || 0)} · ${q.count} payout${q.months < 3 ? ` · ${q.months}/3 ay` : ''}`}
               </span>
             </div>
           );
         })}
       </div>
-      <p className="text-label text-zinc-600 -mt-0.5">Aylık ortalama: yılın toplamı ÷ geçen ay. Tek tek aylar dalgalı olabilir; düzen toplamın aylara yayılmış halinde.</p>
     </section>
   );
 }
@@ -275,40 +278,36 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
   const cards = [
     {
       label: 'Toplam payout', value: money(summary.total), tone: 'text-emerald-400', icon: <Wallet size={12} />,
-      chip: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400', sub: `${summary.count} payout`,
-      side: summary.count > 0 ? `ort. ${money(summary.average)}` : '',
+      chip: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400', sub: summary.count > 1 ? `${summary.count} payout · ort. ${money(summary.average)}` : `${summary.count} payout`,
     },
     {
       label: `${thisYear} toplamı`, value: money(yearTotal?.total || 0), tone: 'text-zinc-100', icon: <CalendarDays size={12} />,
-      chip: 'bg-blue-500/10 border-blue-500/20 text-blue-400', sub: `${yearTotal?.count || 0} payout`, side: '',
+      chip: 'bg-blue-500/10 border-blue-500/20 text-blue-400', sub: `${yearTotal?.count || 0} payout`,
     },
     {
       label: 'En büyük payout', value: summary.count ? money(summary.largest) : '—', tone: 'text-zinc-100', icon: <TrendingUp size={12} />,
-      chip: 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300', sub: summary.lastDate ? `son: ${fmtDate(summary.lastDate)}` : 'Kayıt yok', side: '',
+      chip: 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300', sub: summary.lastDate ? `son: ${fmtDate(summary.lastDate)}` : 'Kayıt yok',
     },
     {
       label: 'Firmalar', value: String(summary.byFirm.length), tone: 'text-zinc-100', icon: <Building2 size={12} />,
       chip: 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300',
-      sub: summary.byFirm[0] ? `${summary.byFirm[0].key} · ${money(summary.byFirm[0].total)}` : 'Kayıt yok', side: '',
+      sub: summary.byFirm[0] ? `en çok ${summary.byFirm[0].key}` : 'Kayıt yok',
     },
   ];
 
   return (
     <div className="flex flex-col gap-3.5">
-      {/* Özet — ana paneldeki kartlarla aynı düzen */}
+      {/* Özet: ana paneldeki kartlarla aynı düzen */}
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {cards.map((x) => (
-          <div key={x.label} className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col justify-between shadow-xs min-h-[7.5rem]">
-            <p className="heading-3 text-zinc-400 tracking-wider font-sans flex items-center gap-1.5 mb-2">
-              <span className={`p-1.5 rounded-lg border ${x.chip}`}>{x.icon}</span>
-              {x.label}
+          <div key={x.label} className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl px-4 py-3.5 flex flex-col gap-2 min-w-0">
+            <p className="heading-3 text-zinc-400 tracking-wider font-sans flex items-center gap-1.5 min-w-0">
+              <span className={`p-1.5 rounded-lg border shrink-0 max-sm:hidden ${x.chip}`}>{x.icon}</span>
+              <span className="truncate">{x.label}</span>
             </p>
-            <div className="flex flex-col gap-1 mt-auto pt-1 min-w-0">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-baseline sm:justify-between gap-x-2 gap-y-0.5 min-w-0">
               <span className={`text-lg sm:text-xl font-bold tabular-nums ${x.tone}`}>{x.value}</span>
-              <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-1 mt-1 min-w-0 min-h-6">
-                <span className="bg-zinc-800/80 border border-zinc-700/60 py-0.5 px-2 rounded-lg text-label font-bold text-zinc-300 truncate max-w-full">{x.sub}</span>
-                {x.side && <span className="text-label font-bold text-zinc-500 tabular-nums whitespace-nowrap">{x.side}</span>}
-              </div>
+              <span className="text-label text-zinc-500 tabular-nums sm:truncate max-w-full">{x.sub}</span>
             </div>
           </div>
         ))}
@@ -353,7 +352,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
             <motion.div
               key={year}
               initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto', transition: { duration: 0.24, ease: EASE } }}
+              animate={{ opacity: 1, height: 'auto', transition: { duration: 0.18, ease: EASE } }}
               exit={{ opacity: 0, height: 0, transition: COLLAPSE }}
               className="overflow-hidden pb-2.5"
             >
@@ -370,27 +369,29 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                   <motion.li
                     key={p.id}
                     initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: 'auto', transition: { duration: 0.24, ease: EASE } }}
+                    animate={{ opacity: 1, height: 'auto', transition: { duration: 0.18, ease: EASE } }}
                     exit={{ opacity: 0, height: 0, transition: COLLAPSE }}
                     className={`overflow-hidden ${i > 0 ? 'border-t border-zinc-800/60' : ''}`}
                   >
                   <div className="flex items-center gap-3 px-4 py-2.5 min-w-0">
-                    <span className="w-20 shrink-0 text-label font-bold text-zinc-400 tabular-nums">{fmtDate(p.date)}</span>
+                    {/* Telefonda tarih firmanın altında: firma adı kesilmez */}
+                    <span className="hidden sm:block w-20 shrink-0 text-label font-bold text-zinc-400 tabular-nums">{fmtDate(p.date)}</span>
                     <span className="flex-1 min-w-0">
                       <span className="block text-xs font-bold text-zinc-100 truncate">{p.firm}</span>
-                      {p.note && <span className="block text-label text-zinc-500 truncate">{p.note}</span>}
+                      <span className="sm:hidden block text-label text-zinc-500 tabular-nums leading-snug">{fmtDate(p.date)}{p.note ? ` · ${p.note}` : ''}</span>
+                      {p.note && <span className="hidden sm:block text-label text-zinc-500 truncate">{p.note}</span>}
                     </span>
                     <span className="shrink-0 text-sm font-bold text-emerald-400 tabular-nums">{money(p.amount)}</span>
                     <span className="shrink-0 flex items-center gap-1">
-                      <button type="button" aria-label="Düzenle" onClick={() => startEdit(p)} className="btn-icon w-7 h-7">
-                        <Pencil size={12} />
+                      <button type="button" aria-label="Düzenle" onClick={() => startEdit(p)} className="btn-icon sm:w-8 sm:h-8">
+                        <Pencil size={14} />
                       </button>
                       {/* Silme: ilk dokunuş onay ister (3 sn). Düğme genişliği sabit; simge ile "Sil?" yerinde yumuşakça değişir, satır kaymaz */}
                       <button
                         type="button"
                         aria-label={confirmDelete === p.id ? 'Silmeyi onayla' : 'Sil'}
                         onClick={() => remove(p.id)}
-                        className={`relative w-11 h-7 rounded-lg border flex items-center justify-center overflow-hidden cursor-pointer transition-colors duration-200 ${
+                        className={`relative w-11 h-9 sm:h-8 rounded-xl border flex items-center justify-center overflow-hidden cursor-pointer transition-colors ${
                           confirmDelete === p.id
                             ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
                             : 'border-transparent text-zinc-500 hover:text-rose-300 hover:bg-zinc-800/80'
@@ -404,7 +405,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                             exit={{ opacity: 0, y: -6, transition: { duration: 0.12 } }}
                             className="flex items-center justify-center text-label font-bold"
                           >
-                            {confirmDelete === p.id ? 'Sil?' : <Trash2 size={12} />}
+                            {confirmDelete === p.id ? 'Sil?' : <Trash2 size={14} />}
                           </motion.span>
                         </AnimatePresence>
                       </button>
@@ -428,11 +429,12 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
           <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-wider">Firmaya göre</h3>
           {summary.byFirm.map((g) => (
             <div key={g.key} className="flex items-center gap-3 min-w-0">
-              <span className="w-28 shrink-0 text-xs font-bold text-zinc-200 truncate">{g.key}</span>
+              <span className="w-24 sm:w-28 shrink-0 text-xs font-bold text-zinc-200 truncate">{g.key}</span>
               <span className="flex-1 h-1.5 rounded-full bg-zinc-800 overflow-hidden">
                 <span className="block h-full bg-emerald-500/70 rounded-full" style={{ width: `${summary.total > 0 ? (g.total / summary.total) * 100 : 0}%` }} />
               </span>
-              <span className="shrink-0 text-label font-bold text-zinc-400 tabular-nums">
+              {/* Sabit genişlik: çubuklar aynı hizada biter */}
+              <span className="shrink-0 min-w-[5.5rem] sm:min-w-28 text-right text-label font-bold text-zinc-400 tabular-nums">
                 {g.count} · <span className="text-emerald-400">{money(g.total)}</span>
               </span>
             </div>

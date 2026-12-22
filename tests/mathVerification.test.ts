@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edgeFromR, analyzeAsia, computeEdge, setGlobalTradeOrder, tCrit95 } from '../src/lib/asiaAnalytics';
+import { edgeFromR, hourPairTable, computeEdge, setGlobalTradeOrder, tCrit95 } from '../src/lib/asiaAnalytics';
 import { calculateComprehensiveStats } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
 import { buildSetupScorecard, SETUP_DIMENSIONS, dimensionValue, UNSPECIFIED } from '../src/lib/setupScorecard';
@@ -66,7 +66,8 @@ function dataset(n: number): Trade[] {
     return {
       id: `r${n}_${i}`, asset: pick(['EURUSD', 'GBPUSD']), type: pick(['LONG', 'SHORT']),
       status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, createdAt: t0, notes: '', screenshot: null,
-      session: rnd() < 0.9 ? pick(['London', 'NY AM']) : undefined, asiaRange: pick(['Range', 'Trend', 'Swept']),
+      session: rnd() < 0.9 ? pick(['London', 'NY AM']) : undefined, trend: pick(['Reversal', 'Continuation']),
+      entryClock: rnd() < 0.8 ? `${String(Math.floor(rnd() * 24)).padStart(2, '0')}:${pick(['00', '20', '45'])}` : undefined,
       entryModels: rnd() < 0.3 ? ['FVG', 'MSS'] : [pick(['FVG', 'MSS'])], planFidelity: pick(['A+', 'A', 'B-C']),
       stopPips: 8 + rnd() * 10, tpPips: 15 + rnd() * 20, asiaRangePips: 15 + rnd() * 25,
       newsDay: rnd() < 0.2,
@@ -118,10 +119,12 @@ for (const n of [7, 60, 250]) {
     close(sim.taken.netR + sim.skipped.netR, net, 0.02, 'kural net R');
     close(sim.curve[sim.curve.length - 1].all, net, 1e-6, 'eğri sonu');
 
-    // POI Sweep saati × parite ısı tablosu hücreleri sweep saati girilmiş işlemleri bölüştürür
-    const lab = analyzeAsia(trades, { pair: 'ALL', minSample: 3 });
-    const cellN = Object.values(lab.hourPair.cells).reduce((s, c) => s + c.n, 0);
-    assert.equal(cellN, trades.filter((t) => /^\d{2}:\d{2}$/.test(t.sweepTime || '')).length, 'ısı tablosu (sweep saati girilmiş işlemler)');
+    // Giriş saati × parite tablosu: hücreler giriş saati girilmiş işlemleri eksiksiz ve tekrarsız bölüştürür
+    const table = hourPairTable(trades);
+    const cellN = Object.values(table.cells).reduce((s, c) => s + c.n, 0);
+    const timed = trades.filter((t) => !!t.entryClock);
+    assert.equal(cellN, timed.length, 'saat × parite tablosu');
+    assert.equal(table.pairs.length, new Set(timed.map((t) => t.asset)).size, 'saatli işlemi olmayan parite sütun açmaz');
 
     // İkili birleşim taraması: her birleşimin işlem sayısı doğrudan sayımla aynı, lift tanıma uygun
     const pairs = scanPairs(trades, 3);

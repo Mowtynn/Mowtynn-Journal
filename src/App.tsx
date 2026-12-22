@@ -9,7 +9,7 @@ import { Trade, Note, JournalEntry, AccountCategory } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { calculateComprehensiveStats } from "./lib/stats";
 import { edgeOfTrades, setGlobalTradeOrder } from "./lib/asiaAnalytics";
-import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
+import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
 import { getTradeAccountKind } from "./constants/constants";
 import { computeEdgeDrift } from "./lib/edgeDrift";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
@@ -31,14 +31,14 @@ import TradeList from "./components/TradeList";
 import { ChartPeekLayer } from "./components/tradeList/ChartPeek";
 import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
 import { WeeklyFocusBar } from "./components/dashboard/WeeklyFocusBar";
-import { PaneLoader } from "./components/common/Deferred";
+import { PaneLoader } from "./components/common/PaneLoader";
 import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
 import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
 import { AppHeader } from "./components/app/AppHeader";
 import { AppToaster } from "./components/app/AppToaster";
 import { UndoBar } from "./components/common/UndoBar";
 import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
-import { DateLimitNote } from "./components/app/DateLimitNote";
+import { ActiveFilterNote } from "./components/app/ActiveFilterNote";
 import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
 import { AtaturkQuote } from "./components/app/AtaturkQuote";
 
@@ -140,7 +140,7 @@ export default function App() {
   }, []);
 
   // Prop ↔ Hesapsız geçişinde açık sekmenin içeriği yeni veriyle yumuşakça gelir (sekme geçişiyle aynı hareket).
-  // İçerik yeniden kurulmaz (kaydırma / açık durumlar korunur); yalnızca opacity + transform canlandırılır.
+  // İçerik yeniden kurulmaz (kaydırma / açık durumlar korunur); yer değiştirmez, yalnızca belirir.
   const scopeAnimRef = useRef<HTMLDivElement>(null);
   const scopeAnimFirst = useRef(true);
   useEffect(() => {
@@ -153,10 +153,10 @@ export default function App() {
     if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
     const anim = el.animate(
       [
-        { opacity: 0.25, transform: "translateY(6px)" },
-        { opacity: 1, transform: "none" },
+        { opacity: 0.4 },
+        { opacity: 1 },
       ],
-      { duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+      { duration: 160, easing: "ease-out" },
     );
     return () => anim.cancel();
   }, [activeAccountCategory]);
@@ -278,7 +278,7 @@ export default function App() {
     if (quickSwapBusy.current) return;
     quickSwapBusy.current = true;
     const first = panel.getBoundingClientRect();
-    const fadeOut = content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 90, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
+    const fadeOut = content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
     let done = false;
     const run = () => {
       if (done) return;
@@ -289,10 +289,10 @@ export default function App() {
       if (last.width > 0 && last.height > 0) {
         panel.animate(
           [{ transform: `scale(${first.width / last.width}, ${first.height / last.height})` }, { transform: "none" }],
-          { duration: 260, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
         );
       }
-      const fadeIn = content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 70, easing: "cubic-bezier(0, 0, 0.2, 1)", fill: "backwards" });
+      const fadeIn = content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, delay: 60, easing: "ease-out", fill: "backwards" });
       fadeIn.finished.catch(() => {}).finally(() => { quickSwapBusy.current = false; });
       // Sekme arka plandaysa animasyon ilerlemeyebilir: kilit her durumda kısa süre sonra açılır
       window.setTimeout(() => { quickSwapBusy.current = false; }, 400);
@@ -1334,6 +1334,21 @@ export default function App() {
     ],
   );
 
+  // Açık filtrelerin özeti (Ana Panel ve Detaylı Analiz'in üstündeki satır) ve tek dokunuşla kaldırma
+  const filterParts = useMemo(
+    () => describeFilters({ globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes, globalExtra }),
+    [globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes, globalExtra],
+  );
+  const clearFilters = useCallback(() => {
+    setGlobalSelectedAssets([]);
+    setGlobalSelectedSessions([]);
+    setGlobalSelectedStatuses([]);
+    setGlobalSelectedTypes([]);
+    setGlobalSelectedTrendTypes([]);
+    setGlobalDateLimit(DEFAULT_DATE_LIMIT);
+    setGlobalExtra(EMPTY_EXTRA_FILTERS);
+  }, [setGlobalSelectedAssets, setGlobalSelectedSessions, setGlobalSelectedStatuses, setGlobalSelectedTypes, setGlobalSelectedTrendTypes, setGlobalDateLimit, setGlobalExtra]);
+
   const backupSettings = useMemo(() => ({
     sessions,
     assets,
@@ -1375,63 +1390,48 @@ export default function App() {
     handleTabChange("notes");
   }, [handleTabChange]);
 
+  const openNewTrade = useCallback(() => {
+    setEditingTrade(null);
+    setIsFormOpen(true);
+  }, [setEditingTrade, setIsFormOpen]);
+
   // Yalnızca aşağıdaki veriler değişince yeniden hesaplanır; pencereler bu yüzden takılmadan açılır.
   const mainPanes = useMemo(() => (
             <div className="relative">
                   <TabPane active={currentTab === "dashboard"}
                     className="flex flex-col gap-3.5">
-                    {/* Bu haftanın odağı (kendi cümlen; tıklayınca haftalık değerlendirme açılır) */}
-                    <WeeklyFocusBar focus={weeklyFocus} weekStart={thisWeekStart} onOpen={() => openWeeklyReview(thisWeekStart)} />
-                    {/* Haftalık değerlendirme hatırlatması (yazılınca kaybolur) */}
-                    {weeklyDue && (
-                      <button
-                        type="button"
-                        onClick={() => openWeeklyReview(weeklyDue)}
-                        className="w-full flex items-center gap-3 rounded-2xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 px-4 py-2.5 text-left transition-ui cursor-pointer"
-                      >
-                        <span className="p-1.5 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-300 shrink-0">
-                          <CalendarRange size={14} />
-                        </span>
-                        <span className="flex-1 min-w-0">
-                          <span className="block text-xs font-bold text-blue-100 sm:truncate">Bu haftanın değerlendirmesi bekliyor{activeScopeKey ? ` · ${activeScopeName}` : ""}</span>
-                          <span className="block text-label text-blue-200/70 sm:truncate leading-snug">Haftanın istatistikleri hazır; üç kısa soruyu yanıtla, gelecek haftanın odağını belirle.</span>
-                        </span>
-                        <span className="text-label font-bold text-blue-200 shrink-0">Değerlendir →</span>
-                      </button>
-                    )}
-                    <DateLimitNote limit={globalDateLimit} shown={filteredGlobalTrades.length} onReset={() => setGlobalDateLimit(DEFAULT_DATE_LIMIT)} />
+                    {/* Telefon: işlem ekleme en üstte, kaydırmadan elin altında (masaüstünde liste başlığında) */}
+                    <button
+                      type="button"
+                      onClick={openNewTrade}
+                      className="sm:hidden w-full text-left bg-blue-500/10 active:bg-blue-500/20 border border-blue-500/30 rounded-2xl p-3 flex items-center gap-3 cursor-pointer transition-ui select-none"
+                    >
+                      <span className="h-9 w-9 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-300 shrink-0">
+                        <Plus size={18} />
+                      </span>
+                      <span className="text-sm font-bold text-blue-100">Yeni Pozisyon Girişi Yap</span>
+                    </button>
+                    {/* Haftalık şerit: bu haftanın odağı ve (hafta sonu) bekleyen değerlendirme; ikisi birden varsa geniş ekranda yan yana */}
+                    <div className="grid gap-2.5 lg:grid-flow-col lg:auto-cols-fr empty:hidden">
+                      <WeeklyFocusBar focus={weeklyFocus} weekStart={thisWeekStart} onOpen={() => openWeeklyReview(thisWeekStart)} />
+                      {weeklyDue && (
+                        <button
+                          type="button"
+                          onClick={() => openWeeklyReview(weeklyDue)}
+                          title="Haftanın istatistikleri hazır; üç kısa soruyu yanıtla, gelecek haftanın odağını belirle"
+                          className="w-full min-h-[46px] flex items-center gap-2.5 rounded-2xl border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/15 pl-3.5 pr-4 py-2 text-left transition-ui cursor-pointer"
+                        >
+                          <CalendarRange size={14} className="text-blue-300 shrink-0" aria-hidden />
+                          <span className="flex-1 min-w-0 text-xs font-bold text-blue-100 leading-snug">Bu haftanın değerlendirmesi bekliyor{activeScopeKey ? ` · ${activeScopeName}` : ""}</span>
+                          <span className="text-label font-bold text-blue-200 shrink-0">Değerlendir →</span>
+                        </button>
+                      )}
+                    </div>
+                    <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     {/* STATS BENTO ROW */}
                     <SectionErrorBoundary sectionName="İstatistik Panosu">
                       <StatsDashboard stats={calculatedStats} edge={overallEdge} drift={edgeDrift} />
                     </SectionErrorBoundary>
-
-
-                    {/* İşlem ekleme: tek tıklanabilir alan (iç içe buton yok), klavyeyle de çalışır */}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingTrade(null);
-                        setIsFormOpen(true);
-                      }}
-                      title="Kısayol: N"
-                      aria-keyshortcuts="N"
-                      className="w-full text-left relative overflow-hidden bg-zinc-900/50 hover:bg-zinc-900/80 border border-zinc-800/80 hover:border-blue-500/40 rounded-2xl p-3.5 flex items-center justify-between gap-3 cursor-pointer transition-ui duration-200 ease-out select-none group shadow-sm"
-                    >
-                      <span className="flex items-center gap-3 min-w-0">
-                        <span className="h-9 w-9 rounded-xl bg-blue-500/10 border border-blue-500/20 group-hover:bg-blue-500/20 group-hover:border-blue-500/40 flex items-center justify-center text-blue-400 transition-colors duration-200 ease-out shrink-0">
-                          <Plus size={18} />
-                        </span>
-                        <span className="text-sm font-bold text-zinc-100 tracking-tight group-hover:text-blue-300 transition-colors font-sans truncate max-[359px]:whitespace-normal max-[359px]:leading-tight">
-                          Yeni Pozisyon Girişi Yap
-                        </span>
-                      </span>
-                      <span className="h-9 shrink-0 bg-blue-500/15 group-hover:bg-blue-500/25 text-blue-400 font-bold text-xs px-4 rounded-xl transition-ui duration-200 ease-out flex items-center justify-center gap-1.5 border border-blue-500/30 font-sans">
-                        <Plus size={14} />
-                        <span className="hidden sm:inline">İşlem Ekle</span>
-                        <span className="sm:hidden">Ekle</span>
-                        <kbd className="hidden md:inline-flex items-center justify-center min-w-4 h-4 px-1 ml-0.5 rounded-[4px] border border-blue-500/30 text-label font-bold font-sans text-blue-400/80 leading-none">N</kbd>
-                      </span>
-                    </button>
 
                     {/* Kurulum alanı boş işlemler (gizlenebilir; yeni eksik işlem olursa yeniden görünür) */}
                     <IncompleteTradesBar trades={scopedTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
@@ -1444,6 +1444,9 @@ export default function App() {
                           onEdit={handleStartEdit}
                           onDelete={handleDeleteTrade}
                           onViewDetails={openTradeDetail}
+                          onAdd={openNewTrade}
+                          filteredOut={scopedTrades.length > 0 && filteredGlobalTrades.length === 0}
+                          filterText={filterParts.join(' · ')}
                           definitionTitles={definitionTitles}
                         />
                       </SectionErrorBoundary>
@@ -1451,12 +1454,12 @@ export default function App() {
                   </TabPane>
                   <TabPane active={currentTab === "deep-analysis"} warm={warmLevel >= 1}>
                     <div className="mb-3 empty:hidden">
-                      <DateLimitNote limit={globalDateLimit} shown={filteredGlobalTrades.length} onReset={() => setGlobalDateLimit(DEFAULT_DATE_LIMIT)} />
+                      <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     </div>
                     <SectionErrorBoundary sectionName="Derin Analiz">
                       <DeepAnalysis
                         trades={filteredGlobalTrades}
-                        onViewDetails={openTradeDetail}
+                        filteredOut={scopedTrades.length > 0 && filteredGlobalTrades.length === 0}
                         onEdit={handleStartEdit}
                         onDelete={handleDeleteTrade}
                         definitionTitles={definitionTitles}
@@ -1488,7 +1491,7 @@ export default function App() {
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
-  ), [ warmLevel, globalDateLimit, setGlobalDateLimit, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, setEditingTrade, setIsFormOpen, trades, trendTypes ]);
+  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, calculatedStats, overallEdge, edgeDrift, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, openNewTrade, trades, trendTypes ]);
 
   return (
     <AllTradesContext.Provider value={trades}>
@@ -1558,6 +1561,7 @@ export default function App() {
               globalDateLimit={globalDateLimit}
               setGlobalDateLimit={setGlobalDateLimit}
               trades={scopedTrades}
+              matchCount={filteredGlobalTrades.length}
               globalExtra={globalExtra}
               setGlobalExtra={setGlobalExtra}
             />
@@ -1624,7 +1628,7 @@ export default function App() {
               <div
                 ref={formPanelRef}
                 onClick={(e) => e.stopPropagation()}
-                className={`form-modal-panel w-full ${formQuickMode && !formSlot.editing ? "max-w-4xl" : "max-w-5xl"} h-auto max-h-[96vh] overflow-hidden bg-[#0a0a0c] border border-zinc-800/80 rounded-2xl relative shadow-2xl flex flex-col cursor-default my-auto`}
+                className="form-modal-panel w-full max-w-4xl h-auto max-h-[96vh] overflow-hidden bg-zinc-950 border border-zinc-800/80 rounded-2xl relative shadow-2xl flex flex-col cursor-default my-auto"
               >
                 <SectionErrorBoundary sectionName="İşlem Formu">
                 <Suspense fallback={<div className="p-4"><PaneLoader minHeight={360} label="Form hazırlanıyor" /></div>}>

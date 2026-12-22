@@ -17,7 +17,7 @@ export const WeeklyFocusBar = React.memo(function WeeklyFocusBar({ focus, weekSt
   });
   if (!focus || hiddenWeek === weekStart) return null;
   return (
-    <div className="w-full flex items-center gap-2.5 rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] pl-3.5 pr-2 py-2 shadow-sm">
+    <div className="w-full min-h-[46px] flex items-center gap-2.5 rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] pl-3.5 pr-2 py-1.5">
       <Target size={14} className="text-blue-300 shrink-0" aria-hidden />
       <button
         type="button"

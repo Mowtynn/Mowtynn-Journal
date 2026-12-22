@@ -1206,3 +1206,19 @@ Klasik tasarım korunarak, son eklenen alanlar (risk %, hesap bağı, strateji, 
 - Model Kontrolü telefonda: adlar artık kesilmiyor, hüküm adın altında.
 - firestore.rules: `entryClock` biçim denetimi eklendi. Yayındaki kurallar yeni alanı zaten kabul ettiği için kural yayını gerekmez.
 - Doğrulama: 264 testin hepsi geçti; TypeScript ve derleme temiz. Tarayıcıda (Firebase taklidiyle) bilgisayar ve telefon boyutunda: yeni işlem, gece işlemi, eski işlemi düzenleme, hızlı kaydı tamamlama, kopyalama, sıralama, filtre, tanımlamalar ve analiz sekmeleri.
+
+## Tasarım turu: göz konforu, sade girdilere uygun ekranlar (23 Aralık 2026)
+Genel görünüm aynı (koyu, klasik çizgi). Değişen: okunurluk, yerleşim, pencere boyutları, hareket.
+- **Okunurluk:** gri tonlar yeniden ayarlandı; bilgi taşıyan her yazı zeminiyle en az 4,5:1 kontrastta, en küçük yazı 12 px. Ölçüm (1440×774, 25 ekran): eşiğin altında kalan yazı %43'ten %1'in altına indi. Parlama (glow) ve nabız efektleri kalktı; tıklanmayan kartlar üzerine gelince tepki vermez.
+- **Hareket:** tek ölçü (`src/lib/motion.ts`): yalnızca belirme ve en çok 6 px kayma, en çok 0,2 saniye. Büyüme, zıplama, sırayla gelme yok; büyük alanlar yalnızca belirir. "Hareketi azalt" ayarına uyar. Sayfa genelindeki yumuşak kaydırma kalktı (sayfa değişince liste başına ulaşmıyordu).
+- **Ana Panel:** İşlem Ekle (N) liste başlığında, telefonda sayfanın en üstünde. Haftanın odağı ve bekleyen değerlendirme tek şerit. Açık filtreler tek satırda yazar ("Son 3 ay · XAUUSD · 13 / 51 işlem"), tek dokunuşla kalkar; filtre her şeyi eleyince liste "henüz işlem yok" demez.
+- **Filtreleme Menüsü:** seçenekler her zaman görünür, seçim anında uygulanır, kalan işlem sayısı altta yazar. Sessiona göre sıralama ve Asia Range süzgeci kalktı (artık girilmeyen alanlar).
+- **İşlem formu:** giriş saati elle de yazılır (1320 → 13:20). Tarih ve saat seçici alanın altına, yer yoksa üstüne ya da yanına açılır; Escape yalnızca açık küçük pencereyi kapatır (önceden formu da kapatıyordu). Hızlı ve tam kayıt aynı genişlikte.
+- **İşlem detayı:** oklar bütün işlemlerde aynı yerde. Telefonda sıra: sonuç, grafik, kurulum, notlar; oklar ve düğmeler altta.
+- **İndirme:** listedeki üç ayrı menü tek menü oldu (Excel / CSV / PDF; hangi kapsamda kaç işlem ineceği yazar). Raporda açık filtre de yazar. İndirilen görsellerde düğmeler ve boş not kartı görünmez.
+- **Strateji Lab, Genel Bakış, Takvim, Haftalık, Notlar, Prop:** boş kalan sütunlar kapandı, aynı bilgiyi gösteren kartlar teke indi; Asia Range ve Süpürülen Uç kırılımları kalktı. Saat × Parite tablosunda seçim yok, renk 5 işlemden sonra gelir. Isı haritası net R gösterir. Alt sekmeler tek bileşen (`common/SubTabs`).
+- **Telefon ve dar pencere:** kesilen adlar ve sayılar düzeltildi (360, 393, 820, 1024 px); taşma yok.
+- **Hata:** işlem silinince alttaki satırın grafik önizlemesi kendiliğinden açılabiliyordu. Boş dönemde kazanma oranı "%0" yerine "—".
+- **Verimlilik:** kaynak yaklaşık 2.800 satır kısaldı (yinelenen menü ve kartlar, kullanılmayan stiller). Yavaşlatılmış işlemcide açılış 1,8 → 1,4 sn (51 işlem), 2,3 → 1,8 sn (1.500 işlem); açılışta düzen kayması yok.
+- Veri biçimi değişmedi; eski kayıtlar, yedekler ve kayıtlı ayarlar aynen okunur.
+- Doğrulama: 269 testin hepsi geçti; TypeScript ve derleme temiz. Tarayıcıda (Firebase taklidiyle) 1920, 1440, 1366, 1024, 820, 393 ve 360 px genişlikte bütün sekmeler ve pencereler; ekleme, düzenleme, silme ve geri alma, filtre, indirme, not, payout, şifre kapısı ve hata ekranları.

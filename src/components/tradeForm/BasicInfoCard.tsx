@@ -3,7 +3,7 @@ import { smartUpper } from '../../constants/constants';
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { canonicalAsset } from "../../lib/tradeModel";
-import { TurkishDatePicker } from "../TurkishDateTimePicker";
+import { TurkishDatePicker } from "../TurkishDatePicker";
 import { Search, Layers, Check, ArrowUpRight, ArrowDownRight } from "lucide-react";
 import type { AccountCategory } from "../../types";
 import { SetState, Titles, SlideBg, Direction } from './shared';
@@ -87,7 +87,7 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
       <div className="grid grid-cols-2 gap-2">
         {/* PARİTE */}
         <div className="relative" ref={assetDropdownRef}>
-          <label className="text-label sm:text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 block font-sans">
+          <label className="text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 block font-sans">
             {H("assets", "PARİTE")}
           </label>
           <div className="relative group">
@@ -180,7 +180,7 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
 
         {/* YÖN (LONG/SHORT): yeni işlemde boş başlar, kayıt için seçmek zorunlu */}
         <div id="direction-field">
-          <label className={`text-label sm:text-label font-bold uppercase tracking-wide mb-2 flex items-center gap-1 font-sans ${dirError ? "text-rose-400" : "text-zinc-300"}`}>
+          <label className={`text-label font-bold uppercase tracking-wide mb-2 flex items-center gap-1 font-sans ${dirError ? "text-rose-400" : "text-zinc-300"}`}>
             {L("direction")}
             <span aria-hidden className="text-rose-400">*</span>
           </label>
@@ -219,7 +219,7 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
       {/* Satır 2: Hesap türü (Prop / Hesapsız) & Tarih (Türkiye takvim günü; giriş saati Kurulum kartında) */}
       <div className="grid grid-cols-2 gap-2">
         <div id="account-field">
-          <label className={`text-label sm:text-label font-bold uppercase tracking-wide mb-2 block font-sans ${accountError ? "text-rose-400" : "text-zinc-300"}`}>
+          <label className={`text-label font-bold uppercase tracking-wide mb-2 block font-sans ${accountError ? "text-rose-400" : "text-zinc-300"}`}>
             {H("platforms", "Hesap")}
           </label>
           <div
@@ -253,7 +253,7 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
           </div>
         </div>
         <div className="min-w-0">
-          <label className="text-label sm:text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans">
+          <label className="text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans">
             {smartUpper("Tarih")}
           </label>
           <div className="h-9 flex items-center">
@@ -261,7 +261,6 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
               value={tradeDate.slice(0, 10)}
               onChange={(val) => { if (val) setTradeDate(val + (tradeDate.slice(10) || "T12:00")); }}
               className="w-full"
-              showPresets={false}
             />
           </div>
         </div>

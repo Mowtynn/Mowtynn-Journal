@@ -74,16 +74,16 @@ export function UndoBar({
           }}
           className={`undo-bar group fixed ${layer} left-1/2 -translate-x-1/2 bottom-[max(16px,env(safe-area-inset-bottom))] flex items-center gap-3 overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900 shadow-2xl pl-3.5 pr-1.5 py-1.5 max-w-[calc(100vw-24px)]`}
         >
-          <span className="text-xs text-zinc-300 truncate">{children}</span>
+          <span className="text-xs text-zinc-200 truncate">{children}</span>
           <button
             type="button"
             onClick={onUndo}
-            className="h-8 px-3 rounded-lg bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer shrink-0"
+            className="btn-primary h-8 px-3 shrink-0"
           >
             <Undo2 size={13} /> Geri al
           </button>
-          <button type="button" aria-label="Kapat" onClick={onClose} className="p-1.5 rounded-md text-zinc-500 hover:text-zinc-200 cursor-pointer shrink-0">
-            <X size={13} />
+          <button type="button" aria-label="Kapat" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/80 transition-colors cursor-pointer shrink-0">
+            <X size={14} />
           </button>
           {/* Kalan süre */}
           <span key={token} aria-hidden className="undo-progress" style={{ animationDuration: `${duration}ms` }} />

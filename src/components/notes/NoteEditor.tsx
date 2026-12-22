@@ -126,7 +126,7 @@ export function NoteEditor({
   const iconBtn = 'btn-icon w-8 h-8 rounded-lg';
 
   return (
-    <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 shadow-sm flex flex-col min-h-[18rem]">
+    <section className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 flex flex-col min-h-[18rem]">
       <header className="px-4 sm:px-6 pt-4 pb-3 flex items-start gap-2.5 border-b border-zinc-800/60">
         <button type="button" onClick={onBack} aria-label="Notlara dön" className={`${iconBtn} lg:hidden mt-0.5`}>
           <ArrowLeft size={15} />
@@ -149,7 +149,7 @@ export function NoteEditor({
             placeholder="Başlık"
             aria-label="Not başlığı"
             maxLength={200}
-            className="w-full bg-transparent text-lg sm:text-xl font-bold text-zinc-50 tracking-tight outline-none placeholder:text-zinc-600"
+            className="w-full bg-transparent text-lg sm:text-xl font-bold text-zinc-50 tracking-tight outline-none placeholder:text-zinc-500"
           />
           <div className="mt-0.5 h-4">
             <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle={saved ? `Son düzenleme · ${noteStamp(note.updatedAt)}` : 'Yazdıkların kendiliğinden kaydedilir'} />
@@ -210,10 +210,10 @@ export function NoteEditor({
                 rows={6}
                 placeholder={'Yazmaya başla…\n\n- madde   [ ] işaret kutusu   # başlık   linkler tıklanabilir olur'}
                 aria-label="Not içeriği"
-                className="w-full resize-none overflow-hidden bg-transparent text-[15px] leading-7 text-zinc-100 placeholder:text-zinc-600 outline-none min-h-[10rem]"
+                className="w-full resize-none overflow-hidden bg-transparent text-[15px] leading-7 text-zinc-100 placeholder:text-zinc-500 outline-none min-h-[10rem]"
               />
               {editing && content.trim() && (
-                <p className="mt-1 text-label text-zinc-600 hidden sm:block">Esc ile bitir · - madde · [ ] işaret kutusu · # başlık</p>
+                <p className="mt-1 text-label text-zinc-500 hidden sm:block">Esc ile bitir · - madde · [ ] işaret kutusu · # başlık</p>
               )}
             </>
           ) : (
@@ -236,7 +236,7 @@ export function NoteEditor({
               aria-label={`${today} tarihli satır ekle`}
               enterKeyHint="done"
               maxLength={2000}
-              className="flex-1 min-w-0 h-9 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-600 outline-none"
+              className="flex-1 min-w-0 h-9 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 outline-none"
             />
             <button
               type="submit"

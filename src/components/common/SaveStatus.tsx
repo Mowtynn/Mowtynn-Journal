@@ -9,7 +9,7 @@ export function SaveStatus({ status, savedAt, idle }: { status: AutosaveStatus; 
     <span aria-live="polite" className="inline-flex items-center gap-1.5 text-label text-zinc-500 tabular-nums whitespace-nowrap">
       {status === 'pending' ? (
         <>
-          <span className="w-1.5 h-1.5 rounded-full bg-blue-400/80 animate-pulse" aria-hidden />
+          <span className="w-1.5 h-1.5 rounded-full bg-blue-400/80" aria-hidden />
           Kaydediliyor…
         </>
       ) : status === 'saved' && savedAt ? (

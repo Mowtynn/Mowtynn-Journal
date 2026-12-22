@@ -40,7 +40,7 @@ const pctTxt = (v: number) => `%${(v * 100).toFixed(v > 0 && v < 0.01 ? 1 : 0)}`
 const fmtNum = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
 
 const inputCls =
-  'w-full h-8 bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-[10px] px-2 text-xs text-zinc-100 focus:outline-none placeholder-zinc-600 font-bold tabular-nums';
+  'w-full h-9 bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-xl px-3 text-xs text-zinc-100 focus:outline-none placeholder-zinc-500 font-bold tabular-nums';
 const labelCls = 'text-label font-bold text-zinc-400 mb-1 block';
 
 function Field({ label, value, onChange, placeholder, suffix, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; suffix?: string; hint?: string }) {
@@ -54,9 +54,9 @@ function Field({ label, value, onChange, placeholder, suffix, hint }: { label: s
           value={value}
           placeholder={placeholder}
           onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))}
-          className={`${inputCls} ${suffix ? 'pr-6' : ''}`}
+          className={`${inputCls} ${suffix ? 'pr-7' : ''}`}
         />
-        {suffix && <span className="absolute right-2 top-1/2 -translate-y-1/2 text-label text-zinc-500 pointer-events-none">{suffix}</span>}
+        {suffix && <span className="absolute right-3 top-1/2 -translate-y-1/2 text-label text-zinc-500 pointer-events-none">{suffix}</span>}
       </span>
     </label>
   );
@@ -114,7 +114,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
         </h3>
       </div>
       <p className="text-label text-zinc-500 -mt-1.5">
-        Kendi işlem günlerin rastgele sırayla {RUNS.toLocaleString('tr-TR')} kez tekrarlanır; günler bütün halinde alınır (günlük işlem sayın ve sıran korunur). Risk her işlemde başlangıç bakiyesinin yüzdesi. Geçmişin tekrarıdır, gelecek garantisi değildir.
+        Kendi işlem günlerin rastgele sırayla {RUNS.toLocaleString('tr-TR')} kez denenir{scopeName ? ` (kapsam: ${scopeName})` : ''}. Risk, başlangıç bakiyesinin yüzdesi. Geçmişin tekrarıdır, gelecek garantisi değildir.
       </p>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -137,7 +137,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
             title={o.hint}
             aria-pressed={form.trailing === o.v}
             onClick={() => setForm({ trailing: o.v })}
-            className={`px-2 py-1 rounded-[8px] border text-label font-bold transition-ui duration-150 ${form.trailing === o.v ? 'border-zinc-600 bg-zinc-800 text-zinc-100' : 'border-zinc-800 bg-zinc-950/60 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700'}`}
+            className={`px-3 h-8 rounded-lg border text-label font-bold transition-ui cursor-pointer ${form.trailing === o.v ? 'border-zinc-600 bg-zinc-800 text-zinc-100' : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'}`}
           >
             {o.label}
           </button>
@@ -210,11 +210,11 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
                     type="button"
                     onClick={() => setForm({ risk: String(r) })}
                     title={s ? `Azami düşüş ${pctTxt(s.failMax)} · günlük ${pctTxt(s.failDaily)} · süre ${pctTxt(s.timeout)}` : undefined}
-                    className={`rounded-[10px] border px-2 py-1.5 flex flex-col items-start gap-0.5 transition-ui duration-150 cursor-pointer ${active ? 'border-zinc-600 bg-zinc-800/80' : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'}`}
+                    className={`rounded-xl border px-3 py-2 flex flex-col items-start gap-1 transition-ui cursor-pointer ${active ? 'border-zinc-600 bg-zinc-800/80' : 'border-zinc-800 bg-zinc-950/60 hover:border-zinc-700'}`}
                   >
                     <span className="text-label text-zinc-500 tabular-nums">%{fmtNum(r)} risk</span>
                     <span className="text-xs font-bold text-zinc-100 tabular-nums">{s ? pctTxt(s.pass) : '—'}</span>
-                    <span className="block w-full h-1 rounded-full bg-zinc-900 overflow-hidden">
+                    <span className="block w-full h-1 rounded-full bg-zinc-800/80 overflow-hidden">
                       <span className="block h-full bg-emerald-500/60 rounded-full" style={{ width: `${(s?.pass || 0) * 100}%` }} />
                     </span>
                   </button>
@@ -222,7 +222,6 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
               })}
             </div>
           </div>
-          {scopeName && <p className="text-label text-zinc-600">Kapsam: {scopeName} · üstteki hesap seçimine göre.</p>}
         </div>
       )}
     </section>

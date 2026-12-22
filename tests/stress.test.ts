@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeTrade, normalizeTrades } from '../src/lib/tradeModel';
 import { calculateComprehensiveStats } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
-import { computeEdge, analyzeAsia, setGlobalTradeOrder, computeCoverage } from '../src/lib/asiaAnalytics';
+import { computeEdge, hourPairTable, setGlobalTradeOrder, computeCoverage } from '../src/lib/asiaAnalytics';
 import { computeEdgeSummary, validateOutOfSample } from '../src/lib/edgeSummary';
 import { buildSetupScorecard, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { computeEdgeDrift } from '../src/lib/edgeDrift';
@@ -40,7 +40,7 @@ test('20.000 işlem: tüm analizler makul sürede biter', () => {
   computeEdgeDrift(trades);
   buildSetupScorecard(trades, DEFAULT_SETUP_DIMENSIONS);
   computeCoverage(trades);
-  analyzeAsia(trades, { pair: 'ALL', minSample: 5 });
+  hourPairTable(trades);
   const tCore = performance.now() - t0;
   const t1 = performance.now();
   computeEdgeSummary(trades, undefined, NOW);

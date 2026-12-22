@@ -23,48 +23,58 @@ html {
 
   --color-white: #C5CBD6;
   
-  /* Overridden Default Tailwind Colors for TradingView Palette (OLED softened) */
+  /* Göz konforu ölçeği. Parlaklık tavanı aynı (en açık yazı 12:1, siyahta parlamaz); alttaki tonlar yükseltildi:
+     okunması gereken HER yazı koyu zeminlerde en az 4,5:1 kontrasta sahip (WCAG AA).
+       50–200  başlık, değer        10–12:1
+       300     gövde, ikincil değer  8:1
+       400     etiket, açıklama      6,4:1
+       500     küçük bilgi           5,3:1  (en soluk okunur yazı)
+       600     yalnızca süs: ayraç, boş hücre, pasif simge */
   --color-zinc-50: #C5CBD6;
   --color-zinc-100: #BEC4D0;
   --color-zinc-200: #B0B7C4;
-  --color-zinc-300: #939BAA;
-  --color-zinc-400: #7C8494; /* göz konforu: soluk metinler siyah zeminde biraz daha seçilir */
-  --color-zinc-500: #646C7B;
-  --color-zinc-600: #4A5160;
+  --color-zinc-300: #9DA5B3;
+  --color-zinc-400: #8B93A2;
+  --color-zinc-500: #7D8594;
+  --color-zinc-600: #596273;
   --color-zinc-700: #272C36;
   --color-zinc-800: #1B1F27;
   --color-zinc-900: #11141A;
   --color-zinc-950: #0A0A0A;
 
-  --color-emerald-50: #e0f2f1;
-  --color-emerald-100: #b2dfdb;
-  --color-emerald-200: #80cbc4;
-  --color-emerald-300: #4db6ac;
-  --color-emerald-400: #2FA376;
+  /* Kazanç: tek yeşil ailesi (açık tonlar da aynı yeşil; eskiden 200–300 turkuaza kaçıyordu) */
+  --color-emerald-50: #DDF1E8;
+  --color-emerald-100: #B9E0CD;
+  --color-emerald-200: #8CCFB2;
+  --color-emerald-300: #58B890;
+  --color-emerald-400: #34A87C;
   --color-emerald-500: #258F66;
   --color-emerald-600: #1D7553;
-  --color-emerald-700: #16615b;
-  --color-emerald-800: #0d3835;
-  --color-emerald-900: #0a332e;
-  --color-emerald-950: rgba(47, 163, 118, 0.12);
+  --color-emerald-700: #165C41;
+  --color-emerald-800: #0E3A2A;
+  --color-emerald-900: #0B2F22;
+  --color-emerald-950: rgba(52, 168, 124, 0.12);
 
-  --color-rose-50: #fdeaea;
-  --color-rose-100: #f9caca;
-  --color-rose-200: #f5a8a8;
-  --color-rose-300: #f08383;
-  --color-rose-400: #D65A5A;
+  /* Kayıp: doygunluğu düşük kırmızı */
+  --color-rose-50: #F6E4E4;
+  --color-rose-100: #F0CACA;
+  --color-rose-200: #EBB0B0;
+  --color-rose-300: #E28B8B;
+  --color-rose-400: #DA6B6B;
   --color-rose-500: #C24A4A;
   --color-rose-600: #A83A3A;
-  --color-rose-700: #b71c1c;
-  --color-rose-800: #7a1212;
+  --color-rose-700: #8E2E2E;
+  --color-rose-800: #6A2020;
   --color-rose-900: #461514;
-  --color-rose-950: rgba(214, 90, 90, 0.12);
+  --color-rose-950: rgba(218, 107, 107, 0.12);
 
+  /* Marka mavisi: yazı olarak kullanılan 300–400 açıldı (koyu mavi yazı siyahta odaklanması en zor renk);
+     dolgu ve kenarlarda kullanılan 500+ aynı kaldı, görünüm değişmez */
   --color-blue-50: #eaeff6;
   --color-blue-100: #c9d8eb;
   --color-blue-200: #a6c0df;
-  --color-blue-300: #628DD6;
-  --color-blue-400: #4175CC;
+  --color-blue-300: #7BA0DE;
+  --color-blue-400: #5B88D6;
   --color-blue-500: #3361AD;
   --color-blue-600: #244987;
   --color-blue-700: #2a4c77;
@@ -72,17 +82,17 @@ html {
   --color-blue-900: #14223a;
   --color-blue-950: rgba(65, 117, 204, 0.12);
 
-  --color-amber-50: #fff4e5;
-  --color-amber-100: #ffe0b2;
-  --color-amber-200: #ffcc80;
-  --color-amber-300: #ffb74d;
-  --color-amber-400: #D4932E;
+  --color-amber-50: #F6EDDD;
+  --color-amber-100: #F0DDBA;
+  --color-amber-200: #E9C88F;
+  --color-amber-300: #E2B163;
+  --color-amber-400: #D29A45;
   --color-amber-500: #BF8022;
-  --color-amber-600: #ef6c00;
-  --color-amber-700: #e65100;
-  --color-amber-800: #b33d00;
+  --color-amber-600: #A66C1B;
+  --color-amber-700: #8A5815;
+  --color-amber-800: #6B4410;
   --color-amber-900: #4d3008;
-  --color-amber-950: rgba(212, 147, 46, 0.12);
+  --color-amber-950: rgba(210, 154, 69, 0.12);
 
   --color-indigo-400: #6F79D4;
   --color-indigo-500: #555FB8;
@@ -93,20 +103,20 @@ html {
   --color-purple-950: rgba(142, 120, 212, 0.12);
 
   /* Centralized Color Tokens (OLED Gentle & Softened) */
-  --color-brand: #4175CC;
-  --color-brand-hover: #3563B0;
+  --color-brand: #5B88D6;
+  --color-brand-hover: #4A78C8;
   
-  --color-win: #2FA376;
+  --color-win: #34A87C;
   --color-win-hover: #278C65;
   --color-win-bg: rgba(47, 163, 118, 0.10);
   --color-win-border: rgba(47, 163, 118, 0.24);
   
-  --color-loss: #D65A5A;
+  --color-loss: #DA6B6B;
   --color-loss-hover: #C04A4A;
   --color-loss-bg: rgba(214, 90, 90, 0.10);
   --color-loss-border: rgba(214, 90, 90, 0.24);
   
-  --color-breakeven: #D4932E;
+  --color-breakeven: #D29A45;
   --color-breakeven-bg: rgba(212, 147, 46, 0.10);
   --color-breakeven-border: rgba(212, 147, 46, 0.24);
 
@@ -125,8 +135,8 @@ html {
 
   /* Text */
   --color-text-primary: #C5CBD6;
-  --color-text-secondary: #868E9D;
-  --color-text-muted: #646C7B;
+  --color-text-secondary: #949CAB;
+  --color-text-muted: #7D8594;
   
   /* Radii */
   --radius-sm: 0.5rem; /* 8px */
@@ -144,7 +154,7 @@ html {
   --shadow-2xl: 0 24px 48px rgba(0,0,0,0.8);
   --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
   --shadow-modal: 0 20px 40px -8px rgba(0, 0, 0, 0.7);
-  --shadow-glow: 0 0 8px rgba(65, 117, 204, 0.18);
+  --shadow-glow: 0 0 0 1px rgba(65, 117, 204, 0.18);
 }
 
 /* transition-all'ın yerine: yalnızca compositor/boyama özellikleri geçiş yapar.
@@ -177,11 +187,6 @@ html {
     @apply text-label font-bold text-text-muted uppercase tracking-widest font-sans block; 
   }
 
-  /* Standard Body Text */
-  .body-text {
-    @apply text-sm text-text-primary font-medium leading-relaxed font-sans;
-  }
-  
   /* Legacy/Utility Typography Mappings */
   .page-title { @apply text-base font-extrabold text-text-primary uppercase tracking-wider font-sans; }
 
@@ -211,25 +216,19 @@ html {
   .btn-cancel { @apply flex-1 h-10 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white font-sans text-xs font-bold uppercase tracking-wider rounded-xl border border-zinc-700/50 transition-colors duration-150 cursor-pointer; }
   .btn-danger { @apply flex-1 h-10 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 hover:border-rose-500/50 font-sans text-xs font-bold uppercase tracking-wider rounded-xl transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2; }
 
+  /* Pencerelerin ana ve ikincil düğmesi: her pencerede aynı renk, yükseklik ve yazı */
+  .btn-primary { @apply inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl border border-blue-500/50 bg-blue-500/25 hover:bg-blue-500/40 hover:border-blue-500/70 text-blue-100 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+  .btn-secondary { @apply inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl border border-zinc-700/70 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-200 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+
   .btn-icon {
     @apply flex items-center justify-center w-9 h-9 rounded-xl border border-border-subtle bg-bg-surface hover:bg-bg-card hover:text-white text-text-secondary transition-colors cursor-pointer shrink-0 font-sans;
   }
 
   /* ----- TOGGLE GROUPS ----- */
-  .toggle-item-inactive { 
-    @apply text-text-muted hover:text-text-secondary hover:bg-bg-surface; 
-  }
   /* Status Toggle Items */
   .toggle-item-brand { @apply bg-brand/10 border-brand/20 text-brand shadow-xs; }
   .toggle-item-win { @apply bg-win-bg border-win-border text-win shadow-xs; }
   .toggle-item-loss { @apply bg-loss-bg border-loss-border text-loss shadow-xs; }
-  
-  /* ----- BADGES ----- */
-  .badge-base {
-    @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold font-sans;
-  }
-  .badge-win { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-win-bg text-win border border-win-border font-sans; }
-  .badge-loss { @apply inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-loss-bg text-loss border border-loss-border font-sans; }
 }
 
 html,
@@ -301,20 +300,16 @@ body {
 .tab-pane[hidden] { display: none !important; }
 /* Giriş animasyonu yalnızca içerik sarmalayıcısında (.pane-content-in); iç içe ikinci animasyon gereksiz iş yapıyordu */
 @keyframes tabPaneIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 /* Not: `tr` kaldırıldı — tablo satırlarında content-visibility sütun genişliklerini zıplatıyordu */
 /* Ekran dışı içerik atlanmaz (geç render yok): content-visibility kaldırıldı, kaydırma sırasında
    yükseklik sıçraması ve geç çizim olmaz. Yalnızca düzen izolasyonu kaldı. */
 
-/* Kaydırma çubuğu gizli yatay şeritler (sekme çubuğu) */
-.no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
-.no-scrollbar::-webkit-scrollbar { display: none; }
-
 /* Sekme çubuğundaki odak halkası aktif göstergenin içinde kalsın */
-[role="tab"]:focus-visible { outline: 2px solid rgba(96, 165, 250, 0.7); outline-offset: -2px; }
+[role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
 /* Kartlarda yumuşak, katman zorlamayan vurgu */
 
@@ -363,14 +358,11 @@ input[type="number"] {
   color-scheme: dark;
   --sb-thumb: rgba(147, 155, 170, 0.28);
   --sb-thumb-hover: rgba(147, 155, 170, 0.5);
-  --ring: rgba(98, 141, 214, 0.65);
+  --ring: rgba(123, 160, 222, 0.7);
   /* Üst navigasyon çubuğu yüksekliği (App.tsx ölçüp günceller); pencere katmanları bunun altından başlar */
   --nav-h: 48px;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  html { scroll-behavior: smooth; }
-}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
@@ -428,7 +420,7 @@ summary:focus-visible,
 input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* Comfort: softer selection; no text glare (eşit genişlikli rakamlar yalnızca tablolarda / sayı alanlarında: aşağıdaki yazı hiyerarşisi) */
-::selection { background: rgba(98, 141, 214, 0.35); color: #e4e4e7; }
+::selection { background: rgba(91, 136, 214, 0.35); color: var(--color-zinc-50); }
 
 
 /* Smoother, more modern surfaces.
@@ -454,28 +446,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ==========================================================================
    İŞLEM EKLEME EKRANI: seçme + geçiş animasyonu (tüm butonlar)
-   - Renk/kenar/gölge geçişleri yumuşak (160–220 ms), basınca küçülür, bırakınca yaylanır.
-   - Seçili hale gelen butonlar (data-selected="true") bir kez "pop" + halka animasyonu oynatır.
-   - Yalnızca scale/translate (bağımsız özellikler) + renk geçer; motion'ın transform'u ile çakışmaz.
+   - Yalnızca renk ve kenar geçer (160 ms); hiçbir düğme yerinden oynamaz, büyümez.
    ========================================================================== */
 .trade-form-root button:not(:disabled) {
   transition-property: color, background-color, border-color, box-shadow, opacity, scale;
-  transition-duration: 200ms;
+  transition-duration: 160ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  transform-origin: center;
 }
-/* Tıklama (basılma) animasyonu kaldırıldı: yalnızca üzerine gelince hafif büyüme */
+/* Göz konforu: düğmeler üzerine gelince büyümez, basınca küçülmez; tepki yalnızca renk ve kenarda */
 .trade-form-root button:not(:disabled):active { scale: 1; }
-@media (hover: hover) {
-  .trade-form-root button:not(:disabled):hover { scale: 1.04; }
-  .trade-form-root button[type="submit"]:not(:disabled):hover { scale: 1.02; }
-}
 .trade-form-root button[data-selected="true"] { animation: none; }
 
 /* ==========================================================================
    AÇILIR MENÜLER (Parite, Platform, Tarih, Saat, Dakika, Hesap): tek tip seçim hareketi
    - Açılış/kapanış: lib/motion.ts POPOVER / POPOVER_UP (aynı eğri ve süreler).
-   - Seçenekler: yumuşak renk geçişi, basınca hafif küçülme; seçili seçenekteki onay işareti bir kez "pop" yapar.
+   - Seçenekler: yumuşak renk geçişi; seçili seçenekteki onay işareti yumuşakça belirir.
    ========================================================================== */
 .dd-option {
   transition-property: color, background-color, border-color, box-shadow, scale;
@@ -483,15 +468,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 @media (hover: hover) {
-  .dd-option:not([data-selected="true"]):hover { background-color: rgb(39 39 42 / 0.9); color: #fff; }
+  .dd-option:not([data-selected="true"]):hover { background-color: var(--color-zinc-800); color: var(--color-zinc-50); }
 }
 .dd-option:active { scale: 0.98; }
-.dd-check { animation: ddCheckPop 260ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-@keyframes ddCheckPop {
-  from { opacity: 0; transform: scale(0.4); }
-  60% { opacity: 1; transform: scale(1.15); }
-  to { opacity: 1; transform: scale(1); }
-}
+.dd-check { animation: ddCheckIn 140ms ease-out both; }
+@keyframes ddCheckIn { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .dd-check { animation: none; }
 }
@@ -533,17 +514,15 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .trade-tbody-fade { animation: tradeTbodyIn 140ms var(--ease-out-expo) backwards; }
 @keyframes tradeTbodyIn { from { opacity: 0.6; } to { opacity: 1; } }
 
-/* Listede grafik önizlemesi: satıra bağlı kart. İlk açılışta yerinde belirir (saydamlık + çok hafif büyüme);
+/* Listede grafik önizlemesi: satıra bağlı kart. İlk açılışta yerinde belirir (yalnızca saydamlık);
    satırdan satıra geçişte yalnızca kısa bir kayma, yeni grafik eskisinin üzerinde solarak gelir. */
 .chart-peek[data-ready='1'] { transition: transform 180ms var(--ease-out-expo); }
 .chart-peek[data-side='above'] .chart-peek-card { bottom: 0; transform-origin: 100% 100%; }
 .chart-peek[data-side='below'] .chart-peek-card { top: 0; transform-origin: 100% 0; }
-.chart-peek-card { animation: chartPeekIn 150ms var(--ease-out-expo) backwards; }
-@keyframes chartPeekIn { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+.chart-peek-card { animation: chartPeekIn 140ms ease-out backwards; }
+@keyframes chartPeekIn { from { opacity: 0; } to { opacity: 1; } }
 .peek-img-in { animation: peekImgIn 140ms ease-out backwards; }
 @keyframes peekImgIn { from { opacity: 0; } to { opacity: 1; } }
-.peek-pulse { animation: peekPulse 1.6s ease-in-out infinite; }
-@keyframes peekPulse { 0%, 100% { opacity: 0.5; } 50% { opacity: 1; } }
 
 /* Geri al çubuğu: alttaki ince çizgi kalan süreyi gösterir (üzerine gelince / odakta durur) */
 .undo-progress { position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--color-zinc-500); opacity: 0.7; transform-origin: left center; animation: undoProgress linear forwards; }
@@ -560,7 +539,7 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 @media (prefers-reduced-motion: reduce) {
   .chart-peek[data-ready='1'] { transition: none; }
-  .chart-peek-card, .peek-img-in, .peek-pulse { animation: none; }
+  .chart-peek-card, .peek-img-in { animation: none; }
   .undo-progress { display: none; }
 }
 
@@ -576,101 +555,81 @@ input:focus-visible, textarea:focus-visible { outline: none; }
    - Tek bir karartma rengi (bg-zinc-950/80 yerine); açılış/kapanış hareketi lib/motion.ts'te.
    ========================================================================== */
 .modal-layer { top: var(--nav-h, 0px); }
-.modal-dim { background-color: rgba(6, 8, 12, 0.72); }
+/* Arka plan sakinleşsin: pencerenin arkasındaki yazılar okunacak kadar belirgin kalırsa göz iki katman arasında gider gelir */
+.modal-dim { background-color: rgba(6, 8, 12, 0.82); }
 /* Kaydırılmayan ortalanmış pencereler, çubuğun altındaki alana sığsın */
 .modal-layer:not(.overflow-y-auto):not(.overflow-auto) > * {
   max-height: calc(100dvh - var(--nav-h, 0px) - 1rem);
 }
 
 /* ==========================================================================
-   AI CO-PILOT: kaydırma çubuğu, yazıyor göstergesi
-   ========================================================================== */
-.hide-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
-.hide-scrollbar::-webkit-scrollbar { display: none; }
-
-
-/* ==========================================================================
-   YÜKLENİYOR İŞARETİ (sekme / bölüm / pencere): koyu kart, mavi halka, nefes alan çubuklar.
+   YÜKLENİYOR İŞARETİ (sekme / bölüm / pencere): koyu kart, ince halka, sabit çubuklar.
    ~120 ms gecikmeli belirir; anlık yüklemelerde hiç görünmez.
    ========================================================================== */
 .pane-loader {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   padding: 28px 20px;
   border-radius: 1rem;
-  border: 1px solid rgb(39 39 42 / 0.8);
-  background: radial-gradient(120% 80% at 50% 0%, rgb(59 130 246 / 0.06), transparent 60%), rgb(24 24 27 / 0.45);
-  animation: paneLoaderIn 260ms var(--ease-out-expo) 120ms both;
+  border: 1px solid var(--color-zinc-800);
+  background: rgb(17 20 26 / 0.6);
+  animation: paneLoaderIn 180ms ease-out 120ms both;
 }
-@keyframes paneLoaderIn {
-  from { opacity: 0; transform: translateY(4px) scale(0.995); }
-  to   { opacity: 1; transform: none; }
-}
+@keyframes paneLoaderIn { from { opacity: 0; } to { opacity: 1; } }
 .pane-loader-badge {
   display: inline-flex; align-items: center; gap: 10px;
   padding: 7px 14px 7px 9px; border-radius: 999px;
-  border: 1px solid rgb(59 130 246 / 0.25); background: rgb(59 130 246 / 0.08);
-  box-shadow: 0 0 24px rgb(59 130 246 / 0.10);
+  border: 1px solid var(--color-zinc-700); background: var(--color-zinc-900);
 }
 .pane-loader-ring {
   width: 18px; height: 18px; border-radius: 999px;
-  border: 2px solid rgb(59 130 246 / 0.18); border-top-color: rgb(96 165 250);
-  animation: paneLoaderSpin 0.8s linear infinite;
+  border: 2px solid var(--color-zinc-700); border-top-color: var(--color-blue-400);
+  animation: paneLoaderSpin 0.9s linear infinite;
 }
 @keyframes paneLoaderSpin { to { transform: rotate(360deg); } }
 .pane-loader-label {
-  font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(147 197 253);
+  font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.02em; color: var(--color-zinc-300);
 }
-.pane-loader-dots i { font-style: normal; animation: paneLoaderDot 1.2s ease-in-out infinite; opacity: 0.2; }
-.pane-loader-dots i:nth-child(2) { animation-delay: 0.15s; }
-.pane-loader-dots i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes paneLoaderDot { 0%, 100% { opacity: 0.2; } 40% { opacity: 1; } }
+.pane-loader-dots i { font-style: normal; opacity: 0.6; }
 .pane-loader-rows { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, 100%); }
-.pane-loader-rows span {
-  display: block; height: 8px; border-radius: 999px;
-  background: linear-gradient(90deg, rgb(39 39 42 / 0.7) 0%, rgb(63 63 70 / 0.9) 50%, rgb(39 39 42 / 0.7) 100%);
-  background-size: 200% 100%;
-  animation: paneLoaderShimmer 1.4s ease-in-out infinite;
-}
-.pane-loader-rows span:nth-child(2) { animation-delay: 0.12s; }
-.pane-loader-rows span:nth-child(3) { animation-delay: 0.24s; }
-@keyframes paneLoaderShimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.pane-loader-rows span { display: block; height: 8px; border-radius: 999px; background: var(--color-zinc-800); }
 
 /* Ağır içerik yer tutucunun yerine geçerken yumuşak giriş */
-.pane-content-in { animation: tabPaneIn 220ms var(--ease-out-expo) backwards; }
+.pane-content-in { animation: tabPaneIn 160ms ease-out backwards; }
+/* İlk yükleme iskeleti: 150 ms'den kısa yüklemede hiç görünmez */
+.pane-skeleton { animation: tabPaneIn 220ms ease-out 150ms backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   .pane-loader { animation: none; }
   .pane-loader-ring { animation-duration: 1.6s; }
-  .pane-loader-rows span, .pane-loader-dots i { animation: none; opacity: 1; }
-  .pane-content-in { animation: none; }
+  .pane-content-in, .pane-skeleton { animation: none; }
 }
 
 /* ==========================================================================
    İŞLEM FORMU PENCERESİ: form arka planda hazır (gizli) bekler; açılış yalnızca bu sınıfların geçişidir.
-   Aynı hareket dili: açılış expo-out 280 ms, kapanış ease-in 180 ms (motion.ts MODAL_PANEL ile aynı).
+   Aynı hareket dili: açılış 200 ms, kapanış 130 ms (motion.ts MODAL_PANEL ile aynı).
    Kapalıyken `visibility: hidden` → çizilmez, tıklanmaz; `inert` ile odak da almaz.
    ========================================================================== */
 .form-modal {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 180ms;
+  transition: opacity 130ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 130ms;
 }
 .form-modal[data-open] {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
-  transition: opacity 220ms var(--ease-out-expo), visibility 0s;
+  transition: opacity 160ms ease-out, visibility 0s;
 }
 .form-modal-panel {
   opacity: 0;
-  transform: translateY(10px) scale(0.97);
-  transition: opacity 180ms cubic-bezier(0.4, 0, 1, 1), transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  transform: translateY(6px);
+  transition: opacity 130ms cubic-bezier(0.4, 0, 1, 1), transform 130ms cubic-bezier(0.4, 0, 1, 1);
 }
 .form-modal[data-open] .form-modal-panel {
   opacity: 1;
   transform: none;
-  transition: opacity 280ms var(--ease-out-expo), transform 280ms var(--ease-out-expo);
+  transition: opacity 200ms ease-out, transform 200ms var(--ease-out-expo);
 }
 @media (prefers-reduced-motion: reduce) {
   .form-modal, .form-modal-panel, .form-modal[data-open] .form-modal-panel { transition-duration: 0s; transform: none; }
@@ -725,8 +684,8 @@ input:focus-visible, textarea:focus-visible { outline: none; }
    Seviyeler (hepsi DM Sans):
    1. Değer / başlık   text-lg+ · 700 · hafif sıkı aralık      (Net R, bakiye, pencere başlıkları)
    2. Bölüm başlığı    text-xs/sm · 650 · ölçülü aralık         (kart başlıkları, sekmeler)
-   3. Etiket           9.5–11.5 px · 600 · büyük harfte yumuşak aralık (form etiketleri, rozetler)
-   4. Metin            13–14 px · 400–500 · 1.6 satır aralığı   (açıklamalar, notlar)
+   3. Etiket           12 px büyük harf · 600 · yumuşak aralık  (form etiketleri, rozetler)
+   4. Metin            13–15 px · 400–500 · 1.6 satır aralığı   (açıklamalar, notlar)
    Katmansız kurallar Tailwind yardımcılarını bilerek ezer: proje genelinde tek seferde uygulanır.
    ========================================================================== */
 
@@ -745,17 +704,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 /* ==========================================================================
    YAZI ÖLÇEĞİ — proje genelinde tek ölçek (her rol tek boyut, her ekranda aynı):
-     text-label    12px  etiket / rozet / küçük bilgi (heading-3 de bunu kullanır)
-     text-xs       12.75px  ikincil metin (heading-2)
+     text-label    13px  küçük bilgi (BÜYÜK HARF etiket / rozet 12px: büyük harf aynı boyutta zaten iri görünür)
+     text-xs       13.4px  ikincil metin (büyük harfli başlıkta 12.75px)
      text-sm       14.9px  gövde metni
      text-lg / xl  19 / 21px  ikincil değer / kart değeri
    Elle piksel boyutu (text-[10px] gibi) kullanılmaz: yeni küçük yazılar text-label ile yazılır.
    ========================================================================== */
-/* Tek okuma boyutu (eski "Rahat"): rem tabanlı yazı ve boşluklar 17px kökle ~%6 büyük, küçük etiketler 12px.
+/* Tek okuma boyutu (eski "Rahat"): rem tabanlı yazı ve boşluklar 17px kökle ~%6 büyük.
+   Küçük harfli yazının gövdesi büyük harfinkinden kısadır; aynı punto ikisine yetmez. Küçük bilgi satırları 13px,
+   büyük harf etiketler 12px: ikisi göze aynı irilikte gelir, etiketler genişleyip düzeni bozmaz.
    zoom kullanılmaz (konum ölçümlerini bozar); düzen aynı oranda genişler. */
 html { font-size: 106.25%; }
-:root { --fs-label: 12px; --fs-secondary: 13px; --fs-body: 15px; }
-.text-xs { line-height: 1.45; }
+:root { --fs-label: 13px; --fs-label-caps: 12px; --fs-body: 15px; }
+.text-xs { font-size: 0.79rem; line-height: 1.45; }
+.text-xs.uppercase, .heading-2 { font-size: 0.75rem; }
+.text-label.uppercase, .uppercase > .text-label, .heading-3 { font-size: var(--fs-label-caps); }
 /* Tek satırlık sıkı etiketler: harfler üst üste binmesin */
 .leading-none { line-height: 1.1; }
 
@@ -801,16 +764,15 @@ table {
    ========================================================================== */
 /* Simge butonları: üzerine gelince kenar belirginleşir, basınca hafif çöker */
 .btn-icon {
-  transition-property: color, background-color, border-color, box-shadow, scale;
+  transition-property: color, background-color, border-color, scale;
   transition-duration: 160ms;
 }
 @media (hover: hover) {
   .btn-icon:not(:disabled):hover {
-    border-color: rgb(63 63 70 / 0.9);
-    box-shadow: 0 0 0 3px rgb(255 255 255 / 0.03);
+    border-color: var(--color-zinc-600);
   }
 }
-.btn-icon:not(:disabled):active { scale: 0.94; }
+.btn-icon:not(:disabled):active { scale: 0.97; }
 
 /* Pencereler: daha yumuşak, derin gölge + ince iç çizgi; kenarlar koyu zeminde net ayrışır */
 .modal-layer > *,
@@ -829,7 +791,6 @@ table {
 
 /* Tıklanabilir analiz satırları/kartları klavyeyle de net seçilsin */
 .tab-pane button:focus-visible { outline-offset: 1px; }
-
 
 /* İşlem detayında işlemler arası geçiş: renk değişimleri (rozet, R tonu, kart zeminleri) ani değil yumuşak.
    :where ile özgüllük sıfır; kendi geçişi tanımlı öğeler (hover, kayan vurgu) etkilenmez. */

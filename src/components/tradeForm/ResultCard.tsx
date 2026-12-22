@@ -96,14 +96,14 @@ export const ResultCard = React.memo(function ResultCard({
       <div className="flex-1 flex flex-col justify-center gap-3">
         {/* Giriş: solda Kazanç / Kayıp anahtarı, ortada sayı; sağda gerekirse kaydedilecek değer ya da dolar etkisi.
             Renk (yeşil / kırmızı / mavi) yalnızca alanın çerçevesi ve sayıda; geçişler yumuşak */}
-        <div className={`relative flex items-center gap-2 h-12 pl-1.5 pr-3 rounded-xl border shadow-inner transition-ui duration-500 ease-out ${tone.box} ${tone.field}`}>
+        <div className={`relative flex items-center gap-2 h-12 pl-1.5 pr-3 rounded-xl border shadow-inner transition-ui ${tone.box} ${tone.field}`}>
           <div role="group" aria-label="Sonucun yönü" className="flex items-center gap-1 shrink-0 p-0.5 rounded-lg bg-zinc-900/80 border border-zinc-800">
             <button
               type="button"
               aria-pressed={!neg}
               aria-label="Kazanç (+)"
               onClick={() => setSign(false)}
-              className={`w-7 h-7 rounded-md text-sm font-bold leading-none transition-ui duration-300 ease-out cursor-pointer ${!neg ? "bg-zinc-800 text-emerald-300" : "text-zinc-500 hover:text-zinc-200"}`}
+              className={`w-8 h-8 rounded-md text-base font-bold leading-none transition-ui cursor-pointer ${!neg ? "bg-zinc-800 text-emerald-300" : "text-zinc-500 hover:text-zinc-200"}`}
             >
               +
             </button>
@@ -112,14 +112,14 @@ export const ResultCard = React.memo(function ResultCard({
               aria-pressed={neg}
               aria-label="Kayıp (−)"
               onClick={() => setSign(true)}
-              className={`w-7 h-7 rounded-md text-sm font-bold leading-none transition-ui duration-300 ease-out cursor-pointer ${neg ? "bg-zinc-800 text-rose-300" : "text-zinc-500 hover:text-zinc-200"}`}
+              className={`w-8 h-8 rounded-md text-base font-bold leading-none transition-ui cursor-pointer ${neg ? "bg-zinc-800 text-rose-300" : "text-zinc-500 hover:text-zinc-200"}`}
             >
               −
             </button>
           </div>
           {/* "−2" tek parça (işaret sayıyla aynı boyutta, aralıksız); "R" de aynı boyut ve taban çizgisinde, yalnızca soluk:
               üstü ve altı sayıyla tam aynı hizada durur */}
-          <div className={`flex-1 min-w-0 flex items-baseline justify-center leading-none cursor-text transition-ui duration-500 ease-out ${tone.text}`} onClick={() => inputRef.current?.focus()}>
+          <div className={`flex-1 min-w-0 flex items-baseline justify-center leading-none cursor-text transition-ui ${tone.text}`} onClick={() => inputRef.current?.focus()}>
             <span className="text-2xl font-bold leading-none tabular-nums select-none" aria-hidden>{text !== "" && Number(text) !== 0 ? (neg ? "−" : "+") : ""}</span>
             <input
               ref={inputRef}
@@ -139,9 +139,9 @@ export const ResultCard = React.memo(function ResultCard({
                 setText(String(Math.abs(r)));
               }}
               style={{ width: `${Math.max(1, text.length || 1) + 0.15}ch` }}
-              className="min-w-[1ch] max-w-full p-0 bg-transparent text-center text-2xl font-bold leading-none tabular-nums [color:inherit] focus:outline-none placeholder:text-zinc-600"
+              className="min-w-[1ch] max-w-full p-0 bg-transparent text-center text-2xl font-bold leading-none tabular-nums [color:inherit] focus:outline-none placeholder:text-zinc-500"
             />
-            <span className="ml-1 text-2xl font-bold leading-none opacity-60 select-none" aria-hidden>R</span>
+            <span className="ml-1 text-2xl font-bold leading-none opacity-80 select-none" aria-hidden>R</span>
           </div>
           {/* Sağ köşe: yuvarlanacaksa kaydedilecek değer (yer kaplamaz, satır eklemez) */}
           {rounded !== null && rounded !== Number(rrValue) ? (
@@ -160,8 +160,8 @@ export const ResultCard = React.memo(function ResultCard({
                 type="button"
                 aria-pressed={on}
                 onClick={() => setRrValue(v)}
-                className={`h-9 rounded-xl border text-xs font-bold tabular-nums transition-ui duration-300 ease-out cursor-pointer ${
-                  on ? `bg-zinc-800 border-zinc-500 ${cls}` : `bg-zinc-950/60 border-zinc-800 ${cls} opacity-75 hover:opacity-100 hover:border-zinc-600`
+                className={`h-9 rounded-xl border text-xs font-bold tabular-nums transition-ui cursor-pointer ${
+                  on ? `bg-zinc-800 border-zinc-500 ${cls}` : `bg-zinc-950/60 border-zinc-800 ${cls} hover:border-zinc-600 hover:bg-zinc-900`
                 }`}
               >
                 {v === 0 ? "BE" : `${v > 0 ? "+" : "−"}${Math.abs(v)}R`}

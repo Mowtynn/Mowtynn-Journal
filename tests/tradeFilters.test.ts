@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyGlobalFilters, getMinTimestamp, GlobalTradeFilters } from '../src/lib/tradeFilters';
+import { applyGlobalFilters, describeFilters, EMPTY_EXTRA_FILTERS, getMinTimestamp, GlobalTradeFilters } from '../src/lib/tradeFilters';
 import { NOW, DAY, trade } from './fixtures';
 
 const none: GlobalTradeFilters = {
@@ -87,4 +87,21 @@ test('durumu ya da yönü bozuk kayıt analizlere girmez (net R ile WR / Long-Sh
   const badStatus = trade({ status: 'OPEN' as any, rr: 5, accountCategory: 'CHALLENGE', createdAt: NOW - DAY });
   const badType = trade({ type: 'X' as any, status: 'WIN', rr: 2, accountCategory: 'CHALLENGE', createdAt: NOW - DAY });
   assert.deepEqual(ids(applyGlobalFilters([...all, badStatus, badType], none, NOW)), ids([p1, p2, fu]));
+});
+
+test('describeFilters: açık filtreler kısa metne döner, filtre yoksa boş', () => {
+  assert.deepEqual(describeFilters(none), []);
+  assert.deepEqual(
+    describeFilters(
+      f({
+        globalDateLimit: '3m',
+        globalSelectedAssets: ['EURUSD', 'XAUUSD'],
+        globalSelectedTypes: ['SHORT'],
+        globalSelectedStatuses: ['WIN', 'BREAKEVEN'],
+        globalSelectedSessions: ['London'],
+        globalExtra: { ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true, dims: { weekday: ['Salı'], entryHour1h: ['05:00–06:00'], tradeOfDay: ['1. İşlem'] } },
+      }),
+    ),
+    ['Son 3 ay', 'Salı', 'EURUSD / XAUUSD', 'Short', 'Win / BE', 'London', '05:00–06:00 NY', 'Günün 1. işlemi', 'Tamamlanmamış hızlı kayıtlar'],
+  );
 });

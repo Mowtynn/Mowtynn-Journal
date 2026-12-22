@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { normalizeTrade } from '../src/lib/tradeModel';
 import { calculateComprehensiveStats, breakevenWinRateOf } from '../src/lib/stats';
 import { computeDeepMetrics } from '../src/lib/deepMetrics';
-import { computeEdge, analyzeAsia, computeCoverage, setGlobalTradeOrder } from '../src/lib/asiaAnalytics';
+import { computeEdge, hourPairTable, computeCoverage, setGlobalTradeOrder } from '../src/lib/asiaAnalytics';
 import { computeEdgeSummary, validateOutOfSample, edgeReportRows } from '../src/lib/edgeSummary';
 import { buildSetupScorecard, SETUP_DIMENSIONS, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
 import { simulateRule, ruleOptions } from '../src/lib/ruleSimulator';
@@ -128,7 +128,7 @@ for (const weird of [false, true]) {
       assert.equal(wk.days.reduce((a, d: any) => a + (d.n ?? d.count ?? 0), 0), wk.totals.n, 'hafta günleri toplamı');
       assertFinite(computeEdgeDrift(trades), 'drift');
       assertFinite(computeCoverage(trades), 'coverage');
-      assertFinite(analyzeAsia(trades, { pair: 'ALL', minSample: 5 }), 'asia', /profitFactor|pf/i);
+      assertFinite(hourPairTable(trades), 'asia', /profitFactor|pf/i);
       assertFinite(computeWeekReview(trades, weekStartOf(nyDateKey(NOW))), 'week');
       if (trades.length) assertFinite(computeTradeInsight(trades[0], trades), 'insight');
     });

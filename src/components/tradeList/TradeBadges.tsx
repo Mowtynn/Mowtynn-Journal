@@ -23,7 +23,7 @@ export function RBadge({ rr }: { rr: unknown }) {
  */
 export function TrendBadge({ trend }: { trend?: string }) {
   const t = (trend || "").trim();
-  if (!t) return <span className="text-zinc-600">—</span>;
+  if (!t) return <span className="text-zinc-500">—</span>;
   const reversal = /^rev/i.test(t);
   return (
     <span lang="en" className={`${PILL} gap-1 px-2 whitespace-nowrap tracking-wide text-blue-300 bg-blue-500/10 border-blue-500/25 group-hover:border-blue-500/50`}>
@@ -35,12 +35,12 @@ export function TrendBadge({ trend }: { trend?: string }) {
 
 /** Giriş: saat (Türkiye) · session — düz metin, aralarında ince nokta; girilmemiş parçalar atlanır */
 export function EntryCell({ entryClock, session }: { entryClock?: string; session?: string }) {
-  if (!entryClock && !session) return <span className="text-zinc-600">—</span>;
+  if (!entryClock && !session) return <span className="text-zinc-500">—</span>;
   return (
     <span lang="en" className="inline-flex items-baseline justify-center gap-2 max-w-full min-w-0 font-sans text-xs">
       {entryClock && <span className="text-zinc-100 font-bold tabular-nums">{entryClock}</span>}
       {entryClock && session && <span aria-hidden className="text-zinc-700">·</span>}
-      {session && <span className="text-zinc-400 font-semibold truncate">{session}</span>}
+      {session && <span className="text-zinc-400 font-medium truncate">{session}</span>}
     </span>
   );
 }

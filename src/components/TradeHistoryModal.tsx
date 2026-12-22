@@ -1,15 +1,15 @@
 import { RBadge, TrendBadge, EntryCell } from "./tradeList/TradeBadges";
-import { MODAL_BACKDROP, MODAL_PANEL, POPOVER } from '../lib/motion';
+import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
 import { formatR } from '../lib/format';
-import { getTradeAccountKind, getTradeAccountName, ACCOUNT_KIND_BADGE } from '../constants/constants';
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { Calendar as CalendarIcon, Download, X, FileSpreadsheet, FileText } from "lucide-react";
+import { Calendar as CalendarIcon, X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
 import { PrintReportModal } from "./PrintReportModal";
 import { TradeMobileCard } from "./tradeList/TradeMobileCard";
+import { ExportMenu } from "./common/ExportMenu";
 import { peekRowProps, peekHide } from "./tradeList/ChartPeek";
 import TradeDetailModal from "./TradeDetailModal";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
@@ -29,16 +29,16 @@ interface TradeHistoryModalProps {
 }
 
 const PAGE = 100;
+const rTone = (r: number) => (r > 1e-9 ? 'text-emerald-400' : r < -1e-9 ? 'text-rose-400' : 'text-zinc-300');
 
-/** İşlem geçmişi sütunları (masaüstü): başlık, <col> genişlikleri ve hücreler aynı tanımdan */
+/** İşlem geçmişi sütunları (masaüstü): başlık, <col> genişlikleri ve hücreler aynı tanımdan. Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılır */
 const HISTORY_COLS = [
-  { label: 'Tarih', width: '14%' },
-  { label: 'Parite', width: '14%' },
-  { label: 'Yön', width: '11%' },
-  { label: 'R', width: '11%' },
-  { label: 'İşlem Tipi', width: '18%' },
-  { label: 'Giriş', width: '17%' },
-  { label: 'Hesap', width: '15%' },
+  { label: 'Tarih', width: '18%' },
+  { label: 'Parite', width: '15%' },
+  { label: 'Yön', width: '13%' },
+  { label: 'R', width: '13%' },
+  { label: 'İşlem Tipi', width: '20%' },
+  { label: 'Giriş', width: '21%' },
 ] as const;
 const HCELL = 'sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 align-middle overflow-hidden';
 const historyDateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -58,24 +58,6 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
   // Uzun dönemlerde liste parça parça açılır (ilk 100); tüm işlemler "daha göster" ile görülebilir
   const [visibleCount, setVisibleCount] = useState(PAGE);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  const [isExportOpen, setIsExportOpen] = useState(false);
-  const [exportFormatTab, setExportFormatTab] = useState<'excel' | 'csv' | 'pdf'>('excel');
-  const exportRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handleClickOutside = (event: PointerEvent) => {
-      if (exportRef.current && !exportRef.current.contains(event.target as Node)) {
-        setIsExportOpen(false);
-      }
-    };
-    if (isExportOpen) {
-      document.addEventListener('pointerdown', handleClickOutside);
-    }
-    return () => {
-      document.removeEventListener('pointerdown', handleClickOutside);
-    };
-  }, [isExportOpen]);
-
   // Preserve displayed state so that content remains intact during exit animation when props are cleared
   const [displayedTrades, setDisplayedTrades] = useState<Trade[]>(trades);
   const [displayedTitle, setDisplayedTitle] = useState<string>(title);
@@ -149,6 +131,25 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
     }, {} as Record<string, { rr: number }>);
   }, [sortedTrades]);
 
+  const exportList = (kind: 'excel' | 'csv') => {
+    const name = `Islem_Gecmisi_${(activeTitle || 'Rapor').replace(/\s+/g, '_')}_${localDateKey()}`;
+    const opts = { title: `${activeTitle} İşlem Geçmişi`, definitionTitles: definitionTitles as unknown as Record<string, string> };
+    if (kind === 'excel') {
+      void toast.promise(exportTradesToExcel(sortedTrades, name, opts), {
+        loading: 'Excel hazırlanıyor…',
+        success: `Excel tablosu (.xlsx) indirildi (${sortedTrades.length} işlem).`,
+        error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+      });
+      return;
+    }
+    try {
+      exportTradesToCSV(sortedTrades, name, opts);
+      toast.success(`CSV dosyası (.csv) indirildi (${sortedTrades.length} işlem).`);
+    } catch (e: any) {
+      toast.error(e?.message || 'CSV dosyası oluşturulamadı.');
+    }
+  };
+
   return createPortal(
     <>
       <AnimatePresence
@@ -169,11 +170,12 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
             <motion.div
               key="trade-history-modal-content"
               {...MODAL_PANEL}
-              className="w-full max-w-4xl h-[calc(100dvh-1rem)] sm:h-[620px] max-h-[calc(100dvh-1rem)] sm:max-h-[85vh] min-h-0 sm:min-h-[420px] flex flex-col bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl relative overflow-hidden"
+              aria-label={`İşlem Geçmişi${activeTitle ? ` · ${activeTitle}` : ''}`}
+              className="w-full max-w-4xl max-h-[calc(100dvh-var(--nav-h)-1rem)] sm:max-h-[calc(100dvh-var(--nav-h)-2rem)] flex flex-col bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl relative overflow-hidden"
               onClick={e => e.stopPropagation()}
             >
               {/* Header — diğer pencerelerle aynı: simge kutusu + başlık, sağda eylemler */}
-              <div className="modal-header gap-2 px-3 sm:px-5 relative z-30 shrink-0">
+              <div className="modal-header gap-2 px-4 sm:px-5 relative z-30 shrink-0">
                 <h2 className="heading-1 flex items-center gap-3 min-w-0">
                   <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
                     {activeIcon || <CalendarIcon size={16} />}
@@ -182,218 +184,39 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   <span className="min-w-0 flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5 leading-tight">
                     <span className="truncate">İşlem Geçmişi</span>
                     {activeTitle && (
-                      <span className="text-zinc-500 font-semibold truncate text-label sm:text-[length:inherit] mt-0.5 sm:mt-0">
+                      <span className="text-zinc-400 font-semibold truncate text-label sm:text-[length:inherit] mt-0.5 sm:mt-0">
                         <span className="hidden sm:inline">· </span>
                         {activeTitle}
                       </span>
                     )}
                   </span>
                 </h2>
-                <div className="flex items-center gap-2 relative" ref={exportRef}>
-                  <button aria-label="İndir"
-                    type="button"
-                    aria-expanded={isExportOpen}
-                    onClick={() => setIsExportOpen(!isExportOpen)}
-                    className={`btn-icon w-8 h-8 sm:w-9 sm:h-9 ${
-                      isExportOpen
-                        ? '!text-blue-300 !bg-blue-500/20 !border-blue-500/40'
-                        : '!text-blue-400 !bg-blue-500/10 !border-blue-500/25'
-                    }`}
-                  >
-                    <Download size={16} />
-                  </button>
-
-                  <AnimatePresence>
-                    {isExportOpen && (
-                      <motion.div
-                        key="modal-export-dropdown"
-                        {...POPOVER}
-                        className="origin-top-right absolute right-0 top-[calc(100%+8px)] w-[290px] max-w-[calc(100vw-2rem)] bg-zinc-900 border border-zinc-700/80 rounded-2xl shadow-2xl z-[60] p-2 overflow-hidden"
-                      >
-                        {/* Format Tabs */}
-                        <div className="flex items-center gap-1 p-1 bg-zinc-950 rounded-xl border border-zinc-800/80 mb-2">
-                          <button
-                            type="button"
-                            onClick={() => setExportFormatTab('excel')}
-                            className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                              exportFormatTab === 'excel'
-                                ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-xs'
-                                : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                            }`}
-                          >
-                            <FileSpreadsheet size={12} className={exportFormatTab === 'excel' ? 'text-emerald-400' : 'text-zinc-500'} />
-                            <span>EXCEL</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setExportFormatTab('csv')}
-                            className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                              exportFormatTab === 'csv'
-                                ? 'bg-blue-500/20 text-blue-300 border-blue-500/40 shadow-xs'
-                                : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                            }`}
-                          >
-                            <FileText size={12} className={exportFormatTab === 'csv' ? 'text-blue-400' : 'text-zinc-500'} />
-                            <span>CSV</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setExportFormatTab('pdf')}
-                            className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                              exportFormatTab === 'pdf'
-                                ? 'bg-blue-500/20 text-blue-300 border-blue-500/40 shadow-xs'
-                                : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                            }`}
-                          >
-                            <Download size={12} className={exportFormatTab === 'pdf' ? 'text-blue-400' : 'text-zinc-500'} />
-                            <span>PDF</span>
-                          </button>
-                        </div>
-
-                        {exportFormatTab === 'excel' && (
-                          <div className="space-y-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                try {
-                                  const dateStr = localDateKey();
-                                  void toast.promise(exportTradesToExcel(sortedTrades, `Islem_Gecmisi_${(activeTitle || 'Rapor').replace(/\s+/g, '_')}_${dateStr}`, {
-                                    title: `${activeTitle} İşlem Geçmişi`,
-                                    definitionTitles: definitionTitles as unknown as Record<string, string>
-                                  }), {
-                                    loading: 'Excel hazırlanıyor…',
-                                    success: `Excel tablosu (.xlsx) indirildi (${sortedTrades.length} işlem).`,
-                                    error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
-                                  });
-                                  setIsExportOpen(false);
-                                } catch (e: any) {
-                                  toast.error(e?.message || 'Hata oluştu.');
-                                }
-                              }}
-                              className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-emerald-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                            >
-                              <div className="flex items-center gap-2">
-                                <FileSpreadsheet size={13} className="text-emerald-400" />
-                                <span>Bu Listedeki İşlemleri İndir</span>
-                              </div>
-                              <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                {sortedTrades.length} İşlem
-                              </span>
-                            </button>
-                          </div>
-                        )}
-
-                        {exportFormatTab === 'csv' && (
-                          <div className="space-y-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                try {
-                                  const dateStr = localDateKey();
-                                  exportTradesToCSV(sortedTrades, `Islem_Gecmisi_${(activeTitle || 'Rapor').replace(/\s+/g, '_')}_${dateStr}`, {
-                                    title: `${activeTitle} İşlem Geçmişi`,
-                                    definitionTitles: definitionTitles as unknown as Record<string, string>
-                                  });
-                                  toast.success(`CSV dosyası (.csv) indirildi (${sortedTrades.length} işlem).`);
-                                  setIsExportOpen(false);
-                                } catch (e: any) {
-                                  toast.error(e?.message || 'Hata oluştu.');
-                                }
-                              }}
-                              className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                            >
-                              <div className="flex items-center gap-2">
-                                <FileText size={13} className="text-blue-400" />
-                                <span>Bu Listedeki İşlemleri İndir</span>
-                              </div>
-                              <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                {sortedTrades.length} İşlem
-                              </span>
-                            </button>
-                          </div>
-                        )}
-
-                        {exportFormatTab === 'pdf' && (
-                          <div className="space-y-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setIsPrintModalOpen(true);
-                                setIsExportOpen(false);
-                              }}
-                              className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                            >
-                              <div className="flex items-center gap-2">
-                                <Download size={13} className="text-blue-400" />
-                                <span>PDF Rapor Önizleme & Yazdır</span>
-                              </div>
-                              <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                {sortedTrades.length} İşlem
-                              </span>
-                            </button>
-                          </div>
-                        )}
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-
-                  <button aria-label="Kapat"
-                    type="button"
-                    onClick={onClose}
-                    className="btn-icon w-8 h-8 sm:w-9 sm:h-9"
-                  >
+                <div className="flex items-center gap-2 shrink-0">
+                  <ExportMenu label="Bu listeyi indir" summary={`${totalCount} işlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
+                  <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon">
                     <X size={16} />
                   </button>
                 </div>
               </div>
 
-              {/* Sub-Header Stats Bar */}
-              <div className="flex flex-nowrap sm:flex-wrap items-center justify-between gap-1.5 px-3 py-2 sm:px-4 bg-zinc-950/60 border-b border-zinc-800/80 shrink-0 select-none w-full relative z-0 overflow-x-auto no-scrollbar">
-                <div className="flex flex-nowrap sm:flex-wrap items-center gap-1.5 shrink-0">
-                  <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800/80 rounded-lg px-2 py-1 shrink-0">
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">Toplam:</span>
-                    <span className="text-label font-black text-zinc-100 font-sans leading-none">{totalCount}</span>
-                    <span className="text-label text-zinc-700 font-bold mx-0.5 leading-none">|</span>
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">Net:</span>
-                    <span className={`text-label font-black font-sans leading-none ${netRShown > 0 ? "text-emerald-400" : netRShown < 0 ? "text-rose-400" : "text-zinc-300"}`}>{formatR(netRShown)}</span>
-                  </div>
-                  <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800/80 rounded-lg px-2 py-1 shrink-0">
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">Long:</span>
-                    <span className="text-label font-black text-emerald-400 font-sans leading-none">{longTrades.length}</span>
-                    <span className="text-label text-zinc-700 font-bold mx-0.5 leading-none">|</span>
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">WR:</span>
-                    <span className="text-label font-black text-zinc-100 font-sans leading-none">{longTrades.length ? `%${longWinRate.toFixed(1)}` : "—"}</span>
-                  </div>
-                  <div className="flex items-center gap-1 bg-zinc-900 border border-zinc-800/80 rounded-lg px-2 py-1 shrink-0">
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">Short:</span>
-                    <span className="text-label font-black text-rose-400 font-sans leading-none">{shortTrades.length}</span>
-                    <span className="text-label text-zinc-700 font-bold mx-0.5 leading-none">|</span>
-                    <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">WR:</span>
-                    <span className="text-label font-black text-zinc-100 font-sans leading-none">{shortTrades.length ? `%${shortWinRate.toFixed(1)}` : "—"}</span>
-                  </div>
-                </div>
-                <div className="flex flex-nowrap sm:flex-wrap items-center justify-end gap-1.5 ml-auto shrink-0">
-                  {Object.entries(sessionBreakdown).map(([session, vals]) => {
-                    const val = vals.rr;
-                    if (Math.abs(val) < 1e-9) return null;
-
-                    const valueColor = val > 1e-9 ? "text-emerald-400" : val < -1e-9 ? "text-rose-400" : "text-zinc-300";
-
-                    return (
-                      <div key={session} className="flex items-center justify-center gap-1 shrink-0 px-2 py-1 rounded-lg border border-zinc-800/80 bg-zinc-900 leading-none">
-                        <span className="text-label font-bold text-zinc-400 uppercase tracking-widest font-sans leading-none">{session}:</span>
-                        <span className={`text-label font-black font-sans leading-none ${valueColor}`}>
-                          {formatR(val)}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
+              {/* Özet: tek satır düz metin (telefonda sarar); solda yönler, sağda session başına net R */}
+              <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-4 sm:px-5 py-2.5 border-b border-zinc-800/80 shrink-0 text-label text-zinc-400 tabular-nums">
+                <p className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                  <span><b className="text-zinc-100">{totalCount}</b> işlem</span>
+                  <span>Net <b className={rTone(netRShown)}>{formatR(netRShown)}</b></span>
+                  {longTrades.length > 0 && <span><b className="text-emerald-400">Long</b> {longTrades.length} · %{longWinRate.toFixed(0)}</span>}
+                  {shortTrades.length > 0 && <span><b className="text-rose-400">Short</b> {shortTrades.length} · %{shortWinRate.toFixed(0)}</span>}
+                </p>
+                <p className="flex flex-wrap items-baseline gap-x-4 gap-y-0.5">
+                  {Object.entries(sessionBreakdown).map(([session, { rr }]) => (
+                    <span key={session} lang="en">{session} <b className={rTone(rr)}>{formatR(Math.abs(rr) < 1e-9 ? 0 : rr)}</b></span>
+                  ))}
+                </p>
               </div>
 
               {/* Trades Table */}
-              <div className="overflow-x-auto overflow-y-auto flex-1 min-h-0 px-2 sm:px-4 pb-2 sm:pb-4 pt-3 bg-zinc-950/60">
-                <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[760px] block sm:table">
+              <div className="overflow-x-auto overflow-y-auto custom-scrollbar flex-1 min-h-0 px-3 sm:px-4 pb-3 sm:pb-4 pt-2 bg-zinc-950/60">
+                <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[600px] block sm:table">
                   {/* Sütun genişlikleri tek yerden: başlık ve satırlar birebir aynı hizada */}
                   <colgroup className="hidden sm:table-column-group">
                     {HISTORY_COLS.map((c) => (
@@ -401,7 +224,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                     ))}
                   </colgroup>
                   <thead className="sticky top-0 z-20 hidden sm:table-header-group">
-                    <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
+                    <tr className="text-label text-zinc-400 uppercase tracking-wide border-b border-zinc-800/80">
                       {HISTORY_COLS.map((c) => (
                         <th key={c.label} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
                       ))}
@@ -420,12 +243,12 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                           <tr onClick={() => setSelectedTrade(t)} {...peekRowProps(t)} className="group cursor-pointer select-none hidden sm:table-row align-middle">
                             <td className={`${HCELL} rounded-l-xl border-l`}>
                               <div>
-                                <span className="text-label text-zinc-400 font-medium tabular-nums group-hover:text-zinc-200">{historyDate(t.createdAt)}</span>
+                                <span className="text-label text-zinc-300 font-medium tabular-nums">{historyDate(t.createdAt)}</span>
                               </div>
                             </td>
                             <td className={HCELL}>
                               <div>
-                                <span className="text-zinc-100 font-bold text-label uppercase tracking-wide">{t.asset}</span>
+                                <span className="text-zinc-100 font-bold text-xs">{t.asset}</span>
                               </div>
                             </td>
                             <td className={HCELL}>
@@ -447,16 +270,9 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                                 <TrendBadge trend={t.trend} />
                               </div>
                             </td>
-                            <td className={HCELL}>
-                              <div>
-                                <EntryCell entryClock={t.entryClock} session={t.session} />
-                              </div>
-                            </td>
                             <td className={`${HCELL} rounded-r-xl border-r`}>
                               <div>
-                                <span className={`inline-block min-w-[54px] max-w-full h-[20px] leading-[18px] px-2.5 text-center text-label font-bold border rounded-full uppercase tracking-wider transition-colors whitespace-nowrap truncate ${ACCOUNT_KIND_BADGE[getTradeAccountKind(t)]}`}>
-                                  {getTradeAccountName(t)}
-                                </span>
+                                <EntryCell entryClock={t.entryClock} session={t.session} />
                               </div>
                             </td>
                           </tr>
@@ -469,7 +285,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                           <button
                             type="button"
                             onClick={() => setVisibleCount((c) => c + PAGE)}
-                            className="px-4 h-9 rounded-xl text-xs font-semibold text-zinc-300 bg-zinc-900 border border-zinc-800 hover:border-zinc-600 hover:text-white transition-colors"
+                            className="btn-secondary"
                           >
                             {Math.min(PAGE, sortedTrades.length - visibleCount)} işlem daha göster ({visibleCount} / {sortedTrades.length})
                           </button>
@@ -479,7 +295,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                     {sortedTrades.length === 0 && (
                       <tr>
                         <td colSpan={HISTORY_COLS.length} className="py-8 text-center text-zinc-500 font-medium">
-                          Bu periyot için herhangi bir işlem bulunamadı.
+                          Bu dönemde işlem yok.
                         </td>
                       </tr>
                     )}

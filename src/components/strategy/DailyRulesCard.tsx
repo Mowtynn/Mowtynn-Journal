@@ -24,7 +24,7 @@ const ORDER: Record<DailyRuleVerdict, number> = { HELPS: 0, LIKELY_HELPS: 1, LIK
 function Cell({ label, value, sub, cls = 'text-zinc-100' }: { label: string; value: string; sub?: string; cls?: string }) {
   return (
     <div className="min-w-0">
-      <span className="text-label uppercase tracking-wide text-zinc-500 block font-bold truncate">{label}</span>
+      <span className="text-label text-zinc-500 block truncate">{label}</span>
       <span className={`text-xs font-bold tabular-nums ${cls}`}>{value}</span>
       {sub && <span className="text-label text-zinc-500 block tabular-nums truncate">{sub}</span>}
     </div>
@@ -46,16 +46,15 @@ export const DailyRulesCard = React.memo(function DailyRulesCard({ trades }: { t
         <h3 className="text-sm font-bold text-zinc-100 font-sans flex items-center gap-2">
           <CalendarCheck size={16} className="text-blue-400" /> Hazır Günlük Kurallar
         </h3>
-        <p className="text-label text-zinc-500 mt-0.5 max-w-2xl">
-          Gün içi disiplin kuralları geçmişte uygulansaydı ne olurdu? Kural yalnızca vazgeçtirdiği işlemleri değiştirir: onlar
-          kaybettiriyorsa kural kazandırır. Gün = New York takvim günü; Prop ve Hesapsız işlemler ayrı sayılır.
+        <p className="text-label text-zinc-500 mt-0.5">
+          Gün içi kurallar geçmişte uygulansaydı ne olurdu? Alınmayan işlemler kaybettiriyorsa kural kazandırır. Gün: New York günü.
         </p>
       </div>
 
       {active.length === 0 ? (
         <p className="text-label text-zinc-500 py-2">Bu işlemlerde hiçbir günlük kural sonucu değiştirmezdi (her gün tek işlem alınmış).</p>
       ) : (
-        <div className="space-y-2">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-2.5">
           {active.map((r) => {
             const v = VERDICT[r.verdict];
             const half = HALF[r.halves];
@@ -72,9 +71,9 @@ export const DailyRulesCard = React.memo(function DailyRulesCard({ trades }: { t
                   </div>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <Cell label="Vazgeçilen" value={`${r.skipped.n} İşlem`} sub={`${r.taken.n} işlem alınır`} />
+                  <Cell label="Alınmayan" value={`${r.skipped.n} İşlem`} sub={`${r.taken.n} işlem alınır`} />
                   <Cell
-                    label="Vazgeçilenler"
+                    label="Alınmayanların ort."
                     value={`${formatR(r.skipped.expectancy)}/işlem`}
                     sub={r.skipped.n > 1 ? `%95: ${rnum(r.skipped.expLo)} – ${rnum(r.skipped.expHi)}` : undefined}
                     cls={tone(r.skipped.expectancy)}
@@ -97,8 +96,7 @@ export const DailyRulesCard = React.memo(function DailyRulesCard({ trades }: { t
         <p className="text-label text-zinc-500">Etkisiz (hiçbir işlemi değiştirmezdi): {idle.map((r) => r.title).join(' · ')}</p>
       )}
       <p className="text-label text-zinc-500">
-        Max drawdown: kural uygulansaydı en büyük düşüşün ne kadar değişeceği. "Kazandırır" için vazgeçilen işlemlerin güven aralığı tamamen sıfırın
-        altında olmalı; az işlemde sonuç "Kazandırabilir / Kaçırtabilir" kalır. Kural yapmadan önce yeni işlemlerle doğrula.
+        "Kazandırır" için alınmayan işlemlerin güven aralığı tamamen sıfırın altında olmalı; az işlemde sonuç "Kazandırabilir / Kaçırtabilir" kalır.
       </p>
     </div>
   );

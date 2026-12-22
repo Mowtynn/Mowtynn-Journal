@@ -7,7 +7,7 @@ import { asksEntryClock } from "../../lib/tradeModel";
  *
  * Kurulum girdileri dikey bir ray üzerinde adım adım dizilir:
  *   1. İşlem Tipi  →  2. Giriş saati · Session
- * Adım tamamlanınca düğümü mavi bir onay işaretine döner ve ray bir sonraki adıma doğru ışır: formda neyin eksik kaldığı,
+ * Adım tamamlanınca düğümü mavi bir onay işaretine döner ve ray maviye boyanır: formda neyin eksik kaldığı,
  * detayda kurulumun nasıl geliştiği tek bakışta okunur.
  */
 
@@ -18,6 +18,7 @@ export function FlowStep({
   last = false,
   dense = false,
   error = false,
+  grow = false,
   children,
 }: {
   n: number;
@@ -27,17 +28,19 @@ export function FlowStep({
   last?: boolean;
   /** Detay görünümü: adımlar arası boşluk daha dar */
   dense?: boolean;
+  /** Kart içeriğinden uzunsa adım (ve rayı) uzar */
+  grow?: boolean;
   children: ReactNode;
 }) {
   return (
-    <div className="grid grid-cols-[22px_minmax(0,1fr)] gap-x-3">
+    <div className={`grid grid-cols-[22px_minmax(0,1fr)] gap-x-3 ${grow ? "flex-1" : ""}`}>
       <div className="flex flex-col items-center" aria-hidden>
         <span
-          className={`-mt-[3px] w-[22px] h-[22px] shrink-0 rounded-full border flex items-center justify-center text-label font-bold tabular-nums leading-none transition-ui duration-300 ${
+          className={`-mt-[3px] w-[22px] h-[22px] shrink-0 rounded-full border flex items-center justify-center text-label font-bold tabular-nums leading-none transition-ui ${
             done
-              ? "bg-blue-500/20 border-blue-500/60 text-blue-200 shadow-[0_0_12px_rgba(59,130,246,0.28)]"
+              ? "bg-blue-500/20 border-blue-500/60 text-blue-200"
               : error
-                ? "bg-rose-500/10 border-rose-500/60 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.22)]"
+                ? "bg-rose-500/10 border-rose-500/60 text-rose-300"
                 : "bg-zinc-950 border-zinc-700 text-zinc-500"
           }`}
         >
@@ -45,8 +48,8 @@ export function FlowStep({
         </span>
         {!last && (
           <span
-            className={`w-px flex-1 mt-1 rounded-full transition-colors duration-300 ${
-              done ? "bg-gradient-to-b from-blue-500/60 to-zinc-800/80" : "bg-zinc-800/80"
+            className={`w-px flex-1 mt-1 rounded-full transition-colors ${
+              done ? "bg-blue-500/50" : "bg-zinc-800/80"
             }`}
           />
         )}
@@ -66,7 +69,7 @@ export function FlowProgress({ steps }: { steps: boolean[] }) {
         {steps.map((s, i) => (
           <span
             key={i}
-            className={`h-1 w-4 rounded-full transition-colors duration-300 ${s ? (all ? "bg-emerald-400/80" : "bg-blue-400/80") : "bg-zinc-800"}`}
+            className={`h-1 w-4 rounded-full transition-colors ${s ? (all ? "bg-emerald-400/80" : "bg-blue-400/80") : "bg-zinc-800"}`}
           />
         ))}
       </span>

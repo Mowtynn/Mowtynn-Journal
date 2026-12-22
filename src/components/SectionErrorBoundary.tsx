@@ -47,21 +47,12 @@ export class SectionErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
       return (
-        <div className="w-full h-full min-h-[200px] flex flex-col items-center justify-center p-5 bg-zinc-800 border border-red-500/20 rounded-2xl">
-          <div className="bg-red-500/10 p-4 rounded-full mb-4">
-            <AlertTriangle className="text-red-400 w-8 h-8" />
-          </div>
-          <h2 className="text-zinc-200 font-bold mb-2">Veri Yüklenemedi</h2>
-          <p className="text-zinc-400 text-sm text-center max-w-md">
-            {this.props.sectionName 
-              ? `${this.props.sectionName} yüklenirken bir hata oluştu.`
-              : 'Bu alan yüklenirken beklenmeyen bir hata oluştu.'} 
-          </p>
-          <button
-            className="mt-6 px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-sm transition-colors duration-200"
-            onClick={() => this.setState({ hasError: false, error: null })}
-          >
-            Tekrar Dene
+        <div role="alert" className="w-full min-h-[200px] flex flex-col items-center justify-center gap-2 p-6 text-center bg-zinc-900/60 border border-rose-500/25 rounded-2xl">
+          <AlertTriangle className="text-rose-400" size={24} aria-hidden />
+          <h2 className="text-sm font-bold text-zinc-100">{this.props.sectionName ? `${this.props.sectionName} açılamadı` : 'Bu bölüm açılamadı'}</h2>
+          <p className="text-xs text-zinc-400 max-w-sm">Kayıtların duruyor. Tekrar dene; sürerse sayfayı yenile.</p>
+          <button type="button" className="btn-secondary mt-2" onClick={() => this.setState({ hasError: false, error: null })}>
+            Tekrar dene
           </button>
         </div>
       );

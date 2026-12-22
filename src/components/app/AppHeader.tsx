@@ -6,6 +6,7 @@ import type { AccountCategory } from '../../types';
 import { POPOVER } from '../../lib/motion';
 import { AccountSwitcher } from '../AccountSwitcher';
 import { PWAInstallButton } from '../PWAInstallButton';
+import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 
 /** Açık menü dışına tıklanınca / dokunulunca kapatır */
 function useOutsideClose(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void) {
@@ -29,8 +30,8 @@ const MENU_ITEM =
   'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left font-medium text-xs cursor-pointer';
 const KBD = 'inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-[4px] border border-zinc-700 bg-zinc-950 text-label font-bold font-sans text-zinc-300 leading-none';
 const iconButton = (open: boolean) =>
-  `relative w-7 h-7 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs ${
-    open ? 'bg-zinc-800 border-zinc-600 ring-1 ring-blue-500/30 text-blue-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300'
+  `relative w-8 h-8 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs ${
+    open ? 'bg-zinc-800 border-zinc-600 text-blue-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300'
   }`;
 
 export interface AppHeaderProps {
@@ -96,6 +97,7 @@ export const AppHeader = React.memo(function AppHeader({
   const profileRef = useRef<HTMLDivElement>(null);
   const closeProfile = React.useCallback(() => setProfileOpen(false), []);
   useOutsideClose(profileOpen, profileRef, closeProfile);
+  useEscapeLayer(profileOpen, closeProfile);
 
   const [editingName, setEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
@@ -110,11 +112,11 @@ export const AppHeader = React.memo(function AppHeader({
 
   return (
     <header ref={headerRef} className="border-b border-border-subtle bg-bg-base sticky top-0 z-40">
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 sm:py-2 flex flex-row items-center justify-between gap-2 relative">
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex flex-row items-center justify-between gap-2 relative">
         <div className="flex items-center gap-3 z-10">
           {/* Marka: ana panele döner / sayfanın başına kayar */}
-          <div className="flex items-center gap-2 cursor-pointer group select-none transition-transform duration-150 ease-out active:scale-[0.98]" onClick={onHome}>
-            <div className="h-7 w-7 shrink-0 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/15 group-hover:scale-105">
+          <div className="flex items-center gap-2 cursor-pointer group select-none" onClick={onHome}>
+            <div className="h-7 w-7 shrink-0 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/20">
               TJ
             </div>
             <div className="flex items-baseline gap-2">
@@ -141,7 +143,7 @@ export const AppHeader = React.memo(function AppHeader({
               onClick={() => onSettingsOpenChange(!settingsOpen)}
               className={iconButton(settingsOpen)}
             >
-              <Settings size={13} className={`transition-transform duration-200 ${settingsOpen ? 'rotate-45 text-blue-400' : ''}`} />
+              <Settings size={15} className={`transition-transform duration-200 ${settingsOpen ? 'rotate-45 text-blue-400' : ''}`} />
               {activeFilterCount > 0 && (
                 <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full text-label font-sans font-black bg-blue-500 text-black shadow-xs flex items-center justify-center leading-none">
                   {activeFilterCount}
@@ -193,8 +195,9 @@ export const AppHeader = React.memo(function AppHeader({
                     <span><kbd className={KBD}>1</kbd>–<kbd className={KBD}>4</kbd> sekme</span>
                   </p>
 
-                  <div className="pt-1 border-t border-zinc-800/80">
-                    <PWAInstallButton variant="full" className="w-full justify-center h-7.5" />
+                  {/* Kurulum düğmesi yalnızca kurulabilir tarayıcıda çizilir; boşken ayraç da görünmez */}
+                  <div className="pt-2 mt-0.5 border-t border-zinc-800/80 empty:hidden">
+                    <PWAInstallButton variant="full" className="w-full justify-center h-9" />
                   </div>
                 </motion.div>
               )}
@@ -219,7 +222,7 @@ export const AppHeader = React.memo(function AppHeader({
                   </div>
                 )
               ) : (
-                <UserIcon size={13} className="text-zinc-400" />
+                <UserIcon size={15} className="text-zinc-400" />
               )}
             </button>
 
@@ -290,7 +293,7 @@ export const AppHeader = React.memo(function AppHeader({
                           </div>
                         </div>
                         <span className="flex items-center gap-1 text-label font-sans font-bold px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
                           Aktif
                         </span>
                       </div>

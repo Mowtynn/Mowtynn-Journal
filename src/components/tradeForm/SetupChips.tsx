@@ -8,7 +8,7 @@ import { FlowStep, FlowProgress, flowSteps } from '../setupFlow/SetupFlow';
 const LABEL = "text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans";
 const SEGMENT = "w-full grid grid-flow-col auto-cols-fr bg-zinc-950/80 border border-zinc-800/90 rounded-xl p-1 gap-1 shadow-inner";
 const segBtn = (on: boolean, onText = "text-blue-300") =>
-  `relative min-w-0 h-full flex items-center justify-center px-1.5 rounded-lg text-xs font-sans font-bold tracking-wide uppercase transition-ui duration-150 select-none border border-transparent cursor-pointer ${
+  `relative min-w-0 h-full flex items-center justify-center px-1 rounded-lg text-xs font-sans font-bold uppercase transition-ui duration-150 select-none border border-transparent cursor-pointer ${
     on ? onText : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
   }`;
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
@@ -69,7 +69,7 @@ export const SetupChips = React.memo(function SetupChips({
   };
   const lbl = (err: boolean) => (err ? LABEL.replace("text-zinc-300", "text-rose-300") : LABEL);
   const star = (id: string) =>
-    isReq(id) ? <span aria-label="zorunlu" title="Zorunlu alan" className="-ml-0.5 text-rose-400/80">*</span> : null;
+    isReq(id) ? <span aria-label="zorunlu" title="Zorunlu alan" className="-ml-0.5 text-rose-300">*</span> : null;
   // Session seçeneği çoksa (4+) saat seçicinin yanına sığmaz: alt alta tam genişlikte dizilir
   const stackTime = sessionOptions.length > 3;
 
@@ -81,9 +81,9 @@ export const SetupChips = React.memo(function SetupChips({
         <FlowProgress steps={steps} />
       </div>
 
-      <div className="flex flex-col">
-        {/* 1. İŞLEM TİPİ: Continuation · Reversal */}
-        <FlowStep n={1} done={steps[0]} error={miss.trend}>
+      <div className="flex flex-col flex-1">
+        {/* 1. İŞLEM TİPİ: Continuation · Reversal. `grow`: kart uzarsa boşluk adımların arasına gider, altta şerit kalmaz */}
+        <FlowStep n={1} done={steps[0]} error={miss.trend} grow>
           <label lang="en" className={lbl(miss.trend)}>
             <TrendingUp size={13} className="text-blue-400" />
             {H("trendTypes", "İŞLEM TİPİ")}
@@ -104,7 +104,7 @@ export const SetupChips = React.memo(function SetupChips({
 
         {/* 2. GİRİŞ SAATİ (Türkiye) · SESSION: saat seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir */}
         <FlowStep n={2} done={steps[1]} error={miss.entryClock} last>
-          <div className={`grid grid-cols-1 ${stackTime ? "" : "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"} gap-x-4 gap-y-3.5`}>
+          <div className={`grid grid-cols-1 ${stackTime ? "" : "sm:grid-cols-[132px_minmax(0,1fr)]"} gap-x-4 gap-y-3.5`}>
             <div className="min-w-0">
               <span className={lbl(miss.entryClock)}>
                 <Clock size={13} className="text-blue-400 shrink-0" />

@@ -43,18 +43,16 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-zinc-900 flex items-center justify-center p-4">
-          <div className="bg-zinc-900 border border-red-500/20 p-8 rounded-2xl max-w-lg w-full text-center space-y-4">
-            <AlertCircle size={48} className="text-red-400 mx-auto" />
-            <h1 className="text-xl font-bold text-zinc-100">Beklenmedik bir hata oluştu</h1>
-            <p className="body-text text-zinc-400 font-sans overflow-auto max-h-32 bg-zinc-950 p-2.5 rounded-xl">
-              {this.state.errorMsg || "Bilinmeyen bir hata gerçekleşti."}
+        <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 font-sans">
+          <div role="alert" className="bg-zinc-900/60 border border-rose-500/25 p-6 rounded-2xl max-w-md w-full text-center flex flex-col items-center gap-3">
+            <AlertCircle size={28} className="text-rose-400" aria-hidden />
+            <h1 className="text-base font-bold text-zinc-100">Beklenmedik bir hata oluştu</h1>
+            <p className="text-xs text-zinc-400">Kayıtların duruyor. Uygulamayı yeniden başlat.</p>
+            <p className="w-full text-label text-zinc-400 break-words overflow-auto max-h-32 bg-zinc-950 border border-zinc-800/80 p-2.5 rounded-xl">
+              {this.state.errorMsg || "Bilinmeyen bir hata."}
             </p>
-            <button
-              onClick={this.handleReset}
-              className="flex items-center justify-center gap-2 w-full px-4 py-3 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-xl transition-colors duration-200 ease-out font-bold uppercase tracking-widest text-sm"
-            >
-              <RefreshCcw size={16} /> Uygulamayı Yeniden Başlat
+            <button type="button" onClick={this.handleReset} className="btn-primary w-full">
+              <RefreshCcw size={14} /> Yeniden başlat
             </button>
           </div>
         </div>

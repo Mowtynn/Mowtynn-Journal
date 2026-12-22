@@ -7,7 +7,7 @@ import { formatR, rsigned, formatDateKey } from '../../lib/format';
 import { nyDateKey } from '../../lib/tradingTime';
 import { computeDayOrder, rollingExpectancy, periodStats, type GroupStats, type PeriodStats } from '../../lib/edgeAnalytics';
 import { LowSampleBadge, rTone } from '../common/LowSampleBadge';
-import { TurkishDatePicker } from '../TurkishDateTimePicker';
+import { TurkishDatePicker } from '../TurkishDatePicker';
 
 type OpenList = (title: string, list: Trade[]) => void;
 const newestFirst = (list: Trade[]) => [...list].sort((a, z) => z.createdAt - a.createdAt);
@@ -56,9 +56,6 @@ export function DayOrderPanel({ trades, onOpen }: { trades: Trade[]; onOpen: Ope
           </span>
         }
       />
-      <p className="text-label text-zinc-500 -mt-1 mb-2.5">
-        2. işlem, günün ilk işleminin sonucuna göre ayrılır. Gün: NY günü ve hesap türü. İşlemleri görmek için karta tıkla.
-      </p>
       <div className={`grid grid-cols-1 min-[480px]:grid-cols-2 ${visible.length > 3 ? 'lg:grid-cols-4' : 'md:grid-cols-3'} gap-2.5`}>
         {visible.map(({ id, label, hint, g }) => (
           <button
@@ -71,15 +68,15 @@ export function DayOrderPanel({ trades, onOpen }: { trades: Trade[]; onOpen: Ope
           >
             <div className="flex items-center justify-between gap-2 min-w-0 h-5">
               <span className="flex items-center gap-1.5 min-w-0">
-                <span className="text-xs font-extrabold text-zinc-100 uppercase tracking-wider truncate">{label}</span>
-                {!allLow && g.n > 0 && g.n < MIN_SAMPLE && <LowSampleBadge />}
+                <span className="text-xs font-bold text-zinc-100 truncate">{label}</span>
+                {!allLow && g.n > 0 && g.n < MIN_SAMPLE && <span className="md:max-lg:hidden"><LowSampleBadge /></span>}
               </span>
               <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap shrink-0">{g.n} işlem</span>
             </div>
             <div className="flex items-baseline justify-between gap-2">
               <span className={`text-xl font-bold tabular-nums leading-none ${rTone(g.netR)}`}>
                 {g.n ? rsigned(g.netR) : '—'}
-                {g.n > 0 && <span className="text-label font-bold ml-0.5 opacity-70">R</span>}
+                {g.n > 0 && <span className="text-label font-bold ml-0.5">R</span>}
               </span>
               <span className="text-sm font-bold tabular-nums leading-none text-zinc-200 whitespace-nowrap">
                 {pct(g)} <span className="text-label font-bold text-zinc-500">WR</span>
@@ -163,30 +160,30 @@ export function RollingExpectancyPanel({ trades }: { trades: Trade[] }) {
         title="Kayan Beklenti"
         low={low}
         right={
-          <div className="flex items-center gap-0.5 p-0.5 rounded-[8px] border border-zinc-800 bg-zinc-950/60 shrink-0" role="group" aria-label="Pencere">
+          <div className="flex items-center gap-0.5 p-0.5 rounded-xl border border-zinc-800 bg-zinc-950/60 shrink-0" role="group" aria-label="Pencere">
             {WINDOWS.map((w) => (
               <button
                 key={w}
                 type="button"
                 aria-pressed={win === w}
                 onClick={() => pick(w)}
-                className={`px-2 py-0.5 rounded-[6px] text-label font-bold tabular-nums transition-ui duration-150 ${win === w ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}
+                className={`h-8 px-2.5 rounded-lg text-label font-semibold tabular-nums transition-ui cursor-pointer ${win === w ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'}`}
               >
-                Son {w}
+                <span className="max-sm:hidden">Son </span>{w}
               </button>
             ))}
           </div>
         }
       />
       <p className="text-label text-zinc-500 -mt-1 mb-2">
-        Her noktada son {win} işlemin işlem başına R'si. Kesikli çizgiler 0R ve tüm geçmişin ortalaması; ilk {win} işleme kadar olan kısım soluk.
+        Son {win} işlemin işlem başına R'si. Kesikli çizgiler: 0R ve tüm geçmişin ortalaması.
       </p>
       <div className="flex items-baseline justify-between gap-3 mb-1.5 text-label text-zinc-500 tabular-nums min-h-5">
         <span className="truncate">
           {hover === null ? 'Şu an' : `#${cur.index} · ${SHORT_DATE.format(new Date(cur.createdAt))}`}
           {' · '}son {Math.min(cur.index, win)}:{' '}
           <span className={`text-sm font-bold ${rTone(cur.value)}`}>{formatR(cur.value)}</span>
-          {cur.partial && <span className="ml-1 text-zinc-600">(pencere dolmadı)</span>}
+          {cur.partial && <span className="ml-1">(pencere dolmadı)</span>}
         </span>
         <span className="shrink-0">
           Genel <span className={`font-bold ${rTone(overall)}`}>{formatR(overall)}</span> · {points.length} işlem
@@ -194,7 +191,7 @@ export function RollingExpectancyPanel({ trades }: { trades: Trade[] }) {
       </div>
       <div
         ref={boxRef}
-        className="relative h-[120px] rounded-[10px] border border-zinc-800/80 bg-zinc-950/60 touch-pan-y"
+        className="relative h-[120px] rounded-xl border border-zinc-800/80 bg-zinc-950/60 touch-pan-y"
         onPointerMove={onMove}
         onPointerLeave={() => setHover(null)}
       >
@@ -221,8 +218,8 @@ export function RollingExpectancyPanel({ trades }: { trades: Trade[] }) {
             style={{ left: `${(x(cur.index - 1) / W) * 100}%`, top: `${(y(cur.value) / H) * 100}%` }}
           />
         ) : null}
-        <span className="absolute right-1.5 top-1 text-label text-zinc-600 tabular-nums pointer-events-none">{formatR(max)}</span>
-        <span className="absolute right-1.5 bottom-1 text-label text-zinc-600 tabular-nums pointer-events-none">{formatR(min)}</span>
+        <span className="absolute right-1.5 top-1 text-label text-zinc-500 tabular-nums pointer-events-none">{formatR(max)}</span>
+        <span className="absolute right-1.5 bottom-1 text-label text-zinc-500 tabular-nums pointer-events-none">{formatR(min)}</span>
       </div>
     </section>
   );
@@ -304,7 +301,6 @@ export function PeriodComparePanel({ trades, onOpen }: { trades: Trade[]; onOpen
   };
   const both = [a, b];
   const low = a.n < MIN_SAMPLE || b.n < MIN_SAMPLE;
-  const pickerBtn = 'h-8 text-label';
 
   return (
     <section className="p-3.5 sm:p-4 flex flex-col" aria-label="Dönem karşılaştırması">
@@ -316,7 +312,7 @@ export function PeriodComparePanel({ trades, onOpen }: { trades: Trade[]; onOpen
             type="button"
             aria-pressed={preset === p.id}
             onClick={() => applyPreset(p.id)}
-            className={`px-2 py-1 rounded-[8px] border text-label font-bold transition-ui duration-150 ${preset === p.id ? 'border-zinc-600 bg-zinc-800 text-zinc-100' : 'border-zinc-800 bg-zinc-950/60 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700'}`}
+            className={`h-8 px-3 rounded-lg border text-label font-semibold transition-ui cursor-pointer ${preset === p.id ? 'border-blue-500/40 bg-blue-500/15 text-blue-200' : 'border-zinc-800 bg-zinc-950/60 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700'}`}
           >
             {p.label}
           </button>
@@ -327,9 +323,9 @@ export function PeriodComparePanel({ trades, onOpen }: { trades: Trade[]; onOpen
           <div key={i} className="rounded-xl border border-zinc-800/80 bg-zinc-950/60 p-2.5 flex flex-col gap-1.5 min-w-0">
             <span className="text-label font-bold text-zinc-400 uppercase tracking-wider">{i === 0 ? '1. dönem' : '2. dönem'}</span>
             <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
-              <TurkishDatePicker value={ranges[i].from} onChange={(v) => setRange(i, { from: v })} className="w-full" buttonClassName={pickerBtn} placeholder="Başlangıç" showPresets={false} />
-              <span className="text-label text-zinc-600">–</span>
-              <TurkishDatePicker value={ranges[i].to} onChange={(v) => setRange(i, { to: v })} className="w-full" buttonClassName={pickerBtn} placeholder="Bitiş" showPresets={false} />
+              <TurkishDatePicker value={ranges[i].from} onChange={(v) => setRange(i, { from: v })} className="w-full" placeholder="Başlangıç" />
+              <span className="text-label text-zinc-500">–</span>
+              <TurkishDatePicker value={ranges[i].to} onChange={(v) => setRange(i, { to: v })} className="w-full" placeholder="Bitiş" />
             </div>
           </div>
         ))}
@@ -348,7 +344,7 @@ export function PeriodComparePanel({ trades, onOpen }: { trades: Trade[]; onOpen
               {both.map((_s, i) => (
                 <th key={i} className="text-right font-bold py-1.5 px-2" scope="col">
                   <span className="block text-zinc-300">{i === 0 ? '1. dönem' : '2. dönem'}</span>
-                  <span className="hidden sm:block font-normal text-zinc-600 truncate">{rangeLabel(ranges[i])}</span>
+                  <span className="hidden sm:block font-normal text-zinc-500 truncate">{rangeLabel(ranges[i])}</span>
                 </th>
               ))}
               <th className="text-right font-bold py-1.5 pl-2" scope="col">Fark</th>

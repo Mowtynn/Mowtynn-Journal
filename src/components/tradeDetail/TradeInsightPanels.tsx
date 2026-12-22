@@ -38,7 +38,7 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
   // Etiketler: uçlar ve sıfır her zaman; aradakiler uçlara çok yakınsa yazılmaz (ör. "+8R +9R" üst üste binmesin)
   const labels = ticks.filter((v) => v === lo || v === hi || v === 0 || (hi - v >= step * 0.75 && v - lo >= step * 0.75 && Math.abs(v) >= step * 0.75));
   const fill = r > 0 ? 'bg-emerald-400/80' : r < 0 ? 'bg-rose-400/80' : 'bg-blue-300/80';
-  const dot = r > 0 ? 'bg-emerald-300 shadow-[0_0_10px_rgba(52,211,153,0.6)]' : r < 0 ? 'bg-rose-300 shadow-[0_0_10px_rgba(251,113,133,0.6)]' : 'bg-blue-200 shadow-[0_0_10px_rgba(147,197,253,0.6)]';
+  const dot = r > 0 ? 'bg-emerald-300' : r < 0 ? 'bg-rose-300' : 'bg-blue-200';
   const a = avg === null ? null : pos(avg);
   // "ORT" etiketi kenara yakınsa kenara yaslanır (kartın dışına taşmaz)
   const avgShift = a === null ? '' : a < 12 ? '' : a > 88 ? '-translate-x-full' : '-translate-x-1/2';
@@ -84,7 +84,7 @@ export function ResultPanel({ trade, realizedR, expectancy = null, dense = 0 }: 
   const avg = expectancy ? expectancy.avgR : null;
   const diff = avg === null ? 0 : Math.round((realizedR - avg) * 100) / 100;
   return (
-    <section className={`rounded-2xl border px-4 ${dense ? 'py-2' : 'pt-3 pb-3'} ${RESULT_BOX(realizedR)}`}>
+    <section className={`max-lg:order-1! rounded-2xl border px-4 ${dense ? 'py-2' : 'pt-3 pb-3'} ${RESULT_BOX(realizedR)}`}>
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <span className="heading-3 flex items-center gap-1.5"><Activity size={12} /> Sonuç</span>
@@ -98,8 +98,8 @@ export function ResultPanel({ trade, realizedR, expectancy = null, dense = 0 }: 
       {avg !== null && dense < 3 && (
         <p className="mt-2 flex items-baseline justify-between gap-3 text-label font-sans" title={`${ACCOUNT_KIND_LABELS[kind]} işlemlerinin ortalaması (bu işlem hariç ${expectancy!.n} işlem)`}>
           <span className="text-zinc-400 truncate">
-            Ortalama beklenti <span className="font-bold tabular-nums text-blue-300">{signedR(avg)}</span>
-            <span className="text-zinc-600"> /işlem</span>
+            <span className="max-sm:hidden">Ortalama</span><span className="sm:hidden">Ort.</span> beklenti <span className="font-bold tabular-nums text-blue-300">{signedR(avg)}</span>
+            <span className="text-zinc-500"> /işlem</span>
           </span>
           <span className={`shrink-0 font-bold tabular-nums ${Math.abs(diff) < 0.005 ? 'text-zinc-300' : diff > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
             {Math.abs(diff) < 0.005 ? 'ortalamada' : `${signedR(diff)} ${diff > 0 ? 'üstünde' : 'altında'}`}

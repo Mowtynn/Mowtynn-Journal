@@ -1,53 +1,44 @@
-import { POPOVER } from '../lib/motion';
-import { smartUpper, getTradeAccountName } from '../constants/constants';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { Trade, TradeFilter, DefinitionTitles } from '../types';
+import { DEFAULT_DEFINITION_TITLES, caseInsensitiveMatch, getTradeAccountName } from '../constants/constants';
+import { ArrowDownWideNarrow, Clock, Plus, RotateCcw, Search } from 'lucide-react';
+import { PrintReportModal } from './PrintReportModal';
+import { TurkishDatePicker } from './TurkishDatePicker';
+import { TR_COLLATOR, MemoizedTradeRow, DAY_UP, DAY_DOWN } from './tradeList/TradeRow';
+import { HeaderLabel } from './tradeList/controls';
+import { TradeExportMenu } from './tradeList/TradeExportMenu';
+import { FILTER_LABEL, FilterChip } from './filters/FilterControls';
+import { nyDateKey } from '../lib/tradingTime';
+import { prefetchChart } from '../lib/chartLink';
+import { tradeConfirmations } from '../lib/tradeModel';
+import { dayClusterKey } from '../lib/asiaAnalytics';
+import { summarizeDays } from '../lib/dayContext';
 
 /** Giriş saati sıralaması (Türkiye saati "HH:mm"); saati girilmemiş işlem her iki yönde de en sonda */
 const MISSING = Number.MAX_SAFE_INTEGER;
 const clockRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
 const byRank = (ra: number, rb: number, asc: boolean) =>
   ra === rb ? 0 : ra === MISSING ? 1 : rb === MISSING ? -1 : asc ? ra - rb : rb - ra;
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
-import { Trade, TradeFilter, DefinitionTitles } from '../types';
-import { DEFAULT_DEFINITION_TITLES, caseInsensitiveMatch } from '../constants/constants';
-import {
-  Search,
-  Clock,
-  Filter,
-  Download,
-  FileText,
-  FileSpreadsheet,
-  Calendar,
-  RotateCcw,
-  Layers,
-} from 'lucide-react';
-import toast from 'react-hot-toast';
-import { exportTradesToExcel, exportTradesToCSV } from '../utils/exportTrades';
-import { PrintReportModal } from './PrintReportModal';
-import { TurkishDatePicker } from './TurkishDateTimePicker';
-import { localDateKey } from '../utils/math';
-import { TR_COLLATOR, MemoizedTradeRow, DAY_UP, DAY_DOWN } from './tradeList/TradeRow';
-import { HeaderLabel, CustomSelect } from './tradeList/controls';
-import { FILTER_LABEL } from './filters/FilterControls';
-import { trNow, nyInputToTs, nyDateKey } from '../lib/tradingTime';
-import { prefetchChart } from '../lib/chartLink';
-import { tradeConfirmations } from '../lib/tradeModel';
-import { dayClusterKey } from '../lib/asiaAnalytics';
-import { summarizeDays } from '../lib/dayContext';
 
-/** "Son N işlem": geçersiz / negatif / aşırı değer güvenli aralığa çekilir (boş → 7) */
-const lastCount = (v: string): number => {
-  const n = parseInt(v, 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 7;
-};
-/** En yeni önce; aynı zamanlı kayıtlar id ile kararlı sırada */
-const byEntryTimeDesc = (a: Trade, b: Trade) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+/** Panelde görünen sıralamalar; geniş ekranda sütun başlıkları da sıralar */
+const SORTS: { id: TradeFilter['sortBy']; label: string }[] = [
+  { id: 'dateDes', label: 'En yeni' },
+  { id: 'dateAsc', label: 'En eski' },
+  { id: 'rrDes', label: 'En yüksek R' },
+  { id: 'rrAsc', label: 'En düşük R' },
+];
 
 interface TradeListProps {
   trades: Trade[];
   onEdit: (trade: Trade) => void;
   onDelete: (id: string) => void;
   onViewDetails: (trade: Trade, list?: Trade[]) => void;
+  /** Yeni işlem formunu açar (geniş ekranda düğme liste başlığında durur; telefonda sayfanın en üstünde) */
+  onAdd?: () => void;
+  /** Kayıt var ama üstteki filtre hepsini eliyor: boş liste "henüz işlem yok" demesin */
+  filteredOut?: boolean;
+  /** Üstteki açık filtrelerin metni (rapor başlığında geçer) */
+  filterText?: string;
   definitionTitles?: DefinitionTitles;
 }
 
@@ -56,11 +47,11 @@ const TradeList = React.memo(function TradeList({
   onEdit, 
   onDelete, 
   onViewDetails, 
+  onAdd,
+  filteredOut = false,
+  filterText = '',
   definitionTitles = DEFAULT_DEFINITION_TITLES,
 }: TradeListProps) {
-
-  // Filters State
-  
   // Liste yalnızca kendine özgü süzgeçleri tutar (arama, sıralama, tarih aralığı).
   // Sonuç, yön, parite, seans, timeframe vb. tek yerde: üstteki Filtreleme Menüsü.
   const [filter, setFilter] = useState<TradeFilter>({
@@ -71,8 +62,6 @@ const TradeList = React.memo(function TradeList({
   });
   
   const [isFilterOpen, setIsFilterOpen] = useState(false);
-  const [isExportOpen, setIsExportOpen] = useState(false);
-  const [customLastCount, setCustomLastCount] = useState<string>('5');
 
   const isFilteringActive = !!filter.startDate || !!filter.endDate || filter.sortBy !== 'dateDes';
 
@@ -93,154 +82,18 @@ const TradeList = React.memo(function TradeList({
     dateRangeText: ''
   });
   
-  const exportRef = useRef<HTMLDivElement>(null);
+  const openReport = useCallback((r: { title: string; dateRangeText: string; trades: Trade[] }) => setPrintModalState({ isOpen: true, ...r }), []);
 
-  // Close export dropdown when clicking outside
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (exportRef.current && !exportRef.current.contains(event.target as Node)) {
-        setIsExportOpen(false);
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, []);
-
-  // Export format tab (Excel, CSV, PDF)
-  const [exportFormatTab, setExportFormatTab] = useState<'excel' | 'csv' | 'pdf'>('excel');
-
-  // Bu hafta / bu ay: New York takvimine göre (hafta pazartesi 00:00 NY'de başlar)
-  const nyStartTs = (wall: Date) => {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return nyInputToTs(`${wall.getFullYear()}-${pad(wall.getMonth() + 1)}-${pad(wall.getDate())}T00:00`) ?? 0;
-  };
-
-  const getWeeklyTrades = useCallback(() => {
-    const nowNy = trNow(); // hangi hafta / ay: Türkiye bugünü; sınırlar işlem günleriyle (NY günü) aynı
-    const day = nowNy.getDay();
-    const monday = new Date(nowNy.getFullYear(), nowNy.getMonth(), nowNy.getDate() - (day === 0 ? 6 : day - 1));
-    const start = nyStartTs(monday);
-    // Üst sınır: ileri tarihli kayıt "bu hafta" raporuna girmesin
-    const end = nyStartTs(new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + 7));
-    return trades.filter(t => t.createdAt >= start && t.createdAt < end).sort(byEntryTimeDesc);
-  }, [trades]);
-
-  const getMonthlyTrades = useCallback(() => {
-    const nowNy = trNow(); // hangi hafta / ay: Türkiye bugünü; sınırlar işlem günleriyle (NY günü) aynı
-    const start = nyStartTs(new Date(nowNy.getFullYear(), nowNy.getMonth(), 1));
-    const end = nyStartTs(new Date(nowNy.getFullYear(), nowNy.getMonth() + 1, 1));
-    return trades.filter(t => t.createdAt >= start && t.createdAt < end).sort(byEntryTimeDesc);
-  }, [trades]);
-
-  const handleExport = (format: 'excel' | 'csv', scope: 'filtered' | 'all' | 'weekly' | 'monthly' | 'custom') => {
-    try {
-      const dateStr = localDateKey();
-      let targetList: Trade[] = [];
-      let scopeName = '';
-
-      if (scope === 'filtered') {
-        targetList = filteredTrades;
-        scopeName = 'Filtrelenmis';
-      } else if (scope === 'all') {
-        targetList = trades;
-        scopeName = 'Tum_Islemler';
-      } else if (scope === 'weekly') {
-        targetList = getWeeklyTrades();
-        scopeName = 'Bu_Hafta';
-      } else if (scope === 'monthly') {
-        targetList = getMonthlyTrades();
-        scopeName = 'Bu_Ay';
-      } else if (scope === 'custom') {
-        const count = lastCount(customLastCount);
-        const sorted = [...trades].sort(byEntryTimeDesc);
-        targetList = sorted.slice(0, count);
-        scopeName = `Son_${count}_Islem`;
-      }
-
-      if (targetList.length === 0) {
-        toast.error('Dışa aktarılacak işlem bulunamadı.');
-        return;
-      }
-
-      const filename = `Islem_Gecmisi_${scopeName}_${dateStr}_[${targetList.length}_islem]`;
-
-      if (format === 'excel') {
-        void toast.promise(exportTradesToExcel(targetList, filename, {
-          title: `İşlem Geçmişi (${scopeName.replace(/_/g, ' ')})`,
-          definitionTitles: definitionTitles as unknown as Record<string, string>
-        }), {
-          loading: 'Excel hazırlanıyor…',
-          success: `Excel tablosu (.xlsx) başarıyla indirildi (${targetList.length} işlem).`,
-          error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
-        });
-      } else {
-        exportTradesToCSV(targetList, filename, {
-          title: `İşlem Geçmişi (${scopeName.replace(/_/g, ' ')})`,
-          definitionTitles: definitionTitles as unknown as Record<string, string>
-        });
-        toast.success(`CSV dosyası (.csv) başarıyla indirildi (${targetList.length} işlem).`);
-      }
-      setIsExportOpen(false);
-    } catch (e: any) {
-      toast.error(e?.message || 'Dışa aktarma sırasında bir hata oluştu.');
-    }
-  };
-
-  // PDF & Printable report handlers
-  const handleDownloadWeekly = () => {
-    const sorted = getWeeklyTrades();
-    setPrintModalState({
-      isOpen: true,
-      trades: sorted,
-      title: 'Haftalık İşlem Raporu',
-      dateRangeText: 'Bu Hafta'
-    });
-    setIsExportOpen(false);
-  };
-
-  const handleDownloadMonthly = () => {
-    const sorted = getMonthlyTrades();
-    setPrintModalState({
-      isOpen: true,
-      trades: sorted,
-      title: 'Aylık İşlem Raporu',
-      dateRangeText: 'Bu Ay'
-    });
-    setIsExportOpen(false);
-  };
-
-  const handleDownloadFiltered = () => {
-    setPrintModalState({
-      isOpen: true,
-      trades: filteredTrades,
-      title: 'Filtrelenmiş Rapor',
-      dateRangeText: filter.startDate || filter.endDate 
-        ? `${filter.startDate || 'Başlangıç'} - ${filter.endDate || 'Bitiş'}`
-        : 'Filtrelenmiş Tüm İşlemler'
-    });
-    setIsExportOpen(false);
-  };
-
+  const sectionRef = useRef<HTMLDivElement>(null);
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 30; // Limit items per page to 30
 
-  const sortByOptions = useMemo(() => [
-    { value: 'dateDes', label: 'En Yeni Aktiviteler' },
-    { value: 'dateAsc', label: 'En Eski Aktiviteler' },
-    { value: 'rrDes', label: 'R Oranı (Yüksekten Düşüğe)' },
-    { value: 'rrAsc', label: 'R Oranı (Düşükten Yükseğe)' }
-  ], []);
-
-  const deferredFilter = filter;
-
   // Apply filters & sorting
   const filteredTrades = useMemo(() => {
     // Tarih aralığı NY takvim gününe göre (YYYY-MM-DD karşılaştırması; yaz/kış saatinden etkilenmez)
-    const startKey = deferredFilter.startDate ? String(deferredFilter.startDate).slice(0, 10) : null;
-    const endKey = deferredFilter.endDate ? String(deferredFilter.endDate).slice(0, 10) : null;
+    const startKey = filter.startDate ? String(filter.startDate).slice(0, 10) : null;
+    const endKey = filter.endDate ? String(filter.endDate).slice(0, 10) : null;
 
     return trades
       .filter(trade => {
@@ -250,25 +103,25 @@ const TradeList = React.memo(function TradeList({
           if (endKey && k > endKey) return false;
         }
 
-        const matchesSearch = !deferredFilter.search || 
-          caseInsensitiveMatch(trade.asset, deferredFilter.search) || 
-          caseInsensitiveMatch(trade.notes, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.session, deferredFilter.search) ||
-          caseInsensitiveMatch(getTradeAccountName(trade), deferredFilter.search) ||
-          caseInsensitiveMatch(trade.entryClock, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.trend, deferredFilter.search) ||
+        const matchesSearch = !filter.search || 
+          caseInsensitiveMatch(trade.asset, filter.search) || 
+          caseInsensitiveMatch(trade.notes, filter.search) ||
+          caseInsensitiveMatch(trade.session, filter.search) ||
+          caseInsensitiveMatch(getTradeAccountName(trade), filter.search) ||
+          caseInsensitiveMatch(trade.entryClock, filter.search) ||
+          caseInsensitiveMatch(trade.trend, filter.search) ||
           // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
-          caseInsensitiveMatch(trade.asiaRange, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.level, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.target, deferredFilter.search) ||
-          tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, deferredFilter.search));
+          caseInsensitiveMatch(trade.asiaRange, filter.search) ||
+          caseInsensitiveMatch(trade.level, filter.search) ||
+          caseInsensitiveMatch(trade.target, filter.search) ||
+          tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, filter.search));
         
         if (!matchesSearch) return false;
 
         return true;
       })
       .sort((a, b) => {
-        switch (deferredFilter.sortBy) {
+        switch (filter.sortBy) {
           case 'dateDes':
             return b.createdAt - a.createdAt;
           case 'dateAsc':
@@ -285,19 +138,15 @@ const TradeList = React.memo(function TradeList({
             return (a.rr || 0) - (b.rr || 0);
           case 'rrDes':
             return (b.rr || 0) - (a.rr || 0);
-          case 'platformAsc':
-            return TR_COLLATOR.compare(getTradeAccountName(a), getTradeAccountName(b));
-          case 'platformDes':
-            return TR_COLLATOR.compare(getTradeAccountName(b), getTradeAccountName(a));
           // Giriş saati: boşlar en sonda, eşitlikte yeni işlem önce
           case 'timeAsc':
           case 'timeDes':
-            return byRank(clockRank(a.entryClock), clockRank(b.entryClock), deferredFilter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
+            return byRank(clockRank(a.entryClock), clockRank(b.entryClock), filter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
           default:
             return b.createdAt - a.createdAt;
         }
       });
-  }, [trades, deferredFilter]);
+  }, [trades, filter]);
 
   const maxPage = Math.max(1, Math.ceil(filteredTrades.length / itemsPerPage));
   const effectivePage = Math.min(Math.max(1, currentPage), maxPage);
@@ -357,10 +206,22 @@ const TradeList = React.memo(function TradeList({
     setCurrentPage(1);
   }, []);
 
+  // Sayfa değişince listenin başı görünür (düğmeler en altta; yeni sayfanın ortasından başlamasın)
+  const toTopRef = useRef(false);
+  const goToPage = (page: number) => {
+    toTopRef.current = true;
+    setCurrentPage(page);
+  };
+  useLayoutEffect(() => {
+    if (!toTopRef.current) return;
+    toTopRef.current = false;
+    sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [effectivePage]);
+
   return (
-    <div id="trades-history-section" className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-4 sm:p-5 flex flex-col shadow-sm">
+    <div ref={sectionRef} id="trades-history-section" className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-3.5 sm:p-4 flex flex-col">
       {/* HEADER WITH SEARCH BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
         <div>
           <h2 className="text-label font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2 font-sans">
             <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
@@ -376,414 +237,116 @@ const TradeList = React.memo(function TradeList({
         </div>
 
         {/* HEADER CONTROLS: SEARCH */}
-        <div className="flex items-center gap-3 w-full sm:w-auto">
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           <div className="relative flex-1 sm:w-56">
-            <Search className="absolute left-2.5 top-2.5 text-zinc-500" size={12} />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" size={13} />
             <input
               id="trade-search"
               type="text"
-              placeholder={"Enstrüman veya not ara..."}
+              placeholder={"Parite veya not ara..."}
               aria-label="İşlem ara (kısayol: /)"
               title="Kısayol: /"
               value={filter.search}
               onChange={(e) => handleFilterChange({ ...filter, search: e.target.value })}
-              className="w-full h-9 sm:h-8 bg-zinc-900/80 border border-zinc-800 rounded-xl pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-700 transition duration-200 ease-out font-sans"
+              className="w-full h-9 bg-zinc-900/80 border border-zinc-800 rounded-xl pl-8.5 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-blue-500/50 transition-colors font-sans"
             />
           </div>
 
           <button
+            type="button"
+            aria-label="Sıralama ve tarih aralığı"
+            title="Sıralama ve tarih aralığı"
+            aria-expanded={isFilterOpen}
             onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className={`flex items-center justify-center w-9 sm:w-8 h-9 sm:h-8 rounded-xl border transition-ui duration-200 ${
+            className={`flex items-center justify-center w-9 h-9 rounded-xl border transition-ui ${
               isFilterOpen 
                 ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' 
                 : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200'
             } shrink-0 cursor-pointer relative`}
           >
-            <Filter size={12} />
+            <ArrowDownWideNarrow size={15} />
             {isFilteringActive && (
               <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full border border-zinc-800" />
             )}
           </button>
           
-          {/* EXPORT DROP-DOWN */}
-          <div className="relative" ref={exportRef}>
-            <button aria-label="İndir"
-              onClick={() => setIsExportOpen(!isExportOpen)}
-              className={`flex items-center justify-center w-9 sm:w-8 h-9 sm:h-8 rounded-xl border transition-ui duration-200 shrink-0 cursor-pointer ${
-                isExportOpen
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
-                  : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200'
-              }`}
+          <TradeExportMenu
+            trades={trades}
+            visible={filteredTrades}
+            rangeText={filter.startDate || filter.endDate ? `${filter.startDate || 'Başlangıç'} – ${filter.endDate || 'Bitiş'}` : ''}
+            filterText={filterText}
+            definitionTitles={definitionTitles}
+            onReport={openReport}
+          />
+
+          {onAdd && (
+            <button
+              type="button"
+              onClick={onAdd}
+              title="Kısayol: N"
+              aria-keyshortcuts="N"
+              className="btn-primary max-sm:hidden h-9 px-3.5 shrink-0"
             >
-              <Download size={12} />
+              <Plus size={15} />
+              İşlem Ekle
+              <kbd className="hidden md:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 ml-0.5 rounded-[5px] border border-blue-400/40 text-label font-bold font-sans text-blue-200 leading-none">N</kbd>
             </button>
-            
-            <AnimatePresence>
-              {isExportOpen && (
-                <motion.div
-                  key="export-options-dropdown"
-                  {...POPOVER}
-                  className="origin-top-right absolute right-0 mt-2 w-[310px] bg-zinc-900 border border-zinc-700/80 rounded-2xl shadow-2xl z-50 p-2 overflow-hidden"
-                >
-                  {/* Format Selector Tabs */}
-                  <div className="flex items-center gap-1 p-1 bg-zinc-950 rounded-xl border border-zinc-800/80 mb-2">
-                    <button
-                      type="button"
-                      onClick={() => setExportFormatTab('excel')}
-                      className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                        exportFormatTab === 'excel'
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40 shadow-xs'
-                          : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                      }`}
-                    >
-                      <FileSpreadsheet size={12} className={exportFormatTab === 'excel' ? 'text-emerald-400' : 'text-zinc-500'} />
-                      <span>EXCEL</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExportFormatTab('csv')}
-                      className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                        exportFormatTab === 'csv'
-                          ? 'bg-blue-500/20 text-blue-300 border-blue-500/40 shadow-xs'
-                          : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                      }`}
-                    >
-                      <FileText size={12} className={exportFormatTab === 'csv' ? 'text-blue-400' : 'text-zinc-500'} />
-                      <span>CSV</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setExportFormatTab('pdf')}
-                      className={`flex-1 py-1.5 text-label font-bold rounded-lg transition-ui flex items-center justify-center gap-1.5 cursor-pointer border ${
-                        exportFormatTab === 'pdf'
-                          ? 'bg-blue-500/20 text-blue-300 border-blue-500/40 shadow-xs'
-                          : 'text-zinc-400 hover:text-zinc-200 border-transparent hover:bg-zinc-800/40'
-                      }`}
-                    >
-                      <Download size={12} className={exportFormatTab === 'pdf' ? 'text-blue-400' : 'text-zinc-500'} />
-                      <span>PDF</span>
-                    </button>
-                  </div>
-
-                  <div className="px-2 py-1 text-label font-black tracking-widest text-zinc-500 uppercase border-b border-zinc-800/60 mb-1 flex items-center justify-between">
-                    <span>
-                      {exportFormatTab === 'excel' ? 'EXCEL (.XLSX) DIŞA AKTAR' : exportFormatTab === 'csv' ? 'CSV (EXCEL UYUMLU) İNDİR' : 'PDF ANALİZ RAPORU'}
-                    </span>
-                    <span className="text-zinc-500 font-sans text-label font-normal">
-                      {exportFormatTab === 'excel' ? 'Tüm Sütunlar + Özet' : exportFormatTab === 'csv' ? 'UTF-8 BOM Semicolon' : 'Görsel Rapor'}
-                    </span>
-                  </div>
-
-                  {exportFormatTab === 'excel' && (
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleExport('excel', 'filtered')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-emerald-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FileSpreadsheet size={13} className="text-emerald-400" />
-                          <span>Filtrelenmiş İşlemler</span>
-                        </div>
-                        <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                          {filteredTrades.length} İşlem
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('excel', 'all')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-emerald-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Layers size={13} className="text-zinc-400 group-hover:text-emerald-400 transition-colors" />
-                          <span>Tüm İşlem Geçmişi</span>
-                        </div>
-                        <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">
-                          {trades.length} İşlem
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('excel', 'weekly')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-emerald-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Haftanın İşlemleri</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('excel', 'monthly')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-emerald-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Ayın İşlemleri</span>
-                      </button>
-
-                      <div className="border-t border-zinc-800/80 my-1"></div>
-
-                      <div className="p-1">
-                        <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-1 text-xs text-zinc-200">
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">Son</span>
-                          <input
-                            type="number"
-                            min="1"
-                            max={trades.length || 100}
-                            value={customLastCount}
-                            onChange={(e) => setCustomLastCount(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-10 bg-zinc-900 border border-zinc-700 text-center text-emerald-400 font-bold rounded-lg py-0.5 text-xs focus:outline-none focus:border-emerald-500"
-                          />
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">işlem (.xlsx)</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleExport('excel', 'custom');
-                            }}
-                            className="ml-auto shrink-0 whitespace-nowrap px-3 py-1 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 rounded-xl text-label font-sans font-bold uppercase tracking-wider transition-colors duration-200 cursor-pointer"
-                          >
-                            İndir
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {exportFormatTab === 'csv' && (
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleExport('csv', 'filtered')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FileText size={13} className="text-blue-400" />
-                          <span>Filtrelenmiş İşlemler</span>
-                        </div>
-                        <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                          {filteredTrades.length} İşlem
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('csv', 'all')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2">
-                          <Layers size={13} className="text-zinc-400 group-hover:text-blue-400 transition-colors" />
-                          <span>Tüm İşlem Geçmişi</span>
-                        </div>
-                        <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">
-                          {trades.length} İşlem
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('csv', 'weekly')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Haftanın İşlemleri</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleExport('csv', 'monthly')}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Ayın İşlemleri</span>
-                      </button>
-
-                      <div className="border-t border-zinc-800/80 my-1"></div>
-
-                      <div className="p-1">
-                        <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-1 text-xs text-zinc-200">
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">Son</span>
-                          <input
-                            type="number"
-                            min="1"
-                            max={trades.length || 100}
-                            value={customLastCount}
-                            onChange={(e) => setCustomLastCount(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-10 bg-zinc-900 border border-zinc-700 text-center text-blue-400 font-bold rounded-lg py-0.5 text-xs focus:outline-none focus:border-blue-500"
-                          />
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">işlem (.csv)</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleExport('csv', 'custom');
-                            }}
-                            className="ml-auto shrink-0 whitespace-nowrap px-3 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded-xl text-label font-sans font-bold uppercase tracking-wider transition-colors duration-200 cursor-pointer"
-                          >
-                            İndir
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
-                  {exportFormatTab === 'pdf' && (
-                    <div className="space-y-0.5">
-                      <button
-                        type="button"
-                        onClick={handleDownloadFiltered}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center justify-between cursor-pointer group"
-                      >
-                        <div className="flex items-center gap-2">
-                          <FileText size={13} className="text-blue-400" />
-                          <span>Filtrelenmiş Rapor</span>
-                        </div>
-                        <span className="text-label font-bold font-sans px-2 py-0.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                          {filteredTrades.length} İşlem
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleDownloadWeekly}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Hafta Raporu İndir</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleDownloadMonthly}
-                        className="w-full px-2.5 py-2 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 hover:text-blue-300 font-medium rounded-xl transition-colors flex items-center gap-2 cursor-pointer"
-                      >
-                        <Calendar size={13} className="text-blue-400" />
-                        <span>Bu Ay Raporu İndir</span>
-                      </button>
-
-                      <div className="border-t border-zinc-800/80 my-1"></div>
-
-                      <div className="p-1">
-                        <div className="flex items-center gap-1.5 bg-zinc-950 border border-zinc-800 rounded-xl px-2 py-1 text-xs text-zinc-200">
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">Son</span>
-                          <input
-                            type="number"
-                            min="1"
-                            max={trades.length || 100}
-                            value={customLastCount}
-                            onChange={(e) => setCustomLastCount(e.target.value)}
-                            onClick={(e) => e.stopPropagation()}
-                            className="w-10 bg-zinc-900 border border-zinc-700 text-center text-blue-400 font-bold rounded-lg py-0.5 text-xs focus:outline-none focus:border-blue-500"
-                          />
-                          <span className="text-zinc-400 text-label font-medium whitespace-nowrap">işlem raporu</span>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              const count = lastCount(customLastCount);
-                              const sorted = [...trades].sort(byEntryTimeDesc);
-                              const selectedTrades = sorted.slice(0, count);
-                              setPrintModalState({
-                                isOpen: true,
-                                trades: selectedTrades,
-                                title: `Son ${count} İşlem Raporu`,
-                                dateRangeText: `Son ${count} İşlem`
-                              });
-                              setIsExportOpen(false);
-                            }}
-                            className="ml-auto shrink-0 whitespace-nowrap px-3 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded-xl text-label font-sans font-bold uppercase tracking-wider transition-colors duration-200 cursor-pointer"
-                          >
-                            İndir
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          )}
         </div>
       </div>
 
-      {/* FILTER CONTROLS GRID */}
-      <div 
-        className={`relative z-30 grid transition-[grid-template-rows,opacity,margin] duration-200 ease-out will-change-[grid-template-rows,opacity] ${
-          isFilterOpen 
-            ? 'grid-rows-[1fr] opacity-100 mb-4' 
-            : 'grid-rows-[0fr] opacity-0 mb-0 pointer-events-none'
-        }`}
-      >
-        <div className={`min-h-0 ${isFilterOpen ? 'overflow-visible' : 'overflow-hidden'}`}>
-          <div className="bg-zinc-900/80 border border-zinc-700/50 rounded-2xl p-4 sm:p-5 shadow-sm">
-            <div className="flex items-center justify-between border-b border-zinc-800 pb-2.5 mb-3.5">
-              <span className="text-label uppercase tracking-wider text-zinc-400 font-bold flex items-center gap-1.5">
-                <Filter size={11} className="text-blue-400" /> Filtreler & Sıralama
-              </span>
-              {isFilteringActive && (
-                <button
-                  type="button"
-                  onClick={handleResetFilters}
-                  className="text-label font-bold text-zinc-400 hover:text-rose-400 flex items-center gap-1 transition-colors cursor-pointer"
-                >
-                  <RotateCcw size={10} /> Filtreleri Temizle
-                </button>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-4 text-xs pt-1">
-              {/* Sıralama */}
-              <div className="flex flex-col gap-1.5 min-w-0">
-                <span className={FILTER_LABEL}>Sıralama</span>
-                <CustomSelect
-                  value={filter.sortBy}
-                  onChange={(val) => handleFilterChange({ ...filter, sortBy: val as typeof filter.sortBy })}
-                  options={sortByOptions}
-                  className="w-full"
-                />
-              </div>
-
-              {/* Tarih Aralığı */}
-              <div className="flex flex-col gap-1.5 min-w-0">
-                <span className={FILTER_LABEL}>Tarih Aralığı</span>
-                <div className="grid grid-cols-2 gap-2 w-full">
-                  <TurkishDatePicker
-                    value={filter.startDate || ''}
-                    onChange={(val) => handleFilterChange({ ...filter, startDate: val || undefined })}
-                    placeholder="Başlangıç"
-                    className="w-full min-w-0"
-                  />
-                  <TurkishDatePicker
-                    value={filter.endDate || ''}
-                    onChange={(val) => handleFilterChange({ ...filter, endDate: val || undefined })}
-                    placeholder="Bitiş"
-                    className="w-full min-w-0"
-                  />
-                </div>
+      {/* Sıralama ve tarih aralığı: açıkken listenin üstünde durur (yükseklik animasyonu yok, satırlar kaymaz) */}
+      {isFilterOpen && (
+        <div className="pane-content-in relative z-30 mb-3 bg-zinc-900/80 border border-zinc-700/50 rounded-2xl p-3.5 sm:p-4">
+          <div className="grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-3.5">
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <span className={FILTER_LABEL}>Sıralama</span>
+              <div className="flex flex-wrap gap-1.5">
+                {SORTS.map((o) => (
+                  <FilterChip key={o.id} check={false} active={filter.sortBy === o.id} onClick={() => handleFilterChange({ ...filter, sortBy: o.id })}>
+                    {o.label}
+                  </FilterChip>
+                ))}
               </div>
             </div>
-            <p className="mt-3 text-label text-zinc-500">
-              Sonuç, yön, parite, seans ve diğer kurulum filtreleri üstteki <span className="font-semibold text-zinc-400">Filtreleme Menüsü</span>'nde; tüm sayfalara birlikte uygulanır.
-            </p>
+            <div className="flex flex-col gap-1.5 min-w-0">
+              <span className={FILTER_LABEL}>Tarih aralığı</span>
+              <div className="grid grid-cols-2 gap-2 sm:max-w-[360px]">
+                <TurkishDatePicker value={filter.startDate || ''} onChange={(val) => handleFilterChange({ ...filter, startDate: val || undefined })} placeholder="Başlangıç" className="w-full min-w-0" />
+                <TurkishDatePicker value={filter.endDate || ''} onChange={(val) => handleFilterChange({ ...filter, endDate: val || undefined })} placeholder="Bitiş" className="w-full min-w-0" />
+              </div>
+            </div>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-label text-zinc-500">Yalnızca bu listeyi etkiler. Parite, yön, sonuç ve session için üstteki ayarlardan Filtreleme Menüsü.</p>
+            {isFilteringActive && (
+              <button type="button" onClick={handleResetFilters} className="text-label font-bold text-zinc-300 hover:text-zinc-100 flex items-center gap-1.5 transition-colors cursor-pointer">
+                <RotateCcw size={12} /> Sıfırla
+              </button>
+            )}
           </div>
         </div>
-      </div>
+      )}
 
       {/* TABLE/GRID CONTAINER */}
       {filteredTrades.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-12 px-4 text-center border border-zinc-800/80 border-dashed rounded-2xl bg-zinc-800/80 relative overflow-hidden my-1">
-          <div className="w-10 h-10 rounded-xl bg-zinc-800/80 border border-zinc-700/50 flex items-center justify-center text-zinc-400 mb-2.5 shadow-inner">
-            <Clock size={20} className="text-zinc-400" />
-          </div>
-          <h4 className="text-xs font-black text-zinc-200 uppercase tracking-widest font-sans">{smartUpper("Kayıt Bulunamadı")}</h4>
-          <p className="text-xs text-zinc-400 max-w-sm mt-1.5 leading-relaxed font-sans">
-            {trades.length === 0 
-              ? "Henüz işlem kaydı yok. Üstteki 'İşlem Ekle' kutusuyla ilk kaydını gir."
-              : "Belirtilen süzgeç ölçütleriyle eşleşen işlem yok."}
+        <div className="flex flex-col items-center justify-center gap-1.5 py-12 px-4 text-center border border-zinc-800 border-dashed rounded-2xl my-1">
+          <Clock size={22} className="text-zinc-600 mb-1" aria-hidden />
+          <h4 className="text-sm font-bold text-zinc-200 font-sans">{trades.length === 0 && !filteredOut ? 'Henüz işlem yok' : 'Eşleşen işlem yok'}</h4>
+          <p className="text-xs text-zinc-400 max-w-sm leading-relaxed font-sans">
+            {filteredOut ? 'Açık filtreler tüm işlemleri eliyor. Üstteki satırdan filtreyi kaldırabilirsin.' : trades.length === 0 ? 'İlk kaydını girince liste ve istatistikler burada dolar.' : 'Aramayı ya da tarih aralığını değiştir.'}
           </p>
+          {filteredOut ? null : trades.length === 0
+            ? onAdd && (
+                <button type="button" onClick={onAdd} className="btn-primary mt-3 max-sm:hidden">
+                  <Plus size={15} /> İşlem Ekle
+                </button>
+              )
+            : (
+                <button type="button" onClick={() => handleFilterChange({ search: '', sortBy: filter.sortBy, startDate: '', endDate: '' })} className="btn-secondary mt-3">
+                  Aramayı temizle
+                </button>
+              )}
         </div>
       ) : (
         <>
@@ -793,7 +356,7 @@ const TradeList = React.memo(function TradeList({
           >
             <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[750px] block sm:table">
               <thead className="sticky top-0 z-20 hidden sm:table-header-group">
-                <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
+                <tr className="text-label text-zinc-400 uppercase tracking-wide border-b border-zinc-800/80">
                   <th 
                     className={`py-2 px-3 font-sans select-none min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 text-center ${
                       filter.sortBy === 'dateAsc' || filter.sortBy === 'dateDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
@@ -861,38 +424,19 @@ const TradeList = React.memo(function TradeList({
                     dayHead={dayRows?.[idx]?.head ?? null}
                   />
                 ))}
-                {paginatedTrades.length === 0 && (
-                  <tr>
-                    <td colSpan={7} className="py-12 text-center text-xs font-bold font-sans text-zinc-500 bg-zinc-950/60 border border-zinc-800/80 rounded-xl">
-                      <div className="flex flex-col items-center gap-2">
-                        <Search size={32} className="opacity-20" />
-                        <p className="uppercase tracking-wider">Sonuç bulunamadı</p>
-                        <p className="text-label opacity-60">Kriterlerinize uygun işlem yok.</p>
-                      </div>
-                    </td>
-                  </tr>
-                )}
               </tbody>
             </table>
           </div>
           {filteredTrades.length > itemsPerPage && (
-            <div className="flex items-center justify-between border-t border-zinc-800/80 pt-4 mt-2">
+            <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 mt-2">
               <span className="text-label text-zinc-500 font-sans">
-                {((effectivePage - 1) * itemsPerPage) + 1}-{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} gösteriliyor
+                {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} işlem
               </span>
               <div className="flex gap-2">
-                <button
-                  disabled={effectivePage === 1}
-                  onClick={() => setCurrentPage(Math.max(1, effectivePage - 1))}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-label font-bold text-zinc-400 hover:text-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
+                <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary h-9 px-3.5">
                   Önceki
                 </button>
-                <button
-                  disabled={effectivePage * itemsPerPage >= filteredTrades.length}
-                  onClick={() => setCurrentPage(effectivePage + 1)}
-                  className="px-3 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-label font-bold text-zinc-400 hover:text-zinc-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                >
+                <button type="button" disabled={effectivePage >= maxPage} onClick={() => goToPage(effectivePage + 1)} className="btn-secondary h-9 px-3.5">
                   Sonraki
                 </button>
               </div>

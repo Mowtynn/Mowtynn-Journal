@@ -1,6 +1,4 @@
-import { EASE } from '../../lib/motion';
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "motion/react";
 import { formatR } from "../../lib/format";
 import type { Trade } from "../../types";
 
@@ -12,6 +10,14 @@ export interface EquityChartPoint {
   drawdown: number;
   trades: Trade[];
 }
+
+const W = 600;
+const H = 180;
+const PAD_X = 10;
+const PAD_Y = 16;
+/** Bir noktanın kapsadığı dönem (süzgece göre): bilgi kutusunda o dönemin R'si */
+const PERIOD: Record<string, string> = { trade: 'Bu işlem', daily: 'O gün', weekly: 'O hafta', monthly: 'O ay' };
+const rTone = (v: number) => (v > 1e-9 ? 'text-emerald-400' : v < -1e-9 ? 'text-rose-400' : 'text-zinc-300');
 
 export const MemoizedEquityChart = React.memo(function MemoizedEquityChart({ 
   chartEquityCurve, 
@@ -59,244 +65,134 @@ export const MemoizedEquityChart = React.memo(function MemoizedEquityChart({
   
 
     const chartData = useMemo(() => {
-      const values = (chartEquityCurve || []).map((d) => (d.cumulativePnl ?? 0));
-      let maxVal = 0;
-      let minVal = 0;
-      for (let i = 0; i < values.length; i++) {
-        const v = values[i];
-        if (v > maxVal) maxVal = v;
-        if (v < minVal) minVal = v;
-      }
-      const range = (maxVal - minVal) || 1;
-      const width = 600, height = 180, padding = 20;
-      const curveLen = values.length > 0 ? values.length : 1;
+      const list = chartEquityCurve || [];
+      const cum = list.map((d) => d.cumulativePnl ?? 0);
+      const maxVal = Math.max(0, ...cum);
+      const minVal = Math.min(0, ...cum);
+      const range = maxVal - minVal || 1;
+      const n = Math.max(1, cum.length);
+      const x = (i: number) => PAD_X + (i / n) * (W - 2 * PAD_X);
+      const y = (v: number) => H - PAD_Y - ((v - minVal) / range) * (H - 2 * PAD_Y);
+      const str = (p: { x: number; y: number }[]) => p.map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ');
 
-      const pts = [
-        { x: 20, y: height - padding - ((0 - minVal) / range) * (height - 2*padding) },
-        ...(chartEquityCurve || []).map((pt, i: number) => ({
-          x: padding + ((i + 1) / curveLen) * (width - 2 * padding),
-          y: height - padding - ((((pt?.cumulativePnl ?? 0)) - minVal) / range) * (height - 2 * padding)
-        }))
-      ];
-
-      // Kesikli çizgi: kümülatif R'nin 10 noktalık hareketli ortalaması (eğrinin genel yönü). Önceden ortalama hiç
-      // hesaplanmıyordu ve kesikli çizgi eğrinin tam üstüne çiziliyordu.
-      const cum = (chartEquityCurve || []).map((pt) => pt?.cumulativePnl ?? 0);
-      const smaPts = [
-        { x: 20, y: height - padding - ((0 - minVal) / range) * (height - 2*padding) },
-        ...cum.map((_, i: number) => {
+      // İlk nokta 0R başlangıcı; sonrakiler dönemlerin kümülatif R'si
+      const pts = [{ x: x(0), y: y(0) }, ...cum.map((v, i) => ({ x: x(i + 1), y: y(v) }))];
+      // Kesikli çizgi: kümülatif R'nin 10 noktalık hareketli ortalaması (eğrinin genel yönü)
+      const sma = [
+        pts[0],
+        ...cum.map((_, i) => {
           const from = Math.max(0, i - 9);
-          let sum = 0;
-          for (let k = from; k <= i; k++) sum += cum[k];
-          const smaVal = sum / (i - from + 1);
-          return {
-            x: padding + ((i + 1) / curveLen) * (width - 2 * padding),
-            y: height - padding - ((smaVal - minVal) / range) * (height - 2 * padding)
-          };
-        })
+          const win = cum.slice(from, i + 1);
+          return { x: x(i + 1), y: y(win.reduce((s, v) => s + v, 0) / win.length) };
+        }),
       ];
-      const smaPointsStr = smaPts.map(p => p.x + "," + p.y).join(" ");
-      const pointsStr = pts.map(p => p.x + "," + p.y).join(" ");
-
-      const peakPts = pts.map((p, i) => {
-        if (i === 0) return { x: p.x, y: p.y };
-        const pt = chartEquityCurve?.[i - 1];
-        const peakPnl = ((pt?.cumulativePnl ?? 0)) - ((pt?.drawdown ?? 0));
-        const peakY = height - padding - ((peakPnl - minVal) / range) * (height - 2 * padding);
-        return { x: p.x, y: peakY };
-      });
-      const peakPathStr = peakPts.map(p => p.x + "," + p.y).join(" L ");
-      const equityPathStr = [...pts].reverse().map(p => p.x + "," + p.y).join(" L ");
-      const underwaterPathStr = `M ${peakPathStr} L ${equityPathStr} Z`;
-
-      return { pts, smaPts, smaPointsStr, pointsStr, underwaterPathStr };
+      // Zirveden düşüş: eğri ile o ana kadarki zirve arasındaki alan
+      const peak = [pts[0], ...list.map((d, i) => ({ x: x(i + 1), y: y((d.cumulativePnl ?? 0) - (d.drawdown ?? 0)) }))];
+      const zero = y(0);
+      return {
+        pts,
+        zero,
+        line: str(pts),
+        sma: str(sma),
+        area: `M ${pts[0].x},${zero} L ${str(pts)} L ${pts[pts.length - 1].x},${zero} Z`,
+        underwater: `M ${str(peak)} L ${str([...pts].reverse())} Z`,
+      };
     }, [chartEquityCurve]);
 
-    const { pts, smaPointsStr, pointsStr, underwaterPathStr } = chartData;
+    const { pts } = chartData;
     const hoveredPt = hoveredIndex !== null ? pts[hoveredIndex + 1] : null;
     const hoveredItem = hoveredIndex !== null ? chartEquityCurve[hoveredIndex] : null;
 
+    // İmlece en yakın nokta: nokta başına ayrı hedef yerine tek alan (dar aralıkta da kolay seçilir, çizim hafif kalır)
+    const boxRef = useRef<HTMLDivElement>(null);
+    const nearest = (clientX: number): number | null => {
+      const r = boxRef.current?.getBoundingClientRect();
+      if (!r || !chartEquityCurve.length) return null;
+      const f = (((clientX - r.left) / r.width) * W - PAD_X) / (W - 2 * PAD_X);
+      return Math.max(0, Math.min(chartEquityCurve.length - 1, Math.round(f * chartEquityCurve.length) - 1));
+    };
+    const openPoint = (item?: EquityChartPoint) => {
+      if (item?.trades?.length) setSelectedEquityPoint({ title: item.fullTitle || item.label || 'İşlem Geçmişi', trades: item.trades });
+    };
+
     return (
-      <div className="space-y-1.5 flex-1 flex flex-col relative">
-        {/* Masaüstünde eğri yüksekliği ekran yüksekliğine uyar (160–240px): Genel Bakış kaydırmadan sığsın.
-            704px = sayfanın geri kalanı (üst menüler + diğer bölümler + alt boşluk); bölüm yükseklikleri değişirse güncelle. */}
-        <div className="relative bg-zinc-900/70 border border-zinc-700/50  rounded-2xl overflow-visible h-[200px] sm:h-[230px] lg:h-[clamp(160px,calc(100dvh_-_704px),240px)]">
-          <svg viewBox="0 0 600 180" className="absolute inset-0 w-full h-full text-blue-500 p-2" preserveAspectRatio="none">
-            <line x1="0" y1="20" x2="600" y2="20" stroke="#0f172a" strokeWidth="1" strokeDasharray="3,3" />
-            <line x1="0" y1="90" x2="600" y2="90" stroke="#1e293b" strokeWidth="1" strokeDasharray="3,3" />
-            <line x1="0" y1="160" x2="600" y2="160" stroke="#1f1f1f" strokeWidth="1" strokeDasharray="3,3" />
-
-            <path d={underwaterPathStr} fill="url(#gradient-drawdown)" opacity="0.3" />
-            <path d={"M 20,160 L " + pointsStr + " L " + pts[pts.length-1].x + ",160 Z"} fill="url(#gradient-pnl)" opacity="0.12" />
-            <polyline fill="none" stroke="#71717a" strokeWidth="1.5" points={smaPointsStr} strokeLinecap="round" strokeLinejoin="round" strokeDasharray="4,4" />
-            <polyline fill="none" stroke="#60a5fa" strokeWidth="2.5" points={pointsStr} strokeLinecap="round" strokeLinejoin="round" />
-            {pts.slice(1).map((p, i) => {
-               const totalPoints = chartEquityCurve.length;
-               const maxCircles = 80;
-               if (totalPoints > maxCircles) {
-                 const step = Math.ceil(totalPoints / maxCircles);
-                 if (i % step !== 0 && i !== totalPoints - 1) {
-                   return null;
-                 }
-               }
-               const item = chartEquityCurve[i];
-               return (
-                 <g
-                   key={i}
-                   onClick={(e) => {
-                     e.stopPropagation();
-                     if (item?.trades && item.trades.length > 0) {
-                       setSelectedEquityPoint({
-                         title: item.fullTitle || item.label || "İşlem Geçmişi",
-                         trades: item.trades
-                       });
-                     }
-                   }}
-                   onMouseEnter={() => {
-                      setHoveredIndex(i);
-                   }}
-                   onMouseLeave={() => {
-                      setHoveredIndex(null);
-                   }}
-                   className="cursor-pointer"
-                 >
-                   <circle 
-                     cx={p.x} 
-                     cy={p.y} 
-                     r="15" 
-                     fill="transparent"
-                   />
-                   <circle 
-                     cx={p.x} 
-                     cy={p.y} 
-                     r={hoveredIndex === i ? "6" : "4"} 
-                     className="fill-zinc-800 stroke-blue-400 transition-colors" 
-                     strokeWidth="2.5"
-                   />
-                 </g>
-               );
-            })}
-
-            <defs>
-              <linearGradient id="gradient-pnl" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#60a5fa" />
-                <stop offset="100%" stopColor="#3ea6ff" stopOpacity="0" />
-              </linearGradient>
-              <linearGradient id="gradient-drawdown" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#ef4444" stopOpacity="0.8" />
-                <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
-              </linearGradient>
-            </defs>
+      <div className="flex-1 flex flex-col gap-1.5 relative">
+        {/* Masaüstünde eğri, yandaki risk kartlarının boyunu doldurur; telefonda sabit yükseklik */}
+        <div
+          ref={boxRef}
+          className="relative bg-zinc-950/50 border border-zinc-800/80 rounded-2xl h-[200px] sm:h-[220px] lg:h-auto lg:flex-1 lg:min-h-[150px] cursor-pointer touch-pan-y"
+          onPointerMove={(e) => setHoveredIndex(nearest(e.clientX))}
+          onPointerLeave={() => setHoveredIndex(null)}
+          onClick={(e) => {
+            const i = nearest(e.clientX);
+            if (i !== null) openPoint(chartEquityCurve[i]);
+          }}
+        >
+          <svg viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 w-full h-full" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="0" y1={chartData.zero} x2={W} y2={chartData.zero} className="stroke-zinc-700" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />
+            <path d={chartData.area} className="fill-blue-500/10" />
+            <path d={chartData.underwater} className="fill-rose-500/15" />
+            <polyline fill="none" className="stroke-zinc-500" strokeWidth="1.25" points={chartData.sma} strokeLinejoin="round" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+            <polyline fill="none" className="stroke-blue-400" strokeWidth="2" points={chartData.line} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            {hoveredPt && <line x1={hoveredPt.x} x2={hoveredPt.x} y1="0" y2={H} className="stroke-zinc-600" vectorEffect="non-scaling-stroke" />}
           </svg>
+          {/* Noktalar yalnızca azsa çizilir (onlarca halka eğriyi örtüyordu); imlecin altındaki nokta her zaman görünür */}
+          {pts.slice(1).map((p, i) =>
+            hoveredIndex === i || pts.length <= 21 ? (
+              <span
+                key={i}
+                aria-hidden
+                className={`absolute rounded-full pointer-events-none -translate-x-1/2 -translate-y-1/2 ${hoveredIndex === i ? 'w-3 h-3 bg-blue-300 ring-2 ring-zinc-950' : 'w-1.5 h-1.5 bg-blue-400'}`}
+                style={{ left: `${(p.x / W) * 100}%`, top: `${(p.y / H) * 100}%` }}
+              />
+            ) : null,
+          )}
 
-          <AnimatePresence>
-            {hoveredPt && hoveredItem && (
-              <motion.div
-                key="chart-hover-tooltip"
-                initial={{ opacity: 0, y: -8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.15, ease: EASE }}
-                style={{
-                  left: `${(hoveredPt.x / 600) * 100}%`,
-                  top: `${(hoveredPt.y / 180) * 100}%`
-                }}
-                className={`absolute pointer-events-none z-50 min-w-[160px] bg-zinc-950/95  border border-zinc-800/80 rounded-lg p-2.5 shadow-2xl flex flex-col gap-1.5 ${
-                  hoveredPt.x < 110 
-                    ? "translate-x-[4%] -translate-y-[calc(100%+14px)]" 
-                    : hoveredPt.x > 490 
-                      ? "-translate-x-[104%] -translate-y-[calc(100%+14px)]" 
-                      : "-translate-x-1/2 -translate-y-[calc(100%+14px)]"
-                }`}
-              >
-                <div className="flex items-center justify-between gap-3 border-b border-zinc-800/80 pb-1.5 mb-0.5">
-                  <span className="text-xs text-zinc-200 font-bold font-sans truncate max-w-[140px]">
-                    {hoveredItem.fullTitle || hoveredItem.label}
-                  </span>
-                  <span className="text-label uppercase font-bold tracking-widest px-2 py-0.5 rounded-lg toggle-item-brand border border-blue-500/20 shrink-0 font-sans shadow-xs">
-                    {equityFilter === 'trade' ? 'İşlem' : equityFilter === 'daily' ? 'Gün' : equityFilter === 'weekly' ? 'Hafta' : 'Ay'}
-                  </span>
-                </div>
-
-                <div className="flex justify-between items-center text-xs mt-1">
-                  <span className="text-zinc-500 font-medium font-sans">Kümülatif R</span>
-                  <span className={`font-black font-sans text-xs tabular-nums ${hoveredItem.cumulativePnl > 0 ? 'text-emerald-400' : hoveredItem.cumulativePnl < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
-                    {formatR(hoveredItem.cumulativePnl)}
-                  </span>
-                </div>
-
-                {(() => {
-                  const prevItem = hoveredIndex > 0 ? chartEquityCurve[hoveredIndex - 1] : { cumulativePnl: 0 };
-                  const diffPnl = hoveredItem.cumulativePnl - prevItem.cumulativePnl;
-                  return (
-                    <div className="flex justify-between items-center text-xs pt-1 mt-0.5 border-t border-zinc-800/50">
-                      <span className="text-zinc-500 font-medium font-sans">Değişim</span>
-                      <span className={`font-black font-sans text-xs tabular-nums ${diffPnl > 0 ? 'text-emerald-400' : diffPnl < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
-                        {formatR(diffPnl)}
-                      </span>
+          {hoveredPt && hoveredItem && hoveredIndex !== null && (() => {
+            const rows: [string, React.ReactNode][] = [];
+            const cum = hoveredItem.cumulativePnl;
+            const diff = cum - (hoveredIndex > 0 ? chartEquityCurve[hoveredIndex - 1].cumulativePnl : 0);
+            const dd = hoveredItem.drawdown ?? 0;
+            const list = hoveredItem.trades || [];
+            rows.push(['Kümülatif', <b key="c" className={rTone(cum)}>{formatR(cum)}</b>]);
+            rows.push([PERIOD[equityFilter] ?? 'Değişim', <b key="d" className={rTone(diff)}>{formatR(diff)}</b>]);
+            if (Math.abs(dd) > 1e-9) rows.push(['Zirveden', <b key="z" className="text-rose-400">{formatR(dd)}</b>]);
+            if (list.length > 1) {
+              const wins = list.filter((t) => t.status === 'WIN').length;
+              const losses = list.filter((t) => t.status === 'LOSS').length;
+              const bes = list.length - wins - losses;
+              rows.push(['İşlem', <span key="i" className="text-zinc-200">{list.length} · {wins}W {losses}L{bes > 0 ? ` ${bes}BE` : ''}</span>]);
+            } else if (list.length === 1) {
+              rows.push(['İşlem', <span key="i" className="text-zinc-200">{list[0].asset} <span className={list[0].type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}>{list[0].type === 'LONG' ? 'Long' : 'Short'}</span></span>]);
+            }
+            const fx = hoveredPt.x / W;
+            // Kutu imlecin karşı yanında durur: noktayı ve eğriyi örtmez
+            const side = fx > 0.5 ? { right: `calc(${(1 - fx) * 100}% + 14px)` } : { left: `calc(${fx * 100}% + 14px)` };
+            return (
+              <div className="absolute top-2.5 z-20 min-w-[168px] pointer-events-none bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl px-3 py-2.5 text-label" style={side}>
+                <p className="text-xs font-semibold text-zinc-100 whitespace-nowrap mb-1.5">{hoveredItem.fullTitle || hoveredItem.label}</p>
+                <dl className="m-0 flex flex-col gap-1">
+                  {rows.map(([k, v]) => (
+                    <div key={k} className="flex items-baseline justify-between gap-5">
+                      <dt className="text-zinc-400">{k}</dt>
+                      <dd className="m-0 tabular-nums whitespace-nowrap">{v}</dd>
                     </div>
-                  );
-                })()}
-
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-zinc-500 font-medium font-sans">Drawdown</span>
-                  <span className={`font-black font-sans tabular-nums ${(hoveredItem.drawdown ?? 0) !== 0 ? 'text-rose-400/80' : 'text-zinc-400'}`}>
-                    {formatR(hoveredItem.drawdown ?? 0)}
-                  </span>
-                </div>
-
-                {hoveredItem.trades && hoveredItem.trades.length > 1 && (() => {
-                  // BE işlemler kayıp sayılmaz: ayrı gösterilir
-                  const wins = hoveredItem.trades.filter((t) => t.status === 'WIN').length;
-                  const losses = hoveredItem.trades.filter((t) => t.status === 'LOSS').length;
-                  const bes = hoveredItem.trades.length - wins - losses;
-                  return (
-                    <div className="flex justify-between items-center text-xs border-t border-zinc-900/60 pt-1.5 mt-0.5">
-                      <span className="text-zinc-500 font-medium font-sans">İşlemler</span>
-                      <span className="text-zinc-300 font-black font-sans tabular-nums">
-                        {hoveredItem.trades.length} (<span className="text-emerald-400">{wins}W</span>/<span className="text-rose-400">{losses}L</span>{bes > 0 && <>/<span className="text-zinc-400">{bes}BE</span></>})
-                      </span>
-                    </div>
-                  );
-                })()}
-
-                {hoveredItem.trades && hoveredItem.trades.length === 1 && equityFilter !== 'trade' && (
-                  <div className="flex justify-between items-center text-xs border-t border-zinc-900/60 pt-1.5 mt-0.5">
-                    <span className="text-zinc-500 font-medium font-sans">İşlemler</span>
-                    <span className="text-zinc-300 font-black font-sans">1</span>
-                  </div>
-                )}
-
-                {equityFilter === 'trade' && hoveredItem.trades && hoveredItem.trades.length === 1 && (
-                  <div className="flex justify-between items-center text-label border-t border-zinc-900/60 pt-1.5 mt-0.5">
-                    <span className="text-zinc-500 font-medium font-sans">Parite</span>
-                    <span className="text-zinc-400 font-bold font-sans">
-                      {hoveredItem.trades[0].asset} <span className={hoveredItem.trades[0].type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}>({hoveredItem.trades[0].type})</span>
-                    </span>
-                  </div>
-                )}
-              </motion.div>
-            )}
-          </AnimatePresence>
+                  ))}
+                </dl>
+              </div>
+            );
+          })()}
         </div>
 
         <div className="flex justify-between items-center gap-3 text-xs text-zinc-400 font-sans px-1">
-          <span className="shrink-0 whitespace-nowrap"><span className="hidden sm:inline">Günlük Başlangıcı </span>(0R)</span>
+          <span className="shrink-0 whitespace-nowrap text-label text-zinc-500">Başlangıç 0R</span>
           {/* Sağdan sola dizilir: ölçüm tutmazsa en eski etiket alt satıra düşer ve gizlenir, hiçbir etiket yarım kesilmez */}
           <div ref={stripRef} className="flex-1 min-w-0 h-[22px] overflow-hidden flex flex-row-reverse flex-wrap gap-x-2.5 gap-y-2">
             {[...axisLabels].reverse().map(({ item, index }) => (
               <span
                 key={index}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (item.trades && item.trades.length > 0) {
-                    setSelectedEquityPoint({
-                      title: item.fullTitle || item.label || "İşlem Geçmişi",
-                      trades: item.trades
-                    });
-                  }
-                }}
-                className="shrink-0 whitespace-nowrap bg-zinc-800/30 border border-transparent hover:border-zinc-700 hover:bg-zinc-800/80 text-zinc-300 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
+                onClick={() => openPoint(item)}
+                className="shrink-0 whitespace-nowrap text-label text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/80 px-2 py-0.5 rounded-lg cursor-pointer transition-colors"
               >
                 {item.label}
               </span>

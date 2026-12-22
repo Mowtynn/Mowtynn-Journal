@@ -1,7 +1,7 @@
 import { Trade } from '../types';
 import { byEntryTime } from './tradeModel';
 import { edgeFromR, EdgeStats, hourBucket30, hourBucket1h, tradeOfDayBucket, indexTradeOrder, prevTradeBucket, streakBeforeBucket, ddStateBucket, dayClusterKey } from './asiaAnalytics';
-import { entryNyClock, getTradeNyWeekday, getSweepSide, WEEKDAY_NAMES_TR } from './tradingTime';
+import { entryNyClock, getTradeNyWeekday, WEEKDAY_NAMES_TR } from './tradingTime';
 import { EDGE_PROOF_MIN, MIN_SAMPLE } from './sampleSize';
 import { driftFromR, type EdgeDrift } from './edgeDrift';
 
@@ -21,24 +21,21 @@ export type SetupDimension =
   | 'tradeOfDay'
   | 'prevTrade'
   | 'streakBefore'
-  | 'ddState'
-  | 'sweptSide'
-  | 'asiaRange';
+  | 'ddState';
 
-export const SETUP_DIMENSIONS: { id: SetupDimension; label: string }[] = [
+/** `short`: seçim düğmelerindeki kısa ad (tam ad satır başlıklarında, dışa aktarmada ve ipucunda) */
+export const SETUP_DIMENSIONS: { id: SetupDimension; label: string; short?: string }[] = [
   { id: 'trend', label: 'İşlem Tipi' },
   { id: 'session', label: 'Session' },
-  { id: 'entryHour1h', label: 'Giriş Saati (NY, 1 saat)' },
-  { id: 'entryHour', label: 'Giriş Saati (NY, 30 dk)' },
+  { id: 'entryHour1h', label: 'Giriş Saati (NY, 1 saat)', short: 'Saat (1 sa)' },
+  { id: 'entryHour', label: 'Giriş Saati (NY, 30 dk)', short: 'Saat (30 dk)' },
   { id: 'asset', label: 'Parite' },
   { id: 'type', label: 'Yön' },
   { id: 'weekday', label: 'Gün' },
   { id: 'tradeOfDay', label: 'Günün İşlemi' },
-  { id: 'prevTrade', label: 'Gün İçi Önceki İşlem' },
-  { id: 'streakBefore', label: 'Önceki Sonuç Serisi' },
-  { id: 'ddState', label: 'Hesap Durumu (Zirveye Göre)' },
-  { id: 'sweptSide', label: 'Süpürülen Asia Tarafı' },
-  { id: 'asiaRange', label: 'Asia Range' },
+  { id: 'prevTrade', label: 'Gün İçi Önceki İşlem', short: 'Önceki İşlem' },
+  { id: 'streakBefore', label: 'Önceki Sonuç Serisi', short: 'Önceki Seri' },
+  { id: 'ddState', label: 'Hesap Durumu (Zirveye Göre)', short: 'Hesap Durumu' },
 ];
 
 /**
@@ -75,11 +72,6 @@ export function dimensionValue(t: Trade, d: SetupDimension): string {
       return hourBucket30(entryNyClock(t)) ?? UNSPECIFIED;
     case 'entryHour1h':
       return hourBucket1h(entryNyClock(t)) ?? UNSPECIFIED;
-    case 'sweptSide': {
-      // Yalnızca Reversal işlemlerde: short → Asia High, long → Asia Low (Continuation'da anlamsız)
-      const side = getSweepSide(t);
-      return side === 'HIGH' ? 'Asia High' : side === 'LOW' ? 'Asia Low' : UNSPECIFIED;
-    }
     case 'tradeOfDay':
       return tradeOfDayBucket(t) ?? UNSPECIFIED;
     case 'prevTrade':

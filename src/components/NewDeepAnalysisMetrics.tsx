@@ -1,6 +1,4 @@
-import { EASE } from '../lib/motion';
 import React from 'react';
-import { motion } from 'motion/react';
 import { Activity, ArrowDownRight, RefreshCw, TrendingUp, TrendingDown, Sigma } from 'lucide-react';
 import type { DeepMetrics } from '../lib/deepMetrics';
 import { formatPF } from '../lib/statMath';
@@ -17,15 +15,10 @@ import { rnum, rsigned } from '../lib/format';
 // Projedeki diğer R değerleriyle aynı biçim (nokta, 2 basamak)
 const fmtR = (v: number) => rnum(v);
 
-const itemVariants = {
-  hidden: { opacity: 0 },
-  show: { opacity: 1, transition: { duration: 0.15, ease: EASE } },
-};
-
 type Tone = 'emerald' | 'rose' | 'blue' | 'zinc';
 const TONE: Record<Tone, { icon: string; hover: string; value: string; unit: string }> = {
-  emerald: { icon: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400', hover: 'hover:bg-emerald-950/10 hover:border-emerald-500/30', value: 'text-emerald-400', unit: 'text-emerald-400/70' },
-  rose: { icon: 'bg-rose-500/10 border-rose-500/20 text-rose-400', hover: 'hover:bg-rose-950/10 hover:border-rose-500/30', value: 'text-rose-400', unit: 'text-rose-400/70' },
+  emerald: { icon: 'bg-emerald-500/10 border-emerald-500/20 text-emerald-400', hover: 'hover:bg-emerald-950/10 hover:border-emerald-500/30', value: 'text-emerald-400', unit: 'text-emerald-400' },
+  rose: { icon: 'bg-rose-500/10 border-rose-500/20 text-rose-400', hover: 'hover:bg-rose-950/10 hover:border-rose-500/30', value: 'text-rose-400', unit: 'text-rose-400' },
   blue: { icon: 'bg-blue-500/10 border-blue-500/20 text-blue-400', hover: 'hover:bg-blue-950/10 hover:border-blue-500/30', value: 'text-blue-300', unit: 'text-zinc-400' },
   zinc: { icon: 'bg-zinc-800 border-zinc-700 text-zinc-300', hover: 'hover:bg-zinc-900 hover:border-zinc-700', value: 'text-zinc-200', unit: 'text-zinc-400' },
 };
@@ -38,6 +31,7 @@ function MetricCard({
   value,
   unit,
   sub,
+  row = false,
   onClick,
 }: {
   label: string;
@@ -46,35 +40,29 @@ function MetricCard({
   value: string;
   unit?: string;
   sub?: string;
+  /** Telefonda tek satır: başlık solda, değer sağda (alt alta üç geniş kart boş yer kaplıyordu) */
+  row?: boolean;
   onClick?: () => void;
 }) {
   const t = TONE[tone];
   return (
-    <motion.div
-      variants={itemVariants}
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       onClick={onClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          onClick?.();
-        }
-      }}
-      className={`min-w-0 bg-zinc-950/60 border border-zinc-800/80 rounded-2xl px-3.5 py-2 ${t.hover} transition-ui duration-200 ease-out flex flex-col justify-between gap-1.5 cursor-pointer shadow-xs`}
+      className={`min-w-0 text-left bg-zinc-950/60 border border-zinc-800/80 rounded-2xl px-3.5 py-2 ${t.hover} transition-ui flex justify-between gap-1 cursor-pointer ${row ? 'max-sm:flex-row max-sm:items-center max-sm:py-2.5 flex-col' : 'flex-col'}`}
     >
       <span className="heading-3 text-zinc-400 tracking-wider font-sans flex items-center gap-1.5 min-w-0">
-        <span className={`p-1.5 rounded-lg border shrink-0 ${t.icon}`}>
+        <span className={`p-1.5 rounded-lg border shrink-0 ${row ? "" : "max-sm:hidden"} ${t.icon}`}>
           <Icon size={11} />
         </span>
         <span className="truncate">{label}</span>
       </span>
-      <div className="flex items-baseline gap-1 min-w-0">
-        <span className={`text-lg sm:text-xl font-bold font-sans tracking-tight tabular-nums ${t.value}`}>{value}</span>
+      <span className={`flex items-baseline gap-x-1 min-w-0 ${row ? "sm:w-full max-sm:shrink-0" : "w-full flex-wrap"}`}>
+        <span className={`text-lg sm:text-xl font-bold font-sans tracking-tight tabular-nums leading-tight ${t.value}`}>{value}</span>
         {unit && <span className={`text-label font-bold font-sans ${t.unit}`}>{unit}</span>}
-        {sub && <span className="ml-auto text-label text-zinc-500 font-sans truncate">{sub}</span>}
-      </div>
-    </motion.div>
+        {sub && <span className={`ml-auto text-label text-zinc-500 font-sans truncate ${row ? "max-sm:hidden" : ""}`}>{sub}</span>}
+      </span>
+    </button>
   );
 }
 
@@ -142,6 +130,7 @@ export const NewDeepAnalysisMetrics = React.memo(
     return (
       <>
         <MetricCard
+          row
           label="Max Drawdown"
           icon={ArrowDownRight}
           tone={dd > 0 ? 'rose' : 'zinc'}
@@ -150,6 +139,7 @@ export const NewDeepAnalysisMetrics = React.memo(
           onClick={click('maxDrawdown', `${dd > 0 ? '-' : ''}${fmtR(dd)}R`)}
         />
         <MetricCard
+          row
           label="Recovery Factor"
           icon={RefreshCw}
           tone="blue"
@@ -158,6 +148,7 @@ export const NewDeepAnalysisMetrics = React.memo(
           onClick={click('recoveryFactor', recovery)}
         />
         <MetricCard
+          row
           label="DD Toparlanma"
           icon={Activity}
           tone="blue"

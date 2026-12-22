@@ -48,19 +48,19 @@ test('kural simülatörü: yalnızca / hariç, vazgeçilen işlemler ve iki yar�
 });
 
 test('tesadüf testi: iki yarıda tutan bulgu "Tuttu", yalnızca ilk yarıda olan "Tutmadı"', () => {
-  // London her zaman iyi; Trend yalnızca ilk yarıda iyi, ikinci yarıda sonuçsuz (BE)
+  // London her zaman iyi; Reversal yalnızca ilk yarıda iyi, ikinci yarıda sonuçsuz (BE)
   const trades = Array.from({ length: 80 }, (_, i) => {
     const london = i % 2 === 0;
-    const trend = i % 4 < 2 ? 'Trend' : 'Range';
+    const trend = i % 4 < 2 ? 'Reversal' : 'Continuation';
     const firstHalf = i < 40;
     let rr = london ? (i % 6 === 0 ? -1 : 2) : i % 6 === 1 ? 1 : -1;
-    if (trend === 'Trend') rr = firstHalf ? Math.abs(rr) + 1 : 0;
-    return t(rr, { session: london ? 'London' : 'NY AM', asiaRange: trend }, i);
+    if (trend === 'Reversal') rr = firstHalf ? Math.abs(rr) + 1 : 0;
+    return t(rr, { session: london ? 'London' : 'NY AM', trend }, i);
   });
   const o = validateOutOfSample(trades);
   assert.ok(o.ready);
-  const trendTake = o.findings.find((f) => f.title === 'Asia Range: Trend' && f.kind === 'TAKE');
-  assert.ok(trendTake, 'Trend ilk yarıda güçlü bulgu olmalı');
+  const trendTake = o.findings.find((f) => f.title === 'İşlem Tipi: Reversal' && f.kind === 'TAKE');
+  assert.ok(trendTake, 'Reversal ilk yarıda güçlü bulgu olmalı');
   assert.equal(trendTake!.status, 'FAILED');
   assert.ok(o.findings.some((f) => f.status === 'HELD'));
   assert.equal(o.held + o.failed + o.untested, o.findings.length);

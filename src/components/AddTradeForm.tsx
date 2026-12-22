@@ -339,7 +339,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   return (
     <div
-      className="trade-form-root flex flex-col flex-1 min-h-0 bg-[#0a0a0c] overflow-hidden rounded-2xl"
+      className="trade-form-root flex flex-col flex-1 min-h-0 bg-zinc-950 overflow-hidden rounded-2xl"
       data-dirty={isDirty || undefined}
       onKeyDown={(e) => {
         // Ctrl/Cmd + Enter: her alandan kaydet
@@ -353,7 +353,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       {/* Header */}
       <div className="tf-head flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 border-b border-zinc-800/80 bg-zinc-950/80 shrink-0 select-none">
         <div className="flex items-center gap-3">
-          <div className={`h-2.5 w-2.5 rounded-full ${editingTrade ? "bg-blue-500 shadow-[0_0_10px_rgba(245,158,11,0.5)]" : "bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.5)]"}`} />
+          <div className="h-2.5 w-2.5 rounded-full bg-blue-400" />
           <h2 className="heading-1 text-sm sm:text-base tracking-wider">
             {editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem Ekle"}
           </h2>
@@ -364,7 +364,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
               type="button"
               onClick={() => onQuickModeChange(!quickMode)}
               aria-pressed={quickMode}
-              className={`flex items-center gap-1.5 h-8 px-3 rounded-xl border text-label font-bold transition-ui cursor-pointer ${
+              className={`flex items-center gap-1.5 h-8 px-3 rounded-xl border text-label font-semibold transition-ui cursor-pointer ${
                 quickMode
                   ? "border-blue-500/40 bg-blue-500/15 text-blue-200 hover:bg-blue-500/25"
                   : "border-zinc-700/70 bg-zinc-900/80 text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800"
@@ -378,7 +378,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
             <button
               type="button"
               onClick={applyLastSetup}
-              className="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-xl border border-zinc-700/70 bg-zinc-900/80 text-label font-bold text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800 transition-ui cursor-pointer"
+              className="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-xl border border-zinc-700/70 bg-zinc-900/80 text-label font-semibold text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800 transition-ui cursor-pointer"
             >
               <Copy size={13} className="text-blue-400" />
               Son Kurulumu Kopyala
@@ -486,7 +486,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                       <span className="flex items-center gap-1.5 min-w-0 pl-2 ml-0.5 border-l border-zinc-800 truncate" lang="en">
                         {summary.trail.map((text, i) => (
                           <React.Fragment key={i}>
-                            {i > 0 && <span className="text-zinc-700">›</span>}
+                            {i > 0 && <span className="text-zinc-600">›</span>}
                             <span className="whitespace-nowrap text-zinc-400">{text}</span>
                           </React.Fragment>
                         ))}
@@ -508,15 +508,15 @@ const AddTradeForm = React.memo(function AddTradeForm({
                   <button
                     type="button"
                     onClick={requestClose}
-                    className="bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/70 hover:border-zinc-500 text-zinc-300 hover:text-white px-5 h-10 text-xs font-bold tracking-wider rounded-xl uppercase transition-ui cursor-pointer font-sans"
+                    className="btn-secondary"
                   >
                     İptal
                   </button>
                   <button
                     type="submit"
-                    className="px-6 h-10 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 font-bold text-xs rounded-xl transition-ui duration-200 ease-out flex items-center justify-center gap-2 shadow-xs border border-blue-500/30 tracking-wide cursor-pointer font-sans uppercase"
+                    className="btn-primary max-sm:flex-1"
                   >
-                    {editingTrade ? "Değişiklikleri Kaydet" : <><Plus size={14} /> İşlemi Ekle</>}
+                    {editingTrade ? "Değişiklikleri Kaydet" : <><Plus size={15} /> İşlemi Ekle</>}
                   </button>
                 </div>
               </motion.div>

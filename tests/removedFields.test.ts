@@ -23,7 +23,7 @@ const old = (p: Partial<Trade> = {}): Trade =>
   }));
 
 test('kaldırılan alanlar form, zorunlu alan, eksik alan, karne, tarama ve filtre listelerinde yok', () => {
-  const gone = ['level', 'levels', 'target', 'targets', 'sweepTime', 'sweepHour', 'sweepHour1h', 'premiumDiscount', 'premiumDiscounts', 'confCount', 'poiZone', 'poiTimeframe'];
+  const gone = ['level', 'levels', 'target', 'targets', 'sweepTime', 'sweepHour', 'sweepHour1h', 'premiumDiscount', 'premiumDiscounts', 'confCount', 'poiZone', 'poiTimeframe', 'asiaRange', 'sweptSide'];
   const lists: Record<string, readonly string[]> = {
     form: FORM_LABEL_KEYS,
     zorunlu: REQUIRABLE_FIELDS.map((f) => f.id),

@@ -21,11 +21,6 @@ export function getTradeAccountName(trade: { prop?: boolean; accountCategory?: P
   return ACCOUNT_KIND_LABELS[getTradeAccountKind(trade)];
 }
 
-/** Hesap türü rozet renkleri — her yerde aynı: Prop mavi, Hesapsız amber */
-export const ACCOUNT_KIND_BADGE: Record<AccountCategory, string> = {
-  PROP: 'bg-blue-500/10 text-blue-300 border-blue-500/30',
-  DEMO: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
-};
 export const DEFAULT_SESSIONS = ["London", "NY AM"];
 export const DEFAULT_ASSETS = ["EURUSD", "GBPUSD", "XAUUSD", "NQ100", "BTCUSDT"];
 export const DEFAULT_TREND_TYPES = [
