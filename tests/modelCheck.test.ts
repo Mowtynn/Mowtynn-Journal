@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildModelCheck } from '../src/lib/modelCheck';
-import { poiZone, timeframeOrder } from '../src/lib/setupScorecard';
 import { migrateStrategyList } from '../src/lib/strategyLists';
+import { nyInputToTs } from '../src/lib/tradingTime';
 import type { Trade } from '../src/types';
 
 let n = 0;
@@ -10,41 +10,31 @@ const tr = (p: Partial<Trade>): Trade => ({
   id: `t${n++}`, asset: 'EURUSD', type: 'SHORT', rr: 2, status: 'WIN', notes: '', screenshot: null, createdAt: 1_700_000_000_000 + n * 1000, ...p,
 } as Trade);
 
-test('POI bölgesi gruplaması', () => {
-  assert.equal(poiZone('4H'), '4H+');
-  assert.equal(poiZone('Daily'), '4H+');
-  assert.equal(poiZone('Weekly'), '4H+');
-  assert.equal(poiZone('1H(inFVG)'), '4H+');
-  assert.equal(poiZone('1H (4H İçinde)'), '4H+');
-  assert.equal(poiZone('1H'), '1H');
-  assert.equal(poiZone('15M'), '1H');
-  assert.equal(poiZone('SMT Sweep'), 'SMT Sweep');
-  assert.equal(poiZone('No Gap'), 'SMT Sweep');
-  assert.equal(poiZone('Gap Yok'), 'SMT Sweep');
-  assert.equal(poiZone(''), 'Belirtilmemiş');
-  assert.ok(timeframeOrder('1H') < timeframeOrder('4H'));
-  assert.ok(timeframeOrder('Weekly') < timeframeOrder('SMT Sweep'));
-});
-
-test('Model Kontrolü: sorular, sıralama, boş alanlar ve etiket varsayımları', () => {
+test('Model Kontrolü: işlem tipi, giriş saati, session, parite soruları; sıralama ve boş alanlar', () => {
+  const day = nyInputToTs('2026-12-29T12:00')!;
   const trades = [
-    tr({ poiTimeframe: '4H', level: 'PDH/PDL', rr: 2 }),
-    tr({ poiTimeframe: 'Daily', level: 'FVG', rr: -1, status: 'LOSS', confirmationTags: ['cTrend'] }),
-    tr({ poiTimeframe: 'SMT Sweep', level: 'PDH/PDL', rr: 3, confirmationTags: ['SMT'] }),
-    tr({ poiTimeframe: '1H', rr: -1, status: 'LOSS' }),
-    tr({ poiTimeframe: '1H', rr: 2, confirmationTags: ['FVG IN FVG'] }), // etiket artık bölgeyi değiştirmez
+    tr({ createdAt: day, trend: 'Reversal', entryClock: '13:20', session: 'London', rr: 2 }),
+    tr({ createdAt: day, trend: 'Reversal', entryClock: '13:55', session: 'London', rr: -1, status: 'LOSS', asset: 'XAUUSD' }),
+    tr({ createdAt: day, trend: 'Continuation', entryClock: '02:30', session: 'Asia', rr: 3 }),
+    tr({ createdAt: day, trend: 'Reversal', entryClock: '15:10', session: 'NY AM', rr: -1, status: 'LOSS' }),
+    tr({ level: 'CRT', sweepTime: '02:05' }), // eski kayıt: kaldırılan alanlar soruya girmez
   ];
-  const qs = buildModelCheck(trades);
-  const zone = qs.find((q) => q.id === 'zone')!;
-  assert.deepEqual(zone.rows.map((r) => [r.label, r.edge.n]), [['4H+', 2], ['1H', 2], ['SMT Sweep', 1]]);
-  const level = qs.find((q) => q.id === 'level')!;
-  // Seviye listesinin sırasıyla (PDH/PDL … FVG, SMT Sweep)
-  assert.deepEqual(level.rows.map((r) => r.label), ['PDH/PDL', 'FVG']);
-  assert.equal(level.unspecified, 2);
-  const bias = qs.find((q) => q.id === 'bias')!;
-  assert.deepEqual(bias.rows.map((r) => [r.label, r.edge.n]), [['Bias yönünde', 4], ['cTrend', 1]]);
-  const smt = qs.find((q) => q.id === 'smt')!;
-  assert.deepEqual(smt.rows.map((r) => [r.label, r.edge.n]), [['SMT var', 1], ['SMT yok', 4]]);
+  const qs = buildModelCheck(trades, day);
+  assert.deepEqual(qs.map((q) => q.id), ['trend', 'hour', 'session', 'asset']);
+  const q = (id: string) => qs.find((x) => x.id === id)!;
+  assert.deepEqual(q('trend').rows.map((r) => [r.label, r.edge.n]), [['Continuation', 1], ['Reversal', 3]]);
+  assert.equal(q('trend').unspecified, 1);
+  // Saatler New York, işlem günü sırasıyla (Asia akşamı önce); yanında Türkiye karşılığı
+  assert.deepEqual(q('hour').rows.map((r) => [r.label, r.hint, r.edge.n]), [
+    ['18:00–19:00', 'TSİ 02–03', 1],
+    ['05:00–06:00', 'TSİ 13–14', 2],
+    ['07:00–08:00', 'TSİ 15–16', 1],
+  ]);
+  assert.equal(q('hour').unspecified, 1);
+  assert.deepEqual(q('session').rows.map((r) => [r.label, r.edge.n]), [['London', 2], ['Asia', 1], ['NY AM', 1]]);
+  assert.deepEqual(q('asset').rows.map((r) => [r.label, r.edge.n]), [['EURUSD', 4], ['XAUUSD', 1]]);
+  // Satırdaki işlemler o grubun işlemleri (dokununca açılan liste)
+  assert.deepEqual(q('hour').rows[1].trades.map((t) => t.entryClock), ['13:20', '13:55']);
 });
 
 test('Liste göçü: eski varsayılanlar gider, kullanıcının ekledikleri kalır, ikinci kez değişmez', () => {
@@ -91,17 +81,11 @@ test('bulut belgesinde eski ad: yeniden yazılacak belgeler', async () => {
   assert.equal(hasRenamedValues(tags, normalizeTrade(tags as never)), true);
 });
 
-test('Target: Seviye listesiyle aynı adlandırma; Model Kontrolü sorusu ve bulut eşitleme', async () => {
+test('Target: Seviye listesiyle aynı adlandırma ve bulut eşitleme', async () => {
   const { normalizeTrade, hasRenamedValues } = await import('../src/lib/tradeModel');
   assert.equal(normalizeTrade(tr({ target: 'CRT 05:00' } as Partial<Trade>)).target, 'CRT');
   const raw = { ...tr({}), poiTimeframe: '4H', level: 'CRT', target: 'crt 01:00' } as unknown as Record<string, unknown>;
   assert.equal(hasRenamedValues(raw, normalizeTrade(raw as unknown as Trade)), true);
-  const qs = buildModelCheck([
-    tr({ poiTimeframe: '4H', level: 'Asia H/L', target: 'CRT', rr: 2 } as Partial<Trade>),
-    tr({ poiTimeframe: '4H', level: 'PDH/PDL', target: 'Asia H/L', rr: -1 } as Partial<Trade>),
-  ]);
-  const q = qs.find((x) => x.id === 'target')!;
-  assert.deepEqual(q.rows.map((r) => r.label), ['Asia H/L', 'CRT']);
 });
 
 test('Seviye listesine FVG bir kez eklenir; kullanıcının sırası korunur', () => {

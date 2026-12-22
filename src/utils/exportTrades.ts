@@ -1,10 +1,9 @@
 import { Trade, JournalEntry, Note } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
-import { getNyParts, getSweepSide, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
+import { entryNyClock, getNyParts, getSweepSide, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
-import { sweepHourBucket, tradeOfDayBucket } from '../lib/asiaAnalytics';
+import { tradeOfDayBucket } from '../lib/asiaAnalytics';
 import { edgeReportRows } from '../lib/edgeSummary';
-import { tradePoiLabel } from '../lib/setupScorecard';
 import { breakevenWinRateOf } from '../lib/stats';
 import { saveBlob } from '../lib/download';
 import { weekLabel } from '../lib/weeklyReview';
@@ -153,6 +152,15 @@ export const fitCell = (v: string) => (v.length > EXCEL_CELL_MAX ? `${v.slice(0,
 
 const listText = (v?: string[] | null) => (Array.isArray(v) && v.length > 0 ? v.join(', ') : '-');
 
+/** Formdan kalkan alanlar: aktarılan işlemlerden en az birinde değer varsa sütunu yazılır (eski kayıtlar eksiksiz çıkar) */
+const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }[] = [
+  { key: 'levels', label: 'Seviye', text: (t) => t.level || '-' },
+  { key: 'sweepTime', label: 'POI Sweep Time', text: (t) => t.sweepTime || '-' },
+  { key: 'target', label: 'Target', text: (t) => t.target || '-' },
+  { key: 'premiumDiscounts', label: 'Confirmations', text: (t) => listText(tradeConfirmations(t)) },
+  { key: 'asiaRange', label: 'Asia Range', text: (t) => t.asiaRange || '-' },
+];
+
 /**
  * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").
  * Sütun adları kullanıcının Tanımlamalar'da verdiği başlıkları kullanır.
@@ -160,7 +168,8 @@ const listText = (v?: string[] | null) => (Array.isArray(v) && v.length > 0 ? v.
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Süpürülen Asia Tarafı', 'Hızlı Kayıt', 'POI Sweep Saati (30 dk)', 'Günün İşlemi']);
+  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş Saati (NY)', 'Süpürülen Asia Tarafı', 'Hızlı Kayıt', 'Günün İşlemi']);
+  const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
   const T = (key: string, fallback: string) => {
     const want = (titles[key] && String(titles[key]).trim()) || fallback;
@@ -190,16 +199,11 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
       [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
-      [T('levels', 'Seviye')]: t.level || '-',
-      [T('sweepTime', 'POI Sweep Time')]: t.sweepTime || '-',
+      // Türkiye saatiyle girilir; analizlerin kullandığı New York karşılığı yanında
+      [T('entryClock', 'Giriş Saati')]: t.entryClock || '-',
+      'Giriş Saati (NY)': entryNyClock(t) || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      [T('target', 'Target')]: t.target || '-',
-      [T('premiumDiscounts', 'Confirmations')]: listText(tradeConfirmations(t)),
-      [T('asiaRange', 'Asia Range')]: t.asiaRange || '-',
       // Analizlerde kullanılan türetilmiş değerler (Excel'de ayrıca süzülüp pivotlanabilsin)
-      // POI bölgesi: SMT Sweep etiketi; yoksa eski işlemde kayıtlı POI Timeframe; yoksa Reversal 4H+, Continuation 1H
-      'POI Bölgesi': tradePoiLabel(t) || '-',
-      'POI Sweep Saati (30 dk)': sweepHourBucket(t.sweepTime) || '-',
       'Günün İşlemi': tradeOfDayBucket(t) || '-',
       // Yalnızca Reversal işlemlerde yönden: short → High, long → Low; Continuation işlemlerde "-"
       'Süpürülen Asia Tarafı': (() => {
@@ -207,6 +211,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
         return side === 'HIGH' ? 'High' : side === 'LOW' ? 'Low' : '-';
       })(),
       'Hızlı Kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
+      ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
       [T('notesCard', 'Analiz & Notlar')]: t.notes ? t.notes : '-',
       // Kayıtlı / gömülü görsel hücreye sığmaz; bağlantı ise aynen yazılır
       [T('chartLink', 'Grafik Linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,

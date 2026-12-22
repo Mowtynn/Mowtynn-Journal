@@ -23,7 +23,7 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
  */
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-import { canonicalAsset } from './tradingTime';
+import { canonicalAsset, nyDateKey } from './tradingTime';
 import { titleCase, renameValue } from '../constants/constants';
 
 /**
@@ -31,7 +31,7 @@ import { titleCase, renameValue } from '../constants/constants';
  * okunurken temizlenir; Entry Model her zaman `entryModels` dizisinde tutulur. Yerel depo, bulut snapshot'ı,
  * yedekten yükleme ve kayıt aynı fonksiyondan geçer: istatistikler iki farklı veri biçimini karıştırmaz.
  */
-// entryTime: ayrı giriş saati etiketi kaldırıldı; saat her zaman işlem zamanından (NY) türetilir
+// entryTime: eski sürümün giriş saati etiketi (kaldırıldı). Bugünkü giriş saati ayrı alandadır: entryClock
 const LEGACY_KEYS = ['entry', 'liquiditySweep', 'liquiditySweeps', 'concept', 'htfBias', 'spreadPips', 'exitReason', 'entryDate', 'entryTime', 'maePips', 'mfePips'];
 
 const splitList = (v: unknown): string[] =>
@@ -86,16 +86,18 @@ export function normalizeClock(v: unknown): string | undefined {
 /** Harf duyarsız karşılaştırma anahtarı (Türkçe "I" → "ı" farkı da yok sayılır) */
 const lowerKey = (s: string) => s.trim().toLocaleLowerCase('tr').replace(/ı/g, 'i');
 /**
- * Gap'siz (SMT ile alınan) seviye işlemi: Confirmations'ta SMT Sweep. Fiyat Asia high/low'un kendisinde döndüyse
- * Asia'nın ötesinde bir seviye yoktur: Seviye boş kalabilir (zorunlu alan ve eksik alan hatırlatması bunu eksik saymaz).
- */
-export const hasSmtSweep = (t: { confirmationTags?: unknown; premiumDiscount?: unknown }): boolean =>
-  tradeConfirmations(t).some((x) => lowerKey(x) === 'smt sweep');
-/**
  * Seviye / Target ayrımının yürürlüğe girdiği an (13 Aralık 2026 00:00 TSİ). Bundan önceki işlemlerde Seviye = Asia H/L
  * okunurken yeni karşılığına çevrilir; sonrakilere dokunulmaz (Asia H/L sonradan Seviye'ye geri eklenirse korunur).
  */
 export const LEVEL_SPLIT_CUTOFF = Date.UTC(2026, 11, 12, 21, 0, 0);
+
+/**
+ * Giriş saati bu günden (işlem tarihi) itibaren sorulur. Daha eski kayıtlarda saat hiç sorulmadığı için boş olması
+ * eksik sayılmaz: zorunlu alan denetimi, Ana Panel hatırlatması ve veri eksiği panosu onları dışarıda bırakır.
+ */
+export const ENTRY_CLOCK_SINCE = '2026-12-23';
+export const asksEntryClock = (t: { createdAt?: number }): boolean =>
+  typeof t.createdAt === 'number' && Number.isFinite(t.createdAt) ? nyDateKey(t.createdAt) >= ENTRY_CLOCK_SINCE : true;
 
 export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(raw: T): Trade {
   const t: Record<string, any> = { ...raw };
@@ -134,7 +136,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   }
   // Seviye'den Asia H/L ve SMT Sweep kalktı (Aralık 2026). Önceki işlemlerde: gap'li işlem → FVG; gap'siz (SMT ile) işlemde
   // Seviye boşalır, Confirmations'a SMT Sweep eklenir. Bölgesi bilinmeyen (İşlem Tipi ve POI girilmemiş) işlemde tahmin
-  // yapılmaz: Seviye boşalır, işlem eksik alan hatırlatmasında tamamlanmayı bekler. Target'taki Asia H/L hedef olarak kalır.
+  // yapılmaz: Seviye boşalır. Target'taki Asia H/L hedef olarak kalır. (Alanlar formdan kalktı; eski kayıtlarda okunur.)
   if (typeof t.level === 'string' && typeof t.createdAt === 'number' && t.createdAt < LEVEL_SPLIT_CUTOFF) {
     const lk = lowerKey(t.level);
     const tagged = Array.isArray(t.confirmationTags) && t.confirmationTags.some((x: unknown) => typeof x === 'string' && lowerKey(x) === 'smt sweep');
@@ -172,7 +174,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
     t.rr = 0;
   }
   if (t.newsDay !== true && t.newsDay !== false) delete t.newsDay;
-  // Asia Range: yalnızca Range / Trend / Swept (harf farkı onarılır); Sweep Time: NY saati "HH:mm"
+  // Asia Range: yalnızca Range / Trend / Swept (harf farkı onarılır); saatler "HH:mm"
   if (t.asiaRange !== undefined) {
     const v = typeof t.asiaRange === 'string' ? t.asiaRange.trim().toLowerCase() : '';
     const hit = ASIA_RANGE_TYPES.find((x) => x.toLowerCase() === v || (x === 'Swept' && (v === 'sweep' || v === 'sweept')));
@@ -191,8 +193,10 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
     else delete t.management;
   }
   if (t.afterExitTp !== undefined && typeof t.afterExitTp !== 'boolean') delete t.afterExitTp;
-  if (t.sweepTime !== undefined) t.sweepTime = normalizeClock(t.sweepTime);
-  if (t.sweepTime === undefined) delete t.sweepTime;
+  for (const k of ['sweepTime', 'entryClock']) {
+    if (t[k] !== undefined) t[k] = normalizeClock(t[k]);
+    if (t[k] === undefined) delete t[k];
+  }
   // Çıkış anı: sonlu ve girişten önce olmayan bir zaman damgası; değilse düşer
   if (typeof t.exitAt !== 'number' || !Number.isFinite(t.exitAt) || (typeof t.createdAt === 'number' && t.exitAt < t.createdAt)) delete t.exitAt;
   // İsteğe bağlı alanların türü (Firestore kuralı bunları denetler; bozuk eski kayıt toplu yazımı düşürmesin)
@@ -257,7 +261,7 @@ export function isValidTrade(t: unknown): t is Trade {
     (x.management === undefined || x.management === null || (Array.isArray(x.management) && x.management.every((v: unknown) => (MANAGEMENT_TYPES as readonly unknown[]).includes(v)))) &&
     (x.afterExitTp === undefined || x.afterExitTp === null || typeof x.afterExitTp === 'boolean') &&
     (x.prop === undefined || x.prop === null || typeof x.prop === 'boolean') &&
-    (x.sweepTime === undefined || x.sweepTime === null || (typeof x.sweepTime === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x.sweepTime)))
+    ['sweepTime', 'entryClock'].every((k) => x[k] === undefined || x[k] === null || (typeof x[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x[k])))
   );
 }
 

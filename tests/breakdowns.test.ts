@@ -55,19 +55,23 @@ test('pariteler tek biçimde gruplanır, boş parite BELİRSİZ olur; sıralama 
   assert.equal(winRatePct(gbp), 0);
 });
 
-test('seans boşsa Belirtilmemiş; Confirmations bir işlemde tekrarlansa da bir kez sayılır', () => {
+test('seans boşsa Belirtilmemiş; işlem tipi ve giriş saati yalnızca girilmiş işlemlerden', () => {
+  // NOW = 22 Ekim (yaz saati: Türkiye 7 saat ileride)
   const b = computeBreakdowns([
-    t(2, NOW, { session: 'NY', confirmationTags: ['SMT', 'SMT', 'FVG in FVG'], trend: 'Reversal' }),
-    t(-1, NOW, { confirmationTags: ['SMT'] }),
+    t(2, NOW, { session: 'NY', trend: 'Reversal', entryClock: '14:30' }),
+    t(-1, NOW, { entryClock: '02:15' }),
+    t(1, NOW, { session: 'NY', entryClock: '14:05' }),
+    t(4, NOW, { session: 'NY', sweepTime: '05:10' }), // eski kayıt: saat dağılımına girmez
   ]);
   assert.deepEqual(b.sessions.map((s) => [s.label, s.total, s.rr]), [
-    ['NY', 1, 2],
+    ['NY', 3, 7],
     ['Belirtilmemiş', 1, -1],
   ]);
-  const smt = b.confirmations.find((c) => c.label === 'SMT')!;
-  assert.equal(smt.total, 2);
-  assert.equal(smt.rr, 1);
-  assert.equal(b.confirmations.find((c) => c.label === 'FVG in FVG')!.total, 1);
+  // Saatler New York, işlem günü sırasıyla: Asia akşamı → London → NY
+  assert.deepEqual(b.hours.map((x) => [x.label, x.total, x.rr]), [
+    ['19:00–20:00', 1, -1],
+    ['07:00–08:00', 2, 3],
+  ]);
   assert.deepEqual(b.trendTypes.map((x) => [x.label, x.total]), [['Reversal', 1]]);
 });
 

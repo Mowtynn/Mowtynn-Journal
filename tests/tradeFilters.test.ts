@@ -51,7 +51,7 @@ test('seans filtresi metin normalizasyonuyla eşleşir', () => {
   assert.deepEqual(ids(applyGlobalFilters(all, f({ activeAccountCategory: 'DEMO', globalSelectedSessions: ['LONDON KZ'] }), NOW)), ids([demo]));
 });
 
-test('ek alan filtreleri: Asia Range, Confirmations, hızlı kayıt; kaldırılan alanların eski filtreleri yok sayılır', async () => {
+test('ek alan filtreleri: Asia Range, hızlı kayıt; kaldırılan alanların eski filtreleri yok sayılır', async () => {
   const { EMPTY_EXTRA_FILTERS, countExtraFilters, sanitizeExtraFilters } = await import('../src/lib/tradeFilters');
   const a = trade({ status: 'WIN', rr: 2, asiaRange: 'Swept', newsDay: true, confirmationTags: ['Discount', '1H POI'], tpTargets: ['PDH / PDL'], asiaRangeFvg: 'Var', riskPct: 0.5 });
   const b = trade({ status: 'LOSS', rr: -1, asiaRange: 'Range', newsDay: false, confirmationTags: ['Premium'], tpTargets: ['Asia High / Low'], riskPct: 1, quickEntry: true });
@@ -62,26 +62,21 @@ test('ek alan filtreleri: Asia Range, Confirmations, hızlı kayıt; kaldırıla
 
   assert.deepEqual(ids(applyGlobalFilters(list, x({}), NOW)), ids(list), 'boş ek filtre listeyi değiştirmez');
   assert.deepEqual(ids(applyGlobalFilters(list, x({ asiaRanges: ['swept'] }), NOW)), [a.id]);
-  assert.deepEqual(ids(applyGlobalFilters(list, x({ premiumDiscounts: ['Premium'] }), NOW)), [b.id]);
-  // Çoklu Confirmations: işlemdeki herhangi bir değer seçili olanlardan biriyle eşleşirse geçer
-  assert.deepEqual(ids(applyGlobalFilters(list, x({ premiumDiscounts: ['1H POI'] }), NOW)), [a.id]);
-  assert.deepEqual(ids(applyGlobalFilters(list, x({ premiumDiscounts: ['1h poi', 'premium'] }), NOW)), [a.id, b.id]);
-  // Normalize edilmemiş eski kayıt (tek değerli premiumDiscount) de süzülür
-  const old = trade({ status: 'WIN', rr: 1, premiumDiscount: 'Premium' } as any);
-  assert.deepEqual(ids(applyGlobalFilters([old], x({ premiumDiscounts: ['Premium'] }), NOW)), [old.id]);
-  // Eski kayıtlı (kaldırılmış) News Day / Target / Asia FVG filtreleri temizlenir, listeyi daraltmaz
-  assert.deepEqual(ids(applyGlobalFilters(list, f({ activeAccountCategory: 'DEMO', globalExtra: sanitizeExtraFilters({ newsDay: 'YES', tpTargets: ['PDH / PDL'], asiaRangeFvgs: ['Var'] }) }), NOW)), ids(list));
+  // Eski kayıtlı (kaldırılmış) News Day / Target / Asia FVG / Confirmations filtreleri temizlenir, listeyi daraltmaz
+  assert.deepEqual(ids(applyGlobalFilters(list, f({ activeAccountCategory: 'DEMO', globalExtra: sanitizeExtraFilters({ newsDay: 'YES', tpTargets: ['PDH / PDL'], asiaRangeFvgs: ['Var'], premiumDiscounts: ['Premium'] }) }), NOW)), ids(list));
   assert.deepEqual(ids(applyGlobalFilters(list, x({ onlyIncomplete: true }), NOW)), [b.id]);
-  assert.equal(countExtraFilters({ ...EMPTY_EXTRA_FILTERS, premiumDiscounts: ['Premium'], onlyIncomplete: true }), 2);
+  assert.equal(countExtraFilters({ ...EMPTY_EXTRA_FILTERS, asiaRanges: ['Range'], onlyIncomplete: true }), 2);
   assert.deepEqual(sanitizeExtraFilters({ newsDay: 'X', riskPcts: [1, 'a', -2], asiaRanges: ['A', 3] }), { ...EMPTY_EXTRA_FILTERS, asiaRanges: ['A'] });
 });
 
-test('türetilmiş boyut filtreleri: sweep saati; eski kayıtlı kaldırılmış boyut yok sayılır', async () => {
+test('türetilmiş boyut filtreleri: giriş saati; eski kayıtlı kaldırılmış boyut yok sayılır', async () => {
   const { EMPTY_EXTRA_FILTERS, sanitizeExtraFilters } = await import('../src/lib/tradeFilters');
-  const a = trade({ id: 'fa', status: 'BREAKEVEN', rr: 0, sweepTime: '02:10', afterExitTp: true });
-  const b = trade({ id: 'fb', status: 'LOSS', rr: -1, sweepTime: '03:40' });
+  const a = trade({ id: 'fa', status: 'BREAKEVEN', rr: 0, entryClock: '09:10', afterExitTp: true });
+  const b = trade({ id: 'fb', status: 'LOSS', rr: -1, entryClock: '10:40' });
   const run = (dims: any) => ids(applyGlobalFilters([a, b], f({ activeAccountCategory: 'DEMO', globalExtra: { ...EMPTY_EXTRA_FILTERS, dims } }), NOW));
-  assert.deepEqual(run({ sweepHour: ['02:00–02:30'] }), ['fa']);
+  // Ekim: Türkiye 7 saat ileride, 09:10 → 02:10 New York
+  assert.deepEqual(run({ entryHour1h: ['02:00–03:00'] }), ['fa']);
+  assert.deepEqual(run({ entryHour1h: ['02:00–03:00', '03:00–04:00'] }), ['fa', 'fb']);
   assert.deepEqual(run({}), ['fa', 'fb']);
   // Depoda kalmış eski "İşlem Yönetimi" / "Planlanan R:R" seçimi temizlenir, listeyi gizlice süzmez
   const clean = sanitizeExtraFilters({ dims: { management: ['Kısmi Kâr'], plannedRR: ['1:4+'], afterExitTp: ['x'], rangeSize: ['Dar (< 0.8×)'] } });

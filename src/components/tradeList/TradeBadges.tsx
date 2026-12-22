@@ -1,4 +1,3 @@
-import { keepCase } from '../../constants/constants';
 import { formatR } from "../../lib/format";
 import { Repeat2, TrendingUp } from "lucide-react";
 
@@ -34,36 +33,14 @@ export function TrendBadge({ trend }: { trend?: string }) {
   );
 }
 
-/** POI: sweep saati (NY) · session — düz metin, aralarında ince nokta; girilmemiş parçalar atlanır */
-export function PoiCell({ sweepTime, session }: { sweepTime?: string; session?: string }) {
-  if (!sweepTime && !session) return <span className="text-zinc-600">—</span>;
+/** Giriş: saat (Türkiye) · session — düz metin, aralarında ince nokta; girilmemiş parçalar atlanır */
+export function EntryCell({ entryClock, session }: { entryClock?: string; session?: string }) {
+  if (!entryClock && !session) return <span className="text-zinc-600">—</span>;
   return (
     <span lang="en" className="inline-flex items-baseline justify-center gap-2 max-w-full min-w-0 font-sans text-xs">
-      {sweepTime && <span className="text-zinc-100 font-bold tabular-nums">{sweepTime}</span>}
-      {sweepTime && session && <span aria-hidden className="text-zinc-700">·</span>}
+      {entryClock && <span className="text-zinc-100 font-bold tabular-nums">{entryClock}</span>}
+      {entryClock && session && <span aria-hidden className="text-zinc-700">·</span>}
       {session && <span className="text-zinc-400 font-semibold truncate">{session}</span>}
-    </span>
-  );
-}
-
-/**
- * Seviye üstte, POI bölgesi (türetilir: 4H+ / 1H / SMT Sweep) altında düz mavi metin.
- * Her zaman iki satır: satır yükseklikleri eşit kalır. Bölge Seviye ile aynı yazılıysa alt satır boş kalır.
- */
-export function TimeframeCell({ value, level }: { value?: string; level?: string }) {
-  const l = (level || "").trim();
-  const raw = (value || "").trim();
-  const same = !!l && raw.toLowerCase() === l.toLowerCase();
-  const v = same ? "" : raw;
-  if (!v && !l) return <span className="text-zinc-600">—</span>;
-  return (
-    <span lang="en" className="inline-flex flex-col items-center leading-tight font-sans">
-      <span className={`text-xs font-bold tracking-wide uppercase whitespace-nowrap ${l ? "text-zinc-200" : "text-zinc-600"}`}>{l || "—"}</span>
-      {same ? (
-        <span aria-hidden className="text-label invisible">—</span>
-      ) : (
-        <span className={`text-label font-bold tracking-wide ${keepCase(v) ? "" : "uppercase"} whitespace-nowrap ${v ? "text-blue-300" : "text-zinc-600"}`}>{v || "—"}</span>
-      )}
     </span>
   );
 }

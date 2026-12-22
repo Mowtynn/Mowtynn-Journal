@@ -1,4 +1,4 @@
-import { RBadge, TrendBadge, TimeframeCell } from "./tradeList/TradeBadges";
+import { RBadge, TrendBadge, EntryCell } from "./tradeList/TradeBadges";
 import { MODAL_BACKDROP, MODAL_PANEL, POPOVER } from '../lib/motion';
 import { formatR } from '../lib/format';
 import { getTradeAccountKind, getTradeAccountName, ACCOUNT_KIND_BADGE } from '../constants/constants';
@@ -16,7 +16,6 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
 import { localDateKey } from '../utils/math';
 import { nyWallDate } from '../lib/tradingTime';
-import { tradePoiLabel } from '../lib/setupScorecard';
 
 interface TradeHistoryModalProps {
   isOpen: boolean;
@@ -37,8 +36,8 @@ const HISTORY_COLS = [
   { label: 'Parite', width: '14%' },
   { label: 'Yön', width: '11%' },
   { label: 'R', width: '11%' },
-  { label: 'Seviye · POI', width: '17%' },
   { label: 'İşlem Tipi', width: '18%' },
+  { label: 'Giriş', width: '17%' },
   { label: 'Hesap', width: '15%' },
 ] as const;
 const HCELL = 'sm:bg-zinc-900 group-hover:bg-blue-950/10 border-y border-zinc-800/80 group-hover:border-blue-500/40 transition-colors duration-200 align-middle overflow-hidden';
@@ -404,7 +403,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   <thead className="sticky top-0 z-20 hidden sm:table-header-group">
                     <tr className="text-label text-zinc-400 uppercase tracking-widest border-b border-zinc-800/80">
                       {HISTORY_COLS.map((c) => (
-                        <th key={c.label} lang={c.label === 'Seviye · POI' ? 'en' : undefined} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
+                        <th key={c.label} className="py-2 px-2 text-center font-sans select-none">{c.label}</th>
                       ))}
                     </tr>
                   </thead>
@@ -445,12 +444,12 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                             </td>
                             <td className={HCELL}>
                               <div>
-                                <TimeframeCell value={tradePoiLabel(t)} level={t.level} />
+                                <TrendBadge trend={t.trend} />
                               </div>
                             </td>
                             <td className={HCELL}>
                               <div>
-                                <TrendBadge trend={t.trend} />
+                                <EntryCell entryClock={t.entryClock} session={t.session} />
                               </div>
                             </td>
                             <td className={`${HCELL} rounded-r-xl border-r`}>

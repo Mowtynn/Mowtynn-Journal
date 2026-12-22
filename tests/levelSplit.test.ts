@@ -1,14 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { splitSharedLevels, migrateStrategyList } from '../src/lib/strategyLists';
-import { missingRequired } from '../src/lib/requiredFields';
-import { SETUP_FIELDS } from '../src/lib/tradeCompleteness';
+import { splitSharedLevels, migrateStrategyList, pendingListMigration } from '../src/lib/strategyLists';
 import { sanitizeImportedSettings, SETTINGS_LIST_KEYS } from '../src/lib/appStorage';
 import { normalizeTrade, hasRenamedValues, LEVEL_SPLIT_CUTOFF } from '../src/lib/tradeModel';
-import { tradePoiZone, tradePoiLabel, dimensionValue, formSetupFromTrade } from '../src/lib/setupScorecard';
-import { buildModelCheck } from '../src/lib/modelCheck';
-import { DEFAULT_LEVELS, DEFAULT_TARGETS } from '../src/constants/constants';
+import { DEFAULT_LEVELS, DEFAULT_PREMIUM_DISCOUNTS, DEFAULT_TARGETS } from '../src/constants/constants';
 import type { Trade } from '../src/types';
+
+/* Seviye, Target ve Confirmations formdan kalktı; listeleri yedekte / bulutta, değerleri eski işlemlerde durur.
+   Bu testler o verinin okunurken ve yedekten yüklenirken bozulmadığını korur. */
 
 const BEFORE = LEVEL_SPLIT_CUTOFF - 24 * 60 * 60 * 1000; // ayrımdan önceki gün
 const AFTER = LEVEL_SPLIT_CUTOFF + 60 * 60 * 1000;
@@ -74,7 +73,6 @@ test('Eski işlemlerde Seviye = Asia H/L: gap\'li işlem FVG; gap\'siz işlemde 
   const old = tr({ trend: 'Reversal', level: 'Asia H/L', poiTimeframe: 'SMT Sweep', confirmationTags: ['SMT'] });
   assert.equal(old.level, undefined);
   assert.deepEqual(old.confirmationTags, ['SMT', 'SMT Sweep']);
-  assert.equal(tradePoiZone(old), 'SMT Sweep');
   assert.equal(tr({ trend: 'Reversal', level: 'Asia H/L', poiTimeframe: 'No Gap' }).level, undefined);
   const tagged = tr({ trend: 'Reversal', level: 'Asia H/L', confirmationTags: ['SMT Sweep'] });
   assert.equal(tagged.level, undefined);
@@ -83,12 +81,11 @@ test('Eski işlemlerde Seviye = Asia H/L: gap\'li işlem FVG; gap\'siz işlemde 
   const lvl = tr({ trend: 'Reversal', level: 'SMT Sweep', confirmationTags: ['LRLR'] });
   assert.equal(lvl.level, undefined);
   assert.deepEqual(lvl.confirmationTags, ['LRLR', 'SMT Sweep']);
-  // Bölgesi bilinmeyen (İşlem Tipi ve POI yok) eski işlemde tahmin yok: Seviye boşalır (eksik alan olarak görünür);
+  // Bölgesi bilinmeyen (İşlem Tipi ve POI yok) eski işlemde tahmin yok: Seviye boşalır;
   // ayrımdan sonraki işlem korunur
   const unknown = tr({ level: 'Asia H/L', target: 'Asia H/L' });
   assert.equal(unknown.level, undefined);
   assert.equal(unknown.target, 'Asia H/L');
-  assert.equal(SETUP_FIELDS.find((f) => f.field === 'level')!.filled(unknown), false);
   assert.equal(normalizeTrade(raw({ level: 'Asia H/L', trend: 'Reversal', createdAt: AFTER }) as never).level, 'Asia H/L');
   // Diğer seviyeler değişmez; tekrar okununca aynı (bulut yalnızca bir kez yeniden yazılır)
   assert.equal(tr({ trend: 'Reversal', level: 'PDH/PDL' }).level, 'PDH/PDL');
@@ -102,32 +99,40 @@ test('Eski işlemlerde Seviye = Asia H/L: gap\'li işlem FVG; gap\'siz işlemde 
   assert.equal(hasRenamedValues(done, normalizeTrade(done as never)), false);
 });
 
-test('Gap\'siz SMT işlemi: Seviye boş kalabilir (zorunlu alan / eksik alan sayılmaz); POI bölgesi SMT Sweep, SMT var', () => {
-  const asiaSmt = tr({ trend: 'Reversal', confirmationTags: ['SMT Sweep'], sweepTime: '03:10' } as Partial<Trade>);
-  assert.equal(tradePoiZone(asiaSmt), 'SMT Sweep');
-  assert.equal(tradePoiLabel(asiaSmt), 'SMT Sweep');
-  assert.equal(dimensionValue(asiaSmt, 'conf:SMT'), 'Var');
-  assert.deepEqual(missingRequired(asiaSmt, ['trend', 'level', 'sweepTime']), []);
-  assert.deepEqual(missingRequired(tr({ trend: 'Reversal', sweepTime: '03:10' } as Partial<Trade>), ['trend', 'level', 'sweepTime']), ['Seviye']);
-  assert.equal(SETUP_FIELDS.find((f) => f.field === 'level')!.filled(asiaSmt), true);
-  // PDH'de gap'siz SMT: Seviye PDH/PDL + Confirmations'ta SMT Sweep
-  const pdhSmt = tr({ trend: 'Reversal', level: 'PDH/PDL', confirmationTags: ['SMT Sweep'] });
-  assert.equal(tradePoiZone(pdhSmt), 'SMT Sweep');
-  assert.equal(tradePoiZone(tr({ trend: 'Reversal', level: 'FVG' })), '4H+');
-  const qs = buildModelCheck([asiaSmt, pdhSmt, tr({ trend: 'Reversal', level: 'FVG' }, -1), tr({ trend: 'Reversal', level: 'CRT' })]);
-  assert.deepEqual(qs.find((q) => q.id === 'smt')!.rows.map((r) => [r.label, r.edge.n]), [['SMT var', 2], ['SMT yok', 2]]);
-  const level = qs.find((q) => q.id === 'level')!;
-  assert.deepEqual(level.rows.map((r) => r.label), ['PDH/PDL', 'CRT', 'FVG']);
-  assert.equal(level.unspecified, 1);
-  // Eski POI Timeframe "SMT Sweep": düzenlemede etiket olarak gelir
-  assert.deepEqual(formSetupFromTrade({ poiTimeframe: 'SMT Sweep', level: 'PDH/PDL' }), { confirmations: ['SMT Sweep'] });
+test('Confirmations listesi (v5): SMT Sweep eklenir, FVG IN FVG çıkar; bir kez, kullanıcının sırası korunur', () => {
+  assert.ok(DEFAULT_PREMIUM_DISCOUNTS.includes('SMT Sweep'));
+  const before = ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'TYNN', 'IFVG', 'FVG IN FVG'];
+  const after = migrateStrategyList('premiumDiscounts', before, false, false, true)!;
+  assert.deepEqual(after, ['SMT', 'cTrend', 'LRLR', '2nd Entry', 'TYNN', 'IFVG', 'SMT Sweep']);
+  assert.equal(migrateStrategyList('premiumDiscounts', after, false, false, true), null);
+  // Büyük-küçük harf duyarsız; listede zaten olan SMT Sweep çiftlenmez
+  assert.deepEqual(migrateStrategyList('premiumDiscounts', ['SMT SWEEP', 'fvg in fvg', 'SMT'], false, false, true), ['SMT SWEEP', 'SMT']);
+  // Diğer listelere dokunmaz; Seviye listesine FVG bu adımda yeniden eklenmez (kullanıcı silmiş olabilir)
+  assert.equal(migrateStrategyList('levels', ['Asia H/L', 'CRT'], false, false, true), null);
+  assert.equal(migrateStrategyList('poiTimeframes', ['1H', '4H'], false, false, true), null);
+  // Adım kapalıyken değişiklik yok
+  assert.equal(migrateStrategyList('premiumDiscounts', before, false, false, false), null);
 });
 
-test('Model Kontrolü: Target soruları Target listesinin sırasıyla', () => {
-  const qs = buildModelCheck([
-    tr({ trend: 'Reversal', level: 'FVG', target: 'FVG' }),
-    tr({ trend: 'Reversal', level: 'FVG', target: 'LRLR' }),
-    tr({ trend: 'Reversal', level: 'CRT', target: 'Asia H/L' }, -1),
-  ]);
-  assert.deepEqual(qs.find((q) => q.id === 'target')!.rows.map((r) => r.label), ['Asia H/L', 'LRLR', 'FVG']);
+test('Liste göçü bayrakları: v5 / v7 adımları bu cihazda ve bulutta birer kez', () => {
+  const store = new Map<string, string>();
+  const g = globalThis as unknown as Record<string, unknown>;
+  const prev = g.localStorage;
+  g.localStorage = {
+    getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+    setItem: (k: string, v: string) => void store.set(k, String(v)),
+    removeItem: (k: string) => void store.delete(k),
+  };
+  try {
+    // Önceki adımları almış cihaz: yalnızca v5 ve v7
+    store.set('tj_strategy_lists_v1', '1');
+    store.set('tj_strategy_lists_v4', '1');
+    assert.deepEqual(pendingListMigration(false), { withDefaults: false, withRenames: false, withTagUpdates: true, withLevelCleanup: true });
+    assert.equal(pendingListMigration(false), null);
+    // Bulut belgesi ayrı bayrak; hiç göç almamış bulut tüm adımları alır
+    assert.deepEqual(pendingListMigration(true), { withDefaults: true, withRenames: true, withTagUpdates: true, withLevelCleanup: true });
+    assert.equal(pendingListMigration(true), null);
+  } finally {
+    g.localStorage = prev;
+  }
 });

@@ -708,6 +708,16 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   .form-modal { padding-top: 0.25rem; padding-bottom: 0.25rem; }
   .form-modal-panel { max-height: calc(100dvh - 0.5rem); }
 }
+@media (min-width: 1024px) and (max-height: 760px) {
+  /* Tarayıcı penceresi kısa (1366×768 ekran, %125 ölçekli 1080p): form kaydırmadan sığsın diye not alanı küçülür;
+     uzun not kutunun içinde kayar */
+  .tf-notes { min-height: 3.5rem; }
+}
+@media (min-width: 1024px) and (max-height: 700px) {
+  .tf-notes { min-height: 2.25rem; }
+  .tf-body, .tf-body > div { gap: 0.5rem; }
+  .tf-card { padding: 0.5rem 0.875rem; }
+}
 
 
 /* ==========================================================================

@@ -32,29 +32,27 @@ export const DEFAULT_TREND_TYPES = [
   "Continuation",
   "Reversal"
 ];
+/* Confirmations, Seviye, Target ve POI Timeframe formdan kalktı (Aralık 2026): aşağıdaki listeler yalnızca kayıtlı ayar ve yedek
+   uyumu için tutulur, ekranda görünmez. */
 /**
  * Confirmations (çoklu): SMT (DXY'a karşı), cTrend (HTF bias'a karşı işlem), LRLR, 2nd Entry (Tynn sonrası ek giriş),
- * SMT Sweep (gap'siz seviye işlemi: seviye DXY'a karşı SMT ile alınır; SMT'yi de içerir). Tanımlamalar'dan değiştirilir.
+ * SMT Sweep (gap'siz seviye işlemi: seviye DXY'a karşı SMT ile alınır; SMT'yi de içerir).
  */
 export const DEFAULT_PREMIUM_DISCOUNTS = ["SMT", "cTrend", "LRLR", "2nd Entry", "SMT Sweep"];
 /** Modelden önceki varsayılan Confirmations (göçte yalnızca bunlar kaldırılır; kullanıcının eklediği etiketler kalır) */
 export const LEGACY_PREMIUM_DISCOUNTS = ["Premium", "Discount", "Equilibrium / OTE"];
-/**
- * Eski POI Timeframe listesi (Aralık 2026'da formdan kalktı; POI bölgesi İşlem Tipi ve SMT Sweep etiketinden türetilir).
- * Eski işlemlerde kayıtlı değerler okunmaya ve analizde kullanılmaya devam eder.
- */
+/** Eski POI Timeframe listesi (Aralık 2026'da formdan kalktı); eski işlemlerde kayıtlı değerler korunur. */
 export const DEFAULT_POI_TIMEFRAMES = ["1H", "4H", "Daily", "Weekly", "SMT Sweep"];
 export const LEGACY_POI_TIMEFRAMES = ["15M", "1H", "4H", "Daily"];
 /**
  * Seviye (tek seçim): Asia'nın ötesindeki referans. Yolda PDH/PWH/PMH ya da CRT ucu alındıysa o seviye; alınmadıysa
  * FVG (yalnızca gap; continuation'da Asia içindeki 1H FVG de FVG). Asia H/L seviye değildir: her reversal'ın ön koşulu
- * (süpürülen taraf yönden türetilir). Gap'siz SMT işlemini Confirmations'taki SMT Sweep işaretler; fiyat Asia
- * high/low'un kendisinde döndüyse Seviye boş kalabilir. Target'ın ayrı listesi var. Tanımlamalar'dan değiştirilir.
+ * (süpürülen taraf yönden türetilir). Gap'siz SMT işlemini Confirmations'taki SMT Sweep işaretler. Target'ın ayrı listesi var.
  */
 export const DEFAULT_LEVELS = ["PDH/PDL", "PWH/PWL", "PMH/PML", "CRT", "FVG"];
 /**
  * Target (tek seçim): hedeflenen likidite, hedef sırasıyla: Asia high/low, CRT ucu, PDH/PWH/PMH, LRLR; yakında
- * likidite yoksa HTF FVG. Tanımlamalar'dan değiştirilir.
+ * likidite yoksa HTF FVG.
  */
 export const DEFAULT_TARGETS = ["Asia H/L", "CRT", "PDH/PDL", "PWH/PWL", "PMH/PML", "LRLR", "FVG"];
 
@@ -73,10 +71,10 @@ export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string
 /** Büyük harfe çevrilmeyen değer (şu an yok: tüm girdiler büyük harf). Eski kayıt uyumu için tutulur. */
 export const keepCase = (_v?: string | null): boolean => false;
 
-/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir (Target'ın başlığı kendi sekmesinde). */
+/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
 export const FORM_LABEL_KEYS = [
   "basicInfoCard", "financialCard", "setupCard", "notesCard", "direction", "tradeDate",
-  "rr", "chartLink", "sweepTime",
+  "entryClock", "rr", "chartLink",
 ] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
@@ -95,6 +93,8 @@ export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
   tradeDate: "Tarih",
   rr: "Sonuç R",
   chartLink: "Grafik Linki",
+  entryClock: "Giriş Saati",
+  // Formdan kalkan alanlar: eski işlemlerin detayında ve dışa aktarımda bu başlıklarla görünür
   asiaRange: "Asia Range",
   sweepTime: "POI Sweep Time",
   target: "Target",

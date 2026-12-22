@@ -19,20 +19,18 @@ interface StrategyOptimizerHubProps {
   onViewTrade?: (trade: Trade) => void;
   /** Özet satırlarından açılan işlem listesinde düzenleme */
   onEdit?: (trade: Trade) => void;
-  /** Seviye listesi (Tanımlamalar): Model Kontrolü'nde seviyelerin sırası */
-  levels?: string[];
 }
 
 type LabTab = 'model_check' | 'setup_scorecard' | 'asia_lab' | 'rule_sim';
 
-// Sade laboratuvar, iş akışı sırasıyla: önce ne çalıştığını gör (özet + karne), sonra Asia'ya özgü tablo,
+// Sade laboratuvar, iş akışı sırasıyla: önce ne çalıştığını gör (özet + karne), sonra saat tablosu,
 // en son bir kuralı geçmişte dene. Eski "Edge Özeti" karnenin üstüne kısa özet olarak taşındı;
 // "Psikoloji & Tilt" kaldırıldı: seri ve zirveden uzaklık karnede alan olarak seçilebilir,
 // aynı gün çoklu işlem kartı Kural Simülatörü'nde (günlük kurallarla birlikte).
 const SUBTABS: Array<{ id: LabTab; label: string; desc: string; icon: React.ComponentType<{ size?: number; className?: string }> }> = [
   { id: 'model_check', label: 'Model Kontrolü', desc: '100 işlem kararlarının verisi', icon: Target },
   { id: 'setup_scorecard', label: 'Kurulum Karnesi', desc: 'Ne çalışıyor, ne sızdırıyor', icon: ClipboardList },
-  { id: 'asia_lab', label: 'Saat & Veri', desc: 'Sweep saati × parite, veri eksiği', icon: Compass },
+  { id: 'asia_lab', label: 'Saat & Veri', desc: 'Giriş saati × parite, veri eksiği', icon: Compass },
   { id: 'rule_sim', label: 'Kural Simülatörü', desc: 'Bir kuralı geçmişte dene', icon: FlaskConical },
 ];
 
@@ -52,7 +50,6 @@ const loadTab = (): LabTab => {
 export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
   trades,
   onEdit,
-  levels,
 }: StrategyOptimizerHubProps) {
   // Özet satırlarına tıklanınca ilgili işlemler geçmiş penceresinde açılır
   const [shownTrades, setShownTrades] = useState<{ title: string; trades: Trade[] } | null>(null);
@@ -74,7 +71,7 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
         <Compass className="w-10 h-10 text-zinc-600 mx-auto mb-3" />
         <h4 className="text-sm font-bold text-zinc-200 font-sans">Strateji Geliştirme İçin Yeterli Veri Yok</h4>
         <p className="text-xs text-zinc-500 mt-1 max-w-md mx-auto font-sans">
-          İşlem eklerken girdiğin Seviye, POI Sweep Time, İşlem Tipi ve Confirmations burada Model Kontrolü'ne ve kurulum karnesine dönüştürülür.
+          İşlem eklerken girdiğin İşlem Tipi, giriş saati ve Session burada Model Kontrolü'ne ve kurulum karnesine dönüştürülür.
         </p>
       </div>
     );
@@ -164,7 +161,7 @@ export const StrategyOptimizerHub = React.memo(function StrategyOptimizerHub({
       <div key={activeSubTab} className="pane-content-in space-y-3">
         {/* Bir sekmede hata olursa yalnızca o sekme etkilenir; sekme değişince sıfırlanır */}
         <SectionErrorBoundary key={activeSubTab} sectionName={SUBTABS.find((t) => t.id === activeSubTab)?.label}>
-          {activeSubTab === 'model_check' && <ModelCheckTab trades={trades} levels={levels} onShowTrades={showTrades} />}
+          {activeSubTab === 'model_check' && <ModelCheckTab trades={trades} onShowTrades={showTrades} />}
 
           {activeSubTab === 'setup_scorecard' && (
             <div className="space-y-3">

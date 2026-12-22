@@ -4,6 +4,7 @@ import { FILTER_LABEL, FILTER_SELECT } from './filters/FilterControls';
 import { Trade } from '../types';
 import { MIN_SAMPLE } from '../lib/sampleSize';
 import { rsigned } from '../lib/format';
+import { nyHourInTr } from '../lib/tradingTime';
 import {
   analyzeAsia,
   listPairs,
@@ -79,17 +80,17 @@ export const AsiaEdgeLab = React.memo(function AsiaEdgeLab({ trades }: AsiaEdgeL
       ) : (
         <>
           {/* Önce ısı tablosu, veri eksiği panosu (bakım aracı) en sonda. Kayan beklenti Performans Dağılımı'nda (tek yerde). */}
-          <Card title="POI Sweep Saati × Parite Isı Tablosu" hint="Satır: sweep saati (NY). Hücre: beklenti (R) ve işlem sayısı. Soluk hücreler minimum örneklemin altındadır; onlara göre karar verme. POI Sweep Time girilmemiş işlemler tabloda yer almaz.">
+          <Card title="Giriş Saati × Parite Isı Tablosu" hint="Satır: giriş saati (New York, yanında Türkiye karşılığı). Hücre: beklenti (R) ve işlem sayısı. Soluk hücreler minimum örneklemin altındadır; onlara göre karar verme. Giriş saati girilmemiş işlemler tabloda yer almaz.">
             {!sparseHourPair ? (
-              <Empty text="Yeterli veri yok." />
+              <Empty text="Giriş saati girilmiş işlem yok. Yeni işlemlerle dolar." />
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-xs font-sans">
                   <thead>
                     <tr className="text-label uppercase text-zinc-500">
-                      <th className="text-left font-medium pb-1.5">POI Sweep Saati</th>
+                      <th className="text-left font-medium pb-1.5">Giriş Saati (NY)</th>
                       {r.hourPair.pairs.map((p) => (
-                        <th key={p} className="font-medium pb-1.5 text-center">
+                        <th key={p} className="font-medium pb-1.5 px-2 text-center">
                           {p}
                         </th>
                       ))}
@@ -98,7 +99,10 @@ export const AsiaEdgeLab = React.memo(function AsiaEdgeLab({ trades }: AsiaEdgeL
                   <tbody>
                     {r.hourPair.hours.map((h) => (
                       <tr key={h} className="border-t border-zinc-800/70">
-                        <td className="py-1.5 pr-2 text-zinc-300 font-mono text-label">{h}</td>
+                        <td className="py-1.5 pr-2 text-label whitespace-nowrap tabular-nums">
+                          <span className="text-zinc-300">{h.replace('-', '–')}</span>
+                          <span className="block sm:inline sm:ml-2 text-zinc-500">{nyHourInTr(h)}</span>
+                        </td>
                         {r.hourPair.pairs.map((p) => {
                           const c = r.hourPair.cells[`${h}|${p}`];
                           if (!c) return <td key={p} className="text-center text-zinc-700">·</td>;

@@ -29,17 +29,18 @@ export function sessionForNyTime(hhmm: string, sessions: string[]): string | nul
 }
 
 /**
- * Session alanı formda girilmez: POI Sweep saatinden otomatik çıkarılır. Önce kill zone aralığına bakılır
+ * Session giriş saatinden otomatik çıkarılır (formda değiştirilebilir). Önce kill zone aralığına bakılır
  * (sessionForNyTime); aralık dışında kalan saatler (05:30, 10:45 …) session'ın geniş bloğuna düşer:
- * Asia 18:00–00:00 · London 00:00–07:00 · NY AM 07:00–12:00 · Lunch 12:00–13:30 · NY PM 13:30–18:00 (NY saati).
+ * Asia 17:00–00:00 · London 00:00–07:00 · NY AM 07:00–12:00 · Lunch 12:00–13:30 · NY PM 13:30–17:00 (NY saati; piyasanın
+ * günü 17:00'de kapanıp açılır, o saatten sonraki gece işlemi Asia'dır).
  * Saat tanımlı bir session'a düşmüyorsa null.
  */
-const SESSION_BLOCKS_NY: { re: RegExp; from: number; to: number }[] = [
-  { re: /^asia/i, from: 18 * 60, to: 24 * 60 },
-  { re: /^london/i, from: 0, to: 7 * 60 },
-  { re: /^(ny|new york)\s*am/i, from: 7 * 60, to: 12 * 60 },
-  { re: /^(ny\s*)?lunch/i, from: 12 * 60, to: 13 * 60 + 30 },
-  { re: /^(ny|new york)\s*pm/i, from: 13 * 60 + 30, to: 18 * 60 },
+const SESSION_BLOCKS_NY: { re: RegExp; from: number; to: number; name: string }[] = [
+  { re: /^asia/i, from: 17 * 60, to: 24 * 60, name: 'Asia' },
+  { re: /^london/i, from: 0, to: 7 * 60, name: 'London' },
+  { re: /^(ny|new york)\s*am/i, from: 7 * 60, to: 12 * 60, name: 'NY AM' },
+  { re: /^(ny\s*)?lunch/i, from: 12 * 60, to: 13 * 60 + 30, name: 'NY Lunch' },
+  { re: /^(ny|new york)\s*pm/i, from: 13 * 60 + 30, to: 17 * 60, name: 'NY PM' },
 ];
 
 export function autoSessionForNyTime(hhmm: string, sessions: string[]): string | null {
@@ -54,4 +55,18 @@ export function autoSessionForNyTime(hhmm: string, sessions: string[]): string |
     if (b && t >= b.from && t < b.to) return s;
   }
   return null;
+}
+
+/**
+ * Formun Session'ı: tanım listesindeki uygun session; listede o saatin session'ı yoksa (ör. liste London · NY AM, giriş
+ * gece) bilinen adı. Böylece giriş saati seçilince Session hiç boş kalmaz; yeni ad kaydedilince listeye eklenir.
+ */
+export function sessionForEntry(nyClock: string | null, sessions: string[]): string {
+  if (!nyClock) return '';
+  const known = autoSessionForNyTime(nyClock, sessions);
+  if (known) return known;
+  const m = /^(\d{2}):(\d{2})$/.exec(nyClock);
+  if (!m) return '';
+  const t = Number(m[1]) * 60 + Number(m[2]);
+  return SESSION_BLOCKS_NY.find((b) => t >= b.from && t < b.to)?.name || '';
 }

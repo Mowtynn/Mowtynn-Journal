@@ -15,7 +15,7 @@ import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import {
   X, Edit3, Trash2, Calendar, Clock, Maximize2,
-  Compass, Flag, TrendingUp, Globe, Timer, Layers, Scale, ArrowUpRight, ArrowDownRight,
+  Compass, Flag, TrendingUp, Globe, Timer, Scale, ArrowUpRight, ArrowDownRight,
   ExternalLink, Image as ImageIcon, FileText,
   Activity, Monitor, AlertCircle,
   Download, Loader2, Crosshair, PenLine,
@@ -29,8 +29,7 @@ import { FlowProgress, flowSteps } from "./setupFlow/SetupFlow";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { computeTradeInsight } from "../lib/tradeInsight";
-import { tradeConfirmations } from "../lib/tradeModel";
-import { tradePoiLabel } from "../lib/setupScorecard";
+import { asksEntryClock, tradeConfirmations } from "../lib/tradeModel";
 import { useAllTrades } from "../lib/allTradesContext";
 import { dayContextOf } from "../lib/dayContext";
 import { usdSideLabel } from "../lib/usdExposure";
@@ -480,11 +479,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-zinc-400 text-xs xl:text-sm font-sans min-w-0">
                     <Calendar size={14} className="text-zinc-500 shrink-0"/>
                     <span className="whitespace-nowrap">{formatDate(currentTrade.createdAt)}</span>
-                    {(currentTrade.sweepTime || currentTrade.session) && (
+                    {(currentTrade.entryClock || currentTrade.session) && (
                       <span className="flex items-center gap-1.5 whitespace-nowrap text-zinc-500">
-                        <span className="text-zinc-700">·</span>
+                        <span className="hidden sm:inline text-zinc-700">·</span>
                         <Clock size={13} className="shrink-0" />
-                        {currentTrade.sweepTime && <span className="tabular-nums text-zinc-300">{currentTrade.sweepTime}</span>}
+                        {currentTrade.entryClock && <span className="tabular-nums text-zinc-300">{currentTrade.entryClock}</span>}
                         {currentTrade.session && <span lang="en" className="text-zinc-400">{currentTrade.session}</span>}
                       </span>
                     )}
@@ -561,9 +560,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   {/* Hızlı kayıt: ayrıntılar eksik */}
                   {currentTrade.quickEntry === true && !isExporting && (() => {
                     const missing = [
-                      !currentTrade.level && (cleanDefinitionTitleString(definitionTitles.levels) || "Seviye"),
-                      !currentTrade.sweepTime && (cleanDefinitionTitleString(definitionTitles.sweepTime) || "POI Sweep Time"),
                       !currentTrade.trend && (cleanDefinitionTitleString(definitionTitles.trendTypes) || "İşlem Tipi"),
+                      !currentTrade.entryClock && asksEntryClock(currentTrade) && (cleanDefinitionTitleString(definitionTitles.entryClock) || "Giriş Saati"),
                     ].filter(Boolean) as string[];
                     return (
                       <div className={`flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 ${dense ? 'px-3 py-2' : 'p-3'}`}>
@@ -639,8 +637,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                     const T = (v: string | undefined, fb: string) => smartUpper(cleanDefinitionTitleString(v) || fb);
                     const conf = tradeConfirmations(currentTrade);
                     const steps = flowSteps(currentTrade);
-                    // POI bölgesi girilmez: SMT Sweep etiketi, eski işlemde kayıtlı POI Timeframe ya da İşlem Tipi'nden türetilir
-                    const zone = tradePoiLabel(currentTrade);
                     return (
                       <section className={cardCls(dense)}>
                         <div className={headCls(dense)}>
@@ -652,37 +648,44 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
                             <SpecValue>{currentTrade.trend}</SpecValue>
                           </SpecRow>
-                          <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={!currentTrade.level}>
-                            <SpecValue>{currentTrade.level}</SpecValue>
-                          </SpecRow>
-                          <SpecRow icon={Layers} label={smartUpper("POI Bölgesi")} empty={!zone}>
-                            <span title="Türetilir: SMT Sweep etiketi; yoksa Reversal 4H+, Continuation 1H" className="min-w-0 flex justify-end">
-                              <SpecValue>{zone}</SpecValue>
-                            </span>
-                          </SpecRow>
-                          <SpecRow icon={Timer} label={T(definitionTitles.sweepTime, "POI SWEEP TIME")} empty={!currentTrade.sweepTime}>
-                            <span className="text-base font-bold tabular-nums text-zinc-100">
-                              {currentTrade.sweepTime}
-                            </span>
-                          </SpecRow>
+                          {/* Giriş saati sorulmadan önceki işlemlerde (eski kayıtlar) satır yalnızca doluysa görünür */}
+                          {(currentTrade.entryClock || asksEntryClock(currentTrade)) && (
+                            <SpecRow icon={Clock} label={T(definitionTitles.entryClock, "GİRİŞ SAATİ")} empty={!currentTrade.entryClock}>
+                              <span className="text-base font-bold tabular-nums text-zinc-100">{currentTrade.entryClock}</span>
+                            </SpecRow>
+                          )}
                           <SpecRow icon={Globe} label={T(definitionTitles.sessions, "SESSION")} empty={!currentTrade.session}>
                             <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-blue-300">{currentTrade.session}</span>
                           </SpecRow>
-                          <SpecRow icon={Flag} label={T(definitionTitles.target, "TARGET")} empty={!currentTrade.target}>
-                            <SpecValue>{currentTrade.target}</SpecValue>
-                          </SpecRow>
-                          {/* Confirmations tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
-                          <SpecRow
-                            icon={Scale}
-                            label={T(definitionTitles.premiumDiscounts, "CONFIRMATIONS")}
-                            empty={conf.length === 0}
-                            aside={conf.length > 1 ? <span className="text-label font-bold tabular-nums text-zinc-500">{conf.length}</span> : undefined}
-                          >
-                            <span lang="en" title={conf.join(", ")} className={`block min-w-0 text-right font-bold uppercase tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
-                              {conf.join(", ")}
-                            </span>
-                          </SpecRow>
-                          {/* Asia Range formdan kalktı: yalnızca değeri olan eski işlemlerde görünür */}
+                          {/* Formdan kalkan alanlar (Seviye, POI Sweep Time, Target, Confirmations, Asia Range): yalnızca değeri olan eski işlemlerde görünür */}
+                          {currentTrade.level && (
+                            <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={false}>
+                              <SpecValue>{currentTrade.level}</SpecValue>
+                            </SpecRow>
+                          )}
+                          {currentTrade.sweepTime && (
+                            <SpecRow icon={Timer} label={T(definitionTitles.sweepTime, "POI SWEEP TIME")} empty={false}>
+                              <span className="text-base font-bold tabular-nums text-zinc-100">{currentTrade.sweepTime}</span>
+                            </SpecRow>
+                          )}
+                          {currentTrade.target && (
+                            <SpecRow icon={Flag} label={T(definitionTitles.target, "TARGET")} empty={false}>
+                              <SpecValue>{currentTrade.target}</SpecValue>
+                            </SpecRow>
+                          )}
+                          {/* Tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
+                          {conf.length > 0 && (
+                            <SpecRow
+                              icon={Scale}
+                              label={T(definitionTitles.premiumDiscounts, "CONFIRMATIONS")}
+                              empty={false}
+                              aside={conf.length > 1 ? <span className="text-label font-bold tabular-nums text-zinc-500">{conf.length}</span> : undefined}
+                            >
+                              <span lang="en" title={conf.join(", ")} className={`block min-w-0 text-right font-bold uppercase tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
+                                {conf.join(", ")}
+                              </span>
+                            </SpecRow>
+                          )}
                           {currentTrade.asiaRange && (
                             <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={false}>
                               <SpecValue>{currentTrade.asiaRange}</SpecValue>

@@ -5,12 +5,12 @@ import { isHttpLink, normalizeChartLink } from '../../lib/chartLink';
 import { isImageRef } from '../../lib/imageStore';
 
 /*
- * Analiz notları ve grafik bağlantısı iki ayrı kart: iki eşit sütun aynı hizada biter.
+ * Analiz notları ve grafik bağlantısı iki ayrı kart:
  * - ChartLinkCard: grafik linki (sağ sütunda Kurulum'un altında; önizleme yok, boyutu sabit)
- * - NotesCard: notlar metni (sol sütunda Sonuç'un altında, kalan yüksekliği doldurur)
+ * - NotesCard: notlar metni (iki sütunun altında tam genişlikte)
  */
 
-const cardCls = "tf-card bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3 shadow-sm lg:flex-1 lg:min-h-0";
+const cardCls = "tf-card bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3 shadow-sm";
 
 export const NotesCard = React.memo(function NotesCard({
   titles,
@@ -31,10 +31,11 @@ export const NotesCard = React.memo(function NotesCard({
         <span className="text-xs font-bold text-zinc-200 uppercase tracking-wider font-sans">{L("notesCard")}</span>
       </div>
       <textarea
+        rows={1}
         placeholder="Setup kurgusu, destek/direnç, psikolojik etkenler veya FOMO notların..."
         value={notes}
         onChange={(e) => setNotes(e.target.value)}
-        className="w-full flex-1 min-h-[96px] bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-lg sm:rounded-xl p-2.5 sm:p-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-none leading-relaxed font-sans font-medium shadow-inner"
+        className="tf-notes w-full flex-1 min-h-[96px] bg-zinc-950/80 border border-zinc-700/70 hover:border-zinc-500 focus:border-blue-500 focus:ring-1 focus:ring-blue-500/30 rounded-lg sm:rounded-xl p-2.5 sm:p-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none transition-ui resize-none leading-relaxed font-sans font-medium shadow-inner"
       />
     </div>
   );
@@ -63,7 +64,7 @@ export const ChartLinkCard = React.memo(function ChartLinkCard({
 
   return (
     // Kart her zaman aynı boyda (giriş kutusu + tek satır): link eklenince pencere büyümez
-    <div className={`${cardCls.replace(" lg:flex-1 lg:min-h-0", "")} ${className}`}>
+    <div className={`${cardCls} ${className}`}>
       <div className="flex items-center justify-between shrink-0 pb-2.5 border-b border-zinc-800/60">
         <div className="flex items-center gap-2">
           <ImageIcon size={14} className="text-zinc-400" />

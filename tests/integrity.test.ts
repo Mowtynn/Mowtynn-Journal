@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { missingFields, logicProblem } from '../src/lib/integrity';
+import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
 const complete = {
@@ -22,8 +23,12 @@ test('hesap türü zorunlu: ne Prop ne Hesapsız seçilmişse "Hesap" eksik; ris
 
 test('analiz alanları eksikse listelenir', () => {
   const m = missingFields(trade({ status: 'WIN', rr: 2, accountCategory: 'DEMO' }));
-  for (const k of ['Asia Range', 'İşlem Tipi']) assert.ok(m.includes(k), k);
-  for (const k of ['News Day', 'Entry Model', 'Target', 'Session']) assert.ok(!m.includes(k), `${k} formdan kaldırıldı / otomatik`);
+  assert.ok(m.includes('İşlem Tipi'));
+  // Giriş saati sorulmadan önceki işlemde eksik sayılmaz, sonrakinde sayılır
+  assert.ok(!m.includes('Giriş Saati'));
+  assert.ok(missingFields(trade({ status: 'WIN', rr: 2, prop: true, trend: 'Reversal', createdAt: nyInputToTs('2026-12-29T14:00')! })).includes('Giriş Saati'));
+  assert.deepEqual(missingFields(trade({ status: 'WIN', rr: 2, prop: true, trend: 'Reversal', entryClock: '13:20', createdAt: nyInputToTs('2026-12-29T14:00')! })), []);
+  for (const k of ['Asia Range', 'News Day', 'Entry Model', 'Target', 'Session']) assert.ok(!m.includes(k), `${k} formdan kaldırıldı / otomatik`);
   for (const k of ['Stop Pip', 'TP Pip', 'Asia Range Pip']) assert.ok(!m.includes(k), `${k} artık istenmez`);
 });
 

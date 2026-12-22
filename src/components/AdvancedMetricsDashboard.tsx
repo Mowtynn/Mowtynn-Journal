@@ -12,7 +12,7 @@ import { DayOrderPanel, RollingExpectancyPanel, PeriodComparePanel } from './ana
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { lazyWithPreload, named } from '../lib/lazyWithPreload';
 import { Deferred, PaneLoader } from './common/Deferred';
-import { normalizePair, nyWallDate, trNow } from '../lib/tradingTime';
+import { normalizePair, nyHourInTr, nyWallDate, trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
 import { computeBreakdowns, WEEK_ORDER, winRatePct, avgR, type AssetBreakdown, type BreakdownRow } from '../lib/breakdowns';
 import { computeUsdExposure, usdSideOf, type UsdBucket } from '../lib/usdExposure';
@@ -77,7 +77,7 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
     };
   }, [isHeatmapOpen, selectedAsset]);
 
-  // Gün (NY), seans, parite, Confirmations ve İşlem Tipi kırılımları tek geçişte
+  // Gün (NY), seans, parite, işlem tipi ve giriş saati kırılımları tek geçişte
   const breakdowns = useMemo(() => (trades && trades.length > 0 ? computeBreakdowns(trades) : null), [trades]);
 
   const sortedSessions = useMemo(() => {
@@ -348,25 +348,21 @@ const AdvancedMetricsDashboardInner = React.memo(function AdvancedMetricsDashboa
         </div>
       </div>
 
-      {/* Kurulum girdileri formdaki sırayla: İşlem Tipi · Seviye, altında Confirmations (zaman kırılımlarının altında, iki sütun) */}
-      {(breakdowns.trendTypes.length > 0 || breakdowns.levels.length > 0) && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80">
-          <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
-          <RankingPanel icon={<ListChecks size={12} />} title="Seviye" desc="Asia ötesindeki seviye başına net R (alınan seviye ya da yalnızca FVG)." rows={breakdowns.levels} />
-        </div>
-      )}
-      {/* Target (hedef likidite) ve Confirmations: Target verisi varsa yan yana, yoksa Confirmations tam genişlik */}
-      {(breakdowns.targets.length > 0 || breakdowns.confirmations.length > 0) && (
-        <div className={`border-t border-zinc-800/80 grid grid-cols-1 ${breakdowns.targets.length > 0 && breakdowns.confirmations.length > 0 ? "sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80" : ""}`}>
-          {breakdowns.targets.length > 0 && (
-            <RankingPanel icon={<ListChecks size={12} />} title="Target" desc="Hedeflenen likidite başına net R." rows={breakdowns.targets} />
+      {/* Kurulum girdileri formdaki sırayla: İşlem Tipi · Giriş saati (zaman kırılımlarının altında). Saati girilmiş işlem yoksa
+          İşlem Tipi tam genişlikte */}
+      {(breakdowns.trendTypes.length > 0 || breakdowns.hours.length > 0) && (
+        <div className={`grid grid-cols-1 ${breakdowns.trendTypes.length > 0 && breakdowns.hours.length > 0 ? "sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-800/80" : ""}`}>
+          {breakdowns.trendTypes.length > 0 && (
+            <RankingPanel icon={<ArrowLeftRight size={12} />} title="İşlem Tipi" desc="Continuation ve Reversal başına net R." rows={breakdowns.trendTypes} />
           )}
-          {breakdowns.confirmations.length > 0 && (
+          {breakdowns.hours.length > 0 && (
             <RankingPanel
-              icon={<ListChecks size={12} />}
-              title="Confirmations"
-              desc="Etiket başına net R; bir işlem her etiketine bir kez sayılır."
-              rows={breakdowns.confirmations}
+              icon={<Clock size={12} />}
+              title="Giriş Saati"
+              desc="Giriş saatine göre net R (New York saati, yanında Türkiye karşılığı)."
+              rows={breakdowns.hours}
+              limit={24}
+              hint={nyHourInTr}
             />
           )}
         </div>
@@ -676,7 +672,23 @@ function UsdPanel({ trades, onOpen }: { trades: Trade[]; onOpen: (title: string,
 }
 
 /** Kısa sıralı liste (en çok 5): etiket, işlem sayısı · WR ve net R; çubuk en büyük mutlak R'ye göre */
-function RankingPanel({ icon, title, desc, rows }: { icon: React.ReactNode; title: string; desc: string; rows: BreakdownRow[] }) {
+function RankingPanel({
+  icon,
+  title,
+  desc,
+  rows,
+  limit = 5,
+  hint,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  desc: string;
+  rows: BreakdownRow[];
+  /** En çok bu kadar satır (varsayılan: ilk 5) */
+  limit?: number;
+  /** Etiketin yanındaki küçük bilgi */
+  hint?: (label: string) => string;
+}) {
   const max = Math.max(...rows.map((r) => Math.abs(r.rr)), 1);
   return (
     <div className="p-3.5 sm:p-4 min-w-0">
@@ -689,10 +701,13 @@ function RankingPanel({ icon, title, desc, rows }: { icon: React.ReactNode; titl
         <div className="text-label text-zinc-600">Veri yok</div>
       ) : (
         <ul className="flex flex-col gap-1.5">
-          {rows.slice(0, 5).map((r) => (
+          {rows.slice(0, limit).map((r) => (
             <li key={r.label} className="min-w-0">
               <div className="flex items-baseline justify-between gap-2 text-label">
-                <span lang="en" className={`font-bold text-zinc-200 ${keepCase(r.label) ? "" : "uppercase"} tracking-wide truncate`}>{r.label}</span>
+                <span className="min-w-0 truncate">
+                  <span lang="en" className={`font-bold text-zinc-200 ${keepCase(r.label) ? "" : "uppercase"} tracking-wide`}>{r.label}</span>
+                  {hint && <span className="ml-2 text-zinc-500 tabular-nums">{hint(r.label)}</span>}
+                </span>
                 <span className={`font-bold tabular-nums shrink-0 ${tone(r.rr)}`}>{formatR(r.rr)}</span>
               </div>
               <div className="flex items-center gap-2 mt-0.5">

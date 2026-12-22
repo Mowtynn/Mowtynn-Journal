@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { byEntryTime, tradeConfirmations } from './tradeModel';
+import { byEntryTime } from './tradeModel';
 import { edgeOfTrades, indexTradeOrder, type EdgeStats } from './asiaAnalytics';
 import { dimensionValue, UNSPECIFIED, type SetupDimension } from './setupScorecard';
 
@@ -16,24 +16,10 @@ export interface RuleCondition {
   exclude?: boolean;
 }
 
-/** Çoklu seçimli alanlar tek tek değerlere ayrılır (Confirmations: 1H POI seçilince 1H POI içeren her işlem) */
-const MULTI: Partial<Record<SetupDimension, (t: Trade) => string[] | undefined>> = {
-  premiumDiscount: (t) => tradeConfirmations(t),
-};
-
-function ruleValues(t: Trade, dim: SetupDimension): string[] {
-  const get = MULTI[dim];
-  if (get) {
-    const list = (get(t) || []).map((x) => x.trim()).filter(Boolean);
-    return list.length ? list : [UNSPECIFIED];
-  }
-  return [dimensionValue(t, dim)];
-}
-
 export function matchesRule(t: Trade, conds: RuleCondition[]): boolean {
   return conds.every((c) => {
     if (!c.values.length) return true;
-    const hit = ruleValues(t, c.dim).some((v) => c.values.includes(v));
+    const hit = c.values.includes(dimensionValue(t, c.dim));
     return c.exclude ? !hit : hit;
   });
 }
@@ -41,7 +27,10 @@ export function matchesRule(t: Trade, conds: RuleCondition[]): boolean {
 /** Bir alanın işlemlerde görülen değerleri (en sık önce) */
 export function ruleOptions(trades: Trade[], dim: SetupDimension): string[] {
   const counts = new Map<string, number>();
-  trades.forEach((t) => ruleValues(t, dim).forEach((v) => v !== UNSPECIFIED && counts.set(v, (counts.get(v) || 0) + 1)));
+  trades.forEach((t) => {
+    const v = dimensionValue(t, dim);
+    if (v !== UNSPECIFIED) counts.set(v, (counts.get(v) || 0) + 1);
+  });
   return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'tr')).map(([v]) => v);
 }
 

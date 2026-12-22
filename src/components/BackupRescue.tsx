@@ -262,6 +262,7 @@ const BackupRescue = React.memo(function BackupRescue({
             strategy: typeof item.strategy === 'string' && item.strategy.trim() ? item.strategy.trim() : undefined,
             asiaRange: typeof item.asiaRange === 'string' ? item.asiaRange : undefined,
             sweepTime: typeof item.sweepTime === 'string' ? item.sweepTime : undefined,
+            entryClock: typeof item.entryClock === 'string' ? item.entryClock : undefined,
             poiTimeframe: typeof item.poiTimeframe === 'string' ? item.poiTimeframe : undefined,
             level: typeof item.level === 'string' && item.level.trim() ? item.level.trim() : undefined,
             target: typeof item.target === 'string' && item.target.trim() ? item.target.trim() : undefined,

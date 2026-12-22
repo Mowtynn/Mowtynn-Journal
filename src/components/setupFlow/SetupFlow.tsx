@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
+import { asksEntryClock } from "../../lib/tradeModel";
 
 /**
  * Kurulum akışı — işlem ekleme formu ile işlem detayının ortak dili.
  *
- * Kurulum girdileri bir kurulumun gerçek zaman sırasıyla, dikey bir ray üzerinde adım adım dizilir:
- *   1. İşlem Tipi  →  2. Seviye (Asia'nın ötesindeki referans)  →  3. POI (sweep saati · session)  →  4. Target
- *   ardından isteğe bağlı ek bilgi: Confirmations
+ * Kurulum girdileri dikey bir ray üzerinde adım adım dizilir:
+ *   1. İşlem Tipi  →  2. Giriş saati · Session
  * Adım tamamlanınca düğümü mavi bir onay işaretine döner ve ray bir sonraki adıma doğru ışır: formda neyin eksik kaldığı,
  * detayda kurulumun nasıl geliştiği tek bakışta okunur.
  */
@@ -56,7 +56,7 @@ export function FlowStep({
   );
 }
 
-/** Akışın ilerlemesi: adım başına kısa çizgi + "2/3" (tamamlanan adım sayısı) */
+/** Akışın ilerlemesi: adım başına kısa çizgi + "1/2" (tamamlanan adım sayısı) */
 export function FlowProgress({ steps }: { steps: boolean[] }) {
   const done = steps.filter(Boolean).length;
   const all = done === steps.length;
@@ -78,16 +78,9 @@ export function FlowProgress({ steps }: { steps: boolean[] }) {
 }
 
 /**
- * Kurulumun dört adımının tamamlanma durumu (form ve detay aynı kuralı kullanır):
- * 1. İşlem Tipi → 2. Seviye (Asia'nın ötesindeki referans) → 3. POI sweep saati (· session) → 4. Target (hedef likidite).
- * POI bölgesi girilmez, türetilir (İşlem Tipi · SMT Sweep etiketi). Confirmations ve Asia Range isteğe bağlı ek
- * bilgidir; adım sayılmaz (boş kalması kurulumu eksik göstermez).
+ * Kurulumun iki adımının tamamlanma durumu (form ve detay aynı kuralı kullanır): 1. İşlem Tipi → 2. Giriş saati (· Session).
+ * Giriş saati sorulmadan önceki işlemlerde (eski kayıtlar) ikinci adımı Session tamamlar.
  */
-export function flowSteps(v: {
-  level?: string | null;
-  sweepTime?: string | null;
-  trend?: string | null;
-  target?: string | null;
-}): boolean[] {
-  return [!!v.trend, !!v.level, !!v.sweepTime, !!v.target];
+export function flowSteps(v: { trend?: string | null; entryClock?: string | null; session?: string | null; createdAt?: number }): boolean[] {
+  return [!!v.trend, !!v.entryClock || (!!v.session && !asksEntryClock(v))];
 }

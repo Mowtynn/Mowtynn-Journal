@@ -53,7 +53,7 @@ test('seri ve hesap durumu boyutları işlemden önceki duruma göre', () => {
   assert.equal(dimensionValue(mixed[1], 'streakBefore'), 'Belirtilmemiş');
   assert.equal(dimensionValue(mixed[2], 'streakBefore'), '1 kayıp sonrası');
   // Edge Özeti taramasında
-  assert.ok(scanDimensionsFor(list, 1).includes('streakBefore') && scanDimensionsFor(list, 1).includes('ddState'));
+  assert.ok(scanDimensionsFor(list).includes('streakBefore') && scanDimensionsFor(list).includes('ddState'));
 });
 
 test('hazır günlük kurallar: vazgeçilen işlemler ve hüküm', () => {

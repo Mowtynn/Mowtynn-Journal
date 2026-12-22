@@ -1,18 +1,9 @@
 import { POPOVER } from '../lib/motion';
 import { smartUpper, getTradeAccountName } from '../constants/constants';
-import { tradePoiLabel } from '../lib/setupScorecard';
 
-/**
- * POI sıralaması: sweep saati (NY "HH:mm") ve POI bölgesi (türetilir: 1H < 4H+ < SMT Sweep, eski zaman dilimi sırası gibi);
- * belirlenemeyen değer her iki yönde de en sonda
- */
+/** Giriş saati sıralaması (Türkiye saati "HH:mm"); saati girilmemiş işlem her iki yönde de en sonda */
 const MISSING = Number.MAX_SAFE_INTEGER;
-const sweepRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
-const ZONE_RANK: Record<string, number> = { '1H': 1, '4H+': 2, 'SMT Sweep': 3 };
-const zoneRank = (t: Trade) => {
-  const z = tradePoiLabel(t);
-  return z ? ZONE_RANK[z] ?? 4 : MISSING;
-};
+const clockRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
 const byRank = (ra: number, rb: number, asc: boolean) =>
   ra === rb ? 0 : ra === MISSING ? 1 : rb === MISSING ? -1 : asc ? ra - rb : rb - ra;
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
@@ -262,14 +253,14 @@ const TradeList = React.memo(function TradeList({
         const matchesSearch = !deferredFilter.search || 
           caseInsensitiveMatch(trade.asset, deferredFilter.search) || 
           caseInsensitiveMatch(trade.notes, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.asiaRange, deferredFilter.search) ||
           caseInsensitiveMatch(trade.session, deferredFilter.search) ||
           caseInsensitiveMatch(getTradeAccountName(trade), deferredFilter.search) ||
-          caseInsensitiveMatch(tradePoiLabel(trade), deferredFilter.search) ||
+          caseInsensitiveMatch(trade.entryClock, deferredFilter.search) ||
+          caseInsensitiveMatch(trade.trend, deferredFilter.search) ||
+          // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
+          caseInsensitiveMatch(trade.asiaRange, deferredFilter.search) ||
           caseInsensitiveMatch(trade.level, deferredFilter.search) ||
           caseInsensitiveMatch(trade.target, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.sweepTime, deferredFilter.search) ||
-          caseInsensitiveMatch(trade.trend, deferredFilter.search) ||
           tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, deferredFilter.search));
         
         if (!matchesSearch) return false;
@@ -298,13 +289,10 @@ const TradeList = React.memo(function TradeList({
             return TR_COLLATOR.compare(getTradeAccountName(a), getTradeAccountName(b));
           case 'platformDes':
             return TR_COLLATOR.compare(getTradeAccountName(b), getTradeAccountName(a));
-          // POI: sweep saati; Seviye · POI: POI bölgesi (1H < 4H+ < SMT Sweep). Boşlar en sonda, eşitlikte yeni işlem önce
-          case 'poiAsc':
-          case 'poiDes':
-            return byRank(sweepRank(a.sweepTime), sweepRank(b.sweepTime), filter.sortBy === 'poiAsc') || b.createdAt - a.createdAt;
-          case 'tfAsc':
-          case 'tfDes':
-            return byRank(zoneRank(a), zoneRank(b), filter.sortBy === 'tfAsc') || b.createdAt - a.createdAt;
+          // Giriş saati: boşlar en sonda, eşitlikte yeni işlem önce
+          case 'timeAsc':
+          case 'timeDes':
+            return byRank(clockRank(a.entryClock), clockRank(b.entryClock), deferredFilter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
           default:
             return b.createdAt - a.createdAt;
         }
@@ -809,7 +797,7 @@ const TradeList = React.memo(function TradeList({
                   <th 
                     className={`py-2 px-3 font-sans select-none min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 text-center ${
                       filter.sortBy === 'dateAsc' || filter.sortBy === 'dateDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[13%]'}`}
+                    } ${'w-[15%]'}`}
                     onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'dateDes' ? 'dateAsc' : 'dateDes'})}
                   >
                     <div className="flex items-center justify-center gap-1.5">
@@ -819,7 +807,7 @@ const TradeList = React.memo(function TradeList({
                   <th 
                     className={`py-2 px-3 font-sans select-none min-w-[90px] cursor-pointer group/th transition-colors hover:text-zinc-200 text-center ${
                       filter.sortBy === 'assetAsc' || filter.sortBy === 'assetDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[11%]'}`}
+                    } ${'w-[13%]'}`}
                     onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'assetAsc' ? 'assetDes' : 'assetAsc'})}
                   >
                     <div className="flex items-center justify-center gap-1.5">
@@ -829,7 +817,7 @@ const TradeList = React.memo(function TradeList({
                   <th 
                     className={`py-2 px-2 text-center font-sans select-none min-w-[65px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
                       filter.sortBy === 'typeAsc' || filter.sortBy === 'typeDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[9%]'}`}
+                    } ${'w-[11%]'}`}
                     onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'typeAsc' ? 'typeDes' : 'typeAsc'})}
                   >
                     <div className="flex items-center justify-center gap-1.5">
@@ -839,36 +827,26 @@ const TradeList = React.memo(function TradeList({
                   <th 
                     className={`py-2 px-2 text-center font-sans select-none min-w-[65px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
                       filter.sortBy === 'rrAsc' || filter.sortBy === 'rrDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[9%]'}`}
+                    } ${'w-[11%]'}`}
                     onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'rrDes' ? 'rrAsc' : 'rrDes'})}
                   >
                     <div className="flex items-center justify-center gap-1.5">
                       <HeaderLabel sortState={filter.sortBy === 'rrAsc' ? 'asc' : filter.sortBy === 'rrDes' ? 'des' : null}>R</HeaderLabel>
                     </div>
                   </th>
-                  <th className="py-2 px-2 text-center font-sans select-none min-w-[110px] w-[15%] text-zinc-400">{definitionTitles.trendTypes || "İşlem Tipi"}</th>
-                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Yerine Seviye · POI bölgesi ve POI (sweep saati · session) */}
+                  <th className="py-2 px-2 text-center font-sans select-none min-w-[110px] w-[19%] text-zinc-400">{definitionTitles.trendTypes || "İşlem Tipi"}</th>
+                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Giriş: saat (Türkiye) · session */}
                   <th
-                    className={`py-2 px-2 text-center font-sans select-none w-[14%] min-w-[90px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
-                      filter.sortBy === 'tfAsc' || filter.sortBy === 'tfDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
+                    className={`py-2 px-2 text-center font-sans select-none w-[21%] min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
+                      filter.sortBy === 'timeAsc' || filter.sortBy === 'timeDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
                     }`}
-                    onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'tfAsc' ? 'tfDes' : 'tfAsc' })}
+                    onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'timeAsc' ? 'timeDes' : 'timeAsc' })}
                   >
                     <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'tfAsc' ? 'asc' : filter.sortBy === 'tfDes' ? 'des' : null}>Seviye · POI</HeaderLabel>
+                      <HeaderLabel sortState={filter.sortBy === 'timeAsc' ? 'asc' : filter.sortBy === 'timeDes' ? 'des' : null}>Giriş</HeaderLabel>
                     </div>
                   </th>
-                  <th
-                    className={`py-2 px-2 text-center font-sans select-none w-[20%] min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
-                      filter.sortBy === 'poiAsc' || filter.sortBy === 'poiDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    }`}
-                    onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'poiAsc' ? 'poiDes' : 'poiAsc' })}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'poiAsc' ? 'asc' : filter.sortBy === 'poiDes' ? 'des' : null}>POI</HeaderLabel>
-                    </div>
-                  </th>
-                  <th className="py-2 px-1.5 text-center font-sans select-none w-[9%] min-w-[80px]">İşlem</th>
+                  <th className="py-2 px-1.5 text-center font-sans select-none w-[10%] min-w-[80px]">İşlem</th>
                 </tr>
               </thead>
               <tbody key={effectivePage} className="trade-tbody-fade block sm:table-row-group">
@@ -885,7 +863,7 @@ const TradeList = React.memo(function TradeList({
                 ))}
                 {paginatedTrades.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="py-12 text-center text-xs font-bold font-sans text-zinc-500 bg-zinc-950/60 border border-zinc-800/80 rounded-xl">
+                    <td colSpan={7} className="py-12 text-center text-xs font-bold font-sans text-zinc-500 bg-zinc-950/60 border border-zinc-800/80 rounded-xl">
                       <div className="flex flex-col items-center gap-2">
                         <Search size={32} className="opacity-20" />
                         <p className="uppercase tracking-wider">Sonuç bulunamadı</p>

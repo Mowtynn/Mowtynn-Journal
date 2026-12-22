@@ -20,9 +20,21 @@ export interface Trade {
   /** Prop hesabında alınan işlem (yeni kayıtlar). Hesapsızda accountCategory = 'DEMO'. Okumak için getTradeAccountKind. */
   prop?: boolean;
   accountCategory?: PlatformCategory; // DEMO = hesapsız; eski kayıtlarda Challenge / Funded
-  session?: string;         // Session: formda girilmez, POI Sweep saatinden otomatik (London, NY AM …)
+  session?: string;         // Session: giriş saatinden otomatik (Asia, London, NY AM …); formda değiştirilebilir
   trend?: string;           // İşlem Tipi (eski adı Trend Yapısı): Continuation / Reversal
-  /** Confirmations (çoklu seçim): ör. 1H POI, 4H POI, Discount. Tek kaynak bu dizi; `tradeConfirmations()` ile okunur. */
+  /**
+   * Giriş saati, Türkiye saatiyle "HH:mm" (23 Aralık 2026'dan beri; POI Sweep Time'ın yerine). Session ve saat analizleri
+   * New York karşılığını kullanır: `entryNyClock()`.
+   */
+  entryClock?: string;
+  /**
+   * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde
+   * yok. Eski kayıtlarda saklı kalır (silinmez); işlem detayında ve dışa aktarımda yalnızca doluysa görünür.
+   */
+  level?: string;           // Seviye: Asia'nın ötesindeki referans (PDH/PDL … CRT ya da yalnızca FVG)
+  sweepTime?: string;       // POI Sweep saati, New York saatiyle "HH:mm" (giriş saati değil)
+  target?: string;          // Hedeflenen likidite (Asia H/L, CRT ucu, PDH/PDL, LRLR, FVG …)
+  /** Confirmations (çoklu seçim): ör. SMT, cTrend, LRLR. `tradeConfirmations()` ile okunur. */
   confirmationTags?: string[];
   /**
    * Eski tek seçimli Confirmations (Premium / Discount...). Okunurken `confirmationTags`'e taşınır ve silinir
@@ -32,10 +44,7 @@ export interface Trade {
   /** Eski sürümün strateji alanı: artık formda, filtrelerde ve analizlerde yok; eski kayıtlarda saklı kalır. */
   strategy?: string;
   asiaRange?: AsiaRangeType; // Asia Range davranışı: Range / Trend (eski kayıtlarda Swept)
-  sweepTime?: string;       // POI Sweep saati, New York saatiyle "HH:mm" (Asia Range seçiminden tamamen bağımsız)
-  poiTimeframe?: string;    // Eski: Tynn bölgesinin zaman dilimi (Aralık 2026'da formdan kalktı; POI bölgesi türetilir, eski değer korunur)
-  level?: string;           // Seviye: Asia'nın ötesindeki referans (PDH/PDL … CRT ya da yalnızca FVG; gap'siz SMT işleminde boş kalabilir)
-  target?: string;          // Hedeflenen likidite (Tanımlamalar > Target: Asia H/L, CRT ucu, PDH/PDL, LRLR, FVG …)
+  poiTimeframe?: string;    // Eski: Tynn bölgesinin zaman dilimi (Aralık 2026'da formdan kalktı; eski değer korunur)
   quickEntry?: boolean;     // Hızlı kayıtla girildi; ayrıntılar sonra tamamlanacak
   /**
    * Kaldırılmış girdiler: formda, filtrelerde ve analizlerde yok. Eski kayıtlarda saklı kalır (silinmez),
@@ -136,7 +145,7 @@ export interface TradeStats {
 /** İşlem listesinin kendi süzgeçleri: arama, sıralama, tarih aralığı (diğerleri üstteki Filtreleme Menüsü'nde) */
 export interface TradeFilter {
   search: string;
-  sortBy: 'dateDes' | 'dateAsc' | 'assetAsc' | 'assetDes' | 'typeAsc' | 'typeDes' | 'rrAsc' | 'rrDes' | 'platformAsc' | 'platformDes' | 'poiAsc' | 'poiDes' | 'tfAsc' | 'tfDes';
+  sortBy: 'dateDes' | 'dateAsc' | 'assetAsc' | 'assetDes' | 'typeAsc' | 'typeDes' | 'rrAsc' | 'rrDes' | 'platformAsc' | 'platformDes' | 'timeAsc' | 'timeDes';
   startDate?: string;
   endDate?: string;
 }
@@ -166,6 +175,7 @@ export interface DefinitionTitles {
   tradeDate?: string;
   rr?: string;
   chartLink?: string;
+  entryClock?: string;
   asiaRange?: string;
   sweepTime?: string;
   target?: string;

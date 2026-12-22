@@ -1,14 +1,14 @@
 import { Trade, AccountCategory } from '../types';
 import { inScope } from './accountScope';
 import { normalizeSearchString } from '../constants/constants';
-import { canonicalAsset, tradeConfirmations } from './tradeModel';
+import { canonicalAsset } from './tradeModel';
 import { dimensionValue, type SetupDimension } from './setupScorecard';
 
 /**
- * Global filtrede türetilmiş / yeni girdiler: değer, kurulum karnesindeki boyut değeriyle aynı (tek tanım).
- * POI Timeframe formdan kalktı; POI Bölgesi eski işlemlerdeki değeri de kapsar (kayıtlı eski filtresi okunurken düşer).
+ * Global filtrede türetilmiş girdiler: değer, kurulum karnesindeki boyut değeriyle aynı (tek tanım). Formdan kalkan
+ * alanların (Seviye, Target, POI, Confirmations) kayıtlı filtreleri okunurken düşer: gizli filtre kalmaz.
  */
-export const FILTER_DIMENSIONS = ['level', 'target', 'poiZone', 'sweepHour', 'tradeOfDay', 'prevTrade', 'weekday'] as const;
+export const FILTER_DIMENSIONS = ['entryHour1h', 'tradeOfDay', 'prevTrade', 'weekday'] as const;
 export type FilterDimension = (typeof FILTER_DIMENSIONS)[number] & SetupDimension;
 
 /** Varsayılan tarih aralığı: tüm zamanlar (sayılar üst menüdeki hesap sayılarıyla tutarlı kalsın) */
@@ -32,20 +32,18 @@ export const getMinTimestamp = (limit: string, now: number = Date.now()): number
   }
 };
 
-/** Sonradan eklenen alanların filtreleri (Asia Range, Confirmations, hızlı kayıt) */
+/** Sonradan eklenen alanların filtreleri (Asia Range, hızlı kayıt, türetilmiş boyutlar) */
 export interface ExtraTradeFilters {
   /** Range / Trend (eski kayıtlarda Swept) */
   asiaRanges: string[];
-  premiumDiscounts: string[];
   /** Yalnızca hızlı kayıtla girilip ayrıntısı tamamlanmamış işlemler */
   onlyIncomplete: boolean;
-  /** Türetilmiş boyut filtreleri (POI Sweep Saati, Günün İşlemi, Gün İçi Önceki İşlem, Gün) */
+  /** Türetilmiş boyut filtreleri (Giriş Saati, Günün İşlemi, Gün İçi Önceki İşlem, Gün) */
   dims: Partial<Record<FilterDimension, string[]>>;
 }
 
 export const EMPTY_EXTRA_FILTERS: ExtraTradeFilters = {
   asiaRanges: [],
-  premiumDiscounts: [],
   onlyIncomplete: false,
   dims: {},
 };
@@ -55,7 +53,6 @@ export function sanitizeExtraFilters(v: any): ExtraTradeFilters {
   const strs = (x: any) => (Array.isArray(x) ? x.filter((s) => typeof s === 'string' && s.trim()) : []);
   return {
     asiaRanges: strs(v?.asiaRanges),
-    premiumDiscounts: strs(v?.premiumDiscounts),
     onlyIncomplete: v?.onlyIncomplete === true,
     dims: Object.fromEntries(
       FILTER_DIMENSIONS.map((d) => [d, strs(v?.dims?.[d])]).filter(([, list]) => (list as string[]).length),
@@ -68,7 +65,6 @@ export function countExtraFilters(e: ExtraTradeFilters | undefined): number {
   if (!e) return 0;
   return (
     (e.asiaRanges.length ? 1 : 0) +
-    (e.premiumDiscounts.length ? 1 : 0) +
     (e.onlyIncomplete ? 1 : 0) +
     Object.values(e.dims || {}).filter((l) => l && l.length).length
   );
@@ -143,7 +139,6 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
     const typeSet = hasTypes ? new Set(globalSelectedTypes.map(normalizeSearchString)) : null;
     const trendSet = hasTrendTypes ? new Set(globalSelectedTrendTypes.map(normalizeSearchString)) : null;
     const asiaRangeSet = extra.asiaRanges.length ? new Set(extra.asiaRanges.map(normalizeSearchString)) : null;
-    const pdSet = extra.premiumDiscounts.length ? new Set(extra.premiumDiscounts.map(normalizeSearchString)) : null;
     const dimSets = Object.entries(extra.dims || {})
       .filter(([, l]) => l && l.length)
       .map(([d, l]) => [d as FilterDimension, new Set(l as string[])] as const);
@@ -176,7 +171,6 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
       // 4. Sonradan eklenen alanlar
       if (extra.onlyIncomplete && t.quickEntry !== true) return false;
       if (asiaRangeSet && (!t.asiaRange || !asiaRangeSet.has(normalizeSearchString(t.asiaRange)))) return false;
-      if (pdSet && !tradeConfirmations(t).some((x) => pdSet.has(normalizeSearchString(x)))) return false;
       for (const [d, set] of dimSets) {
         if (!set.has(dimensionValue(t, d))) return false;
       }

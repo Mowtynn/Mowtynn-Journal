@@ -1,30 +1,22 @@
 import type { Trade } from '../types';
-import { hasSmtSweep, tradeConfirmations } from './tradeModel';
+import { asksEntryClock } from './tradeModel';
 
 /**
  * Zorunlu alan ayarı: tam kayıtta (Hızlı Kayıt hariç) boş bırakılamayacak alanlar.
  * Parite, yön, sonuç / R ve hesap her zaman zorunludur; burada analizleri besleyen ek alanlar seçilir.
- * Session zorunlu değildir: POI Sweep saatinden otomatik gelir (formda değiştirilebilir).
+ * Session zorunlu değildir: giriş saatinden otomatik gelir (formda değiştirilebilir).
  */
 export const REQUIRABLE_FIELDS = [
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
-  // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir: Asia high/low'un kendisinde dönüş
-  { id: 'level', label: 'Seviye', missing: (t: Partial<Trade>) => !t.level && !hasSmtSweep(t) },
-  { id: 'sweepTime', label: 'POI Sweep Time', missing: (t: Partial<Trade>) => !t.sweepTime },
-  { id: 'target', label: 'Target', missing: (t: Partial<Trade>) => !t.target },
-  { id: 'premiumDiscount', label: 'Confirmations', missing: (t: Partial<Trade>) => tradeConfirmations(t).length === 0 },
+  // Giriş saati sorulmadan önceki tarihli işlemler (eski kayıtlar) saatsiz de kaydedilebilir
+  { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
 ] as const;
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
 
-/**
- * Varsayılan: İşlem Tipi, Seviye ve POI Sweep saati (edge analizinin dayandığı alanlar; POI bölgesi İşlem Tipi ve
- * SMT Sweep etiketinden türetilir). Target ve Confirmations isteğe bağlı. POI Timeframe formdan kalktı: kayıtlı
- * listelerdeki kimliği okunurken düşer.
- */
-export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = [
-  'trend', 'level', 'sweepTime',
-];
+/** Varsayılan: İşlem Tipi ve giriş saati (saat ve session analizleri buna dayanır) */
+export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = ['trend', 'entryClock'];
+
 /** Eski varsayılanlar: bunlardan biri kayıtlıysa bir kez yeni varsayılana geçilir (kullanıcının özel seçimi korunur) */
 const LEGACY_DEFAULTS: string[][] = [
   ['asiaRange', 'sweepTime'],
@@ -34,8 +26,18 @@ const MIGRATED_KEY = 'tj_required_fields_v3';
 
 const KEY = 'tj_required_fields';
 
+const IDS = REQUIRABLE_FIELDS.map((f) => f.id as string);
 const sameSet = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x));
 const isLegacy = (list: readonly string[]) => LEGACY_DEFAULTS.some((d) => sameSet(list, d));
+
+/**
+ * Kayıtlı kimliklerden geçerli olanlar. POI Sweep Time'ın yerini giriş saati aldı: saat zorunluysa zorunlu, isteğe
+ * bağlıysa isteğe bağlı kalır. Formdan kalkan diğer alanlar (Seviye, Target, Confirmations, POI Timeframe) düşer.
+ */
+const toCurrent = (list: readonly string[]): RequirableField[] => {
+  const mapped = list.map((x) => (x === 'sweepTime' ? 'entryClock' : x));
+  return IDS.filter((id) => mapped.includes(id)) as RequirableField[];
+};
 
 /** Kayıtlı liste eski varsayılansa yeni varsayılan döner (bir kez; sonra kullanıcının seçimi aynen korunur) */
 function migrateLegacy(list: string[]): string[] {
@@ -62,10 +64,9 @@ export function loadRequiredFields(): RequirableField[] {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
-      const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
       const v = JSON.parse(raw);
-      // Eski varsayılan kontrolü ham listede (kaldırılan alan kimlikleri dahil), sonra yalnızca geçerli kimlikler
-      if (Array.isArray(v)) return migrateLegacy(v.filter((x): x is string => typeof x === 'string')).filter((x): x is RequirableField => ids.includes(x));
+      // Eski varsayılan kontrolü ham listede (kaldırılan alan kimlikleri dahil), sonra bugünkü kimliklere çevrilir
+      if (Array.isArray(v)) return toCurrent(migrateLegacy(v.filter((x): x is string => typeof x === 'string')));
     }
   } catch {
     /* depolama yoksa varsayılan */
@@ -89,9 +90,8 @@ export function missingRequired(t: Partial<Trade>, required: RequirableField[] =
 
 /** Buluttan gelen ayar: geçerli kimlikler cihaza yazılır (değişiklik olayı tetiklenmez) */
 export function applyRequiredFieldsFromCloud(list: unknown[]): void {
-  const ids = REQUIRABLE_FIELDS.map((f) => f.id as string);
   const strs = list.filter((x): x is string => typeof x === 'string');
-  let clean = strs.filter((x): x is RequirableField => ids.includes(x));
+  let clean = toCurrent(strs);
   // Buluttaki kayıt hâlâ eski varsayılansa bu cihazda bir kez yeni varsayılana geçilir (geçiş bulutu da günceller)
   try {
     if (!localStorage.getItem(MIGRATED_KEY + '_cloud') && isLegacy(strs)) {

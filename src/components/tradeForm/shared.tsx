@@ -4,7 +4,6 @@ import { motion } from "motion/react";
 import { Trade, DefinitionTitles, AccountCategory } from "../../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, getTradeAccountKind } from "../../constants/constants";
 import { toNyInput, newTradeDateInput } from '../../lib/tradingTime';
-import { formSetupFromTrade } from '../../lib/setupScorecard';
 
 /** İşlem formu: bölümlerin ortak sabitleri, türleri ve yardımcıları */
 
@@ -19,9 +18,6 @@ export const withSelected = (list: string[], selected: string[]) => {
   return extra.length > 0 ? [...list, ...extra] : list;
 };
 
-/** Kurulum çiplerinin ortak ölçüsü (Confirmations) */
-export const CHIP_BASE = "relative px-3 py-1.5 text-label rounded-xl transition-ui font-sans font-bold tracking-wide cursor-pointer border uppercase";
-
 export const numOr = (v: unknown): Num => (typeof v === "number" && Number.isFinite(v) ? v : "");
 export { statusOfR } from '../../lib/tradeModel';
 
@@ -30,20 +26,13 @@ export { statusOfR } from '../../lib/tradeModel';
  * ardından bir efekt ~30 alanı tek tek doldurup/sıfırlıyordu: açılışta fazladan bir tam çizim.
  */
 export function buildInitial(t: Trade | null) {
-  // POI Timeframe formdan kalktı: eski "SMT Sweep" Confirmations'a etiket olarak gelir, diğer eski değerler korunur
-  const legacy = formSetupFromTrade(t);
   return {
     asset: t?.asset || "",
     // Yön yeni işlemde boş başlar (unutulup LONG kalmasın); kayıt için seçmek zorunlu
     type: (t?.type === "LONG" || t?.type === "SHORT" ? t.type : "") as Direction,
     accountKind: (t ? getTradeAccountKind(t) : null) as AccountCategory | null,
     trend: t?.trend || "",
-    confirmations: legacy.confirmations,
-    asiaRange: (t?.asiaRange || "") as string,
-    sweepTime: t?.sweepTime || "",
-    keptPoiTimeframe: legacy.keptPoiTimeframe,
-    level: t?.level || "",
-    target: t?.target || "",
+    entryClock: t?.entryClock || "",
     rrValue: numOr(t?.rr),
     notes: t?.notes || "",
     screenshot: t?.screenshot || null,

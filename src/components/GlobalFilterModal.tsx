@@ -18,7 +18,6 @@ import { SlidersHorizontal,
   X,
   TrendingUp,
   BookOpen,
-  Scale,
   PenLine,
 } from 'lucide-react';
 import {
@@ -27,10 +26,9 @@ import {
 } from '../constants/constants';
 import { ASIA_RANGE_FORM_TYPES, DefinitionTitles } from '../types';
 import { DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, countExtraFilters, FILTER_DIMENSIONS, type ExtraTradeFilters, type FilterDimension } from '../lib/tradeFilters';
-import { dimensionValue, SETUP_DIMENSIONS, UNSPECIFIED, POI_ZONES } from '../lib/setupScorecard';
-import { PREV_TRADE_BUCKETS, sweepBucketOrder } from '../lib/asiaAnalytics';
-import { WEEKDAY_NAMES_TR } from '../lib/tradingTime';
-import { tradeConfirmations } from '../lib/tradeModel';
+import { dimensionLabel, dimensionValue, UNSPECIFIED } from '../lib/setupScorecard';
+import { PREV_TRADE_BUCKETS, hourBucketOrder } from '../lib/asiaAnalytics';
+import { trAheadOfNy, WEEKDAY_NAMES_TR } from '../lib/tradingTime';
 
 /** Gün filtresi seçenekleri Pazartesi'den başlar */
 const WEEKDAY_ORDER = [...WEEKDAY_NAMES_TR.slice(1), WEEKDAY_NAMES_TR[0]];
@@ -60,7 +58,6 @@ interface GlobalFilterModalProps {
   globalDateLimit: string;
   setGlobalDateLimit: (v: string) => void;
   // Sonradan eklenen alanlar
-  premiumDiscounts?: string[];
   globalExtra?: ExtraTradeFilters;
   setGlobalExtra?: (v: ExtraTradeFilters) => void;
 }
@@ -80,7 +77,6 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   globalSelectedTypes, setGlobalSelectedTypes,
   globalSelectedTrendTypes = [], setGlobalSelectedTrendTypes,
   globalDateLimit, setGlobalDateLimit,
-  premiumDiscounts = [],
   globalExtra = EMPTY_EXTRA_FILTERS,
   setGlobalExtra,
 }) => {
@@ -125,8 +121,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
         });
       }
       const vals = [...set];
-      if (d === 'sweepHour') vals.sort((a, b) => sweepBucketOrder(a) - sweepBucketOrder(b));
-      else if (d === 'poiZone') vals.sort(orderBy(POI_ZONES));
+      if (d === 'entryHour1h') vals.sort((a, b) => hourBucketOrder(a) - hourBucketOrder(b));
       else if (d === 'prevTrade') vals.sort(orderBy(PREV_TRADE_BUCKETS));
       else if (d === 'weekday') vals.sort(orderBy(WEEKDAY_ORDER));
       else vals.sort((a, b) => a.localeCompare(b, 'tr'));
@@ -134,27 +129,15 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
     });
     return out;
   }, [ready, trades]);
-  const dimLabel = (d: FilterDimension) => SETUP_DIMENSIONS.find((x) => x.id === d)?.label || d;
   const patchDim = (d: FilterDimension, vals: string[]) => patchExtra({ dims: { ...(globalExtra.dims || {}), [d]: vals } });
 
-  // Ek alanların seçenekleri: Tanımlamalar + işlemlerde görülen değerler
-  const extraOptions = React.useMemo(() => {
-    const pd = new Set(premiumDiscounts);
-    let incomplete = 0;
-    if (ready) {
-      trades.forEach((t) => {
-        tradeConfirmations(t).forEach((x) => pd.add(x));
-        if (t.quickEntry === true) incomplete++;
-      });
-    }
-    return {
-      // "Swept" formdan kaldırıldı: yalnızca eski kayıtlarda varsa seçenek olarak görünür
-      asiaRanges: [...ASIA_RANGE_FORM_TYPES, ...(ready && trades.some((t) => t.asiaRange === 'Swept') ? ['Swept'] : [])] as string[],
-      premiumDiscounts: Array.from(pd),
-      incomplete,
-      hasAsiaRange: ready && trades.some((t) => !!t.asiaRange),
-    };
-  }, [ready, trades, premiumDiscounts]);
+  // Asia Range (yalnızca eski kayıtlarda) ve tamamlanmamış hızlı kayıtlar
+  const extraOptions = React.useMemo(() => ({
+    // "Swept" formdan kaldırıldı: yalnızca eski kayıtlarda varsa seçenek olarak görünür
+    asiaRanges: [...ASIA_RANGE_FORM_TYPES, ...(ready && trades.some((t) => t.asiaRange === 'Swept') ? ['Swept'] : [])] as string[],
+    incomplete: ready ? trades.filter((t) => t.quickEntry === true).length : 0,
+    hasAsiaRange: ready && trades.some((t) => !!t.asiaRange),
+  }), [ready, trades]);
 
   // Keep track of which accordion categories are expanded
   const [openSections, setOpenSections] = useState<Record<string, boolean>>({});
@@ -169,20 +152,13 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   const expandAll = () => {
     setOpenSections({
       trend: true,
-      confirmation: true,
-      platform: true,
-      stage: true,
       date: true,
       status: true,
       type: true,
       asset: true,
-      entryTf: true,
-      htfTf: true,
       session: true,
-      asiaRange: true,
       asiaRangeType: true,
       ...Object.fromEntries(FILTER_DIMENSIONS.map((d) => [`dim:${d}`, true])),
-      pd: true,
       quickEntry: true,
     });
   };
@@ -390,11 +366,11 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
               </FilterAccordionRow>
               )}
 
-              {/* Türetilmiş girdiler: Seviye, Target, POI Bölgesi, POI Sweep Saati, Günün İşlemi, Gün İçi Önceki İşlem, Gün */}
+              {/* Türetilmiş girdiler: Giriş Saati (NY), Günün İşlemi, Gün İçi Önceki İşlem, Gün */}
               {FILTER_DIMENSIONS.map((d) => {
                 const sel = globalExtra.dims?.[d] || [];
                 return (
-                  <FilterAccordionRow key={d} title={dimLabel(d)}
+                  <FilterAccordionRow key={d} title={dimensionLabel(d)}
                     icon={<SlidersHorizontal size={14} className="text-blue-400" />}
                     summaryText={sel.length > 0 ? sel.join(', ') : 'Tümü'}
                     badgeCount={sel.length}
@@ -402,28 +378,16 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
                     onToggle={() => toggleSection(`dim:${d}`)}
                   >
                     {dimOptions[d].length ? (
-                      <PillMultiSelect options={dimOptions[d]} selectedValues={sel} onChange={(vals) => patchDim(d, vals)} />
+                      <>
+                        <PillMultiSelect options={dimOptions[d]} selectedValues={sel} onChange={(vals) => patchDim(d, vals)} />
+                        {d === 'entryHour1h' && <p className="text-label text-zinc-500 px-1 mt-1.5">Saatler New York; Türkiye saati şu an {trAheadOfNy()} saat ileride.</p>}
+                      </>
                     ) : (
                       <p className="text-label text-zinc-500 px-1">Bu alanın girildiği işlem yok.</p>
                     )}
                   </FilterAccordionRow>
                 );
               })}
-
-              {/* 12. PREMIUM / DISCOUNT */}
-              <FilterAccordionRow title={definitionTitles.premiumDiscounts || "Confirmations"}
-                icon={<Scale size={14} className="text-blue-400" />}
-                summaryText={globalExtra.premiumDiscounts.length > 0 ? globalExtra.premiumDiscounts.join(', ') : 'Tümü'}
-                badgeCount={globalExtra.premiumDiscounts.length}
-                isOpen={!!openSections.pd}
-                onToggle={() => toggleSection('pd')}
-              >
-                <PillMultiSelect
-                  options={extraOptions.premiumDiscounts}
-                  selectedValues={globalExtra.premiumDiscounts}
-                  onChange={(vals) => patchExtra({ premiumDiscounts: vals })}
-                />
-              </FilterAccordionRow>
 
               {/* 17. HIZLI KAYIT */}
               <FilterAccordionRow title="Hızlı Kayıt"

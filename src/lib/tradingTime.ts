@@ -155,8 +155,8 @@ export function toNyInput(ts: number): string {
 }
 
 /* ==========================================================================
-   TÜRKİYE TAKVİMİ: tarih seçimi ve "bugün" Türkiye (Europe/Istanbul) gününe göredir.
-   POI Sweep Time ve Session ise New York saatine göredir (bkz. sessions.ts).
+   TÜRKİYE TAKVİMİ: tarih seçimi, giriş saati ve "bugün" Türkiye (Europe/Istanbul) saatine göredir.
+   Session ve saat analizleri ise giriş saatinin New York karşılığını kullanır (bkz. entryNyClock, sessions.ts).
    ========================================================================== */
 const IST_FMT = (() => {
   try {
@@ -194,12 +194,54 @@ export const trNow = (): Date => istanbulWallDate(Date.now());
 /**
  * Yeni işlem formunun başlangıç değeri: gün VE saat Türkiye'ye göre ("YYYY-MM-DDTHH:mm").
  * Kayıt, seçilen günü işlem günü sayar: nyInputToTs bu değeri aynı tarihli NY gününün içinde bir ana çevirir, böylece
- * listede, takvimde ve gün analizlerinde işlem seçilen tarihte görünür. Saat yalnızca aynı günün işlemlerini
- * giriliş sırasıyla dizmek için kullanılır (Türkiye saati gün içinde hep ileri gittiğinden sıra bozulmaz) ve gösterilmez.
+ * listede, takvimde ve gün analizlerinde işlem seçilen tarihte görünür. Saat yalnızca aynı günün işlemlerini dizmek için
+ * kullanılır ve gösterilmez: giriş saati girildiyse o saat, girilmediyse kaydın girildiği an (ikisi de Türkiye saati).
  */
 export function newTradeDateInput(ts: number): string {
   const p = istanbulParts(ts);
   return `${p.date}T${pad(p.hour)}:${pad(p.minute)}`;
+}
+
+/** Türkiye 2016'dan beri yıl boyu UTC+3 (yaz saati yok) */
+const IST_OFFSET_H = 3;
+
+/**
+ * Türkiye takvim günü + Türkiye saati → o anın New York saati "HH:mm" (geçersizse null). Fark kışın 8, yazın 7 saat;
+ * geçiş haftaları dahil gerçek andan hesaplanır.
+ */
+export function trClockToNy(dateKey: string, clock: string): string | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey || '');
+  const c = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock || '');
+  if (!d || !c) return null;
+  const ts = Date.UTC(Number(d[1]), Number(d[2]) - 1, Number(d[3]), Number(c[1]) - IST_OFFSET_H, Number(c[2]));
+  const ny = getNyParts(ts);
+  return ny ? `${pad(ny.hour)}:${pad(ny.minute)}` : null;
+}
+
+/**
+ * İşlemin giriş saatinin New York karşılığı. Asia, London ve CRT mumları yıl boyu aynı NY saatinde kaldığı için session
+ * ve saat analizleri buna bakar (Türkiye saatinde yaz / kış geçişinde bir saat kayarlar). Giriş saati yoksa null.
+ */
+export function entryNyClock(t: Pick<Trade, 'createdAt' | 'entryClock'>): string | null {
+  if (!t.entryClock || !Number.isFinite(t.createdAt)) return null;
+  return trClockToNy(nyDateKey(t.createdAt), t.entryClock);
+}
+
+/** Şu an Türkiye saati New York'tan kaç saat ileride (kışın 8, yazın 7): NY saatli tablolarda Türkiye karşılığı için */
+export function trAheadOfNy(now: number = Date.now()): number {
+  const p = getNyParts(now);
+  if (!p) return 8;
+  const [y, m, d] = p.date.split('-').map(Number);
+  const nyOffset = Math.round((Date.UTC(y, m - 1, d, p.hour, p.minute) - now) / 3_600_000);
+  return IST_OFFSET_H - nyOffset;
+}
+
+/** NY saatli 1 saatlik dilimin bugünkü Türkiye karşılığı: "05:00–06:00" → "TSİ 13–14" (yazın "TSİ 12–13"); tanınmazsa boş */
+export function nyHourInTr(bucket: string, now: number = Date.now()): string {
+  const m = /^(\d{2}):00\D+(\d{2}):00$/.exec(bucket);
+  if (!m) return '';
+  const h = (Number(m[1]) + trAheadOfNy(now)) % 24;
+  return `TSİ ${pad(h)}–${pad((h + 1) % 24)}`;
 }
 
 /**

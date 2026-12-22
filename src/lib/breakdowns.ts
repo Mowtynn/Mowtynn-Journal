@@ -1,10 +1,10 @@
 /**
- * Performans Dağılımı kırılımları: haftanın günü (NY), seans, parite, Confirmations ve İşlem Tipi.
+ * Performans Dağılımı kırılımları: haftanın günü (NY), seans, parite, İşlem Tipi ve giriş saati.
  * Hepsi tek geçişte hesaplanır (eskiden her kırılım işlemleri ayrı ayrı dolaşıyordu).
  */
 import type { Trade } from '../types';
-import { nyWallDate, normalizePair } from './tradingTime';
-import { tradeConfirmations } from './tradeModel';
+import { entryNyClock, nyWallDate, normalizePair } from './tradingTime';
+import { hourBucket1h, hourBucketOrder } from './asiaAnalytics';
 
 export interface BreakdownRow {
   label: string;
@@ -44,13 +44,10 @@ export interface Breakdowns {
   assets: AssetBreakdown[];
   /** Net R'ye göre azalan */
   sessions: BreakdownRow[];
-  /** Çoklu seçim: işlem her etikete bir kez sayılır. Net R'ye göre azalan */
-  confirmations: BreakdownRow[];
   /** İşlem Tipi (Continuation / Reversal). Net R'ye göre azalan */
   trendTypes: BreakdownRow[];
-  /** Seviye (Asia'nın ötesindeki referans: alınan seviye ya da yalnızca FVG). Net R'ye göre azalan */
-  levels: BreakdownRow[];
-  targets: BreakdownRow[];
+  /** Giriş saati (NY, 1 saatlik dilim), işlem günü akışıyla: Asia akşamı → London → NY. Saati girilmemiş işlem yer almaz */
+  hours: BreakdownRow[];
 }
 
 const emptyRow = (label: string): BreakdownRow => ({ label, total: 0, wins: 0, losses: 0, be: 0, rr: 0 });
@@ -69,10 +66,8 @@ export function computeBreakdowns(trades: readonly Trade[]): Breakdowns {
   const days = Object.fromEntries(WEEK_ORDER.map((k) => [k, emptyRow(DAY_FULL_NAMES[k])])) as Record<DayKey, BreakdownRow>;
   const assets = new Map<string, AssetBreakdown>();
   const sessions = new Map<string, BreakdownRow>();
-  const confirmations = new Map<string, BreakdownRow>();
   const trendTypes = new Map<string, BreakdownRow>();
-  const levels = new Map<string, BreakdownRow>();
-  const targets = new Map<string, BreakdownRow>();
+  const hours = new Map<string, BreakdownRow>();
   const bump = (m: Map<string, BreakdownRow>, label: string, t: Trade, r: number) => {
     let row = m.get(label);
     if (!row) m.set(label, (row = emptyRow(label)));
@@ -96,20 +91,17 @@ export function computeBreakdowns(trades: readonly Trade[]): Breakdowns {
     a.lastAt = Math.max(a.lastAt, t.createdAt || 0);
 
     bump(sessions, t.session || 'Belirtilmemiş', t, r);
-    for (const c of new Set(tradeConfirmations(t))) bump(confirmations, c, t, r);
     if (t.trend) bump(trendTypes, t.trend, t, r);
-    if (t.level) bump(levels, t.level, t, r);
-    if (t.target) bump(targets, t.target, t, r);
+    const hour = hourBucket1h(entryNyClock(t));
+    if (hour) bump(hours, hour, t, r);
   }
 
   return {
     days,
     assets: [...assets.values()].sort(byNetR),
     sessions: [...sessions.values()].sort(byNetR),
-    confirmations: [...confirmations.values()].sort(byNetR),
     trendTypes: [...trendTypes.values()].sort(byNetR),
-    levels: [...levels.values()].sort(byNetR),
-    targets: [...targets.values()].sort(byNetR),
+    hours: [...hours.values()].sort((a, b) => hourBucketOrder(a.label) - hourBucketOrder(b.label)),
   };
 }
 

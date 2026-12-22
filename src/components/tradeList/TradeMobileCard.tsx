@@ -5,14 +5,12 @@ import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
 import { smartUpper } from '../../constants/constants';
-import { tradePoiLabel } from '../../lib/setupScorecard';
 
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 
 /**
  * Telefonda işlem satırı: tablo sütunları yerine tek bakışta okunan kart.
- * Solda parite + yön, altında tarih · POI saati + session · işlem tipi, en altta seviye · POI bölgesi (türetilir);
- * sağda büyük R (renk yalnızca sonuçta). Hesap gösterilmez: Prop / Hesapsız üstteki seçiciyle zaten ayrılır.
+ * Solda parite + yön, altında tarih · giriş saati + session, onun altında işlem tipi; sağda büyük R (renk yalnızca sonuçta). Hesap gösterilmez: Prop / Hesapsız üstteki seçiciyle zaten ayrılır.
  * İşlem listesi ve İşlem Geçmişi penceresi aynı kartı kullanır; düzenle / sil yalnızca verilirse görünür.
  */
 export const TradeMobileCard = React.memo(function TradeMobileCard({
@@ -32,11 +30,8 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
   const rr = typeof trade.rr === 'number' && Number.isFinite(trade.rr) ? trade.rr : null;
   const rTone = rr === null ? 'text-zinc-500' : rr > 0 ? 'text-emerald-400' : rr < 0 ? 'text-rose-400' : 'text-blue-300';
   const date = Number.isFinite(trade.createdAt) ? dateFmt.format(nyWallDate(trade.createdAt)) : '—';
-  const poi = [trade.sweepTime, trade.session].filter(Boolean).join(' ');
-  const meta = [date, poi, trade.trend].filter(Boolean).join(' · ');
-  // Seviye SMT Sweep ise bölge de SMT Sweep: bir kez yazılır
-  const zoneRaw = tradePoiLabel(trade);
-  const zone = trade.level && zoneRaw.toLowerCase() === trade.level.trim().toLowerCase() ? '' : zoneRaw;
+  const entry = [trade.entryClock, trade.session].filter(Boolean).join(' ');
+  const meta = [date, entry].filter(Boolean).join(' · ');
   const long = trade.type === 'LONG';
 
   return (
@@ -70,13 +65,7 @@ export const TradeMobileCard = React.memo(function TradeMobileCard({
           )}
         </div>
         <div className="mt-1 text-label leading-snug text-zinc-500 whitespace-normal">{meta}</div>
-        {(trade.level || zone) && (
-          <div lang="en" className="mt-1 text-label font-sans font-bold uppercase tracking-wide">
-            {trade.level && <span className="text-zinc-200">{trade.level}</span>}
-            {trade.level && zone && <span aria-hidden className="text-zinc-600"> · </span>}
-            {zone && <span className="text-blue-300">{zone}</span>}
-          </div>
-        )}
+        {trade.trend && <div lang="en" className="mt-1 text-label font-sans font-bold uppercase tracking-wide text-blue-300">{trade.trend}</div>}
         {dayNote && <div className="mt-1 text-label leading-snug text-zinc-400 whitespace-normal">{dayNote}</div>}
       </div>
 

@@ -22,13 +22,17 @@ test('gün içi önceki işlem: aynı NY gününde bir önceki işlemin sonucu',
   assert.equal(dimensionValue(b, 'prevTrade'), 'Önceki Kaybetti');
 });
 
-test('kural simülatörü: yalnızca / hariç, çoklu alan, vazgeçilen işlemler ve iki yarı', () => {
+test('kural simülatörü: yalnızca / hariç, vazgeçilen işlemler ve iki yarı', () => {
   const trades = Array.from({ length: 20 }, (_, i) =>
-    t(i % 2 ? 2 : -1, { session: i % 2 ? 'London' : 'NY AM', confirmationTags: i % 4 === 1 ? ['1H POI', '4H POI'] : ['1H POI'] }, i),
+    t(i % 2 ? 2 : -1, { session: i % 2 ? 'London' : 'NY AM', trend: i % 4 === 1 ? 'Continuation' : i % 4 === 3 ? undefined : 'Reversal' }, i),
   );
-  assert.ok(matchesRule(trades[1], [{ dim: 'premiumDiscount', values: ['4H POI'] }]));
+  assert.ok(matchesRule(trades[1], [{ dim: 'trend', values: ['Continuation', 'Reversal'] }]));
   assert.ok(!matchesRule(trades[1], [{ dim: 'session', values: ['London'], exclude: true }]));
-  assert.deepEqual(ruleOptions(trades, 'premiumDiscount'), ['1H POI', '4H POI']);
+  // Koşullar birlikte (VE): biri tutmazsa işlem alınmaz; değer seçilmemiş koşul süzmez
+  assert.ok(!matchesRule(trades[1], [{ dim: 'session', values: ['London'] }, { dim: 'trend', values: ['Reversal'] }]));
+  assert.ok(matchesRule(trades[1], [{ dim: 'trend', values: [] }]));
+  // Seçenekler en sık görülen önce; girilmemiş değer seçenek değildir
+  assert.deepEqual(ruleOptions(trades, 'trend'), ['Reversal', 'Continuation']);
 
   const r = simulateRule(trades, [{ dim: 'session', values: ['London'] }]);
   assert.equal(r.taken.n, 10);

@@ -13,7 +13,7 @@ import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_
 import { getTradeAccountKind } from "./constants/constants";
 import { computeEdgeDrift } from "./lib/edgeDrift";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
-import { normalizeTrade, normalizeTrades, isValidTrade, tradeConfirmations, hasRenamedValues } from "./lib/tradeModel";
+import { normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
 import { auth, db, logout } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
@@ -640,7 +640,7 @@ export default function App() {
           .finally(() => pendingWriteIdsRef.current.delete(finalTradeId));
       }
 
-      // Yeni girilen parite, session, işlem tipi ve POI zaman dilimi tanım listelerine eklenir
+      // Yeni girilen parite, session ve işlem tipi tanım listelerine eklenir
       learnFromTrade(tradeData);
 
       if (!inScope(initialTrade, scopeRef.current)) {
@@ -893,20 +893,12 @@ export default function App() {
     (category: string, from: string, to: string): number => {
       const fromKey = from.trim().toLowerCase();
       const same = (v?: string | null) => typeof v === "string" && v.trim().toLowerCase() === fromKey;
-      const dedupe = (arr: string[]) => arr.filter((x, i) => arr.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
-      const mapArr = (v?: string[]) => (Array.isArray(v) ? dedupe(v.map((x) => (same(x) ? to : x))) : v);
-      const hasInArr = (v?: string[]) => Array.isArray(v) && v.some(same);
 
       const patchFor = (t: Trade): Partial<Trade> | null => {
         switch (category) {
           case "assets": return same(t.asset) ? { asset: to } : null;
           case "sessions": return same(t.session) ? { session: to } : null;
           case "trendTypes": return same(t.trend) ? { trend: to } : null;
-          case "poiTimeframes": return same(t.poiTimeframe) ? { poiTimeframe: to } : null;
-          // Seviye ve Target ayrı listeler: her biri yalnızca kendi alanını yeniden adlandırır
-          case "levels": return same(t.level) ? { level: to } : null;
-          case "targets": return same(t.target) ? { target: to } : null;
-          case "premiumDiscounts": return hasInArr(tradeConfirmations(t)) ? { confirmationTags: mapArr(tradeConfirmations(t)), premiumDiscount: undefined } : null;
           default: return null;
         }
       };
@@ -1468,8 +1460,6 @@ export default function App() {
                         onEdit={handleStartEdit}
                         onDelete={handleDeleteTrade}
                         definitionTitles={definitionTitles}
-                        poiTimeframes={poiTimeframes}
-                        trendTypes={trendTypes}
                       />
                     </SectionErrorBoundary>
                   </TabPane>
@@ -1568,7 +1558,6 @@ export default function App() {
               globalDateLimit={globalDateLimit}
               setGlobalDateLimit={setGlobalDateLimit}
               trades={scopedTrades}
-              premiumDiscounts={premiumDiscounts}
               globalExtra={globalExtra}
               setGlobalExtra={setGlobalExtra}
             />
@@ -1647,9 +1636,6 @@ export default function App() {
                     sessions={sessions}
                     assets={assets}
                     trendTypes={trendTypes}
-                    premiumDiscounts={premiumDiscounts}
-                    levels={levels}
-                    targets={targets}
                     definitionTitles={definitionTitles}
                     lastTrade={latestTrade}
                     registerCloseGuard={registerFormCloseGuard}

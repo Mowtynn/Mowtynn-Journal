@@ -1,26 +1,28 @@
 /**
  * Model Kontrolü: 100 işlemde verilecek strateji kararlarının verisi, soru başına tek tablo.
- * Kural koymaz; yalnızca kullanıcının girdilerini gruplar (POI bölgesi, Seviye, bias, SMT, parite, işlem tipi).
+ * Kural koymaz; yalnızca kullanıcının girdilerini gruplar (işlem tipi, giriş saati, session, parite).
  * Hüküm, kurulum karnesindeki aynı kuraldan gelir (beklentinin %95 güven aralığı).
  */
 import type { Trade } from '../types';
-import { edgeFromR, type EdgeStats } from './asiaAnalytics';
-import { dimensionValue, verdictFor, POI_ZONES, UNSPECIFIED, type SetupVerdict } from './setupScorecard';
-import { tradeConfirmations, byEntryTime } from './tradeModel';
-import { DEFAULT_LEVELS, DEFAULT_TARGETS } from '../constants/constants';
+import { edgeFromR, hourBucketOrder, type EdgeStats } from './asiaAnalytics';
+import { dimensionValue, verdictFor, UNSPECIFIED, type SetupDimension, type SetupVerdict } from './setupScorecard';
+import { byEntryTime } from './tradeModel';
+import { nyHourInTr } from './tradingTime';
 
 /** Kararların verileceği işlem sayısı */
 export const MODEL_CHECK_TARGET = 100;
 
 export interface ModelRow {
   label: string;
+  /** Değerin yanında küçük bilgi (giriş saatinde Türkiye karşılığı) */
+  hint?: string;
   edge: EdgeStats;
   verdict: SetupVerdict;
   trades: Trade[];
 }
 
 export interface ModelQuestion {
-  id: 'zone' | 'level' | 'target' | 'bias' | 'smt' | 'asset' | 'trend';
+  id: 'trend' | 'hour' | 'session' | 'asset';
   title: string;
   question: string;
   rows: ModelRow[];
@@ -28,21 +30,13 @@ export interface ModelQuestion {
   unspecified: number;
 }
 
-const hasTag = (t: Trade, tag: string) => {
-  const want = tag.toLocaleLowerCase('tr');
-  return tradeConfirmations(t).some((x) => x.trim().toLocaleLowerCase('tr') === want);
-};
-
-function group(
-  trades: Trade[],
-  valueOf: (t: Trade) => string,
-  order: readonly string[] = [],
-): { rows: ModelRow[]; unspecified: number } {
+/** `rank`: satırların bilinen sırası (küçük önce); verilmezse işlem sayısına göre */
+function group(trades: Trade[], dim: SetupDimension, rank: (label: string) => number = () => 0): { rows: ModelRow[]; unspecified: number } {
   const map = new Map<string, Trade[]>();
   let unspecified = 0;
   trades.forEach((t) => {
-    const v = valueOf(t);
-    if (!v || v === UNSPECIFIED) {
+    const v = dimensionValue(t, dim);
+    if (v === UNSPECIFIED) {
       unspecified++;
       return;
     }
@@ -50,45 +44,36 @@ function group(
     if (list) list.push(t);
     else map.set(v, [t]);
   });
-  const rank = (k: string) => {
-    const i = order.findIndex((o) => o.toLocaleLowerCase('tr') === k.toLocaleLowerCase('tr'));
-    return i < 0 ? order.length : i;
-  };
   const rows = [...map.entries()]
     .map(([label, list]) => {
       const edge = edgeFromR(list.map((t) => Number(t.rr) || 0), list.map((t) => t.status));
       return { label, edge, verdict: verdictFor(edge), trades: list };
     })
-    // Bilinen sıra (POI bölgeleri, seviyeler) önce; diğerleri işlem sayısına göre
     .sort((a, b) => rank(a.label) - rank(b.label) || b.edge.n - a.edge.n || a.label.localeCompare(b.label, 'tr'));
   return { rows, unspecified };
 }
 
-/** İşlemler (kapanmış; R girilmiş) için yedi karar sorusu. Satır sırası: Seviye ve Target kendi tanım listelerinin sırası */
-export function buildModelCheck(
-  input: readonly Trade[],
-  levelOrder: readonly string[] = DEFAULT_LEVELS,
-  targetOrder: readonly string[] = DEFAULT_TARGETS,
-): ModelQuestion[] {
+const TREND_ORDER = ['continuation', 'reversal'];
+const trendRank = (label: string) => {
+  const i = TREND_ORDER.indexOf(label.toLocaleLowerCase('en'));
+  return i < 0 ? TREND_ORDER.length : i;
+};
+
+/** İşlemler (kapanmış; R girilmiş) için karar soruları */
+export function buildModelCheck(input: readonly Trade[], now: number = Date.now()): ModelQuestion[] {
   const trades = input.filter((t) => Number.isFinite(Number(t.rr))).slice().sort(byEntryTime);
-  const q = (
-    id: ModelQuestion['id'],
-    title: string,
-    question: string,
-    valueOf: (t: Trade) => string,
-    order?: readonly string[],
-  ): ModelQuestion => ({ id, title, question, ...group(trades, valueOf, order) });
+  const hour = group(trades, 'entryHour1h', hourBucketOrder);
   return [
-    // POI bölgesi türetilir: SMT Sweep etiketi → gap'siz; yoksa Reversal → 4H+ gap, Continuation → Asia içi 1H gap
-    q('zone', 'POI bölgesi', '4H+ gap, Asia içi 1H continuation ve gap\'siz SMT Sweep işlemler ne veriyor?', (t) => dimensionValue(t, 'poiZone'), POI_ZONES),
-    // Seviye: Asia'nın ötesindeki referans (alınan seviye ya da yalnızca FVG)
-    q('level', 'Seviye', 'Asia\'nın ötesinde hangisi kazandırıyor: alınan seviye mi, yalnızca FVG mi?', (t) => dimensionValue(t, 'level'), levelOrder),
-    q('target', 'Target', 'Hangi hedef daha çok TP\'ye ulaşıyor?', (t) => dimensionValue(t, 'target'), targetOrder),
-    // Etiketsiz işlem trend yönünde sayılır: cTrend yalnızca bias'a karşı işlemlerde işaretlenir
-    q('bias', 'Bias', 'Bias\'a karşı (cTrend) işlemler bias yönündekilerle aynı mı?', (t) => (hasTag(t, 'cTrend') ? 'cTrend' : 'Bias yönünde'), ['Bias yönünde', 'cTrend']),
-    // SMT Sweep seviyeyi SMT ile alır: SMT etiketi ayrıca işaretlenmese de SMT var sayılır
-    q('smt', 'SMT', 'SMT olan işlemler daha mı iyi?', (t) => (hasTag(t, 'SMT') || dimensionValue(t, 'poiZone') === 'SMT Sweep' ? 'SMT var' : 'SMT yok'), ['SMT var', 'SMT yok']),
-    q('asset', 'Parite', 'Hangi parite kalmalı?', (t) => dimensionValue(t, 'asset')),
-    q('trend', 'İşlem tipi', 'Continuation mı, reversal mı?', (t) => dimensionValue(t, 'trend'), ['Continuation', 'Reversal']),
+    { id: 'trend', title: 'İşlem tipi', question: 'Continuation mı, reversal mı?', ...group(trades, 'trend', trendRank) },
+    // Saatler NY (CRT ve session'lar yıl boyu aynı NY saatinde); yanında bugünkü Türkiye karşılığı
+    {
+      id: 'hour',
+      title: 'Giriş saati',
+      question: 'Hangi saatte girdiğin işlemler kazandırıyor? (New York saati)',
+      unspecified: hour.unspecified,
+      rows: hour.rows.map((r) => ({ ...r, hint: nyHourInTr(r.label, now) })),
+    },
+    { id: 'session', title: 'Session', question: 'Hangi session kalmalı?', ...group(trades, 'session') },
+    { id: 'asset', title: 'Parite', question: 'Hangi parite kalmalı?', ...group(trades, 'asset') },
   ];
 }

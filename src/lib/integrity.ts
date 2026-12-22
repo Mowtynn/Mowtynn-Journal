@@ -1,12 +1,13 @@
 import { Trade } from '../types';
+import { asksEntryClock } from './tradeModel';
 
-/** Analizlerin (Asia Edge, Asia Range, İşlem Tipi) dayandığı alanlar. Boş kalanlar örneklemi sessizce küçültür. */
+/** Analizlerin dayandığı alanlar. Boş kalanlar örneklemi sessizce küçültür; formda olmayan alan eksik sayılmaz. */
 export function missingFields(t: Trade): string[] {
   const out: string[] = [];
   // Hesap türü zorunlu: Prop ya da açıkça "Hesapsız" (DEMO); eski kayıtlarda Challenge / Funded ya da hesap bağı
   if (t.prop !== true && !t.accountId && !t.accountCategory) out.push('Hesap');
-  if (!t.asiaRange) out.push('Asia Range');
   if (!t.trend) out.push('İşlem Tipi');
+  if (!t.entryClock && asksEntryClock(t)) out.push('Giriş Saati');
   return out;
 }
 

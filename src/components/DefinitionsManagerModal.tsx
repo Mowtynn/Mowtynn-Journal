@@ -20,14 +20,10 @@ import {
   Upload,
   AlertCircle,
   TrendingUp,
-  Layers,
   Type,
-  Target,
-  Flag,
 } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
 import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
-import { tradeConfirmations } from '../lib/tradeModel';
 import { splitSharedLevels } from '../lib/strategyLists';
 import {
   DEFAULT_SESSIONS,
@@ -71,12 +67,12 @@ interface DefinitionsManagerModalProps {
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }
 
-// POI Timeframe sekmesi yok: alan formdan kalktı (bölge türetilir); listesi yedek / içe aktarma uyumu için tutulur
-type TabType = 'assets' | 'sessions' | 'trendTypes' | 'premiumDiscounts' | 'levels' | 'targets' | 'formLabels' | 'requiredFields';
+// Formdan kalkan alanların (Seviye, Target, Confirmations, POI Timeframe) sekmesi yok; listeleri yedek / içe aktarma için tutulur
+type TabType = 'assets' | 'sessions' | 'trendTypes' | 'formLabels' | 'requiredFields';
 
-/** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok; Target'ın başlığı "target") */
+/** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok) */
 const titleKeyFor = (tab: TabType): keyof DefinitionTitles =>
-  tab === 'formLabels' || tab === 'requiredFields' ? 'basicInfoCard' : tab === 'targets' ? 'target' : tab;
+  tab === 'formLabels' || tab === 'requiredFields' ? 'basicInfoCard' : tab;
 
 const FORM_LABEL_HINTS: Record<string, string> = {
   basicInfoCard: 'Kart başlığı: Temel Bilgiler',
@@ -87,8 +83,7 @@ const FORM_LABEL_HINTS: Record<string, string> = {
   tradeDate: 'Tarih seçici',
   rr: 'Sonuç R',
   chartLink: 'Grafik bağlantısı alanı',
-  asiaRange: 'Range / Trend seçimi',
-  sweepTime: 'POI Sweep saati (NY)',
+  entryClock: 'Giriş saati (Türkiye saati)',
 };
 
 /** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı Kayıt muaf) */
@@ -247,11 +242,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       if (t.asset) counts[`assets:${t.asset}`] = (counts[`assets:${t.asset}`] || 0) + 1;
       if (t.session) counts[`sessions:${t.session}`] = (counts[`sessions:${t.session}`] || 0) + 1;
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
-      if (t.level) counts[`levels:${t.level}`] = (counts[`levels:${t.level}`] || 0) + 1;
-      if (t.target) counts[`targets:${t.target}`] = (counts[`targets:${t.target}`] || 0) + 1;
-      tradeConfirmations(t).forEach((c) => {
-        counts[`premiumDiscounts:${c}`] = (counts[`premiumDiscounts:${c}`] || 0) + 1;
-      });
     });
     return counts;
   }, [trades, ready]);
@@ -259,10 +249,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   const tabs: { id: TabType; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; list: string[]; persist: (list: string[]) => void; defaultList: string[]; fixed?: boolean; special?: boolean }[] = [
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
-    { id: 'levels', label: definitionTitles.levels || DEFAULT_DEFINITION_TITLES.levels || "Seviye", icon: Target, list: levels, persist: persistLevels, defaultList: DEFAULT_LEVELS },
-    { id: 'targets', label: definitionTitles.target || DEFAULT_DEFINITION_TITLES.target || "Target", icon: Flag, list: targets, persist: persistTargets, defaultList: DEFAULT_TARGETS },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
-    { id: 'premiumDiscounts', label: definitionTitles.premiumDiscounts || DEFAULT_DEFINITION_TITLES.premiumDiscounts || "Confirmations", icon: Layers, list: premiumDiscounts, persist: persistPremiumDiscounts, defaultList: DEFAULT_PREMIUM_DISCOUNTS },
     // Listesi olmayan form alanlarının (Yön, Stop, R:R, Notlar...) başlıkları
     { id: 'formLabels', label: 'Form Başlıkları', icon: Type, list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
     { id: 'requiredFields', label: 'Zorunlu Alanlar', icon: Type, list: [], persist: () => {}, defaultList: [], special: true },

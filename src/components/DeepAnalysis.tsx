@@ -40,7 +40,6 @@ import { CalendarView } from "./CalendarView";
 import { TradeHistoryModal } from "./TradeHistoryModal";
 import { MemoizedEquityChart, type EquityChartPoint } from './deepAnalysis/EquityChart';
 import { nyWallDate } from '../lib/tradingTime';
-import { dimensionValue, POI_ZONES, UNSPECIFIED } from '../lib/setupScorecard';
 import { MIN_SAMPLE } from '../lib/sampleSize';
 import { smartUpper } from '../constants/constants';
 import { formatR } from '../lib/format';
@@ -69,8 +68,6 @@ interface DeepAnalysisProps {
   onEdit?: (trade: Trade) => void;
   onDelete?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
-  poiTimeframes?: string[];
-  trendTypes?: string[];
 }
 
 
@@ -80,6 +77,8 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
   onDelete,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
 }: DeepAnalysisProps) {
+
+  const trendTitle = definitionTitles.trendTypes || "İşlem Tipi";
 
   // Alt görünüm: sayfa tek uzun akış yerine amaca göre bölünür; seçim hatırlanır
   const [view, setViewState] = useState<DeepView>(loadDeepView);
@@ -142,7 +141,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
   }, [trades]);
 
   const metrics = useMemo(
-    () => ({ ...computeDeepMetrics(closedTrades), tfStats: buildZoneStats(closedTrades) }),
+    () => ({ ...computeDeepMetrics(closedTrades), trendStats: buildTrendStats(closedTrades) }),
     [closedTrades],
   );
 
@@ -385,7 +384,7 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
         </div>
       </div>
 
-      {/* 3. Dağılımlar: sonuç · yön · POI bölgesi · gün performansı. Dört panel aynı iskelet: başlık, büyük değer,
+      {/* 3. Dağılımlar: sonuç · yön · işlem tipi · gün performansı. Dört panel aynı iskelet: başlık, büyük değer,
           ince çubuk, kısa açıklama; içerik üstten hizalı (boş alan ortada yüzmez), masaüstünde tek satır. */}
       <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-0 w-full [&>*]:border-zinc-800/80 [&>*+*]:border-t md:[&>*:nth-child(2)]:border-t-0 md:[&>*:nth-child(even)]:border-l xl:[&>*]:border-t-0 xl:[&>*+*]:border-l">
         {(() => {
@@ -446,23 +445,22 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
           </div>
         </motion.div>
 
-        {/* POI bölgesi: yalnızca işlemi olan bölgeler (4H+ · 1H · SMT Sweep) */}
+        {/* İşlem Tipi: Continuation · Reversal (yalnızca işlemi olanlar) */}
         <motion.div variants={itemVariants} className={`${PANEL} min-w-0`}>
-          <PanelHead icon={Crosshair} title="POI Bölgesi" aside={metrics.tfStats.totalWith > 0 ? "WR · R/işlem · adet" : undefined} />
-          {metrics.tfStats.options.length === 0 ? (
-            <p className="text-xs text-zinc-500">POI bölgesi belirlenebilen işlem yok (İşlem Tipi ya da SMT Sweep etiketi gerekir).</p>
+          <PanelHead icon={Crosshair} title={trendTitle} aside={metrics.trendStats.options.length > 0 ? "WR · net · R/işlem" : undefined} />
+          {metrics.trendStats.options.length === 0 ? (
+            <p className="text-xs text-zinc-500">{trendTitle} girilmiş işlem yok.</p>
           ) : (
-            <div className="flex flex-col gap-0.5">
-              {metrics.tfStats.options.map((opt) => (
+            <div className="flex flex-col gap-1.5">
+              {metrics.trendStats.options.map((opt) => (
                 <button
                   type="button"
                   key={opt.name}
-                  title={opt.count < MIN_SAMPLE ? `Az veri: en az ${MIN_SAMPLE} işlem olmadan kıyaslama yapma` : undefined}
-                  className="w-full grid grid-cols-[minmax(0,7.5rem)_1fr_2.25rem_3rem_1.5rem] items-center gap-2 rounded-lg px-1.5 py-1.5 hover:bg-zinc-800/50 transition-colors cursor-pointer text-left"
+                  className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/50 px-2.5 py-2 hover:border-zinc-700 hover:bg-zinc-900/60 transition-colors cursor-pointer text-left"
                   onClick={() =>
-                    handleMetricClick(`poiZone_${opt.name}`, `%${opt.winRate.toFixed(1)} WR (${opt.count} İşlem)`, {
-                      title: `${opt.name} (POI bölgesi)`,
-                      description: `POI bölgesi "${opt.name}" olan işlemlerin kazanma oranı ve getirisi. Bölge türetilir: SMT Sweep etiketi; yoksa eski işlemde kayıtlı POI Timeframe; yoksa Reversal 4H+, Continuation 1H.`,
+                    handleMetricClick(`trend_${opt.name}`, `%${opt.winRate.toFixed(1)} WR (${opt.count} İşlem)`, {
+                      title: `${opt.name} (${trendTitle})`,
+                      description: `${trendTitle} "${opt.name}" olan işlemlerin kazanma oranı ve getirisi.`,
                       type: opt.theme.type,
                       icon: Crosshair,
                       formula: `(Kazanılan "${opt.name}" / Toplam "${opt.name}" işlem) × 100`,
@@ -475,15 +473,17 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
                     })
                   }
                 >
-                  <span lang="en" className={`text-xs font-bold truncate ${opt.count < MIN_SAMPLE ? "text-zinc-300" : opt.theme.text}`}>{opt.name}</span>
-                  <span className="h-1.5 bg-zinc-800/80 rounded-full overflow-hidden">
-                    <span className={`block ${opt.theme.bar} opacity-80 h-full rounded-full`} style={{ width: `${Math.min(100, Math.max(0, opt.winRate))}%` }} />
+                  <span className="min-w-0 leading-tight">
+                    <span lang="en" className="block text-xs font-bold text-zinc-200 truncate">{opt.name}</span>
+                    <span className="block text-label text-zinc-500 tabular-nums">
+                      {opt.count} işlem{opt.count < MIN_SAMPLE ? " · az veri" : ""}
+                    </span>
                   </span>
-                  <span className="text-xs font-bold text-zinc-100 tabular-nums text-right">%{opt.winRate.toFixed(0)}</span>
-                  <span className={`text-xs font-bold tabular-nums text-right ${opt.totalR > 0 ? "text-emerald-300" : opt.totalR < 0 ? "text-rose-300" : "text-zinc-400"}`}>
-                    {formatR(opt.totalR / opt.count)}
+                  <span className="text-xs font-bold tabular-nums text-zinc-100 text-right">%{opt.winRate.toFixed(0)}</span>
+                  <span className="text-right leading-tight min-w-[3.25rem]">
+                    <span className={`block text-xs font-bold tabular-nums ${opt.theme.text}`}>{formatR(opt.totalR)}</span>
+                    <span className="block text-label text-zinc-500 tabular-nums">{formatR(opt.totalR / opt.count)}</span>
                   </span>
-                  <span className="text-label text-zinc-500 tabular-nums text-right">{opt.count}</span>
                 </button>
               ))}
             </div>
@@ -573,12 +573,12 @@ const DeepAnalysisInner = React.memo(function DeepAnalysisInner({
 });
 
 
-// Satır rengi sonuca göre: işlem başı R artıda yeşil, ekside kırmızı, kayıt yoksa / başabaşta mavi
-type OptionTheme = { text: string; bar: string; type: 'positive' | 'negative' | 'neutral' };
-const optionTheme = (count: number, totalR: number): OptionTheme => {
-  if (count > 0 && totalR > 0) return { text: "text-emerald-400", bar: "bg-emerald-500", type: 'positive' };
-  if (count > 0 && totalR < 0) return { text: "text-rose-400", bar: "bg-rose-500", type: 'negative' };
-  return { text: "text-blue-300", bar: "bg-blue-500", type: 'neutral' };
+// Satır rengi sonuca göre: net R artıda yeşil, ekside kırmızı, başabaşta nötr
+type OptionTheme = { text: string; type: 'positive' | 'negative' | 'neutral' };
+const optionTheme = (totalR: number): OptionTheme => {
+  if (totalR > 0) return { text: "text-emerald-300", type: 'positive' };
+  if (totalR < 0) return { text: "text-rose-300", type: 'negative' };
+  return { text: "text-zinc-400", type: 'neutral' };
 };
 
 /* Dağılım panellerinin ortak iskeleti */
@@ -608,31 +608,24 @@ function Legend({ dot, label, value, tone }: { dot: string; label: string; value
   );
 }
 
-/**
- * POI bölgesi satırları (4H+ · 1H · SMT Sweep): yalnızca işlemi olan bölgeler, model sırasıyla.
- * Zaman dilimi tek tek değil grup halinde: "yalnızca 4H+ gap" sorusu doğrudan okunur, boş satırlar kalabalık yapmaz.
- */
-function buildZoneStats(trades: Trade[]) {
+/** İşlem Tipi satırları (Continuation · Reversal; varsa eski adlar): yalnızca işlemi olanlar, çok kullanılan önce */
+function buildTrendStats(trades: Trade[]) {
   const map = new Map<string, { count: number; wins: number; losses: number; be: number; totalR: number }>();
   let totalWith = 0;
   trades.forEach((t) => {
-    const zone = dimensionValue(t, 'poiZone');
-    if (zone === UNSPECIFIED) return;
+    const type = (t.trend || "").trim();
+    if (!type) return;
     totalWith++;
-    const row = map.get(zone) || { count: 0, wins: 0, losses: 0, be: 0, totalR: 0 };
+    const row = map.get(type) || { count: 0, wins: 0, losses: 0, be: 0, totalR: 0 };
     row.count++;
     if (t.status === "WIN") row.wins++;
     else if (t.status === "LOSS") row.losses++;
     else row.be++;
     row.totalR += typeof t.rr === "number" && Number.isFinite(t.rr) ? t.rr : 0;
-    map.set(zone, row);
+    map.set(type, row);
   });
-  const rank = (n: string) => {
-    const i = (POI_ZONES as readonly string[]).indexOf(n);
-    return i < 0 ? POI_ZONES.length : i;
-  };
   const options = [...map.entries()]
-    .sort((a, b) => rank(a[0]) - rank(b[0]) || b[1].count - a[1].count)
+    .sort((a, b) => b[1].count - a[1].count || a[0].localeCompare(b[0], "tr"))
     .map(([name, d]) => ({
       name,
       count: d.count,
@@ -642,7 +635,7 @@ function buildZoneStats(trades: Trade[]) {
       totalR: d.totalR,
       winRate: d.count > 0 ? (d.wins / d.count) * 100 : 0,
       ratio: totalWith > 0 ? (d.count / totalWith) * 100 : 0,
-      theme: optionTheme(d.count, d.totalR),
+      theme: optionTheme(d.totalR),
     }));
   return { totalWith, options };
 }

@@ -216,7 +216,7 @@ export const BasicInfoCard = React.memo(function BasicInfoCard({
         </div>
       </div>
 
-      {/* Satır 2: Hesap türü (Prop / Hesapsız) & Tarih (Türkiye takvim günü; saat sorulmaz, günün içindeki sıra girildiği andan gelir) */}
+      {/* Satır 2: Hesap türü (Prop / Hesapsız) & Tarih (Türkiye takvim günü; giriş saati Kurulum kartında) */}
       <div className="grid grid-cols-2 gap-2">
         <div id="account-field">
           <label className={`text-label sm:text-label font-bold uppercase tracking-wide mb-2 block font-sans ${accountError ? "text-rose-400" : "text-zinc-300"}`}>

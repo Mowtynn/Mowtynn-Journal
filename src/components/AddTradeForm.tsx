@@ -7,19 +7,15 @@ import { formatR } from "../lib/format";
 import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
-  DEFAULT_PREMIUM_DISCOUNTS,
-  DEFAULT_LEVELS,
-  DEFAULT_TARGETS,
   getTradeAccountKind,
 } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
 import { Plus, X, Zap, Copy } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR } from './tradeForm/shared';
-import { roundR } from '../lib/tradeModel';
-import { formSetupFromTrade, isSmtSweepTag, tradePoiLabel } from '../lib/setupScorecard';
-import { autoSessionForNyTime } from '../lib/sessions';
-import { nyInputToTs, newTradeDateInput } from '../lib/tradingTime';
+import { asksEntryClock, roundR } from '../lib/tradeModel';
+import { sessionForEntry } from '../lib/sessions';
+import { nyInputToTs, newTradeDateInput, trClockToNy } from '../lib/tradingTime';
 import { BasicInfoCard } from './tradeForm/BasicInfoCard';
 import { ResultCard } from './tradeForm/ResultCard';
 import { SetupChips } from './tradeForm/SetupChips';
@@ -38,11 +34,6 @@ interface AddTradeFormProps {
   sessions: string[];
   assets: string[];
   trendTypes?: string[];
-  premiumDiscounts?: string[];
-  /** Seviye seçenekleri (Tanımlamalar > Seviye) */
-  levels?: string[];
-  /** Target seçenekleri (Tanımlamalar > Target) */
-  targets?: string[];
   definitionTitles?: DefinitionTitles;
   /** En son kaydedilen işlem: "Son kurulumu kopyala" için */
   lastTrade?: Trade | null;
@@ -70,9 +61,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   sessions,
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
-  premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
-  levels = DEFAULT_LEVELS,
-  targets = DEFAULT_TARGETS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   lastTrade = null,
   registerCloseGuard,
@@ -102,30 +90,27 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const [accountKind, setAccountKind] = useState<AccountCategory | null>(init.accountKind);
   const [accountError, setAccountError] = useState(false);
 
+  const [tradeDate, setTradeDate] = useState(init.tradeDate);
   const [selectedTrend, setSelectedTrend] = useState(init.trend);
-  const [selectedConfirmations, setSelectedConfirmations] = useState<string[]>(init.confirmations);
-  // Asia Range formdan kalktı: düzenlenen eski işlemdeki değer olduğu gibi korunur
-  const [asiaRange] = useState(init.asiaRange);
-  const [sweepTime, setSweepTime] = useState(init.sweepTime);
-  // POI Timeframe formdan kalktı (bölge İşlem Tipi ve SMT Sweep etiketinden türetilir): eski işlemdeki değer korunur
-  const keptPoiTimeframe = init.keptPoiTimeframe;
-  const [level, setLevel] = useState(init.level);
-  const [target, setTarget] = useState(init.target);
-  // Session POI Sweep saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
+  // Giriş saati Türkiye saatiyle girilir ve boş başlar: işlem çoğunlukla kapandıktan sonra girildiği için "şimdi" yanlış saat
+  // yazardı. Session ve saat analizleri New York karşılığını kullanır (işlemin tarihine göre 7 ya da 8 saat geri).
+  const [entryClock, setEntryClock] = useState(init.entryClock);
+  const nyClock = entryClock ? trClockToNy(tradeDate.slice(0, 10), entryClock) : null;
+  const tradeDay = nyInputToTs(tradeDate) ?? undefined;
+  // Session giriş saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
   // Seçim o saate bağlıdır: saat değişince yeniden otomatiğe döner. Düzenlemede kayıttaki session, saat aynı kaldıkça korunur.
-  const autoSession = (sweepTime && autoSessionForNyTime(sweepTime, sessions)) || "";
+  const autoSession = sessionForEntry(nyClock, sessions);
   const [sessionPick, setSessionPick] = useState<{ t: string; v: string } | null>(() =>
-    editingTrade?.session ? { t: editingTrade.sweepTime || "", v: editingTrade.session } : null,
+    editingTrade?.session ? { t: editingTrade.entryClock || "", v: editingTrade.session } : null,
   );
-  const session = sessionPick && sessionPick.t === sweepTime ? sessionPick.v : autoSession;
+  const session = sessionPick && sessionPick.t === entryClock ? sessionPick.v : autoSession;
   // Otomatik olan seçilirse otomatiğe döner; başka bir session ya da boş (seçimi kaldırma) o saate bağlı elle seçim olur
-  const pickSession = (v: string) => setSessionPick(v === autoSession ? null : { t: sweepTime, v });
+  const pickSession = (v: string) => setSessionPick(v === autoSession ? null : { t: entryClock, v });
 
   const [rrValue, setRrValue] = useState<Num>(init.rrValue);
 
   const [notes, setNotes] = useState(init.notes);
   const [screenshot, setScreenshot] = useState<string | null>(init.screenshot);
-  const [tradeDate, setTradeDate] = useState(init.tradeDate);
 
   // Grafik linki: formun herhangi bir yerinde (yazı alanı dışında) Ctrl+V ile grafik alanına yerleşir
   const editingId = editingTrade?.id;
@@ -166,6 +151,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
     };
   }, []);
   const [flagMissing, setFlagMissing] = useState(false);
+  // Giriş saati sorulmadan önceki tarihli işlemde (eski kayıt) saat zorunlu gösterilmez
+  const shownRequired = asksEntryClock({ createdAt: tradeDay }) ? requiredFields : requiredFields.filter((x) => x !== "entryClock");
 
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
   const [pairError, setPairError] = useState(false);
@@ -173,24 +160,13 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const assetInputRef = useRef<HTMLInputElement>(null);
 
 
-  // Alt çubuk özeti: işlemin tek satırlık "fişi" — parite · yön · hesap · R, ardından kurulum akışının izi
-  // (işlem tipi › seviye › POI bölgesi · sweep saati + session › target › confirmations). Varlık yazılınca ya da R girilince görünür.
+  // Alt çubuk özeti: işlemin tek satırlık "fişi" — parite · yön · hesap · R, ardından işlem tipi › giriş saati + session.
+  // Varlık yazılınca ya da R girilince görünür.
   const summary = useMemo(() => {
     const r = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
     const a = asset.trim();
     if (!a && r === null) return null;
-    const trail: { text: string; cls?: string }[] = [];
-    // Kurulum akışıyla aynı sıra: İşlem Tipi › Seviye › POI (türetilen bölge · sweep saati) › Target › Confirmations
-    if (selectedTrend) trail.push({ text: selectedTrend });
-    if (level) trail.push({ text: level });
-    const zone = tradePoiLabel({ trend: selectedTrend, level, confirmationTags: selectedConfirmations, poiTimeframe: keptPoiTimeframe });
-    // Seviye SMT Sweep ise bölge de SMT Sweep: iki kez yazılmaz
-    const poi = [zone.toLowerCase() === level.trim().toLowerCase() ? "" : zone, [sweepTime, session].filter(Boolean).join(" ")].filter(Boolean).join(" · ");
-    if (poi) trail.push({ text: poi });
-    if (target) trail.push({ text: `TP ${target}` });
-    // SMT Sweep POI bölümünde görünür; confirmation sayısına ayrıca eklenmez
-    const confs = selectedConfirmations.filter((x) => !isSmtSweepTag(x));
-    if (confs.length) trail.push({ text: confs.length === 1 ? confs[0] : `${confs.length} confirmation` });
+    const trail = [selectedTrend, [entryClock, session].filter(Boolean).join(" ")].filter(Boolean);
     return {
       asset: a,
       dir: a && type ? type : null,
@@ -198,7 +174,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       r,
       trail,
     };
-  }, [asset, type, accountKind, rrValue, level, target, sweepTime, session, keptPoiTimeframe, selectedConfirmations, selectedTrend]);
+  }, [asset, type, accountKind, rrValue, entryClock, session, selectedTrend]);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -247,12 +223,13 @@ const AddTradeForm = React.memo(function AddTradeForm({
       return;
     }
 
-    // Seçilen gün (Türkiye takvimi) işlemin günüdür; saat kısmı Türkiye saatinden gelir ve yalnızca aynı günün işlemlerini
-    // giriliş sırasıyla dizer. Kayıt aynı tarihli NY gününe düşer, böylece her yerde seçilen tarihte görünür.
-    // POI Sweep Time ayrı bir alandır ve New York saatidir.
-    const parsedTime = tradeDate ? nyInputToTs(tradeDate) : null;
+    // Seçilen gün (Türkiye takvimi) işlemin günüdür ve kayıt aynı tarihli NY gününe düşer: her yerde seçilen tarihte görünür.
+    // Saat kısmı aynı günün işlemlerini dizer: giriş saati, girilmediyse kaydın girildiği an (ikisi de Türkiye saati).
+    const parsedTime = tradeDate ? nyInputToTs(entryClock ? `${tradeDate.slice(0, 10)}T${entryClock}` : tradeDate) : null;
     const safeCreatedAt = parsedTime !== null && parsedTime > 0 ? parsedTime : Date.now();
 
+    // Yalnızca formdaki alanlar gönderilir: düzenlemede kaydın geri kalanı (formdan kalkmış Seviye, POI Sweep Time, Target,
+    // Confirmations, Asia Range…; eski hesap adı, aşama, risk) olduğu gibi kalır (prepareTradeSave birleştirir).
     const record: Partial<Trade> = {
       ...(editingTrade?.id ? { id: editingTrade.id } : {}),
       createdAt: safeCreatedAt,
@@ -260,27 +237,12 @@ const AddTradeForm = React.memo(function AddTradeForm({
       type,
       status: tradeStatus,
       rr: numericRR,
-      session: session || undefined,
       trend: selectedTrend || undefined,
-      confirmationTags: selectedConfirmations.length > 0 ? selectedConfirmations : undefined,
-      // Eski tek değerli alan bilinçli boşaltılır: düzenlemede birleştirme eski değeri geri getirmesin
-      premiumDiscount: undefined,
-      // Formdan kaldırılan alanlar (strateji, Entry Model, eski çoklu Target, News Day, Asia Range FVG, Setup Kalitesi): düzenlemede eski değer korunur
-      planFidelity: editingTrade?.planFidelity || undefined,
-      strategy: editingTrade?.strategy || undefined,
-      entryModels: editingTrade?.entryModels?.length ? editingTrade.entryModels : undefined,
-      tpTargets: editingTrade?.tpTargets?.length ? editingTrade.tpTargets : undefined,
-      newsDay: typeof editingTrade?.newsDay === "boolean" ? editingTrade.newsDay : undefined,
-      asiaRangeFvg: editingTrade?.asiaRangeFvg || undefined,
-      asiaRange: (asiaRange || undefined) as Trade["asiaRange"],
-      sweepTime: sweepTime || undefined,
-      // Formdan kalktı: düzenlenen eski işlemin değeri korunur (eski "SMT Sweep" artık Confirmations etiketi, alan kalkar)
-      poiTimeframe: keptPoiTimeframe,
-      level: level || undefined,
-      target: target || undefined,
+      entryClock: entryClock || undefined,
+      session: session || undefined,
       notes: safeNotes || undefined,
       screenshot: screenshot || undefined,
-      // Hesap türü: Prop ya da Hesapsız. Eski hesap takibi alanları (hesap adı, aşama, risk) düzenlemede korunur.
+      // Hesap türü: Prop ya da Hesapsız
       prop: accountKind === "PROP" ? true : undefined,
       accountCategory: accountKind === "DEMO" ? "DEMO" : undefined,
       // Hızlı kayıt işareti; tam formla kaydedilince kalkar. Hızlı kayıtta girilmeyen alanlar düzenlemede korunur.
@@ -306,8 +268,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   // Kaydedilmemiş değişiklik takibi: ilk çizimdeki durum temel alınır (ek çizim yok)
   const snapshot = JSON.stringify([
     asset, type, accountKind, tradeDate,
-    rrValue, notes, screenshot, selectedTrend,
-    selectedConfirmations, asiaRange, sweepTime, session, level, target,
+    rrValue, notes, screenshot, selectedTrend, entryClock, session,
   ]);
   const baselineRef = useRef(snapshot);
   // Hazır bekleyen form açılınca tarih "şimdi"ye çekilir; bu değişiklik kirli sayılmasın diye taban yenilenir
@@ -364,7 +325,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     return () => window.clearTimeout(t);
   }, [editingTrade, active]);
 
-  // Son işlemin kurulumunu kopyala (sayısal sonuçlar, notlar ve sweep saati kopyalanmaz: bunlar işleme özgü)
+  // Son işlemin kurulumunu kopyala (sonuç, not ve giriş saati kopyalanmaz: bunlar işleme özgü)
   const applyLastSetup = () => {
     const t = lastTrade;
     if (!t) return;
@@ -373,9 +334,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     setAccountKind(getTradeAccountKind(t));
     setAccountError(false);
     setSelectedTrend(t.trend || "");
-    // Eski işlemde POI Timeframe "SMT Sweep" ise etiket olarak gelir (diğer eski POI değerleri yeni işleme taşınmaz)
-    setSelectedConfirmations(formSetupFromTrade(t).confirmations);
-    toast.success("Son işlemin kurulumu uygulandı. Sonucu gir.");
+    toast.success("Son işlemin kurulumu uygulandı. Giriş saatini ve sonucu gir.");
   };
 
   return (
@@ -441,8 +400,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
-        {/* Gövde: iki eşit sütun, aynı hizada biter.
-            Sol: işlemin kimliği, sonucu ve notu (Temel Bilgiler · Sonuç · Notlar) — Sağ: Kurulum akışı · Grafik Linki.
+        {/* Gövde: iki eşit sütun, altında tam genişlikte Notlar.
+            Sol: işlemin kimliği ve sonucu (Temel Bilgiler · Sonuç) — Sağ: Kurulum · Grafik Linki.
             Telefonda tek sütun ve okuma sırası: Temel → Sonuç → Kurulum → Grafik → Notlar (sütun sarmalayıcıları "contents" olur,
             kartlar order ile dizilir). Hızlı kayıtta yalnızca Temel ve Sonuç, yan yana. */}
         <div className={`tf-body p-4 sm:p-5 flex flex-col ${isQuick ? "md:grid md:grid-cols-2 md:items-stretch" : "lg:grid lg:grid-cols-2 lg:items-stretch"} gap-4 overflow-y-auto overscroll-contain flex-1 min-h-0`}>
@@ -472,15 +431,14 @@ const AddTradeForm = React.memo(function AddTradeForm({
               setTradeDate={setTradeDate}
             />
             <ResultCard
-              className="order-2"
+              className="order-2 lg:flex-1"
               titles={titles}
               rrValue={rrValue}
               setRrValue={setRrValue}
             />
-            {!isQuick && <NotesCard className="order-5" titles={titles} notes={notes} setNotes={setNotes} />}
           </div>
 
-          {/* SAĞ SÜTUN: KURULUM AKIŞI + NOTLAR (hızlı kayıtta yok) */}
+          {/* SAĞ SÜTUN: KURULUM + GRAFİK (hızlı kayıtta yok) */}
           {!isQuick && (
             <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
               <SetupChips
@@ -489,26 +447,21 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 trendTypes={trendTypes}
                 selectedTrend={selectedTrend}
                 setSelectedTrend={setSelectedTrend}
-                sweepTime={sweepTime}
-                setSweepTime={setSweepTime}
+                entryClock={entryClock}
+                setEntryClock={setEntryClock}
+                nyClock={nyClock}
+                createdAt={tradeDay}
                 session={session}
                 sessions={sessions}
                 onSessionChange={pickSession}
-                premiumDiscounts={premiumDiscounts}
-                selectedConfirmations={selectedConfirmations}
-                setSelectedConfirmations={setSelectedConfirmations}
-                levels={levels}
-                level={level}
-                setLevel={setLevel}
-                targets={targets}
-                target={target}
-                setTarget={setTarget}
-                required={requiredFields}
+                required={shownRequired}
                 flagMissing={flagMissing}
               />
               <ChartLinkCard className="order-4" titles={titles} screenshot={screenshot} setScreenshot={setScreenshot} />
             </div>
           )}
+
+          {!isQuick && <NotesCard className="order-5 lg:col-span-2" titles={titles} notes={notes} setNotes={setNotes} />}
 
         </div>
 
@@ -531,10 +484,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
                     )}
                     {summary.trail.length > 0 && (
                       <span className="flex items-center gap-1.5 min-w-0 pl-2 ml-0.5 border-l border-zinc-800 truncate" lang="en">
-                        {summary.trail.map((p, i) => (
+                        {summary.trail.map((text, i) => (
                           <React.Fragment key={i}>
                             {i > 0 && <span className="text-zinc-700">›</span>}
-                            <span className={`whitespace-nowrap ${p.cls || "text-zinc-400"}`}>{p.text}</span>
+                            <span className="whitespace-nowrap text-zinc-400">{text}</span>
                           </React.Fragment>
                         ))}
                       </span>

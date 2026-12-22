@@ -5,9 +5,10 @@ import { Clock, Minus, Plus, X, Check } from "lucide-react";
 import { POPOVER } from "../../lib/motion";
 
 /**
- * POI Sweep Time: New York saatiyle "HH:mm" seçici. Tıklayınca saat (00–23) ve dakika (5'er) ızgarası açılır;
+ * Giriş saati: Türkiye saatiyle "HH:mm" seçici. Tıklayınca saat (00–23) ve dakika (5'er) ızgarası açılır;
  * dakika ±1 ile ince ayarlanır. Saat seçmek dakikayı kendiliğinden seçmez: değer ancak dakika da seçilince kaydedilir
  * (saat değiştirilirse dakika yeniden seçilir). Değer boşsa "Saat Seç" görünür, çarpı ile temizlenir.
+ * Pencerede seçilen saatin New York karşılığı da yazar (grafikteki saatle karşılaştırmak için).
  */
 const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -19,12 +20,15 @@ function parse(v: string): { h: number; m: number } | null {
   return m ? { h: Number(m[1]), m: Number(m[2]) } : null;
 }
 
-export const SweepTimePicker = React.memo(function SweepTimePicker({
+export const EntryTimePicker = React.memo(function EntryTimePicker({
   value,
   onChange,
+  nyValue = null,
 }: {
   value: string;
   onChange: (v: string) => void;
+  /** Seçili saatin New York karşılığı (işlemin tarihine göre) */
+  nyValue?: string | null;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -122,7 +126,7 @@ export const SweepTimePicker = React.memo(function SweepTimePicker({
           <button
             type="button"
             onClick={() => onChange("")}
-            aria-label="POI Sweep Time'ı temizle"
+            aria-label="Giriş saatini temizle"
             className="h-9 w-9 shrink-0 flex items-center justify-center rounded-xl border border-zinc-800 bg-zinc-950/80 text-zinc-500 hover:text-blue-300 hover:border-blue-500/40 transition-ui cursor-pointer"
           >
             <X size={13} />
@@ -135,13 +139,13 @@ export const SweepTimePicker = React.memo(function SweepTimePicker({
           <AnimatePresence>
             {open && pos && (
               <motion.div
-                key="sweep-time-popup"
+                key="entry-time-popup"
                 {...POPOVER}
                 ref={popRef}
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 role="dialog"
-                aria-label="POI Sweep Time seç"
+                aria-label="Giriş saati seç"
                 style={{ position: "fixed", top: pos.top, left: pos.left, width: Math.min(POPUP_W, window.innerWidth - 16), zIndex: 99999 }}
                 className="bg-zinc-900 border border-zinc-700/80 rounded-2xl p-3 shadow-2xl space-y-3"
               >
@@ -151,7 +155,11 @@ export const SweepTimePicker = React.memo(function SweepTimePicker({
                     <span className="text-xl font-bold tabular-nums text-zinc-100">
                       {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300 animate-pulse" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
                     </span>
-                    {waitingMinute && <span className="text-label font-bold text-zinc-500">dakikayı seç</span>}
+                    {waitingMinute ? (
+                      <span className="text-label font-bold text-zinc-500">dakikayı seç</span>
+                    ) : cur && nyValue ? (
+                      <span className="text-label font-bold text-zinc-500 tabular-nums">NY {nyValue}</span>
+                    ) : null}
                   </div>
                   <div className="flex items-center gap-1">
                     <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 dakika geri" className="disabled:opacity-40 disabled:cursor-default h-7 w-7 flex items-center justify-center rounded-lg border border-zinc-700/70 bg-zinc-950 text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer transition-ui">

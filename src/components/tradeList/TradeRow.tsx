@@ -1,4 +1,4 @@
-import { RBadge, TrendBadge, PoiCell, TimeframeCell } from "./TradeBadges";
+import { RBadge, TrendBadge, EntryCell } from "./TradeBadges";
 import { TradeMobileCard } from "./TradeMobileCard";
 import React, { useMemo } from 'react';
 import { smartUpper } from '../../constants/constants';
@@ -7,7 +7,6 @@ import { Edit3, Trash2 } from 'lucide-react';
 import { nyWallDate } from '../../lib/tradingTime';
 import { prefetchChart } from '../../lib/chartLink';
 import { formatR } from '../../lib/format';
-import { tradePoiLabel } from '../../lib/setupScorecard';
 import type { DaySummary } from '../../lib/dayContext';
 import { peekEnter, peekLeave, peekHide } from './ChartPeek';
 
@@ -60,7 +59,7 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
     <>
       {/* Telefon: kart */}
       <tr className="block sm:hidden">
-        <td className="block pb-2" colSpan={8}>
+        <td className="block pb-2" colSpan={7}>
           <TradeMobileCard trade={trade} onOpen={onViewDetails} onEdit={onEdit} onDelete={onDelete} dayNote={dayHead ? dayTitle(dayHead) : undefined} />
         </td>
       </tr>
@@ -74,7 +73,7 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
         onPointerLeave={peekLeave}
         onPointerDown={peekHide}
         className="group select-none relative hidden sm:table-row bg-zinc-900 align-middle cursor-pointer hover:bg-zinc-800/50 transition-colors duration-100">
-        <td className={`${CELL} relative px-3 text-zinc-400 rounded-l-xl border-l w-[13%] min-w-[110px] group-hover:text-zinc-100`} title={dayHead ? dayTitle(dayHead) : undefined}>
+        <td className={`${CELL} relative px-3 text-zinc-400 rounded-l-xl border-l w-[15%] min-w-[110px] group-hover:text-zinc-100`} title={dayHead ? dayTitle(dayHead) : undefined}>
           {dayLink > 0 && <DayRail link={dayLink} />}
           <div>
             {dayHead ? (
@@ -89,13 +88,13 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
             )}
           </div>
         </td>
-        <td className={`${CELL} px-3 w-[11%] min-w-[90px]`}>
+        <td className={`${CELL} px-3 w-[13%] min-w-[90px]`}>
           <div className="flex flex-col items-center gap-0.5">
             <span className="text-white font-bold text-label uppercase">{trade.asset}</span>
             {trade.quickEntry === true && <span className="px-1 py-px rounded text-label font-bold uppercase border border-amber-500/30 bg-amber-500/10 text-amber-300 leading-none">{smartUpper("Hızlı")}</span>}
           </div>
         </td>
-        <td className={`${CELL} w-[9%] min-w-[65px]`}>
+        <td className={`${CELL} w-[11%] min-w-[65px]`}>
           <div>
             {trade.type === 'LONG' ? (
               <span className="whitespace-nowrap inline-flex items-center justify-center h-[20px] px-2 text-label font-bold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 group-hover:border-emerald-500/50 rounded-full uppercase tracking-wider w-[54px]">LONG</span>
@@ -104,27 +103,22 @@ export const MemoizedTradeRow = React.memo(function MemoizedTradeRow({
             )}
           </div>
         </td>
-        <td className={`${CELL} w-[9%] min-w-[65px]`}>
+        <td className={`${CELL} w-[11%] min-w-[65px]`}>
           <div>
             <RBadge rr={trade.rr} />
           </div>
         </td>
-        <td className={`${CELL} w-[15%] min-w-[75px]`}>
+        <td className={`${CELL} w-[19%] min-w-[110px]`}>
           <div>
             <TrendBadge trend={trade.trend} />
           </div>
         </td>
-        <td className={`${CELL} w-[14%] min-w-[90px]`}>
+        <td className={`${CELL} w-[21%] min-w-[130px]`}>
           <div>
-            <TimeframeCell value={tradePoiLabel(trade)} level={trade.level} />
+            <EntryCell entryClock={trade.entryClock} session={trade.session} />
           </div>
         </td>
-        <td className={`${CELL} w-[20%] min-w-[130px]`}>
-          <div>
-            <PoiCell sweepTime={trade.sweepTime} session={trade.session} />
-          </div>
-        </td>
-        <td className={`${CELL} px-1.5 rounded-r-xl border-r w-[9%] min-w-[80px]`}>
+        <td className={`${CELL} px-1.5 rounded-r-xl border-r w-[10%] min-w-[80px]`}>
           <div className="gap-1" onClick={(e) => e.stopPropagation()}>
             <button
               aria-label="Düzenle"

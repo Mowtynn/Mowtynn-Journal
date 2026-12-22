@@ -1,7 +1,6 @@
 import { Trade } from '../types';
 import { byEntryTime } from './tradeModel';
-import { edgeOfTrades, EdgeStats, indexTradeOrder, SWEEP_FINE_MIN } from './asiaAnalytics';
-import { tradeConfirmations } from './tradeModel';
+import { edgeOfTrades, EdgeStats, indexTradeOrder, HOUR_FINE_MIN } from './asiaAnalytics';
 import { computeEdgeDrift, DRIFT_RECENT } from './edgeDrift';
 import { halfStatus, HALF_MIN, type HalfStatus } from './ruleSimulator';
 import {
@@ -10,8 +9,6 @@ import {
   verdictFor,
   dimensionValue,
   dimensionLabel,
-  confDimension,
-  isConfDimension,
   DEFAULT_SETUP_DIMENSIONS,
   SETUP_DIMENSIONS,
   SETUP_MIN_SAMPLE,
@@ -39,7 +36,7 @@ export interface DimensionSlice {
   overlap?: { label: string; pct: number };
 }
 
-/** İki giriş alanının birleşimi (ör. Asia Range: Trend + POI Sweep Saati: 02:00–02:30) */
+/** İki giriş alanının birleşimi (ör. İşlem Tipi: Reversal + Giriş Saati: 05:00–06:00) */
 interface PairSlice {
   dims: [SetupDimension, SetupDimension];
   values: [string, string];
@@ -87,83 +84,43 @@ export interface EdgeSummary {
 
 /** Sızıntı / güç taramasında ve kural simülatöründe bakılan sabit alanlar (yalnızca işleme girmeden önce bilinenler) */
 export const SCAN_DIMENSIONS: SetupDimension[] = [
-  'level',
-  'poiZone',
-  'target',
-  'asiaRange',
-  'sweptSide',
-  'sweepHour',
-  'sweepHour1h',
+  'trend',
+  'session',
+  'entryHour1h',
+  'entryHour',
+  'asset',
+  'type',
+  'weekday',
   'tradeOfDay',
   'prevTrade',
   'streakBefore',
   'ddState',
-  'session',
-  'premiumDiscount',
-  'confCount',
-  'trend',
-  'weekday',
-  'type',
-  'asset',
+  'sweptSide',
+  'asiaRange',
 ];
 
-/** En çok bu kadar tek confirmation boyutu taranır (en sık kullanılanlar) */
-const CONF_DIM_MAX = 10;
-
 /**
- * Bu işlemler için taranacak alanlar:
- * - POI Sweep saati: az veride 1 saatlik, yeterli veride (SWEEP_FINE_MIN) 30 dakikalık dilimler (ikisi birden taranmaz).
- * - Her confirmation ayrı ayrı "Var / Yok" olarak (birlikte seçilen kombinasyon örneklemi dağıtıyordu); yalnızca
- *   hem varken hem yokken en az minSample işlemi olan etiketler. Kombinasyonun kendisi ve confirmation sayısı da taranır.
+ * Bu işlemler için taranacak alanlar. Giriş saati az veride 1 saatlik, yeterli veride (HOUR_FINE_MIN) 30 dakikalık
+ * dilimlerle taranır (ikisi birden taranmaz).
  */
-export function scanDimensionsFor(trades: Trade[], minSample = SETUP_MIN_SAMPLE): SetupDimension[] {
-  const sweepN = trades.filter((t) => /^\d{2}:\d{2}$/.test(t.sweepTime || '')).length;
-  const base = SCAN_DIMENSIONS.filter((d) => d !== (sweepN >= SWEEP_FINE_MIN ? 'sweepHour1h' : 'sweepHour'));
-  const counts = new Map<string, { label: string; n: number }>();
-  let withConf = 0;
-  for (const t of trades) {
-    const tags = tradeConfirmations(t);
-    if (!tags.length) continue;
-    withConf++;
-    const seen = new Set<string>();
-    for (const raw of tags) {
-      let label = raw.trim();
-      let k = label.toLocaleLowerCase('tr');
-      // SMT Sweep POI Bölgesi boyutunda taranır; confirmation olarak SMT sayılır (ayrı boyut aynı bulguyu tekrarlardı)
-      if (k === 'smt sweep') {
-        label = 'SMT';
-        k = 'smt';
-      }
-      if (!label || seen.has(k)) continue;
-      seen.add(k);
-      const c = counts.get(k);
-      if (c) c.n++;
-      else counts.set(k, { label, n: 1 });
-    }
-  }
-  const conf = [...counts.values()]
-    .filter((c) => c.n >= minSample && withConf - c.n >= minSample)
-    .sort((a, b) => b.n - a.n || a.label.localeCompare(b.label, 'tr'))
-    .slice(0, CONF_DIM_MAX)
-    .map((c) => confDimension(c.label));
-  return [...base, ...conf];
+export function scanDimensionsFor(trades: Trade[]): SetupDimension[] {
+  const timed = trades.filter((t) => !!t.entryClock).length;
+  return SCAN_DIMENSIONS.filter((d) => d !== (timed >= HOUR_FINE_MIN ? 'entryHour1h' : 'entryHour'));
 }
 
-/** Aynı bilgiyi taşıyan alanlar ikili birleşimde eşleştirilmez (ör. iki confirmation boyutu, iki saat boyutu) */
+/** Aynı bilgiyi taşıyan alanlar ikili birleşimde eşleştirilmez (ör. iki saat boyutu, saat ile session) */
 const FAMILY = (d: SetupDimension): string =>
-  isConfDimension(d) || d === 'premiumDiscount' || d === 'confCount'
-    ? 'conf'
-    : d === 'sweepHour' || d === 'sweepHour1h' || d === 'session'
-      ? 'time'
-      : ORDER_DIMS.has(d)
-        ? 'seq' // günün kaçıncı işlemi, önceki işlem, seri ve hesap durumu birbirini büyük ölçüde içerir
-        : d;
+  d === 'entryHour' || d === 'entryHour1h' || d === 'session'
+    ? 'time'
+    : ORDER_DIMS.has(d)
+      ? 'seq' // günün kaçıncı işlemi, önceki işlem, seri ve hesap durumu birbirini büyük ölçüde içerir
+      : d;
 
 type ValueOf = (t: Trade, d: SetupDimension) => string;
 
 /**
  * Boyut değeri tablosu: her işlemin taranan alan değerleri bir kez hesaplanır. Tarama, örtüşme ve ikili birleşimler
- * aynı değeri onlarca kez istediği için (çoklu alanlarda sıralama + birleştirme) bu, Edge Özeti'ni birkaç kat hızlandırır.
+ * aynı değeri onlarca kez istediği için bu, Edge Özeti'ni birkaç kat hızlandırır.
  */
 function valueTable(trades: Trade[], dims: SetupDimension[]): ValueOf {
   const table = new Map<Trade, Map<SetupDimension, string>>();
@@ -184,7 +141,7 @@ export function computeEdgeSummary(trades: Trade[], minSample = SETUP_MIN_SAMPLE
   const valid = trades.filter((t) => typeof t.rr === 'number' && Number.isFinite(t.rr));
   const sorted = [...valid].sort(byEntryTime);
   indexTradeOrder(sorted);
-  const dims = scanDimensionsFor(sorted, minSample);
+  const dims = scanDimensionsFor(sorted);
   const val = valueTable(sorted, dims);
 
   const card = buildSetupScorecard(sorted, DEFAULT_SETUP_DIMENSIONS, { minSample });
@@ -405,7 +362,7 @@ export function scanPairs(
   minSample = SETUP_MIN_SAMPLE,
   val: ValueOf = dimensionValue,
   minLift = 0,
-  dims: SetupDimension[] = scanDimensionsFor(trades, minSample),
+  dims: SetupDimension[] = scanDimensionsFor(trades),
 ): PairSlice[] & { tested: number } {
   const SCAN_DIMENSIONS = dims;
   const need = minSample * 2;
@@ -453,8 +410,8 @@ export function scanPairs(
     });
   });
   const out: PairSlice[] = [];
-  // Aynı işlemleri kapsayan birleşimler tek kez listelenir (ör. "Confirmations: Discount + Yön: Long" ile
-  // "Confirmation Sayısı: 1 confirmation + Yön: Long" aynı işlemlerse); alan sırasında önce gelen kalır.
+  // Aynı işlemleri kapsayan birleşimler tek kez listelenir (ör. "Session: London + Yön: Short" ile
+  // "Giriş Saati: 05:00–06:00 + Yön: Short" aynı işlemlerse); alan sırasında önce gelen kalır.
   const seen = new Set<string>();
   const pos = new Map<Trade, number>(trades.map((t, ti) => [t, ti]));
   for (let i = 0; i < D; i++) {
@@ -537,10 +494,8 @@ export function edgeReportRows(trades: Trade[], minSample = SETUP_MIN_SAMPLE): R
       'Hüküm': VERDICT_TEXT[v] + (v !== 'LOW_SAMPLE' && signalStrength(e) === 'EARLY' ? ' (Erken Sinyal)' : ''),
     });
   };
-  const confDims = scanDimensionsFor(valid, minSample).filter(isConfDimension);
-  const reportDims: { id: SetupDimension; label: string }[] = [...SETUP_DIMENSIONS, ...confDims.map((id) => ({ id, label: dimensionLabel(id) }))];
-  const val = valueTable(valid, reportDims.map((d) => d.id));
-  for (const d of reportDims) {
+  const val = valueTable(valid, SETUP_DIMENSIONS.map((d) => d.id));
+  for (const d of SETUP_DIMENSIONS) {
     const groups = new Map<string, Trade[]>();
     for (const t of valid) {
       const v = val(t, d.id);
@@ -570,7 +525,7 @@ export function edgeReportRows(trades: Trade[], minSample = SETUP_MIN_SAMPLE): R
   }
   // İkili birleşimler: alanların tek başına sonucundan belirgin farklı olanlar
   // İyi ve kötü kombinasyonlar ayrı bölümler: önce en iyiler (beklentiye göre), sonra en kötüler (en çok R kaybettiren önce)
-  const pairs = scanPairs(valid, minSample, val, PAIR_MIN_LIFT, scanDimensionsFor(valid, minSample)).filter((p) => Math.abs(p.lift) >= PAIR_MIN_LIFT);
+  const pairs = scanPairs(valid, minSample, val, PAIR_MIN_LIFT, scanDimensionsFor(valid)).filter((p) => Math.abs(p.lift) >= PAIR_MIN_LIFT);
   const pushPair = (p: PairSlice, label: string) => {
     const [a, b] = p.dims;
     const [va, vb] = p.values;
@@ -589,7 +544,7 @@ export function edgeReportRows(trades: Trade[], minSample = SETUP_MIN_SAMPLE): R
   // Kurulumlar (varsayılan boyutların birleşimi)
   buildSetupScorecard(valid, DEFAULT_SETUP_DIMENSIONS, { minSample }).rows.forEach((r) => {
     const list = valid.filter((t) => DEFAULT_SETUP_DIMENSIONS.map((d) => val(t, d)).join(' | ') === r.key);
-    push('Kurulum (Asia Range · İşlem Tipi)', r.labels.join(' · '), list, 'Kurulum');
+    push(`Kurulum (${DEFAULT_SETUP_DIMENSIONS.map(labelOf).join(' · ')})`, r.labels.join(' · '), list, 'Kurulum');
   });
   return rows;
 }

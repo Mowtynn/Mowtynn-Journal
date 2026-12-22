@@ -4,7 +4,7 @@
  */
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString } from '../constants/constants';
-import { hasSmtSweep, tradeConfirmations } from './tradeModel';
+import { asksEntryClock } from './tradeModel';
 
 export interface SetupField {
   field: string;
@@ -13,16 +13,14 @@ export interface SetupField {
   /** Tanımlamalar'da değiştirilebilen başlığın anahtarı */
   titleKey: keyof DefinitionTitles;
   filled: (t: Trade) => boolean;
+  /** Alan bu işlemde soruldu mu (yoksa tüm işlemlerde sorulur): sorulmadıysa boş olması eksik sayılmaz */
+  asked?: (t: Trade) => boolean;
 }
 
 export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
-  // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir
-  { field: 'level', label: 'Seviye', titleKey: 'levels', filled: (t) => !!t.level || hasSmtSweep(t) },
-  { field: 'sweepTime', label: 'POI Sweep Time', titleKey: 'sweepTime', filled: (t) => !!t.sweepTime },
+  { field: 'entryClock', label: 'Giriş Saati', titleKey: 'entryClock', filled: (t) => !!t.entryClock, asked: asksEntryClock },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
-  { field: 'target', label: 'Target', titleKey: 'target', filled: (t) => !!t.target },
-  { field: 'premiumDiscount', label: 'Confirmations', titleKey: 'premiumDiscounts', filled: (t) => tradeConfirmations(t).length > 0 },
 ];
 
 /** Alanın ekranda görünen başlığı: kullanıcının verdiği başlık, yoksa varsayılan */
@@ -38,7 +36,7 @@ export interface IncompleteSummary {
 
 /**
  * Boş alan özeti. `fields` verilirse yalnızca onlara bakılır (Ana Panel hatırlatması zorunlu alanları verir:
- * isteğe bağlı Confirmations / Asia Range boş kaldı diye işlem "eksik" sayılmaz).
+ * isteğe bağlı alan boş kaldı diye işlem "eksik" sayılmaz).
  */
 export function summarizeIncomplete(trades: readonly Trade[], fields: readonly SetupField[] = SETUP_FIELDS): IncompleteSummary {
   const counts = new Array<number>(fields.length).fill(0);
@@ -46,7 +44,7 @@ export function summarizeIncomplete(trades: readonly Trade[], fields: readonly S
   for (const t of trades) {
     let missing = false;
     fields.forEach((f, i) => {
-      if (!f.filled(t)) {
+      if (!f.filled(t) && (f.asked?.(t) ?? true)) {
         counts[i]++;
         missing = true;
       }

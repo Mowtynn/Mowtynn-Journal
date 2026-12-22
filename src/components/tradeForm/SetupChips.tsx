@@ -1,10 +1,8 @@
 import React from "react";
-import { TrendingUp, Timer, Crosshair, Scale, Globe, Target, Flag } from "lucide-react";
-import { SweepTimePicker } from "./SweepTimePicker";
+import { TrendingUp, Clock, Crosshair, Globe } from "lucide-react";
+import { EntryTimePicker } from "./EntryTimePicker";
 import { SetState, withSelected, Titles, SlideBg } from './shared';
-import { keepCase } from '../../constants/constants';
 import { FlowStep, FlowProgress, flowSteps } from '../setupFlow/SetupFlow';
-import { hasSmtSweep } from '../../lib/tradeModel';
 
 /* Kurulum kartındaki alan başlıkları ve tek seçimli düğme gruplarının ortak görünümü */
 const LABEL = "text-label font-bold text-zinc-300 uppercase tracking-wide mb-2 flex items-center gap-1.5 font-sans";
@@ -14,56 +12,23 @@ const segBtn = (on: boolean, onText = "text-blue-300") =>
     on ? onText : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60"
   }`;
 const SEG_ON = "bg-blue-500/20 border-blue-500/40 shadow-xs";
-/*
- * Seçim çipleri (Seviye, Target, Confirmations): kısa, yan yana dizilen düğmeler. Girdiler İngilizce ve büyük harf
- * (İngilizce harf kuralıyla).
- */
-const PILL = "h-8 px-3 rounded-lg border text-xs font-sans font-semibold tracking-wide whitespace-nowrap transition-ui duration-150 cursor-pointer select-none";
-const PILL_ON = "bg-blue-500/20 text-blue-200 border-blue-500/50 shadow-xs";
-const PILL_OFF = "bg-zinc-950/60 text-zinc-300 border-zinc-800 hover:text-zinc-100 hover:border-zinc-700 hover:bg-zinc-800/50";
 
-/** Tek seçimli çip grubu (aynı çipe tekrar basınca seçim kalkar) */
-function PillGroup({ label, options, value, onChange }: { label: string; options: string[]; value: string; onChange: (v: string) => void }) {
-  return (
-    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
-      {options.map((opt) => {
-        const on = value === opt;
-        return (
-          <button lang="en" key={opt} type="button" role="radio" aria-checked={on} data-selected={on} onClick={() => onChange(on ? "" : opt)} className={`${PILL} ${keepCase(opt) ? "" : "uppercase"} ${on ? PILL_ON : PILL_OFF}`}>
-            {opt}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-/* ================= 2. SÜTUN: KURULUM AKIŞI =================
- * Sıra: 1. İşlem Tipi → 2. Seviye (Asia'nın ötesindeki referans: alınan seviye ya da yalnızca FVG; gap'siz SMT işleminde
- * Confirmations'taki SMT Sweep yeter) → 3. POI sweep saati · session → 4. Target (kendi listesi: Asia ucu, CRT ucu, PDH/PDL …).
- * Altında Confirmations (SMT, cTrend, SMT Sweep …). POI bölgesi seçilmez: Reversal 4H+ gap, Continuation Asia içi 1H gap,
- * gap'siz seviye işlemi Confirmations'taki SMT Sweep. Session her zaman görünür: POI Sweep saatinden otomatik seçilir,
- * tıklanarak değiştirilebilir.
+/* ================= KURULUM =================
+ * 1. İşlem Tipi → 2. Giriş saati (Türkiye) · Session. Session her zaman görünür: giriş saatinin New York karşılığından
+ * otomatik seçilir, tıklanarak değiştirilebilir.
  */
 export const SetupChips = React.memo(function SetupChips({
   titles,
   trendTypes,
   selectedTrend,
   setSelectedTrend,
-  sweepTime,
-  setSweepTime,
+  entryClock,
+  setEntryClock,
+  nyClock = null,
+  createdAt,
   session = "",
   sessions = [],
   onSessionChange,
-  premiumDiscounts,
-  selectedConfirmations,
-  setSelectedConfirmations,
-  levels = [],
-  level = "",
-  setLevel,
-  targets = [],
-  target = "",
-  setTarget,
   required = [],
   flagMissing = false,
   className = "",
@@ -72,26 +37,19 @@ export const SetupChips = React.memo(function SetupChips({
   trendTypes: string[];
   selectedTrend: string;
   setSelectedTrend: SetState<string>;
-  sweepTime: string;
-  setSweepTime: SetState<string>;
+  /** Giriş saati, Türkiye saatiyle "HH:mm" */
+  entryClock: string;
+  setEntryClock: SetState<string>;
+  /** Giriş saatinin New York karşılığı */
+  nyClock?: string | null;
+  /** İşlemin tarihi: giriş saati sorulmadan önceki kayıtlarda saat istenmez */
+  createdAt?: number;
   /** Geçerli session (otomatik ya da kullanıcının seçtiği) */
   session?: string;
   /** Seçilebilir session listesi */
   sessions?: string[];
   /** Session seçildiğinde (boş değer seçimi kaldırır) */
   onSessionChange?: (v: string) => void;
-  premiumDiscounts: string[];
-  selectedConfirmations: string[];
-  setSelectedConfirmations: SetState<string[]>;
-  /** Seviye seçenekleri (Tanımlamalar > Seviye) */
-  levels?: string[];
-  level?: string;
-  setLevel: SetState<string>;
-  /** Target seçenekleri (Tanımlamalar > Target; Seviye'den ayrı liste) */
-  targets?: string[];
-  /** Hedef likidite */
-  target?: string;
-  setTarget: SetState<string>;
   /** Zorunlu alanlar (Tanımlamalar > Zorunlu Alanlar): başlıkta * ile işaretlenir */
   required?: readonly string[];
   /** Kaydetme denendi ve zorunlu alan eksik: boş zorunlu alanlar kırmızı görünür */
@@ -100,26 +58,20 @@ export const SetupChips = React.memo(function SetupChips({
 }) {
   const { L, H } = titles;
   const trendOptions = trendTypes.length > 0 ? trendTypes : ["Continuation", "Reversal"];
-  const levelOptions = withSelected(levels, level ? [level] : []);
-  const targetOptions = withSelected(targets, target ? [target] : []);
-  const steps = flowSteps({ level, sweepTime, trend: selectedTrend, target });
-  // Session seçenekleri: tanımlı liste + (eski kayıtta listede olmayan) mevcut değer
+  const steps = flowSteps({ trend: selectedTrend, entryClock, session, createdAt });
+  // Session seçenekleri: tanımlı liste + (listede olmayan) otomatik ya da eski kayıttan gelen değer
   const sessionOptions = withSelected(sessions, session ? [session] : []);
   // Zorunlu alan işareti ve (kaydetme denendikten sonra) eksik vurgusu
   const isReq = (id: string) => required.includes(id);
   const miss = {
-    // Gap'siz SMT işleminde (Confirmations'ta SMT Sweep) Seviye boş kalabilir
-    level: flagMissing && isReq("level") && !level && !hasSmtSweep({ confirmationTags: selectedConfirmations }),
-    target: flagMissing && isReq("target") && !target,
     trend: flagMissing && isReq("trend") && !selectedTrend,
-    sweepTime: flagMissing && isReq("sweepTime") && !sweepTime,
-    premiumDiscount: flagMissing && isReq("premiumDiscount") && selectedConfirmations.length === 0,
+    entryClock: flagMissing && isReq("entryClock") && !entryClock,
   };
   const lbl = (err: boolean) => (err ? LABEL.replace("text-zinc-300", "text-rose-300") : LABEL);
   const star = (id: string) =>
     isReq(id) ? <span aria-label="zorunlu" title="Zorunlu alan" className="-ml-0.5 text-rose-400/80">*</span> : null;
   // Session seçeneği çoksa (4+) saat seçicinin yanına sığmaz: alt alta tam genişlikte dizilir
-  const stackPoi = sessionOptions.length > 3;
+  const stackTime = sessionOptions.length > 3;
 
   return (
     <div className={`tf-card ${className} bg-zinc-900/50 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-4 shadow-sm`}>
@@ -150,33 +102,17 @@ export const SetupChips = React.memo(function SetupChips({
           </div>
         </FlowStep>
 
-        {/* 2. SEVİYE: Asia'nın ötesindeki referans (tek seçim) */}
-        <FlowStep n={2} done={steps[1]} error={miss.level}>
-          <span lang="en" className={lbl(miss.level)}>
-            <Target size={13} className="text-blue-400 shrink-0" />
-            {H("levels", "SEVİYE")}
-            {star("level")}
-          </span>
-          {levelOptions.length === 0 ? (
-            <div className="h-9 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
-              Tanımlamalar'dan seviye ekle
-            </div>
-          ) : (
-            <PillGroup label="Seviye" options={levelOptions} value={level} onChange={setLevel} />
-          )}
-        </FlowStep>
-
-        {/* 3. POI: SWEEP TIME (NY) · SESSION (bölge türetilir, seçilmez).
-            Session her zaman görünür: sweep saati seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir. */}
-        <FlowStep n={3} done={steps[2]} error={miss.sweepTime}>
-          <div className={`grid grid-cols-1 ${stackPoi ? "" : "sm:grid-cols-2"} gap-x-4 gap-y-3.5`}>
+        {/* 2. GİRİŞ SAATİ (Türkiye) · SESSION: saat seçilince ona uyan session sessizce seçilir; tıklanarak değiştirilebilir */}
+        <FlowStep n={2} done={steps[1]} error={miss.entryClock} last>
+          <div className={`grid grid-cols-1 ${stackTime ? "" : "sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"} gap-x-4 gap-y-3.5`}>
             <div className="min-w-0">
-              <span lang="en" className={lbl(miss.sweepTime)}>
-                <Timer size={13} className="text-blue-400 shrink-0" />
-                <span className="truncate">{L("sweepTime")}</span>
-                {star("sweepTime")}
+              <span className={lbl(miss.entryClock)}>
+                <Clock size={13} className="text-blue-400 shrink-0" />
+                <span className="truncate">{L("entryClock")}</span>
+                {star("entryClock")}
+                <span className="text-zinc-500 font-semibold">TSİ</span>
               </span>
-              <SweepTimePicker value={sweepTime} onChange={setSweepTime} />
+              <EntryTimePicker value={entryClock} onChange={setEntryClock} nyValue={nyClock} />
             </div>
 
             <div className="min-w-0">
@@ -213,52 +149,6 @@ export const SetupChips = React.memo(function SetupChips({
             </div>
           </div>
         </FlowStep>
-
-        {/* 4. TARGET: hedeflenen likidite (tek seçim; kendi listesi) */}
-        <FlowStep n={4} done={steps[3]} error={miss.target} last>
-          <span lang="en" className={lbl(miss.target)}>
-            <Flag size={13} className="text-blue-400 shrink-0" />
-            {L("target")}
-            {star("target")}
-          </span>
-          {targetOptions.length === 0 ? (
-            <div className="h-9 flex items-center px-3 rounded-xl border border-dashed border-zinc-800 text-label text-zinc-500">
-              Tanımlamalar'dan target ekle
-            </div>
-          ) : (
-            <PillGroup label="Target" options={targetOptions} value={target} onChange={setTarget} />
-          )}
-        </FlowStep>
-      </div>
-
-      {/* CONFIRMATIONS (çoklu): SMT, cTrend, SMT Sweep (gap'siz seviye işlemi) … — kurulumu niteleyen etiketler */}
-      <div className="min-w-0 pt-3.5 border-t border-zinc-800/60">
-        <span lang="en" className={lbl(miss.premiumDiscount)}>
-          <Scale size={13} className="text-blue-400 shrink-0" />
-          {H("premiumDiscounts", "CONFIRMATIONS")}
-          {star("premiumDiscount")}
-          {selectedConfirmations.length > 1 && (
-            <span className="ml-auto text-zinc-500 normal-case tracking-normal font-semibold tabular-nums">{selectedConfirmations.length} seçili</span>
-          )}
-        </span>
-        <div className="flex flex-wrap gap-1.5">
-          {withSelected(premiumDiscounts, selectedConfirmations).map((zone) => {
-            const on = selectedConfirmations.includes(zone);
-            return (
-              <button
-                lang="en"
-                key={zone}
-                type="button"
-                data-selected={on}
-                aria-pressed={on}
-                onClick={() => setSelectedConfirmations(on ? selectedConfirmations.filter((x) => x !== zone) : [...selectedConfirmations, zone])}
-                className={`${PILL} ${keepCase(zone) ? "" : "uppercase"} ${on ? PILL_ON : PILL_OFF}`}
-              >
-                {zone}
-              </button>
-            );
-          })}
-        </div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { getTradeAccountKind } from '../constants/constants';
 import { calculateProfitFactor, toRR } from './statMath';
 import { EDGE_PROOF_MIN } from './sampleSize';
 import {
+  entryNyClock,
   hourToBucket,
   nyDateKey,
   normalizePair,
@@ -275,8 +276,8 @@ interface CoverageRow {
   unlocks: string;
 }
 
-/** POI Sweep saati (NY) 30 dakikalık dönemlere: 02:15 → "02:00–02:30", 02:40 → "02:30–03:00"; geçersizse null */
-export function sweepHourBucket(v?: string): string | null {
+/** Saat "HH:mm" (NY) 30 dakikalık dönemlere: 02:15 → "02:00–02:30", 02:40 → "02:30–03:00"; geçersizse null */
+export function hourBucket30(v?: string | null): string | null {
   const m = typeof v === 'string' ? v.match(/^(\d{2}):(\d{2})$/) : null;
   if (!m) return null;
   const start = Number(m[1]) * 60 + (Number(m[2]) < 30 ? 0 : 30);
@@ -284,8 +285,8 @@ export function sweepHourBucket(v?: string): string | null {
   return `${fmt(start)}–${fmt(start + 30)}`;
 }
 
-/** POI Sweep saati (NY) 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */
-export function sweepHour1hBucket(v?: string): string | null {
+/** Saat "HH:mm" (NY) 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */
+export function hourBucket1h(v?: string | null): string | null {
   const m = typeof v === 'string' ? v.match(/^(\d{2}):(\d{2})$/) : null;
   if (!m) return null;
   const h = Number(m[1]);
@@ -293,14 +294,14 @@ export function sweepHour1hBucket(v?: string): string | null {
   return `${String(h).padStart(2, '0')}:00–${String((h + 1) % 24).padStart(2, '0')}:00`;
 }
 
-/** Bu kadar POI Sweep saati girilmiş işlemden sonra 30 dakikalık dilimler kullanılır; öncesinde 1 saatlik (örneklem dağılmasın) */
-export const SWEEP_FINE_MIN = 120;
+/** Giriş saati girilmiş bu kadar işlemden sonra 30 dakikalık dilimler kullanılır; öncesinde 1 saatlik (örneklem dağılmasın) */
+export const HOUR_FINE_MIN = 120;
 
-/** Dönemleri işlem günü akışına göre sıralar: Asia akşamı (18:00 NY) → London → NY */
-export function sweepBucketOrder(key: string): number {
+/** Dönemleri işlem günü akışına göre sıralar (gün 17:00 NY'de döner): Asia akşamı → London → NY */
+export function hourBucketOrder(key: string): number {
   const m = key.match(/^(\d{2}):(\d{2})/);
   if (!m) return 9999;
-  return (Number(m[1]) * 60 + Number(m[2]) - 18 * 60 + 1440) % 1440;
+  return (Number(m[1]) * 60 + Number(m[2]) - 17 * 60 + 1440) % 1440;
 }
 
 /**
@@ -403,25 +404,23 @@ export function ddStateBucket(t: Pick<Trade, 'id'>): string | null {
 
 /** Her kurulum alanının açtığı analiz (veri eksiği panosunda gösterilir) */
 const COVERAGE_UNLOCKS: Record<string, string> = {
-  level: 'Seviyeye göre edge (Model Kontrolü, Kurulum Karnesi)',
-  asiaRange: 'Range / Trend kıyası',
-  trend: 'Continuation / Reversal kıyası, reversal maliyeti; POI bölgesi (4H+ / 1H) buradan türetilir',
-  sweepTime: 'POI Sweep saati (30 dk), POI Sweep saati × parite tablosu',
-  session: 'Session ve Session × Yön kıyası; POI Sweep saatinden otomatik gelir, formda değiştirilebilir',
-  target: 'Hangi hedefin TP\'ye ulaştığı (Model Kontrolü, Kurulum Karnesi)',
-  premiumDiscount: 'SMT / cTrend gibi etiketlerin var-yok kıyası; SMT Sweep etiketi POI bölgesini (gap\'siz seviye işlemi) belirler',
+  trend: 'Continuation / Reversal kıyası',
+  entryClock: 'Saate göre sonuç, saat × parite tablosu; session buradan gelir',
+  session: 'Session ve Session × Yön kıyası; giriş saatinden otomatik gelir, formda değiştirilebilir',
 };
 
 /** Veri eksiği panosu: formdaki her kurulum alanının doluluk oranı (form sırasıyla) ve o alanın açtığı analiz */
 export function computeCoverage(trades: Trade[]): CoverageRow[] {
   return SETUP_FIELDS.map((d) => {
-    const filled = trades.filter(d.filled).length;
+    // Payda: alanın sorulduğu işlemler (giriş saati eski kayıtlarda sorulmadı)
+    const asked = d.asked ? trades.filter((t) => d.asked!(t) || d.filled(t)) : trades;
+    const filled = asked.filter(d.filled).length;
     return {
       field: d.field,
       label: d.label,
       filled,
-      base: trades.length,
-      pct: trades.length > 0 ? Math.round((filled / trades.length) * 100) : 0,
+      base: asked.length,
+      pct: asked.length > 0 ? Math.round((filled / asked.length) * 100) : 0,
       unlocks: COVERAGE_UNLOCKS[d.field] || '',
     };
   });
@@ -472,12 +471,12 @@ export function analyzeAsia(allTrades: Trade[], opts: AsiaLabOptions): AsiaLabRe
 
   const pairRows = groupTrades(trades, (t) => normalizePair(t.asset));
 
-  // Saat ekseni sweep saatidir (giriş saati artık tutulmuyor); sweep saati girilmemiş işlem tabloda yer almaz
-  const sweepHour = (t: Trade): string | null => {
-    const m = typeof t.sweepTime === 'string' ? t.sweepTime.match(/^(\d{2}):\d{2}$/) : null;
+  // Saat ekseni giriş saatidir (NY karşılığı); giriş saati girilmemiş işlem tabloda yer almaz
+  const entryHour = (t: Trade): string | null => {
+    const m = entryNyClock(t)?.match(/^(\d{2}):\d{2}$/);
     return m ? hourToBucket(Number(m[1])) : null;
   };
-  const hours = groupTrades(trades, (t) => sweepHour(t)).sort((a, b) => sweepBucketOrder(a.key) - sweepBucketOrder(b.key));
+  const hours = groupTrades(trades, (t) => entryHour(t)).sort((a, b) => hourBucketOrder(a.key) - hourBucketOrder(b.key));
 
   // Hour x pair matrix
   const pairKeys = pairRows.map((p) => p.key);
@@ -486,7 +485,7 @@ export function analyzeAsia(allTrades: Trade[], opts: AsiaLabOptions): AsiaLabRe
   const cells: Record<string, HourPairCell> = {};
   const cellLists = new Map<string, Trade[]>();
   trades.forEach((t) => {
-    const h = sweepHour(t);
+    const h = entryHour(t);
     if (h === null) return;
     const k = `${h}|${normalizePair(t.asset)}`;
     (cellLists.get(k) || cellLists.set(k, []).get(k)!).push(t);

@@ -8,6 +8,7 @@ import {
 } from '../../lib/setupScorecard';
 import { formatR, rnum } from '../../lib/format';
 import { formatPF } from '../../lib/statMath';
+import { smartUpper } from '../../constants/constants';
 
 const STORAGE_KEY = 'tj_setup_scorecard_dims';
 const MAX_DIMS = 3;
@@ -106,7 +107,7 @@ export const SetupScorecardTab = React.memo(function SetupScorecardTab({ trades 
             const on = dims.includes(d.id);
             return (
               <FilterChip key={d.id} check={false} active={on} onClick={() => toggleDim(d.id)}>
-                {on ? `${dims.indexOf(d.id) + 1}. ` : ''}{d.label}
+                {on ? `${dims.indexOf(d.id) + 1}. ` : ''}{smartUpper(d.label)}
               </FilterChip>
             );
           })}
@@ -117,7 +118,7 @@ export const SetupScorecardTab = React.memo(function SetupScorecardTab({ trades 
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="İşlem öncesi kontrol: kurulumu yaz (ör. London FVG)"
+            placeholder="İşlem öncesi kontrol: kurulumu yaz (ör. Reversal London)"
             aria-label="Kurulum ara"
             className="w-full h-9 bg-zinc-950/70 border border-zinc-800 hover:border-zinc-600 focus:border-blue-500/60 focus:ring-1 focus:ring-blue-500/20 rounded-xl pl-8 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none"
           />
