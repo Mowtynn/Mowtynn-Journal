@@ -1218,6 +1218,7 @@ Genel görünüm aynı (koyu, klasik çizgi). Değişen: okunurluk, yerleşim, p
 - **İndirme:** listedeki üç ayrı menü tek menü oldu (Excel / CSV / PDF; hangi kapsamda kaç işlem ineceği yazar). Raporda açık filtre de yazar. İndirilen görsellerde düğmeler ve boş not kartı görünmez.
 - **Strateji Lab, Genel Bakış, Takvim, Haftalık, Notlar, Prop:** boş kalan sütunlar kapandı, aynı bilgiyi gösteren kartlar teke indi; Asia Range ve Süpürülen Uç kırılımları kalktı. Saat × Parite tablosunda seçim yok, renk 5 işlemden sonra gelir. Isı haritası net R gösterir. Alt sekmeler tek bileşen (`common/SubTabs`).
 - **Telefon ve dar pencere:** kesilen adlar ve sayılar düzeltildi (360, 393, 820, 1024 px); taşma yok.
+- **Hata:** otomatik session kısa adları (LON, NY) tanımıyordu; giriş saati yazılınca listedeki "LON" yerine ayrıca "London" ekleyecekti. Artık LON / London / Londra ve NY / New York aynı sayılır, listedeki ad seçilir (`src/lib/sessions.ts`, testli).
 - **Hata:** işlem silinince alttaki satırın grafik önizlemesi kendiliğinden açılabiliyordu. Boş dönemde kazanma oranı "%0" yerine "—".
 - **Verimlilik:** kaynak yaklaşık 2.800 satır kısaldı (yinelenen menü ve kartlar, kullanılmayan stiller). Yavaşlatılmış işlemcide açılış 1,8 → 1,4 sn (51 işlem), 2,3 → 1,8 sn (1.500 işlem); açılışta düzen kayması yok.
 - Veri biçimi değişmedi; eski kayıtlar, yedekler ve kayıtlı ayarlar aynen okunur.

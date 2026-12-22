@@ -90,3 +90,21 @@ test('saat dilimleri işlem gününün akışıyla sıralanır: gece → London 
   const keys = ['16:00–17:00', '05:00–06:00', '17:00–18:00', '00:00–01:00', '20:00–21:00', '09:00–10:00'];
   assert.deepEqual([...keys].sort((a, b) => hourBucketOrder(a) - hourBucketOrder(b)), ['17:00–18:00', '20:00–21:00', '00:00–01:00', '05:00–06:00', '09:00–10:00', '16:00–17:00']);
 });
+
+test('session kısa adlarla da tanınır: LON, NY, ASIA listede dururken yanına London ya da NY AM eklenmez', () => {
+  const kisa = ['ASIA', 'LON', 'NY'];
+  const say = new Map<string, number>();
+  for (let h = 0; h < 24; h++) {
+    for (const m of ['00', '30']) {
+      const s = sessionForEntry(`${String(h).padStart(2, '0')}:${m}`, kisa);
+      assert.ok(kisa.includes(s), `${h}:${m} → ${s}`);
+      say.set(s, (say.get(s) || 0) + 1);
+    }
+  }
+  assert.deepEqual([...say], [['LON', 14], ['NY', 20], ['ASIA', 14]]);
+  assert.equal(sessionForEntry('08:00', ['NY', 'NY AM']), 'NY AM'); // bölünmüş ad varsa önce o
+  assert.equal(sessionForEntry('14:00', ['NY', 'NY AM']), 'NY');
+  assert.equal(sessionForEntry('03:00', ['Londra', 'New York']), 'Londra');
+  assert.equal(sessionForEntry('12:15', ['Londra', 'New York']), 'New York');
+  assert.equal(sessionForEntry('03:00', ['Long Island']), 'London'); // benzeyen ama farklı ad sayılmaz
+});
