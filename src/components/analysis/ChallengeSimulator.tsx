@@ -105,7 +105,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
     : [];
 
   return (
-    <section className="card p-5 sm:p-7 flex flex-col gap-6" aria-label="Challenge Simülatörü">
+    <section className="card card-body flex flex-col gap-6" aria-label="Challenge Simülatörü">
       <div>
         <h3 className="heading-1">Challenge Simülatörü</h3>
         <p className="mt-1 text-label text-zinc-500 max-w-[80ch]">
@@ -169,11 +169,12 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
           {/* Aynı plan, farklı risk: tıklayınca plan ona geçer */}
           <div>
             <p className="text-label text-zinc-500 mb-2">İşlem Başı Riske Göre Geçme Oranı</p>
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {/* Kutular iki yana 0.75rem taşar: yazıları üstteki yazılarla aynı hizada */}
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 -mx-3">
               {sensitivity.map(({ r, res: s }: { r: number; res: SimResult | null }) => {
                 const active = plan.riskPct === r;
                 return (
-                  <button key={r} type="button" aria-pressed={active} onClick={() => setForm({ risk: String(r) })} className={`rounded-xl px-4 py-3 text-left cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}>
+                  <button key={r} type="button" aria-pressed={active} onClick={() => setForm({ risk: String(r) })} className={`rounded-xl px-3 py-3 text-left cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}>
                     <span className="block text-label text-zinc-500">%{fmtNum(r)}</span>
                     <span className={`block text-base font-semibold ${active ? 'text-zinc-50' : 'text-zinc-300'}`}>{s ? pctTxt(s.pass) : '—'}</span>
                     <span className="mt-2 block h-1 rounded-full bg-zinc-700/70 overflow-hidden" aria-hidden><span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${(s?.pass || 0) * 100}%` }} /></span>

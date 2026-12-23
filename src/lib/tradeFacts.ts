@@ -30,6 +30,7 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     fact('trendTypes', t.trend),
     ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', t.entryNy)] : []),
     fact('sessions', t.session),
+    ...(t.onPlan === undefined ? [] : [{ key: 'onPlan', label: 'Plana Uygun', value: t.onPlan ? 'Evet' : 'Hayır' }]),
     ...old.filter((x) => x.value),
   ];
 }

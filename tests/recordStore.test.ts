@@ -6,7 +6,6 @@ import {
   rollbackUpsert,
   restoreDeleted,
   prepareTradeSave,
-  prepareJournalSave,
   prepareNoteSave,
   mergeCloudSnapshot,
   byCreatedDesc,
@@ -54,18 +53,6 @@ test('işlem kaydı: yeni kimlik ve zaman; düzenlemede birleşir, boşaltılan 
   assert.equal(edit.trade.notes, 'eski'); // gönderilmeyen alan korunur
   assert.equal(edit.trade.createdAt, 50);
   assert.equal('quickEntry' in edit.trade, false); // bilerek boşaltılan alan düşer
-});
-
-test('günlük kaydı: sabit kimlikli kayıt ilk kez eklenince "yeni" sayılır; sonra oluşturulma zamanı korunur', () => {
-  const first = prepareJournalSave([], { id: 'weekly-2026-10-19', date: '2026-10-19', title: 't', content: 'c' }, 10, () => 'x');
-  assert.equal(first.isNew, true);
-  assert.equal(first.entry.createdAt, 10);
-  const second = prepareJournalSave([first.entry], { ...first.entry, content: 'd' }, 20, () => 'x');
-  assert.equal(second.isNew, false);
-  assert.equal(second.entry.createdAt, 10);
-  assert.equal(second.entry.updatedAt, 20);
-  const generated = prepareJournalSave([], { date: '2026-10-20', title: '', content: '' }, 5, () => 'gen');
-  assert.equal(generated.entry.id, 'gen');
 });
 
 test('not kaydı: kimliksiz not yeni kimlik alır', () => {

@@ -126,7 +126,7 @@ export function NoteEditor({
 
   return (
     <section className="card flex flex-col min-h-[20rem]">
-      <header className="px-5 sm:px-8 pt-6 pb-4 flex items-start gap-3">
+      <header className="card-x pt-5 pb-4 flex items-start gap-3">
         <button type="button" onClick={onBack} aria-label="Notlara Dön" className="btn-icon lg:hidden -ml-2"><ArrowLeft size={18} /></button>
         <div className="flex-1 min-w-0">
           <input
@@ -177,7 +177,7 @@ export function NoteEditor({
         </div>
       </header>
 
-      <div className="flex-1 px-5 sm:px-8 pb-8">
+      <div className="flex-1 card-x pb-7">
         <div className="max-w-[72ch]">
           {showTextarea ? (
             <>

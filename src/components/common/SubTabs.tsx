@@ -1,6 +1,5 @@
 import React from 'react';
-import { motion } from 'motion/react';
-import { SPRING } from '../../lib/motion';
+import { SlideMark } from '../ui/SlideMark';
 
 export interface SubTab<T extends string> {
   id: T;
@@ -20,14 +19,11 @@ export function SubTabs<T extends string>({
   active,
   onChange,
   label,
-  indicatorId,
 }: {
   items: ReadonlyArray<SubTab<T>>;
   active: T;
   onChange: (id: T) => void;
   label: string;
-  /** Kayan göstergenin kimliği: sayfadaki her sekme çubuğunda farklı olmalı */
-  indicatorId: string;
 }) {
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
@@ -41,13 +37,13 @@ export function SubTabs<T extends string>({
   };
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className="seg sm:w-fit">
+      <SlideMark at={active} />
       {items.map((t) => {
         const Icon = t.icon;
         const on = active === t.id;
         return (
-          <button key={t.id} type="button" role="tab" aria-selected={on} aria-controls={t.controls} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)} className="seg-item min-w-0 sm:px-5 select-none">
-            {on && <motion.span layoutId={indicatorId} className="seg-mark" transition={SPRING.indicator} aria-hidden />}
-            <span className="relative z-10 flex items-center justify-center gap-2 min-w-0">
+          <button key={t.id} type="button" role="tab" aria-selected={on} data-on={on ? '' : undefined} aria-controls={t.controls} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)} className="seg-item min-w-0 sm:px-5 select-none">
+            <span className="relative flex items-center justify-center gap-2 min-w-0">
               <Icon size={16} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />
               <span className={`truncate ${t.short ? 'max-sm:hidden' : ''}`}>{t.label}</span>
               {t.short && <span className="truncate sm:hidden">{t.short}</span>}

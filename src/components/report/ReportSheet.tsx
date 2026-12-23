@@ -57,7 +57,7 @@ export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_
   const clocks = trades.some((t) => t.entryNy);
 
   return (
-    <div className="report-sheet px-5 @xl:px-7 py-7 @xl:py-9">
+    <div className="report-sheet px-[var(--sheet-x,1.75rem)] py-7 @xl:py-9">
       <header className="flex flex-col @xl:flex-row justify-between items-start gap-x-8 gap-y-3 pb-6">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-zinc-50 leading-tight">{title}</h1>

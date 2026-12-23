@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { MODAL_EXIT_MS } from '../lib/motion';
+
+/** Pencerenin en uzun kapanış geçişi (index.css: .dlg, telefonda 260 ms) */
+const DIALOG_EXIT_MS = 300;
 
 /**
- * `{open && <Modal/>}` kalıbı çıkış animasyonunu keser (bileşen anında sökülür).
- * Bu kanca, `open` false olduktan sonra çıkış animasyonu bitene kadar `true` döner;
- * böylece pencere `isOpen={false}` ile kapanış animasyonunu oynatır ve sonra sökülür.
+ * `{open && <Pencere/>}` kapanış geçişini keser (bileşen anında sökülür). Bu kanca `open` false olduktan sonra geçiş bitene kadar
+ * `true` döner: pencere kapanışını oynatır, sonra sökülür.
  */
-export function useExitMount(open: boolean, exitMs: number = MODAL_EXIT_MS): boolean {
+export function useExitMount(open: boolean, exitMs: number = DIALOG_EXIT_MS): boolean {
   const [mounted, setMounted] = useState(open);
   useEffect(() => {
     if (open) {

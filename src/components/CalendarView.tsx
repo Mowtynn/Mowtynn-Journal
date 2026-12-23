@@ -2,16 +2,20 @@ import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
 import { DefinitionTitles, Trade } from '../types';
+import { usePaneMotion } from '../hooks/usePaneMotion';
+import { useSwipe } from '../hooks/useSwipe';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { CalendarSheet, CALENDAR_SHEET_WIDTH } from './calendar/CalendarSheet';
 import { calendarMonth, DAY_NAMES, dayTint, MONTH_NAMES, type CalendarDay, type CalendarWeek } from '../lib/calendarMonth';
-import { marketNow } from '../lib/tradingTime';
+import { trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
 import { saveSheet } from '../lib/sheetImage';
 import { fileSlug } from '../utils/exportTrades';
 import { localDateKey } from '../utils/math';
 
 const CELL = 'min-h-[60px] sm:min-h-[84px] lg:min-h-[clamp(58px,calc((100dvh_-_360px)/6),104px)]';
+/** Bugün: mavi yuvarlak yazının arkasında durur, sayı diğer günlerin sayısıyla aynı hizada kalır */
+const TODAY = "relative isolate self-start font-semibold text-white before:absolute before:-z-1 before:top-1/2 before:left-1/2 before:size-6 before:-translate-1/2 before:rounded-full before:bg-blue-500";
 const tone = (r: number) => (r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-zinc-300');
 
 /** R; dar hücrede taşmasın diye telefonda birimsiz ve tek ondalık (|R| ≥ 10 ise tam sayı) */
@@ -23,17 +27,20 @@ const R = ({ v }: { v: number }) => (
 );
 
 export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTitles }: { trades: Trade[]; onEdit?: (trade: Trade) => void; onDelete?: (id: string) => void; definitionTitles?: DefinitionTitles }) => {
-  const [shown, setShown] = useState(() => { const d = marketNow(); return { year: d.getFullYear(), month: d.getMonth() }; });
+  const [shown, setShown] = useState(() => { const d = trNow(); return { year: d.getFullYear(), month: d.getMonth() }; });
   const month = useMemo(() => calendarMonth(trades, shown.year, shown.month), [trades, shown]);
-  const today = localDateKey(marketNow());
+  const today = localDateKey(trNow());
   const go = (step: number) => {
     const d = new Date(shown.year, shown.month + step, 1);
     setShown({ year: d.getFullYear(), month: d.getMonth() });
   };
   const goToToday = () => {
-    const d = marketNow();
+    const d = trNow();
     setShown({ year: d.getFullYear(), month: d.getMonth() });
   };
+  const paneRef = usePaneMotion(shown.year * 12 + shown.month);
+  // Telefonda sola / sağa kaydırınca ay değişir
+  const swipe = useSwipe(go);
 
   // Açılan gün ya da hafta: listedeki işlemler takvimle birlikte güncel kalır (düzenlenen, silinen işlem)
   const [openKey, setOpenKey] = useState<string | null>(null);
@@ -66,9 +73,9 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
   const renderDay = (d: CalendarDay | null, key: string) => {
     if (!d) return <div key={key} className={CELL} />;
     const number = (
-      <span className={`text-label leading-none ${d.key === today ? 'inline-grid place-items-center min-w-6 h-6 px-1 -m-1 rounded-full bg-blue-500 font-semibold text-white' : d.trades.length ? 'text-zinc-300' : 'text-zinc-500'}`}>{d.day}</span>
+      <span className={`text-label leading-none ${d.key === today ? TODAY : d.trades.length ? 'text-zinc-300' : 'text-zinc-500'}`}>{d.day}</span>
     );
-    if (!d.trades.length) return <div key={key} className={`flex items-start p-2 sm:px-4 sm:py-3 rounded-xl ${CELL}`}>{number}</div>;
+    if (!d.trades.length) return <div key={key} className={`flex items-start p-2 sm:px-4 sm:py-3 ${CELL}`}>{number}</div>;
     return (
       <button
         key={key}
@@ -97,7 +104,7 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
         onClick={() => setOpenKey(w.label)}
         className={`min-w-0 rounded-xl p-2 sm:px-4 sm:py-3 ${CELL} flex flex-col items-end justify-end text-right cursor-pointer hover:bg-zinc-800/60`}
       >
-        <span className={`text-sm sm:text-base font-semibold tabular-nums whitespace-nowrap ${tone(w.netR)}`}><R v={w.netR} /></span>
+        <span className={`text-sm sm:text-lg font-semibold leading-tight whitespace-nowrap ${tone(w.netR)}`}><R v={w.netR} /></span>
         <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap max-sm:hidden">{w.trades.length} İşlem</span>
       </button>
     ) : (
@@ -106,34 +113,35 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
 
   return (
     <>
-      <section aria-label="Takvim" className="card p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4 sm:mb-5">
-          <div className="flex items-center gap-1">
-            <button type="button" aria-label="Önceki Ay" onClick={() => go(-1)} className="btn-icon -ml-2"><ChevronLeft size={19} /></button>
-            <h3 className="min-w-32 text-center text-base font-semibold text-zinc-100 select-none">{month.title}</h3>
-            <button type="button" aria-label="Sonraki Ay" onClick={() => go(1)} className="btn-icon"><ChevronRight size={19} /></button>
-            {today.slice(0, 7) !== month.key && (
-              <button type="button" onClick={goToToday} className="btn-icon w-auto px-3 text-sm">Bugün</button>
-            )}
-          </div>
-          <div className="flex items-center gap-4 max-sm:w-full max-sm:justify-between">
-            <p className="text-sm text-zinc-400">
+      <section aria-label="Takvim" className="card overflow-hidden" {...swipe}>
+        <div className="card-head">
+          <div className="min-w-0">
+            <h3 className="heading-1 select-none">{month.title}</h3>
+            <p className="text-label text-zinc-500">
               {month.tradingDays ? (
-                <><b className={`text-base font-semibold ${tone(month.netR)}`}>{formatR(month.netR)}</b> <span className="ml-1.5">{month.tradingDays} İşlem Günü</span></>
+                <><b className={`font-semibold ${tone(month.netR)}`}>{formatR(month.netR)}</b>, {month.tradingDays} İşlem Günü</>
               ) : 'Bu Ay İşlem Yok'}
             </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0 -mr-2">
+            {today.slice(0, 7) !== month.key && <button type="button" onClick={goToToday} className="btn-icon w-auto px-3 text-sm">Bugün</button>}
+            <button type="button" aria-label="Önceki Ay" onClick={() => go(-1)} className="btn-icon"><ChevronLeft size={19} /></button>
+            <button type="button" aria-label="Sonraki Ay" onClick={() => go(1)} className="btn-icon"><ChevronRight size={19} /></button>
             <button type="button" aria-label="Takvimi İndir" onClick={() => void download()} disabled={saving || !month.tradingDays} className="btn-icon">
               {saving ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
             </button>
           </div>
         </div>
 
-        <div className="grid gap-1 sm:gap-1.5 mb-1" style={grid}>
-          {DAY_NAMES.slice(0, month.columns).map((day) => <span key={day} className="px-2 sm:px-4 text-label text-zinc-500">{day}</span>)}
-          <span className="px-2 sm:px-4 text-right text-label text-zinc-500">Hafta</span>
-        </div>
-        <div className="grid gap-1 sm:gap-1.5 [&>*]:min-w-0" style={grid}>
-          {month.weeks.flatMap((w, i) => [...w.days.slice(0, month.columns).map((d, j) => renderDay(d, `d-${i}-${j}`)), renderWeek(w, `w-${i}`)])}
+        {/* Hücrelerin iç boşluğu kadar dışarı taşar: gün adları ve sayılar başlıkla aynı hizadan başlar */}
+        <div ref={paneRef} className="px-[calc(var(--card-x)-0.5rem)] sm:px-[calc(var(--card-x)-1rem)] pb-4 sm:pb-5">
+          <div className="grid gap-1 sm:gap-1.5 mb-1" style={grid}>
+            {DAY_NAMES.slice(0, month.columns).map((day) => <span key={day} className="px-2 sm:px-4 text-label text-zinc-500">{day}</span>)}
+            <span className="px-2 sm:px-4 text-right text-label text-zinc-500">Hafta</span>
+          </div>
+          <div className="grid gap-1 sm:gap-1.5 [&>*]:min-w-0" style={grid}>
+            {month.weeks.flatMap((w, i) => [...w.days.slice(0, month.columns).map((d, j) => renderDay(d, `d-${i}-${j}`)), renderWeek(w, `w-${i}`)])}
+          </div>
         </div>
       </section>
 
@@ -142,10 +150,7 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
         onClose={() => setOpenKey(null)}
         title={opened?.title ?? ''}
         trades={opened?.trades ?? []}
-        onEdit={(trade) => {
-          onEdit?.(trade);
-          setOpenKey(null);
-        }}
+        onEdit={onEdit}
         onDelete={onDelete}
         definitionTitles={definitionTitles}
       />

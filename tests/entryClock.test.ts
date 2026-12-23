@@ -1,12 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { entryRank, entryTimestamp, marketInput, marketNow, newTradeInput, nyDateKey, nyInputToTs, trClockToNy } from '../src/lib/tradingTime';
+import { entryRank, entryTimestamp, nyClockToTr, nyDateKey, nyInputToTs, recentSince, shiftDay, trClockToNy, trInput, trNow, trToday } from '../src/lib/tradingTime';
 import { hourBucketOrder } from '../src/lib/edgeStats';
 import { canonicalSession, SESSIONS, sessionForEntry } from '../src/lib/sessions';
 import { asksEntryClock, byEntryTime, hasRenamedValues, isValidTrade, normalizeTrade } from '../src/lib/tradeModel';
 import { trade } from './fixtures';
 
-/* Giriş saati New York saatidir; session ondan gelir; işlemin günü piyasa günüdür (New York 17:00'de değişir). */
+/* Tarih ve gün Türkiye takvimidir (gece yarısı değişir); giriş saati ve ondan gelen session New York saatidir. */
 
 const clocks = Array.from({ length: 1440 }, (_, i) => `${String(Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}`);
 const minutes = (c: string) => Number(c.slice(0, 2)) * 60 + Number(c.slice(3));
@@ -46,42 +46,44 @@ test('eski session adları bugünkü adına çevrilir; tanınmayan ad giriş saa
   assert.equal(canonicalSession('  '), '');
 });
 
-test('işlem günü: New York 17:00de değişir; kışın 01:00, yazın 00:00 TSİ', () => {
-  const at = (iso: string) => marketInput(Date.parse(iso));
-  assert.equal(at('2026-12-22T21:59:00Z'), '2026-12-22T23:59'); // 16:59 NY, 00:59 TSİ
-  assert.equal(at('2026-12-22T22:00:00Z'), '2026-12-23T00:00'); // 17:00 NY, 01:00 TSİ
-  assert.equal(at('2026-07-14T20:59:00Z'), '2026-07-14T23:59'); // 16:59 NY, 23:59 TSİ
-  assert.equal(at('2026-07-14T21:00:00Z'), '2026-07-15T00:00'); // 17:00 NY, 00:00 TSİ
-  assert.equal(at('2026-12-31T23:30:00Z'), '2027-01-01T01:30'); // yıl dönümü
-  assert.equal(at('2026-12-23T10:20:00Z'), '2026-12-23T12:20'); // 05:20 NY
-  const d = marketNow(Date.parse('2026-12-22T22:05:00Z'));
+test('gün Türkiye takvimidir: yazın da kışın da Türkiye\'de gece yarısı değişir, hafta sonu kendi günüdür', () => {
+  const at = (iso: string) => trInput(Date.parse(iso));
+  assert.equal(at('2026-12-22T20:59:00Z'), '2026-12-22T23:59');
+  assert.equal(at('2026-12-22T21:00:00Z'), '2026-12-23T00:00');
+  assert.equal(at('2026-07-14T20:59:00Z'), '2026-07-14T23:59');
+  assert.equal(at('2026-07-14T21:00:00Z'), '2026-07-15T00:00');
+  assert.equal(at('2026-12-31T21:30:00Z'), '2027-01-01T00:30'); // yıl dönümü
+  // Cumartesi ve Pazar: seçilen gün o gündür, Cuma'ya çekilmez
+  assert.equal(trToday(Date.parse('2026-12-19T12:00:00Z')), '2026-12-19');
+  assert.equal(trToday(Date.parse('2026-12-20T12:00:00Z')), '2026-12-20');
+  const d = trNow(Date.parse('2026-12-22T21:05:00Z'));
   assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()], [2026, 11, 23, 0, 5]);
+  assert.equal(shiftDay('2027-01-01', -1), '2026-12-31');
+  assert.equal(shiftDay('2028-02-28', 1), '2028-02-29');
 });
 
-test('yeni işlemin günü: hafta içi piyasa günü, hafta sonu son işlem günü (Cuma)', () => {
-  const at = (iso: string) => newTradeInput(Date.parse(iso));
-  assert.equal(at('2026-12-24T10:20:00Z'), '2026-12-24T12:20'); // Perşembe
-  assert.equal(at('2026-12-18T21:59:00Z'), '2026-12-18T23:59'); // Cuma 16:59 NY: piyasa kapanıyor
-  assert.equal(at('2026-12-18T22:00:00Z'), '2026-12-18T23:59'); // Cuma 17:00 NY: hafta bitti
-  assert.equal(at('2026-12-19T12:00:00Z'), '2026-12-18T23:59'); // Cumartesi
-  assert.equal(at('2026-12-20T21:59:00Z'), '2026-12-18T23:59'); // Pazar 16:59 NY
-  assert.equal(at('2026-12-20T22:00:00Z'), '2026-12-21T00:00'); // Pazar 17:00 NY: yeni hafta açıldı
-  assert.equal(at('2027-01-02T12:00:00Z'), '2027-01-01T23:59'); // yıl dönümünde de
+test('New York saati o Türkiye gününde hangi saate denk gelir: kışın 8, yazın 7 saat ileri; geçiş haftaları dahil', () => {
+  assert.equal(nyClockToTr('2026-12-23', '05:20'), '13:20');
+  assert.equal(nyClockToTr('2026-12-23', '18:30'), '02:30'); // New York'ta 22 Aralık akşamı
+  assert.equal(nyClockToTr('2026-12-23', '16:30'), '00:30');
+  assert.equal(nyClockToTr('2026-07-14', '05:20'), '12:20');
+  assert.equal(nyClockToTr('2026-07-14', '17:00'), '00:00');
+  assert.equal(nyClockToTr('2027-03-12', '05:20'), '13:20');
+  assert.equal(nyClockToTr('2027-03-15', '05:20'), '12:20');
+  assert.equal(nyClockToTr('2027-11-08', '05:20'), '13:20');
+  // Eski kayıtları çeviren işlevin tersi: Türkiye → New York → Türkiye aynı saat
+  for (const day of ['2026-12-29', '2026-07-14', '2027-03-15', '2027-11-08']) for (const c of clocks.filter((_, i) => i % 7 === 0)) assert.equal(nyClockToTr(day, trClockToNy(day, c)!), c, `${day} ${c}`);
+  for (const [d, c] of [['', '05:20'], ['2026-12-29', ''], ['2026-12-29', '24:00'], ['29.12.2026', '05:20']]) assert.equal(nyClockToTr(d, c), null, `${d} ${c}`);
 });
 
-test('kayıt damgası: işlem her saatte seçilen günde kalır ve gün ASIA → LON → NY sırasıyla dizilir', () => {
-  // Kış, yaz ve iki geçiş gününün çevresi
-  for (const day of ['2026-12-29', '2026-07-14', '2027-03-12', '2027-03-15', '2027-11-05', '2027-11-08', '2028-02-29']) {
-    const sirali = [...clocks].sort((a, b) => entryRank(a)! - entryRank(b)!);
-    assert.deepEqual([sirali[0], sirali[1439]], ['17:00', '16:59']);
-    let prev = -Infinity;
-    for (const c of sirali) {
-      const ts = entryTimestamp(day, c)!;
-      assert.equal(nyDateKey(ts), day, `${day} ${c}`);
-      assert.ok(ts > prev, `${day} ${c}`);
-      prev = ts;
-    }
+test('kayıt damgası: işlem her saatte seçilen Türkiye gününde kalır, aynı günün işlemleri giriş sırasıyla dizilir', () => {
+  // Kış, yaz, geçiş günlerinin çevresi ve hafta sonu
+  for (const day of ['2026-12-29', '2026-07-14', '2027-03-12', '2027-03-14', '2027-03-15', '2027-11-05', '2027-11-07', '2027-11-08', '2028-02-29', '2026-12-20']) {
+    for (const c of clocks) assert.equal(nyDateKey(entryTimestamp(day, c)!), day, `${day} ${c}`);
   }
+  // Kışın Türkiye günü New York'ta 16:00'da başlar: gece (ASIA) → London → NY
+  const sirali = [...clocks].sort((a, b) => entryTimestamp('2026-12-29', a)! - entryTimestamp('2026-12-29', b)!);
+  assert.deepEqual([sirali[0], sirali[1439]], ['16:00', '15:59']);
   assert.equal(entryTimestamp('2026-12-29', ''), null);
   assert.equal(entryTimestamp('29.12.2026', '05:20'), null);
   assert.equal(entryRank('17:00'), 0);
@@ -90,6 +92,16 @@ test('kayıt damgası: işlem her saatte seçilen günde kalır ve gün ASIA →
   const gece = trade({ id: 'g', status: 'WIN', rr: 1, createdAt: entryTimestamp('2026-12-29', '20:30')! });
   const oglen = trade({ id: 'o', status: 'WIN', rr: 1, createdAt: entryTimestamp('2026-12-29', '05:20')! });
   assert.deepEqual([oglen, gece].sort(byEntryTime).map((t) => t.id), ['g', 'o']);
+});
+
+test('"son N gün" bugünü sayar ve Türkiye gününün başından başlar', () => {
+  const now = Date.parse('2026-12-23T09:00:00Z');
+  assert.equal(nyDateKey(recentSince(7, now)), '2026-12-17');
+  assert.equal(nyDateKey(recentSince(1, now)), '2026-12-23');
+  // Gece 00:30 TSİ'de gün çoktan değişti
+  assert.equal(nyDateKey(recentSince(1, Date.parse('2026-12-22T21:30:00Z'))), '2026-12-23');
+  assert.ok(entryTimestamp('2026-12-17', '16:00')! >= recentSince(7, now));
+  assert.ok(entryTimestamp('2026-12-16', '15:59')! < recentSince(7, now));
 });
 
 test('Türkiye saatli eski giriş New York saatine çevrilir: kışın 8, yazın 7 saat geri; geçiş haftaları dahil', () => {

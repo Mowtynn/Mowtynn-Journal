@@ -1,7 +1,6 @@
 import React from 'react';
-import { motion } from 'motion/react';
 import { AccountCategory } from '../types';
-import { SPRING } from '../lib/motion';
+import { SlideMark } from './ui/SlideMark';
 
 /** Üst çubuktaki hesap kapsamı: Prop · Demo. İşlem listesini, analizi ve haftalık değerlendirmeyi birlikte kapsar. */
 interface AccountSwitcherProps {
@@ -17,12 +16,12 @@ const OPTIONS: { id: AccountCategory; label: string; on: string; count: string }
 
 export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ activeCategory, onSelect, counts }) => (
   <div role="radiogroup" aria-label="Hesap Türü" className="seg shrink-0 select-none">
+    <SlideMark at={activeCategory} />
     {OPTIONS.map((o) => {
       const sel = activeCategory === o.id;
       return (
-        <button key={o.id} type="button" role="radio" aria-checked={sel} onClick={() => onSelect(o.id)} className={`seg-item h-8 px-3 ${sel ? o.on : ''}`}>
-          {sel && <motion.span layoutId="accountScopeSlide" aria-hidden transition={SPRING.indicator} className="seg-mark" />}
-          <span className="relative z-10 flex items-baseline gap-2">
+        <button key={o.id} type="button" role="radio" aria-checked={sel} data-on={sel ? '' : undefined} onClick={() => onSelect(o.id)} className={`seg-item h-8 px-3 ${sel ? o.on : ''}`}>
+          <span className="relative flex items-baseline gap-2">
             {o.label}
             <span className={`text-label ${sel ? o.count : 'text-zinc-500'}`}>{counts[o.id]}</span>
           </span>

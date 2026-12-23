@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scopeTrades, scopeKey, scopeLabel } from '../src/lib/accountScope';
 import { applyGlobalFilters, type GlobalTradeFilters } from '../src/lib/tradeFilters';
-import { weeklyEntryId, weeklyEntryScope, buildWeeklyEntry, weeklyReviewDue, findWeeklyEntry } from '../src/lib/weeklyReview';
+import { planQuestion } from '../src/lib/weeklyReview';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade, NOW } from './fixtures';
 
@@ -47,18 +47,9 @@ test('kapsam anahtarı ve adı', () => {
   assert.equal(scopeLabel('DEMO'), 'Demo');
 });
 
-test('haftalık değerlendirme kapsam başına ayrı: kimlik, okuma ve hatırlatma', () => {
-  assert.equal(weeklyEntryId('2026-10-19'), 'weekly-2026-10-19'); // Prop (eski "tüm prop" kayıtlarıyla uyumlu)
-  assert.equal(weeklyEntryId('2026-10-19', 'demo'), 'weekly-2026-10-19--demo');
-  const demo = buildWeeklyEntry('2026-10-19', { good: 'x', avoid: '', focus: '' }, undefined, 'demo', 'Demo');
-  assert.equal(weeklyEntryScope(demo), 'demo');
-  assert.match(demo.title, /Demo/);
-  assert.equal(weeklyEntryScope(buildWeeklyEntry('2026-10-19', { good: 'x', avoid: '', focus: '' })), '');
-  assert.equal(findWeeklyEntry([demo], '2026-10-19'), undefined);
-  assert.equal(findWeeklyEntry([demo], '2026-10-19', 'demo')?.id, demo.id);
-
-  const sat = nyInputToTs('2026-10-24T12:00')!;
-  const wk = [trade({ id: 'w', status: 'WIN', rr: 1, createdAt: nyInputToTs('2026-10-20T09:30')! })];
-  assert.equal(weeklyReviewDue(wk, [demo], sat, 'demo'), null); // Demo yazıldı
-  assert.equal(weeklyReviewDue(wk, [demo], sat, ''), '2026-10-19'); // Prop hâlâ bekliyor
+test('haftanın sorusu kapsam başına ayrıdır', () => {
+  const sat = Date.parse('2026-10-24T12:00:00Z');
+  const wk = [trade({ id: 'w', status: 'WIN', rr: 1, prop: true, createdAt: nyInputToTs('2026-10-20T09:30')! }), trade({ id: 'd', status: 'WIN', rr: 1, accountCategory: 'DEMO', onPlan: true, createdAt: nyInputToTs('2026-10-20T09:30')! })];
+  assert.deepEqual(planQuestion(scopeTrades(wk, 'PROP'), sat)?.open.map((t) => t.id), ['w']);
+  assert.equal(planQuestion(scopeTrades(wk, 'DEMO'), sat), null);
 });

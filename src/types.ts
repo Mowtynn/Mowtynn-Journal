@@ -24,6 +24,8 @@ export interface Trade {
   entryNy?: string;
   /** Eski biçim: Türkiye saatiyle giriş. Okunurken `entryNy`'ye çevrilir ve silinir (normalizeTrade) */
   entryClock?: string;
+  /** Plana uygun muydu: haftada bir tek dokunuşla işaretlenir (Haftalık). Sorulmadıysa alan yok */
+  onPlan?: boolean;
   /**
    * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde
    * yok. Eski kayıtlarda saklı kalır (silinmez); işlem detayında ve dışa aktarımda yalnızca doluysa görünür.
@@ -78,13 +80,14 @@ export interface Payout {
   createdAt: number;
 }
 
+/** Eski haftalık değerlendirmenin yazılı cevapları (Aralık 2026'da kalktı; yazılmış haftalar Geçmiş Haftalar'da okunur) */
 export interface WeeklyAnswers {
   good: string;   // Bu hafta neyi iyi yaptım?
   avoid: string;  // Neyi tekrar etmemeliyim?
   focus: string;  // Gelecek haftanın tek odağı
 }
 
-/** Önceki değerlendirmede yazılan odağa bu hafta uyuldu mu (kullanıcının kendi işareti) */
+/** Eski kayıtlarda: önceki haftada yazılan odağa uyuldu mu */
 export type FocusKept = 'yes' | 'partly' | 'no';
 export const FOCUS_KEPT_VALUES: readonly FocusKept[] = ['yes', 'partly', 'no'];
 
@@ -96,9 +99,9 @@ export interface JournalEntry {
   mood?: 'excellent' | 'good' | 'neutral' | 'bad' | 'terrible';
   tags?: string[];
   isFavorite?: boolean;
-  /** Haftalık değerlendirme cevapları (yalnızca haftalık kayıtta; istatistikler saklanmaz, işlemlerden hesaplanır) */
+  /** Eski haftalık değerlendirmenin cevapları (istatistikler saklanmaz, işlemlerden hesaplanır) */
   weekly?: WeeklyAnswers;
-  /** Haftalık kayıtta: geçen haftadan gelen odağa uyum (Ayarlar belgesi değil; kayıt üst düzeyinde tutulur) */
+  /** Eski haftalık kayıtta: geçen haftadan gelen odağa uyum */
   focusKept?: FocusKept;
   createdAt: number;
   updatedAt: number;

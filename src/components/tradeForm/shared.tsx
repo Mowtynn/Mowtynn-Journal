@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Trade, DefinitionTitles, AccountCategory } from "../../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, getTradeAccountKind } from "../../constants/constants";
-import { toNyInput, newTradeInput } from '../../lib/tradingTime';
+import { toNyInput, trInput } from '../../lib/tradingTime';
 
 /** İşlem formu: bölümlerin ortak sabitleri, türleri ve yardımcıları */
 
@@ -35,7 +35,7 @@ export function buildInitial(t: Trade | null) {
     notes: t?.notes || "",
     screenshot: t?.screenshot || null,
     // Düzenlemede işlemin kayıtlı günü; yeni işlemde şu anki işlem günü
-    tradeDate: t?.createdAt ? toNyInput(t.createdAt) : newTradeInput(Date.now()),
+    tradeDate: t?.createdAt ? toNyInput(t.createdAt) : trInput(),
   };
 }
 

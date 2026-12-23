@@ -1,29 +1,18 @@
 import { useEffect, useRef } from 'react';
-
-/** Açık katmanlar, açılış sırasıyla: Escape yalnızca en üsttekini kapatır */
-const layers: object[] = [];
+import { pushLayer } from '../lib/layers';
 
 /**
- * Pencere, menü ve pencere içindeki küçük katmanlar (tarih / saat seçici, açılır liste): Escape her basışta yalnızca en
- * üstteki katmanı kapatır. Tuş yakalama aşamasında durdurulur; arkadaki pencereye (ör. yarım doldurulmuş form) ulaşmaz.
+ * Pencere, menü ve küçük katmanlar: Escape ve telefonun geri tuşu her basışta yalnızca en üstteki katmanı kapatır (lib/layers).
  */
 export function useEscapeLayer(open: boolean, close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
-  useEffect(() => {
-    if (!open) return;
-    const me = {};
-    layers.push(me);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || layers[layers.length - 1] !== me) return;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-      closeRef.current();
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => {
-      window.removeEventListener('keydown', onKey, true);
-      layers.splice(layers.indexOf(me), 1);
-    };
-  }, [open]);
+  useEffect(() => (open ? pushLayer({ close: () => closeRef.current() }) : undefined), [open]);
+}
+
+/** Yalnızca telefonun geri tuşu: başka sekmedeyken uygulamadan çıkmak yerine Ana Panel'e döner */
+export function useBackLayer(on: boolean, back: () => void) {
+  const backRef = useRef(back);
+  backRef.current = back;
+  useEffect(() => (on ? pushLayer({ close: () => backRef.current(), page: true }) : undefined), [on]);
 }

@@ -6,29 +6,26 @@ import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
   getTradeAccountKind } from "../constants/constants";
-import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
-import { ArrowDownRight, ArrowUpRight, Check, Copy, X, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, Copy, Zap } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
-import { asksEntryClock, roundR } from '../lib/tradeModel';
+import { roundR } from '../lib/tradeModel';
 import { SESSIONS, sessionForEntry } from '../lib/sessions';
-import { entryTimestamp, newTradeInput, nyInputToTs } from '../lib/tradingTime';
+import { entryTimestamp, nyInputToTs, trInput } from '../lib/tradingTime';
 import { PairField } from './tradeForm/PairField';
 import { ResultField } from './tradeForm/ResultField';
 import { EntryTimePicker } from './tradeForm/EntryTimePicker';
 import { ChartField } from './tradeForm/ChartField';
+import { DialogHead } from './ui/Dialog';
 import { Segmented } from './ui/Segmented';
 import { TurkishDatePicker } from './TurkishDatePicker';
 import { normalizeChartLink, isHttpLink } from '../lib/chartUrls';
 
-/** Alan: ad (zorunluysa nokta), altında giriş */
-function Field({ label, required, error, name, className = "", children }: { label: string; required?: boolean; error?: boolean; name?: string; className?: string; children: React.ReactNode }) {
+/** Alan: ad, altında giriş. Boş bırakılmış zorunlu alanın adı kırmızı olur */
+function Field({ label, error, name, className = "", children }: { label: string; error?: boolean; name?: string; className?: string; children: React.ReactNode }) {
   return (
     <div data-field={name} className={`min-w-0 ${className}`}>
-      <span className={`flex items-center gap-1.5 mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>
-        {label}
-        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} aria-label="Zorunlu" />}
-      </span>
+      <span className={`block mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>{label}</span>
       {children}
     </div>
   );
@@ -48,14 +45,12 @@ interface AddTradeFormProps {
   definitionTitles?: DefinitionTitles;
   /** En son kaydedilen işlem: "Son kurulumu kopyala" için */
   lastTrade?: Trade | null;
-  /** Pencere kapatma isteği (Esc / X / arka plan) önce forma sorulur; true dönerse form isteği karşıladı demektir */
-  registerCloseGuard?: (guard: (() => boolean) | null) => void;
   /** Hızlı kayıt: yalnızca temel bilgiler + sonuç; ayrıntılar sonra düzenle ile tamamlanır */
   quickMode?: boolean;
   onQuickModeChange?: (v: boolean) => void;
   /**
    * Pencere şu an açık mı? App, yeni işlem formunu arka planda HAZIR (gizli) tutar; tıklanınca yalnızca görünür olur.
-   * Kapalıyken: kaydırma kilidi, odak ve kapatma koruması devre dışı.
+   * Kapalıyken odak ve yapıştırma dinleyicisi devre dışı.
    */
   active?: boolean;
   /** Yeni işlemde önceden seçili hesap türü: üst çubukta Demo seçiliyse o, değilse son işleminki */
@@ -73,7 +68,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   trendTypes = DEFAULT_TREND_TYPES,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   lastTrade = null,
-  registerCloseGuard,
   quickMode = false,
   onQuickModeChange,
   active = true,
@@ -81,7 +75,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   pendingChart = null,
   onPendingChartUsed,
 }: AddTradeFormProps) {
-  useBodyScrollLock(active);
   // Hızlı mod yalnızca yeni işlemde; düzenlerken her zaman tam form açılır (eksikler orada tamamlanır)
   const isQuick = quickMode && !editingTrade;
   const titles = useTitles(definitionTitles);
@@ -158,10 +151,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
       window.removeEventListener("storage", sync);
     };
   }, []);
-  // Giriş saati sorulmadan önceki tarihli işlemde (eski kayıt) saat zorunlu gösterilmez
-  const shownRequired = asksEntryClock({ createdAt: tradeDay }) ? requiredFields : requiredFields.filter((x) => x !== "entryClock");
-
-  const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
 
@@ -252,26 +241,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
   }
   const isDirty = baselineRef.current !== snapshot;
 
-  // Kapatma: açık parite listesi varsa önce o kapanır; aksi halde pencere doğrudan kapanır (onay sorulmaz)
-  const guardStateRef = useRef({ isDirty, isAssetDropdownOpen });
-  guardStateRef.current = { isDirty, isAssetDropdownOpen };
-  useEffect(() => {
-    if (!registerCloseGuard || !active) return;
-    registerCloseGuard(() => {
-      const st = guardStateRef.current;
-      if (st.isAssetDropdownOpen) {
-        setIsAssetDropdownOpen(false);
-        return true;
-      }
-      return false;
-    });
-    return () => registerCloseGuard(null);
-  }, [registerCloseGuard, active]);
-
   // Arka planda hazır tutulan yeni işlem formu açıldığında: dokunulmamışsa tarih/saat açılış anına güncellenir
   useEffect(() => {
-    if (!active || editingTrade || guardStateRef.current.isDirty) return;
-    const now = newTradeInput(Date.now());
+    if (!active || editingTrade || isDirty) return;
+    const now = trInput();
     if (now !== tradeDate) {
       rebaseRef.current = true;
       setTradeDate(now);
@@ -281,13 +254,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   // Form işlemler yüklenmeden hazırlandıysa: dokunulmamış yeni formda parite son işlemden gelir
   useEffect(() => {
-    if (editingTrade || !lastTrade?.asset || guardStateRef.current.isDirty || asset) return;
+    if (editingTrade || !lastTrade?.asset || isDirty || asset) return;
     rebaseRef.current = true;
     setAsset(lastTrade.asset);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lastTrade?.asset]);
-
-  const requestClose = () => onCancelEdit();
 
   // Yeni işlemde imleç doğrudan pariteye (yalnızca fare/klavye cihazlarında; telefonda klavye kendiliğinden açılmasın)
   useEffect(() => {
@@ -307,7 +278,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
     setSelectedTrend(t.trend || "");
   };
 
-  const req = (id: "trend" | "entryClock") => shownRequired.includes(id);
   const trendOptions = withSelected(trendTypes.length ? trendTypes : DEFAULT_TREND_TYPES, selectedTrend ? [selectedTrend] : []);
   const sessionOptions = withSelected([...SESSIONS], session ? [session] : []);
 
@@ -323,27 +293,23 @@ const AddTradeForm = React.memo(function AddTradeForm({
         }
       }}
     >
-      <div className="tf-head flex items-center justify-between gap-3 px-5 sm:px-7 pt-5 pb-4 shrink-0 select-none">
-        <h2 className="text-lg font-semibold text-zinc-100">{editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"}</h2>
-        <div className="flex items-center gap-1 shrink-0 -mr-2">
-          {!editingTrade && lastTrade && (
-            <button type="button" onClick={applyLastSetup} className="btn-icon w-auto px-3 gap-2 text-sm">
-              <Copy size={15} /> <span className="max-sm:hidden">Son Kurulumu Kopyala</span>
-            </button>
-          )}
-          {!editingTrade && onQuickModeChange && (
-            <button type="button" onClick={() => onQuickModeChange(!quickMode)} aria-pressed={quickMode} className={`btn-icon w-auto px-3 gap-2 text-sm ${quickMode ? "text-blue-300" : ""}`}>
-              <Zap size={15} /> <span className="max-[359px]:hidden">Hızlı</span>
-            </button>
-          )}
-          <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); requestClose(); }} className="btn-icon"><X size={19} /></button>
-        </div>
-      </div>
+      <DialogHead title={editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"} onClose={onCancelEdit}>
+        {!editingTrade && lastTrade && (
+          <button type="button" aria-label="Son Kurulumu Kopyala" onClick={applyLastSetup} className="btn-icon w-auto px-3 gap-2 text-sm">
+            <Copy size={15} /> <span className="max-sm:hidden">Son Kurulumu Kopyala</span>
+          </button>
+        )}
+        {!editingTrade && onQuickModeChange && (
+          <button type="button" onClick={() => onQuickModeChange(!quickMode)} aria-pressed={quickMode} className={`btn-icon w-auto px-3 gap-2 text-sm ${quickMode ? "text-blue-300" : ""}`}>
+            <Zap size={15} /> <span className="max-[359px]:hidden">Hızlı</span>
+          </button>
+        )}
+      </DialogHead>
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
-        <div className="tf-body px-5 sm:px-7 pb-6 flex flex-col gap-6 overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0">
-          {/* Kim, hangi yön, hangi hesap, hangi gün */}
-          <div className="grid grid-cols-2 lg:grid-cols-[1fr_1.25fr_1.1fr_1fr] gap-x-4 gap-y-5">
+        <div className="dlg-body tf-body flex flex-col gap-6 max-sm:gap-5 custom-scrollbar">
+          {/* Bütün satırlar aynı ızgarada: masaüstünde dört, telefonda iki eşit sütun; alanların kenarları alt alta gelir */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 max-sm:gap-x-3 gap-y-6 max-sm:gap-y-5">
             <Field name="asset" label={titles.H("assets", "Parite")} error={failed("asset")}>
               <PairField
                 assets={assets}
@@ -351,12 +317,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 onChange={setAsset}
                 error={failed("asset")}
                 inputRef={assetInputRef}
-                open={isAssetDropdownOpen}
-                setOpen={setIsAssetDropdownOpen}
                 label={titles.H("assets", "Parite")}
               />
             </Field>
-            <Field name="direction" label={titles.T("direction")} required error={failed("direction")}>
+            <Field name="direction" label={titles.T("direction")} error={failed("direction")}>
               <Segmented<"LONG" | "SHORT">
                 label={titles.T("direction")}
                 value={type}
@@ -382,25 +346,25 @@ const AddTradeForm = React.memo(function AddTradeForm({
             <Field label={titles.T("tradeDate")}>
               <TurkishDatePicker value={tradeDate.slice(0, 10)} onChange={(val) => { if (val) setTradeDate(val + (tradeDate.slice(10) || "T12:00")); }} className="w-full" />
             </Field>
-          </div>
 
-          {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
-          {!isQuick && (
-            <div className="grid grid-cols-2 lg:grid-cols-[1.35fr_0.85fr_1.35fr] gap-x-4 gap-y-5">
-              <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} required={req("trend")} error={failed("trend")} className="col-span-2 lg:col-span-1">
+            {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
+            {!isQuick && (
+            <>
+              <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} error={failed("trend")} className="col-span-2">
                 <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
-              <Field name="entryClock" label={titles.T("entryClock")} required={req("entryClock")} error={failed("entryClock")} className="max-lg:col-span-2 max-lg:sm:col-span-1">
+              <Field name="entryClock" label={titles.T("entryClock")} error={failed("entryClock")}>
                 <EntryTimePicker value={entryClock} onChange={changeClock} label={titles.T("entryClock")} error={failed("entryClock")} />
               </Field>
-              <Field label={titles.H("sessions", "Session")} className="max-lg:col-span-2 max-lg:sm:col-span-1">
-                <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={pickSession} className="h-11" itemClassName="h-full px-2" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
+              <Field label={titles.H("sessions", "Session")}>
+                <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={pickSession} className="h-11" itemClassName="h-full px-1.5" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
-            </div>
-          )}
+            </>
+            )}
+          </div>
 
-          <div className="tf-result py-6 border-y border-zinc-800">
-            <Field name="rr" label={titles.T("rr")} required error={failed("rr")}>
+          <div className="tf-result py-6 max-sm:py-5 border-y border-zinc-800">
+            <Field name="rr" label={titles.T("rr")} error={failed("rr")}>
               <ResultField value={rrValue} onChange={setRrValue} label={titles.T("rr")} error={failed("rr")} />
             </Field>
           </div>
@@ -417,7 +381,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
           )}
         </div>
 
-        <div className="tf-foot flex max-md:flex-col items-center justify-between gap-x-4 gap-y-3 px-5 sm:px-7 py-4 border-t border-zinc-800 shrink-0">
+        <div className="dlg-foot tf-foot max-md:flex-col">
           {warning ? (
             <p role="alert" className="min-w-0 max-md:self-start text-sm text-rose-300">{warning}</p>
           ) : (
@@ -433,7 +397,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
             </p>
           )}
           <div className="flex items-center gap-3 max-md:w-full justify-end">
-            <button type="button" onClick={requestClose} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
+            <button type="button" onClick={onCancelEdit} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
             <button type="submit" className="btn-primary h-11 px-6 max-md:flex-1">
               <Check size={18} /> {editingTrade ? "Değişiklikleri Kaydet" : "İşlemi Kaydet"}
             </button>

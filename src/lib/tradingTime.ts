@@ -1,6 +1,6 @@
 /**
- * Session'lar ve işlem günü New York saatine göredir; tarayıcı ise kullanıcının yerel saatinde çalışır. Bu yüzden gün ve saat
- * her yerde açıkça çevrilir (yaz / kış saati dahil).
+ * Tarih ve gün Türkiye takvimidir, giriş saati ve session New York saatidir. Tarayıcının kendi saat dilimine hiç güvenilmez:
+ * ikisi de her yerde açıkça çevrilir (yaz / kış saati dahil).
  */
 const NY_ZONE = 'America/New_York';
 
@@ -106,9 +106,10 @@ export function normalizePair(asset?: string | null): string {
 
 /* ==========================================================================
    İŞLEM GÜNÜ VE GİRİŞ SAATİ
-   Giriş saati New York saatidir (grafikteki saat): Asia, London ve CRT mumları yıl boyu aynı saatte kalır, yaz / kış geçişi
-   onları kaydırmaz. İşlemin günü piyasa günüdür: New York 17:00'de değişir (MT5'in günü ve TradingView'in günlük mumu gibi).
-   `createdAt` bu günü ve gün içindeki sırayı taşır: nyDateKey(createdAt) = işlem günü, saat kısmı 17:00'den beri geçen süre.
+   Gün, Türkiye takvimindeki gündür: "bugün", bu hafta ve bu ay Türkiye'de gece yarısı değişir. Giriş saati New York saatidir
+   (grafikteki saat): Asia, London ve CRT mumları yıl boyu aynı saatte kalır, yaz / kış geçişi onları kaydırmaz.
+   `createdAt` ikisini taşır: nyDateKey(createdAt) = seçilen gün; saat kısmı girişin Türkiye saatidir ve yalnızca aynı günün
+   işlemlerini dizer (kayıtların biçimi baştan beri budur, eski kayıtlar olduğu gibi okunur).
    ========================================================================== */
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -123,7 +124,7 @@ export function toNyInput(ts: number): string {
 }
 
 /* ==========================================================================
-   YEREL SAAT: not, yedek ve dosya damgaları kullanıcının duvar saatidir (Europe/Istanbul). İşlem günü ve giriş saati değil.
+   TÜRKİYE SAATİ (Europe/Istanbul): işlem günü, "bugün", not, yedek ve dosya damgaları
    ========================================================================== */
 const IST_FMT = (() => {
   try {
@@ -155,47 +156,51 @@ export function istanbulWallDate(ts: number): Date {
   return new Date(y, m - 1, d, p.hour, p.minute);
 }
 
-/** Şu an, Türkiye duvar saatiyle (dosya adı ve rapor tarihi). İşlem günü için marketNow */
-export const trNow = (): Date => istanbulWallDate(Date.now());
-
-/** Piyasa günü New York 17:00'de başlar: 7 saat eklenince 17:00 günün 00:00'ı olur */
-const MARKET_SHIFT_MIN = 7 * 60;
-
-/** Bir anın piyasa günü ve o gün içindeki sırası, "YYYY-MM-DDTHH:mm" (New York 17:00 → T00:00, 09:30 → T16:30) */
-export function marketInput(ts: number): string {
-  const p = getNyParts(ts) ?? getNyParts(Date.now())!;
-  const [y, m, d] = p.date.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d, p.hour, p.minute + MARKET_SHIFT_MIN)).toISOString().slice(0, 16);
+/** Bir an, Türkiye duvar saatiyle: "YYYY-MM-DDTHH:mm" (form alanı biçimi) */
+export function trInput(ts: number = Date.now()): string {
+  const p = istanbulParts(ts);
+  return `${p.date}T${pad(p.hour)}:${pad(p.minute)}`;
 }
+/** Bugün, Türkiye takvimiyle: "YYYY-MM-DD" */
+export const trToday = (now: number = Date.now()): string => istanbulParts(now).date;
+/** Şu an, Türkiye duvar saatiyle (yerel alanları Türkiye'nin gününü ve saatini verir): takvim, "bugün", dosya adı, rapor tarihi */
+export const trNow = (now: number = Date.now()): Date => istanbulWallDate(now);
 
-/** Yeni işlemin başlangıç günü: şu anki piyasa günü; hafta sonu piyasa kapalıyken son işlem günü (Cuma, günün sonu) */
-export function newTradeInput(ts: number): string {
-  const v = marketInput(ts);
-  const d = new Date(`${v.slice(0, 10)}T00:00:00Z`);
-  const past = [2, 0, 0, 0, 0, 0, 1][d.getUTCDay()];
-  if (!past) return v;
-  d.setUTCDate(d.getUTCDate() - past);
-  return `${d.toISOString().slice(0, 10)}T23:59`;
+/** "YYYY-MM-DD" + gün (takvim üzerinde, saat diliminden bağımsız) */
+export function shiftDay(dateKey: string, days: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + days)).toISOString().slice(0, 10);
 }
+/** Bugün dahil son `days` günün başlangıcı, kaydın zaman damgası ölçüsünde (createdAt ile karşılaştırılır) */
+export const recentSince = (days: number, now: number = Date.now()): number => nyInputToTs(`${shiftDay(trToday(now), 1 - days)}T00:00`) ?? 0;
 
-/** Şu anki piyasa günü (yerel alanları o günü verir): formda, takvimde ve "bugün / bu hafta / bu ay"da kullanılır */
-export function marketNow(now: number = Date.now()): Date {
-  const [date, clock] = marketInput(now).split('T');
-  const [y, m, d] = date.split('-').map(Number);
-  const [h, mi] = clock.split(':').map(Number);
-  return new Date(y, m - 1, d, h, mi);
-}
-
-/** Giriş saatinin piyasa günündeki sırası (dakika): 17:00 → 0, 09:30 → 990, 16:59 → 1439; saat yoksa ya da geçersizse null */
+/** Saatin işlem gününün akışındaki sırası (dakika): 17:00 → 0, 09:30 → 990, 16:59 → 1439 (ASIA → LON → NY). Saat yoksa ya da geçersizse null */
 export function entryRank(clock?: string | null): number | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(clock || '');
-  return m ? (Number(m[1]) * 60 + Number(m[2]) + MARKET_SHIFT_MIN) % 1440 : null;
+  return m ? (Number(m[1]) * 60 + Number(m[2]) + 7 * 60) % 1440 : null;
 }
 
-/** Seçilen işlem günü + giriş saati → kaydın zaman damgası: gün hep seçilen gündür, gece girişleri günün başında sıralanır */
+/**
+ * New York saatinin o Türkiye gününde denk geldiği Türkiye saati: "05:20" → kışın "13:20", yazın "12:20". Türkiye günü iki New York
+ * gününe yayılır (22 Aralık 18:30 New York, 23 Aralık 02:30 Türkiye'dir); ikisi de denenir. Geçersizse null.
+ */
+export function nyClockToTr(dateKey: string, clock: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateKey || '') || entryRank(clock) === null) return null;
+  for (const day of [dateKey, shiftDay(dateKey, -1)]) {
+    const ts = nyInputToTs(`${day}T${clock}`);
+    if (ts === null || toNyInput(ts) !== `${day}T${clock}`) continue;
+    const tr = trInput(ts);
+    if (tr.slice(0, 10) === dateKey) return tr.slice(11);
+  }
+  // Saatlerin değiştiği Pazar gecesi o günde hiç yaşanmayan saat (piyasa kapalı): yaz farkıyla
+  const t = entryRank(clock)!;
+  return `${pad(Math.floor(t / 60))}:${pad(t % 60)}`;
+}
+
+/** Seçilen gün + giriş saati (New York) → kaydın zaman damgası: gün hep seçilen gündür, aynı günün işlemleri giriş sırasıyla dizilir */
 export function entryTimestamp(dateKey: string, clock: string): number | null {
-  const t = entryRank(clock);
-  return t === null ? null : nyInputToTs(`${dateKey}T${pad(Math.floor(t / 60))}:${pad(t % 60)}`);
+  const tr = nyClockToTr(dateKey, clock);
+  return tr === null ? null : nyInputToTs(`${dateKey}T${tr}`);
 }
 
 /** Türkiye 2016'dan beri yıl boyu UTC+3 (yaz saati yok) */

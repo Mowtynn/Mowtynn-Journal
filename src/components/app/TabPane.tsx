@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, Suspense, startTransition, type ReactNode } from 'react';
 import { PaneLoader } from '../common/PaneLoader';
+import { TabActive } from '../../lib/tabActive';
 
 const paneFallback = <PaneLoader minHeight={420} />;
 
@@ -32,15 +33,24 @@ export function TabPane({ active, warm = false, className = '', children }: { ac
       window.clearTimeout(t);
     };
   }, [active, warm, ready]);
+  // İlk görünüşte çubuklar dolar; sekmeye her dönüşte yeniden dolmaz (index.css: .bar-grow)
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    if (!active || !ready || seen) return;
+    const t = window.setTimeout(() => setSeen(true), 1200);
+    return () => window.clearTimeout(t);
+  }, [active, ready, seen]);
   const frozen = useRef<ReactNode>(null);
   // Aktifken her çizim güncel içeriği alır; arka planda ilk kurulumda bir kez alınır, sonra sekme açılana kadar dondurulur
   if (ready && (active || frozen.current === null)) frozen.current = children;
   return (
-    <div hidden={!active} className="tab-pane">
+    <div hidden={!active} data-seen={seen ? '' : undefined} className="tab-pane">
       {ready ? (
         <Suspense fallback={active ? paneFallback : null}>
           {/* Düzen sınıfları (gap vb.) içerik sarmalayıcısına uygulanır; dış kap yalnızca göster/gizle yapar */}
-          <div className={`pane-content-in ${className}`}>{frozen.current}</div>
+          <TabActive.Provider value={active}>
+            <div className={`pane-content-in ${className}`}>{frozen.current}</div>
+          </TabActive.Provider>
         </Suspense>
       ) : active ? (
         paneFallback
@@ -55,7 +65,7 @@ export function TabPane({ active, warm = false, className = '', children }: { ac
  */
 export function PanesSkeleton() {
   return (
-    <div className="pane-skeleton w-full flex flex-col gap-4 sm:gap-5" role="status" aria-label="Yükleniyor">
+    <div className="pane-skeleton stack" role="status" aria-label="Yükleniyor">
       <div className="card h-[360px] sm:h-[330px] lg:h-[286px]" />
       <div className="card h-[460px]" />
     </div>

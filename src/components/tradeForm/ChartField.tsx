@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link2, X } from 'lucide-react';
+import { ClipboardPaste, Link2, X } from 'lucide-react';
+import toast from 'react-hot-toast';
 import { chartCrossOrigin, isHttpLink, normalizeChartLink, resolveChartImage } from '../../lib/chartLink';
 import { isImageRef } from '../../lib/imageStore';
 import type { SetState } from './shared';
@@ -25,6 +26,17 @@ export const ChartField = React.memo(function ChartField({ value, onChange, labe
   }, [link, valid]);
 
   const commit = (raw: string) => onChange(normalizeChartLink(raw) || null);
+  // Telefonda uzun basıp yapıştırmak yerine tek dokunuş (bilgisayarda formun her yerinde Ctrl+V zaten çalışır)
+  const [canRead] = useState(() => typeof navigator !== 'undefined' && !!navigator.clipboard?.readText && !!window.matchMedia?.('(pointer: coarse)').matches);
+  const pasteFromClipboard = async () => {
+    try {
+      const text = normalizeChartLink((await navigator.clipboard.readText()).trim());
+      if (isHttpLink(text)) onChange(text);
+      else toast.error('Panoda Grafik Linki Yok');
+    } catch {
+      toast.error('Panoya erişilemedi. Alana uzun basıp yapıştır.');
+    }
+  };
   return (
     <div>
       <div className={`field flex items-center gap-2 pr-1.5 focus-within:border-blue-400/60! ${link && !valid ? 'border-amber-400/60!' : ''}`}>
@@ -46,13 +58,16 @@ export const ChartField = React.memo(function ChartField({ value, onChange, labe
             if (embedded && !e.target.value.trim()) return; // boş kutudan çıkmak kayıtlı görseli silmez
             commit(e.target.value);
           }}
-          placeholder={embedded ? 'Kayıtlı Görsel Var' : 'TradingView Linkini Yapıştır'}
+          placeholder={embedded ? 'Kayıtlı Görsel Var' : canRead ? 'TradingView Linki' : 'TradingView Linkini Yapıştır'}
           className="min-h-0! w-0 flex-1 bg-transparent p-0 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
         />
         {src && (
           <a href={embedded ? undefined : link} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Yeni Sekmede Aç" className="shrink-0">
             <img src={src} alt="" referrerPolicy="no-referrer" crossOrigin={chartCrossOrigin(src)} onError={() => setSrc(null)} className="peek-img-in w-12 h-8 rounded-md object-cover border border-zinc-700" />
           </a>
+        )}
+        {!link && canRead && (
+          <button type="button" onClick={() => void pasteFromClipboard()} className="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg bg-zinc-800 text-label font-medium text-zinc-200 shrink-0"><ClipboardPaste size={14} /> Yapıştır</button>
         )}
         {link && (
           <button type="button" onClick={() => onChange(null)} aria-label="Grafik Linkini Sil" className="btn-icon w-8 h-8 rounded-lg"><X size={15} /></button>

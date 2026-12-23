@@ -1,286 +1,95 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { createPortal } from 'react-dom';
-import { motion, AnimatePresence } from 'motion/react';
-import { POPOVER } from '../lib/motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { marketNow } from '../lib/tradingTime';
-import { useAnchoredPopup } from '../hooks/useAnchoredPopup';
+import { shiftDay, trToday } from '../lib/tradingTime';
+import { AnchoredPanel } from './ui/AnchoredPanel';
 
-const TURKISH_MONTHS = [
-  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
-];
+const MONTHS = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+const DAYS = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
-const TURKISH_DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-
-interface TurkishDatePickerProps {
-  value: string; // "YYYY-MM-DD" format
-  onChange: (value: string) => void;
-  className?: string;
-  placeholder?: string;
+const pad = (n: number) => String(n).padStart(2, '0');
+/** "2026-12-22" → [2026, 11]; geçersizse null */
+const monthOf = (key: string): [number, number] | null => {
+  const m = /^(\d{4})-(\d{2})-\d{2}$/.exec(key || '');
+  return m ? [Number(m[1]), Number(m[2]) - 1] : null;
+};
+/** Ayın takvim karesi: Pazartesi'den başlayan tam haftalar */
+function monthDays(year: number, month: number): string[] {
+  const first = `${year}-${pad(month + 1)}-01`;
+  const lead = (new Date(Date.UTC(year, month, 1)).getUTCDay() + 6) % 7;
+  const count = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return Array.from({ length: Math.ceil((lead + count) / 7) * 7 }, (_, i) => shiftDay(first, i - lead));
 }
 
+/** Tarih seçici: Türkiye takvimi ("Bugün" Türkiye'de gece yarısı değişir). Değer "YYYY-MM-DD" */
 export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   value,
   onChange,
   className = '',
   placeholder = 'Tarih Seç',
-}: TurkishDatePickerProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const popupRef = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setIsOpen(false), []);
-  const popupPos = useAnchoredPopup({ open: isOpen, close, anchorRef: containerRef, popupRef, width: 300, estimate: 390 });
-
-  // Parse current value
-  const parsedDate = React.useMemo(() => {
-    if (!value) {
-      return marketNow();
-    }
-    const [year, month, day] = value.split('-').map(Number);
-    const d = new Date(year, (month || 1) - 1, day || 1);
-    return isNaN(d.getTime()) ? marketNow() : d;
-  }, [value]);
-
-  const [viewYear, setViewYear] = useState(parsedDate.getFullYear());
-  const [viewMonth, setViewMonth] = useState(parsedDate.getMonth());
-
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  className?: string;
+  placeholder?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+  const today = trToday();
+  const [view, setView] = useState<[number, number]>(() => monthOf(value) ?? monthOf(today)!);
+  // Her açılışta seçili günün ayı görünür
   useEffect(() => {
-    if (value) {
-      const [year, month] = value.split('-').map(Number);
-      if (year && month) {
-        setViewYear(year);
-        setViewMonth(month - 1);
-      }
-    }
-  }, [value, isOpen]);
-
-  const pad = (n: number) => n.toString().padStart(2, '0');
-
-  const displayFormatted = React.useMemo(() => {
-    if (!value) return placeholder;
-    const [year, month, day] = value.split('-');
-    if (!year || !month || !day) return placeholder;
-    return `${day}.${month}.${year}`;
-  }, [value, placeholder]);
-
-  const handlePrevMonth = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (viewMonth === 0) {
-      setViewMonth(11);
-      setViewYear(v => v - 1);
-    } else {
-      setViewMonth(v => v - 1);
-    }
+    if (open) setView(monthOf(value) ?? monthOf(trToday())!);
+  }, [open, value]);
+  const [year, month] = view;
+  const days = useMemo(() => monthDays(year, month), [year, month]);
+  const step = (d: number) => setView(([y, m]) => [y + Math.floor((m + d) / 12), (m + d + 12) % 12]);
+  const pick = (key: string) => {
+    onChange(key);
+    setOpen(false);
   };
-
-  const handleNextMonth = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (viewMonth === 11) {
-      setViewMonth(0);
-      setViewYear(v => v + 1);
-    } else {
-      setViewMonth(v => v + 1);
-    }
-  };
-
-  const handleSelectDay = (day: number) => {
-    const d = new Date(viewYear, viewMonth, day);
-    const formatted = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-    onChange(formatted);
-    setIsOpen(false);
-  };
-
-  const handleSetToday = () => {
-    const now = marketNow();
-    const formatted = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-    onChange(formatted);
-    setViewYear(now.getFullYear());
-    setViewMonth(now.getMonth());
-    setIsOpen(false);
-  };
-
-  const handleSetYesterday = () => {
-    const yesterday = marketNow();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const formatted = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
-    onChange(formatted);
-    setViewYear(yesterday.getFullYear());
-    setViewMonth(yesterday.getMonth());
-    setIsOpen(false);
-  };
-
-  const calendarDays = React.useMemo(() => {
-    const firstDayOfMonth = new Date(viewYear, viewMonth, 1);
-    let startDay = firstDayOfMonth.getDay() - 1;
-    if (startDay === -1) startDay = 6;
-
-    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
-    const daysInPrevMonth = new Date(viewYear, viewMonth, 0).getDate();
-
-    const days: Array<{ day: number; isCurrentMonth: boolean; dateObj: Date }> = [];
-
-    // Previous month padding
-    for (let i = startDay - 1; i >= 0; i--) {
-      const prevDay = daysInPrevMonth - i;
-      days.push({
-        day: prevDay,
-        isCurrentMonth: false,
-        dateObj: new Date(viewYear, viewMonth - 1, prevDay)
-      });
-    }
-
-    // Current month days
-    for (let i = 1; i <= daysInMonth; i++) {
-      days.push({
-        day: i,
-        isCurrentMonth: true,
-        dateObj: new Date(viewYear, viewMonth, i)
-      });
-    }
-
-    // Next month padding to fill complete weeks
-    const remaining = (7 - (days.length % 7)) % 7;
-    for (let i = 1; i <= remaining; i++) {
-      days.push({
-        day: i,
-        isCurrentMonth: false,
-        dateObj: new Date(viewYear, viewMonth + 1, i)
-      });
-    }
-
-    return days;
-  }, [viewYear, viewMonth]);
-
-  const isToday = (date: Date) => {
-    const now = marketNow();
-    return (
-      date.getDate() === now.getDate() &&
-      date.getMonth() === now.getMonth() &&
-      date.getFullYear() === now.getFullYear()
-    );
-  };
-
-  const isSelected = (date: Date) => {
-    if (!value) return false;
-    const [y, m, d] = value.split('-').map(Number);
-    return (
-      date.getDate() === d &&
-      date.getMonth() === m - 1 &&
-      date.getFullYear() === y
-    );
-  };
+  const thisMonth = `${year}-${pad(month + 1)}`;
 
   return (
-    <div ref={containerRef} className={`relative inline-block ${className}`}>
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        aria-expanded={isOpen}
-        onClick={() => setIsOpen((o) => !o)}
-        className="field flex items-center justify-between gap-3 cursor-pointer"
-      >
-        <span className={`truncate ${value ? 'text-zinc-100' : 'text-zinc-500'}`}>
-          {displayFormatted}
-        </span>
-        
+    <div ref={boxRef} className={`relative inline-block ${className}`}>
+      <button type="button" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="field flex items-center justify-between gap-3 cursor-pointer">
+        <span className={`truncate ${value ? 'text-zinc-100' : 'text-zinc-500'}`}>{value ? value.split('-').reverse().join('.') : placeholder}</span>
         <CalendarIcon size={16} className="shrink-0 text-zinc-500" />
       </button>
 
-      {/* Takvim (body'ye taşınır: pencerenin kaydırma kabı kesmesin) */}
-      {typeof document !== 'undefined' && createPortal(
-        <AnimatePresence>
-        {isOpen && popupPos && (
-        <motion.div 
-          key="datetime-popup"
-          {...POPOVER}
-          ref={popupRef}
-          onClick={(e) => e.stopPropagation()}
-          role="dialog"
-          aria-label="Tarih Seç"
-          style={{ position: 'fixed', ...popupPos, zIndex: 99999 }}
-          className="menu rounded-2xl p-4 select-none"
-        >
-          {/* Hızlı seçim */}
-          <div className="grid grid-cols-2 gap-2 mb-3">
-            {([['Bugün', handleSetToday], ['Dün', handleSetYesterday]] as const).map(([label, pick]) => (
-              <button key={label} type="button" onClick={pick} className="btn-secondary h-9 px-2">
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Ay ve yıl */}
-          <div className="flex items-center justify-between mb-2 px-1">
-            <span className="text-sm font-semibold text-zinc-100">
-              {TURKISH_MONTHS[viewMonth]} {viewYear}
-            </span>
-            <div className="flex items-center gap-1">
-              <button aria-label="Önceki"
+      <AnchoredPanel open={open} close={close} anchorRef={boxRef} label="Tarih Seç" estimate={390}>
+        <div className="grid grid-cols-2 gap-2 mb-3">
+          <button type="button" onClick={() => pick(today)} className="btn-secondary h-9 max-sm:h-11 px-2">Bugün</button>
+          <button type="button" onClick={() => pick(shiftDay(today, -1))} className="btn-secondary h-9 max-sm:h-11 px-2">Dün</button>
+        </div>
+        <div className="flex items-center justify-between mb-2">
+          <button type="button" aria-label="Önceki Ay" onClick={() => step(-1)} className="btn-icon"><ChevronLeft size={18} /></button>
+          <span className="text-sm font-semibold text-zinc-100">{MONTHS[month]} {year}</span>
+          <button type="button" aria-label="Sonraki Ay" onClick={() => step(1)} className="btn-icon"><ChevronRight size={18} /></button>
+        </div>
+        <div className="grid grid-cols-7 gap-1 text-center mb-1">
+          {DAYS.map((d) => <span key={d} className="text-label font-medium text-zinc-500">{d}</span>)}
+        </div>
+        <div className="grid grid-cols-7 gap-1">
+          {days.map((key) => {
+            const selected = key === value;
+            const inMonth = key.startsWith(thisMonth);
+            return (
+              <button
+                key={key}
                 type="button"
-                onClick={handlePrevMonth}
-                className="btn-icon"
+                aria-pressed={selected}
+                aria-current={key === today ? 'date' : undefined}
+                onClick={() => pick(key)}
+                className={`h-10 max-sm:h-11 text-sm tabular-nums rounded-lg grid place-items-center relative cursor-pointer ${selected ? 'bg-blue-500 font-semibold text-white' : inMonth ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800/50'}`}
               >
-                <ChevronLeft size={16} />
+                {Number(key.slice(8))}
+                {key === today && !selected && <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-400" />}
               </button>
-              <button aria-label="Sonraki"
-                type="button"
-                onClick={handleNextMonth}
-                className="btn-icon"
-              >
-                <ChevronRight size={16} />
-              </button>
-            </div>
-          </div>
-
-          {/* Gün adları */}
-          <div className="grid grid-cols-7 gap-1 text-center mb-1">
-            {TURKISH_DAYS_SHORT.map((day) => (
-              <span key={day} className="text-label font-medium text-zinc-500">
-                {day}
-              </span>
-            ))}
-          </div>
-
-          {/* Günler */}
-          <div className="grid grid-cols-7 gap-1">
-            {calendarDays.map((item, idx) => {
-              const selected = isSelected(item.dateObj);
-              const today = isToday(item.dateObj);
-
-              return (
-                <button
-                  key={idx}
-                  type="button"
-                  onClick={() => {
-                    if (item.isCurrentMonth) {
-                      handleSelectDay(item.day);
-                    } else {
-                      setViewYear(item.dateObj.getFullYear());
-                      setViewMonth(item.dateObj.getMonth());
-                      const d = item.dateObj;
-                      const formatted = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-                      onChange(formatted);
-                      setIsOpen(false);
-                    }
-                  }}
-                  className={`h-10 text-sm tabular-nums rounded-lg grid place-items-center relative cursor-pointer ${
-                    selected ? 'bg-blue-500 font-semibold text-white' : item.isCurrentMonth ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800/50'
-                  }`}
-                >
-                  <span>{item.day}</span>
-                  {today && !selected && (
-                    <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-400" />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </motion.div>
-        )}
-        </AnimatePresence>,
-        document.body
-      )}
+            );
+          })}
+        </div>
+      </AnchoredPanel>
     </div>
   );
 });

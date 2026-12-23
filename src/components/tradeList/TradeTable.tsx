@@ -39,8 +39,9 @@ export function Direction({ type }: { type: Trade['type'] }) {
   const long = type === 'LONG';
   const Icon = long ? ArrowUpRight : ArrowDownRight;
   return (
-    <span className="flex items-center gap-1.5 text-zinc-300">
-      <Icon size={15} strokeWidth={2.2} className={long ? 'text-emerald-400' : 'text-rose-400'} aria-hidden />
+    // Yazı yanındaki yazılarla aynı taban çizgisinde durur; ok satırın ortasında
+    <span className="flex items-baseline gap-1.5 text-zinc-300">
+      <Icon size={15} strokeWidth={2.2} className={`self-center shrink-0 ${long ? 'text-emerald-400' : 'text-rose-400'}`} aria-hidden />
       {long ? 'Long' : 'Short'}
     </span>
   );
@@ -116,6 +117,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
   return (
     <tr
       data-row=""
+      data-id={t.id}
       data-fresh={fresh ? '' : undefined}
       onClick={() => onOpen(t)}
       onPointerEnter={(e) => {
@@ -175,21 +177,21 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
   const [date, weekday] = dateParts(t.createdAt);
   const r = rOf(t);
   return (
-    <li>
+    <li data-id={t.id}>
       <button
         type="button"
         data-row=""
         data-fresh={fresh ? '' : undefined}
         onClick={() => onOpen(t)}
         onPointerDown={() => prefetchChart(t.screenshot)}
-        className="trade-card w-full text-left grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-1.5 px-4 py-4 active:bg-zinc-800/50 cursor-pointer select-none"
+        className="trade-card w-full text-left grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 card-x py-3.5 active:scale-100! active:bg-zinc-800/50 cursor-pointer select-none"
       >
-        <span className="flex items-center gap-2.5 min-w-0">
+        <span className="flex items-baseline gap-2.5 min-w-0">
           <b className="text-base font-semibold text-zinc-100">{t.asset || '—'}</b>
           <span className="text-sm"><Direction type={t.type} /></span>
           {t.quickEntry === true && <Quick />}
         </span>
-        <b className={`text-lg font-semibold leading-none self-center text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
+        <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
           <span className="text-zinc-300">{[date, weekday, t.entryNy].filter(Boolean).join(' ')}</span>
           {t.trend && <span lang="en">{t.trend}</span>}
@@ -209,14 +211,16 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
 });
 
 function SortHead({ col, label, sortBy, onSort }: { col: (typeof COLS)[number]; label: string; sortBy?: SortBy; onSort?: (s: SortBy) => void }) {
-  if (!onSort || !col.sort) return <th style={{ width: col.width }}>{label}</th>;
+  // Sonuç sütununda sayılar sağa yaslı: başlık da onların sağ kenarında biter
+  const text = col.key === 'rr' ? <span className="inline-block min-w-12 text-right">{label}</span> : label;
+  if (!onSort || !col.sort) return <th style={{ width: col.width }}>{text}</th>;
   const [first, second] = col.sort;
   const on = sortBy === first || sortBy === second;
   const up = !!sortBy && /Asc$/.test(sortBy);
   return (
     <th style={{ width: col.width }} aria-sort={on ? (up ? 'ascending' : 'descending') : undefined}>
       <button type="button" onClick={() => onSort(sortBy === first ? second : first)} className={`group/th inline-flex items-center gap-1 cursor-pointer hover:text-zinc-200 ${on ? 'text-zinc-200' : ''}`}>
-        {label}
+        {text}
         <span className={on ? 'text-blue-400' : 'text-zinc-600 opacity-0 group-hover/th:opacity-100 transition-opacity'}>{on && up ? <ArrowUp size={13} /> : <ArrowDown size={13} />}</span>
       </button>
     </th>

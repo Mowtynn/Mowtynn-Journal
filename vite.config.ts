@@ -8,10 +8,9 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss(), VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['tj-icon-v5-64.png', 'tj-icon-v5.ico', 'tj-icon-v5.svg', 'tj-icon-v5-180.png'],
       workbox: {
         maximumFileSizeToCacheInBytes: 5000000,
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+        globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
         // /api istekleri asla index.html ile cevaplanmasın (SPA fallback bunları yutuyordu)
         navigateFallbackDenylist: [/^\/api\//],
         // Yeni sürüm yayınlanınca eski önbellek temizlensin ve yeni SW hemen devralsın
@@ -26,43 +25,54 @@ export default defineConfig(() => {
         id: '/',
         name: 'Trading Journal by Mowtynn',
         short_name: 'TradingJournal',
-        description: 'Gelişmiş İşlem Takip, Analiz ve Psikoloji Günlüğü',
+        description: 'İşlem günlüğü, performans analizi ve haftalık değerlendirme',
         theme_color: '#0B0C10',
         background_color: '#0B0C10',
         display: 'standalone',
         start_url: '/',
         scope: '/',
+        lang: 'tr',
+        // Uygulama açıkken gelen kısayol ya da paylaşım yeni pencere açmaz, açık olana gider (lib/launch)
+        launch_handler: { client_mode: ['focus-existing', 'auto'] },
+        // Telefonda simgeye uzun basınca
+        shortcuts: [
+          { name: 'İşlem Ekle', url: '/?ac=islem', icons: [{ src: '/kisayol-islem.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Detaylı Analiz', url: '/?ac=analiz', icons: [{ src: '/kisayol-analiz.png', sizes: '192x192', type: 'image/png' }] },
+          { name: 'Notlar', url: '/?ac=notlar', icons: [{ src: '/kisayol-notlar.png', sizes: '192x192', type: 'image/png' }] },
+        ],
+        // TradingView'da "Paylaş" → Trading Journal: grafik linkiyle yeni işlem formu
+        share_target: { action: '/', method: 'GET', params: { title: 'paylas_baslik', text: 'paylas_metin', url: 'paylas_link' } },
         icons: [
           {
-            src: '/tj-icon-v5-64.png',
+            src: '/tj-icon-v6-64.png',
             sizes: '64x64',
             type: 'image/png'
           },
           {
-            src: '/tj-icon-v5.svg',
+            src: '/tj-icon-v6.svg',
             sizes: 'any',
             type: 'image/svg+xml'
           },
           {
-            src: '/tj-icon-v5-192.png',
+            src: '/tj-icon-v6-192.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/tj-icon-v5-192-maskable.png',
+            src: '/tj-icon-v6-192-maskable.png',
             sizes: '192x192',
             type: 'image/png',
             purpose: 'maskable'
           },
           {
-            src: '/tj-icon-v5-512.png',
+            src: '/tj-icon-v6-512.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'any'
           },
           {
-            src: '/tj-icon-v5-512-maskable.png',
+            src: '/tj-icon-v6-512-maskable.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'
@@ -89,11 +99,9 @@ export default defineConfig(() => {
             // Not: önceki `id.includes('react')` kontrolü lucide-react,
             // react-hot-toast gibi paketleri de vendor-react içine çekiyordu. Artık yalnızca çekirdek paketler.
             if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
-            if (/node_modules\/(motion|framer-motion|motion-dom|motion-utils)\//.test(id)) return 'vendor-motion';
             if (/node_modules\/(firebase|@firebase)\//.test(id)) return 'vendor-firebase';
             if (/node_modules\/lucide-react\//.test(id)) return 'vendor-icons';
-            // Dışa aktarma kütüphaneleri (xlsx, html-to-image) bilerek burada YOK:
-            // yalnızca dinamik import ile, kullanıldıkları anda indirilirler; Rollup her birini kendi parçasına ayırır.
+            // Görsel çıktı kütüphanesi (html-to-image) bilerek burada YOK: yalnızca indirme anında yüklenir, kendi parçasındadır.
           }
         }
       }

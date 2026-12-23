@@ -1,21 +1,17 @@
-import { TradeTable, rTone } from "./tradeList/TradeTable";
-import { summarizeDays } from "../lib/dayContext";
-import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
-import { formatR } from '../lib/format';
-import React, { useState, useEffect } from "react";
-import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "motion/react";
-import { X } from "lucide-react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
-import { Trade, DefinitionTitles } from "../types";
+import type { DefinitionTitles, Trade } from "../types";
+import { TradeTable, rTone } from "./tradeList/TradeTable";
+import { peekHide } from "./tradeList/ChartPeek";
 import { PrintReportModal } from "./report/PrintReportModal";
 import { ExportMenu } from "./common/ExportMenu";
-import { peekHide } from "./tradeList/ChartPeek";
+import { Dialog, DialogHead } from "./ui/Dialog";
 import TradeDetailModal from "./TradeDetailModal";
-import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
-import { useEscapeLayer } from "../hooks/useEscapeLayer";
-import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
-import { localDateKey } from '../utils/math';
+import { summarizeDays } from "../lib/dayContext";
+import { formatR } from "../lib/format";
+import { useAllTrades } from "../lib/allTradesContext";
+import { exportTradesToExcel, exportTradesToCSV, fileSlug } from "../utils/exportTrades";
+import { localDateKey } from "../utils/math";
 
 interface TradeHistoryModalProps {
   isOpen: boolean;
@@ -28,154 +24,110 @@ interface TradeHistoryModalProps {
 }
 
 const PAGE = 100;
-export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
-  isOpen,
-  onClose,
-  title,
-  trades,
-  onEdit,
-  onDelete,
-  definitionTitles
-}) => {
+
+/**
+ * Bir kırılımın, günün ya da haftanın işlemleri. Pencere işlemlerin güncel halini gösterir: buradan açılan detayda düzenlenen ya
+ * da silinen işlem listede hemen değişir, pencere açık kalır.
+ */
+export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen, onClose, title, trades, onEdit, onDelete, definitionTitles }: TradeHistoryModalProps) {
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   // Uzun dönemlerde liste parça parça açılır (ilk 100); tüm işlemler "daha göster" ile görülebilir
   const [visibleCount, setVisibleCount] = useState(PAGE);
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  // Preserve displayed state so that content remains intact during exit animation when props are cleared
-  const [displayedTrades, setDisplayedTrades] = useState<Trade[]>(trades);
-  const [displayedTitle, setDisplayedTitle] = useState<string>(title);
+  const [reportOpen, setReportOpen] = useState(false);
+  // Kapanırken son görünen liste durur
+  const shown = useRef({ title, trades });
+  if (isOpen) shown.current = { title, trades };
+  const heading = shown.current.title;
+  const base = shown.current.trades;
+  const live = useAllTrades();
+  const sorted = useMemo(() => {
+    const byId = live ? new Map(live.map((t) => [t.id, t])) : null;
+    const list = byId ? base.map((t) => byId.get(t.id)).filter((t): t is Trade => !!t) : base;
+    return [...list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  }, [base, live]);
 
   useEffect(() => {
-    if (isOpen) {
-      setDisplayedTrades(trades);
-      setDisplayedTitle(title);
-      setVisibleCount(PAGE);
-    }
-  }, [isOpen, trades, title]);
+    if (isOpen) setVisibleCount(PAGE);
+    // Pencere kapanınca (satırlar giderken) açık kalmış grafik önizlemesi de kapanır
+    else peekHide();
+  }, [isOpen, trades]);
 
-  useBodyScrollLock(isOpen);
-  useEscapeLayer(isOpen, onClose);
-  // Pencere kapanınca (satırlar giderken) açık kalmış grafik önizlemesi de kapanır
+  // Son işlem de silindiyse boş pencere kalmaz
+  const emptied = isOpen && base.length > 0 && sorted.length === 0;
   useEffect(() => {
-    if (!isOpen) peekHide();
-  }, [isOpen]);
+    if (emptied) onClose();
+  }, [emptied, onClose]);
 
-  const activeTrades = isOpen ? trades : displayedTrades;
-  const activeTitle = isOpen ? title : displayedTitle;
+  const total = sorted.length;
+  const wins = sorted.filter((t) => t.status === "WIN").length;
+  const net = sorted.reduce((acc, t) => acc + (typeof t.rr === "number" && Number.isFinite(t.rr) ? t.rr : 0), 0);
+  const netR = Math.abs(net) < 1e-9 ? 0 : net;
+  const days = useMemo(() => summarizeDays(sorted), [sorted]);
 
-  const sortedTrades = React.useMemo(() => {
-    return [...activeTrades].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  }, [activeTrades]);
-
-  const totalCount = sortedTrades.length;
-  const wins = sortedTrades.filter((t) => t.status === 'WIN').length;
-  const netR = sortedTrades.reduce((acc, t) => acc + (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0), 0);
-  const netRShown = Math.abs(netR) < 1e-9 ? 0 : netR;
-  const days = React.useMemo(() => summarizeDays(sortedTrades), [sortedTrades]);
-
-  const exportList = (kind: 'excel' | 'csv') => {
-    const name = `Islem_Gecmisi_${(activeTitle || 'Rapor').replace(/\s+/g, '_')}_${localDateKey()}`;
-    const opts = { title: `${activeTitle} İşlem Geçmişi`, definitionTitles: definitionTitles as unknown as Record<string, string> };
-    if (kind === 'excel') {
-      void toast.promise(exportTradesToExcel(sortedTrades, name, opts), {
-        loading: 'Excel Hazırlanıyor',
-        success: `Excel Dosyası İndirildi (${sortedTrades.length} İşlem)`,
-        error: (e) => e?.message || 'Excel Dosyası Oluşturulamadı',
+  const exportList = (kind: "excel" | "csv") => {
+    const name = `${fileSlug(`Islem_Gecmisi_${heading || "Rapor"}`)}_${localDateKey()}`;
+    const opts = { title: `İşlem Raporu, ${heading}`, definitionTitles: definitionTitles as unknown as Record<string, string> };
+    if (kind === "excel") {
+      void toast.promise(exportTradesToExcel(sorted, name, opts), {
+        loading: "Excel Hazırlanıyor",
+        success: `Excel Dosyası İndirildi (${total} İşlem)`,
+        error: (e) => e?.message || "Excel Dosyası Oluşturulamadı",
       });
       return;
     }
     try {
-      exportTradesToCSV(sortedTrades, name, opts);
-      toast.success(`CSV Dosyası İndirildi (${sortedTrades.length} İşlem)`);
-    } catch (e: any) {
-      toast.error(e?.message || 'CSV Dosyası Oluşturulamadı');
+      exportTradesToCSV(sorted, name, opts);
+      toast.success(`CSV Dosyası İndirildi (${total} İşlem)`);
+    } catch (e: unknown) {
+      toast.error((e as Error)?.message || "CSV Dosyası Oluşturulamadı");
     }
   };
 
-  return createPortal(
+  return (
     <>
-      <AnimatePresence
-        onExitComplete={() => {
-          if (!isOpen) {
-            setDisplayedTrades([]);
-            setDisplayedTitle("");
+      <Dialog open={isOpen} onClose={onClose} label={`İşlemler${heading ? `, ${heading}` : ""}`} width="sm:max-w-4xl">
+        <DialogHead
+          title={heading || "İşlemler"}
+          sub={
+            <>
+              {total} İşlem
+              {total > 0 && (
+                <>
+                  , %{((wins / total) * 100).toFixed(0)} Kazanma, <b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b>
+                </>
+              )}
+            </>
           }
-        }}
-      >
-        {isOpen && (
-          <motion.div
-            key="trade-history-modal-backdrop"
-            {...MODAL_BACKDROP}
-            className="fixed inset-0 modal-layer modal-dim z-[1500] flex items-center justify-center p-2 sm:p-4"
-            onClick={onClose}
-          >
-            <motion.div
-              key="trade-history-modal-content"
-              {...MODAL_PANEL}
-              aria-label={`İşlemler${activeTitle ? `, ${activeTitle}` : ''}`}
-              className="w-full max-w-4xl max-h-[calc(100dvh-var(--nav-h)-1rem)] sm:max-h-[calc(100dvh-var(--nav-h)-2rem)] flex flex-col bg-zinc-900 border border-zinc-700/70 rounded-2xl shadow-2xl relative overflow-hidden"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 relative z-30 shrink-0">
-                <div className="min-w-0">
-                  <h2 className="heading-1">{activeTitle || 'İşlemler'}</h2>
-                  <p className="mt-1 text-sm text-zinc-400">
-                    {totalCount} İşlem
-                    {totalCount > 0 && (
-                      <>
-                        , %{((wins / totalCount) * 100).toFixed(0)} Kazanma
-                        {", "}
-                        <b className={`font-semibold ${rTone(netRShown)}`}>{formatR(netRShown)}</b>
-                      </>
-                    )}
-                  </p>
-                </div>
-                <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1.5">
-                  <ExportMenu label="Bu Listeyi İndir" summary={`${totalCount} İşlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
-                  <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon w-10 h-10">
-                    <X size={18} />
-                  </button>
-                </div>
-              </div>
+          onClose={onClose}
+        >
+          <ExportMenu label="Bu Listeyi İndir" summary={`${total} İşlem`} onExport={exportList} onPdf={() => setReportOpen(true)} disabled={total === 0} />
+        </DialogHead>
+        <div className="overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0">
+          {total === 0 ? (
+            <p className="py-12 text-center text-sm text-zinc-500">Bu Dönemde İşlem Yok</p>
+          ) : (
+            <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} titles={definitionTitles} />
+          )}
+          {total > visibleCount && (
+            <div className="p-4 text-center">
+              <button type="button" onClick={() => setVisibleCount((c) => c + PAGE)} className="btn-secondary">
+                {Math.min(PAGE, total - visibleCount)} İşlem Daha Göster
+              </button>
+            </div>
+          )}
+        </div>
+      </Dialog>
 
-              <div className="overflow-y-auto custom-scrollbar flex-1 min-h-0 border-t border-zinc-800">
-                {sortedTrades.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-zinc-500">Bu Dönemde İşlem Yok</p>
-                ) : (
-                  <TradeTable trades={sortedTrades.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} titles={definitionTitles} />
-                )}
-                {sortedTrades.length > visibleCount && (
-                  <div className="p-4 text-center">
-                    <button type="button" onClick={() => setVisibleCount((c) => c + PAGE)} className="btn-secondary">
-                      {Math.min(PAGE, sortedTrades.length - visibleCount)} İşlem Daha Göster
-                    </button>
-                  </div>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <PrintReportModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        trades={sortedTrades}
-        title="İşlem Raporu"
-        dateRangeText={activeTitle}
-        definitionTitles={definitionTitles}
-      />
+      <PrintReportModal isOpen={reportOpen} onClose={() => setReportOpen(false)} trades={sorted} title="İşlem Raporu" dateRangeText={heading} definitionTitles={definitionTitles} />
 
       <TradeDetailModal
-        key="trade-history-detail-modal"
         trade={selectedTrade}
-        navList={sortedTrades}
+        navList={sorted}
         onNavigate={setSelectedTrade}
         onClose={() => setSelectedTrade(null)}
         onEdit={(trade) => {
-          if (onEdit) onEdit(trade);
+          onEdit?.(trade);
           setSelectedTrade(null);
-          onClose();
         }}
         // Silme yalnızca çağıran taraf bir silme işlevi verdiyse sunulur (yoksa detayda işe yaramayan "Sil" görünmez)
         onDelete={
@@ -183,15 +135,11 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
             ? (id) => {
                 onDelete(id);
                 setSelectedTrade(null);
-                onClose();
               }
             : undefined
         }
         definitionTitles={definitionTitles}
       />
-    </>,
-    document.body
+    </>
   );
 });
-
-TradeHistoryModal.displayName = "TradeHistoryModal";

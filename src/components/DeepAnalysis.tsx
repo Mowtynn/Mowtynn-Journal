@@ -7,6 +7,7 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
 import { formatR, rnum } from '../lib/format';
+import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SubTabs, type SubTab } from './common/SubTabs';
 import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
@@ -60,6 +61,7 @@ function Metric({ label, value, note, cls = 'text-zinc-100' }: { label: string; 
 
 const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false }: DeepAnalysisProps) {
   const [view, setViewState] = useState<View>(loadView);
+  const paneRef = usePaneMotion(VIEWS.findIndex((v) => v.id === view));
   // Açılan görünüm bağlı kalır: geri dönüşte yeniden kurulmaz
   const [visited, setVisited] = useState<ReadonlySet<View>>(() => new Set([loadView()]));
   const setView = (v: View) => {
@@ -92,13 +94,14 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   }
 
   return (
-    <div className="flex flex-col gap-4 sm:gap-5 w-full">
-      <SubTabs items={VIEWS} active={view} onChange={setView} label="Detaylı Analiz Bölümleri" indicatorId="activeDeepViewIndicator" />
+    <div className="stack">
+      <SubTabs items={VIEWS} active={view} onChange={setView} label="Detaylı Analiz Bölümleri" />
 
+      <div ref={paneRef}>
       {visited.has('overview') && (
-        <div id="deep-view-overview" role="tabpanel" hidden={view !== 'overview'} className="pane-content-in flex flex-col gap-4 sm:gap-5 [&[hidden]]:hidden">
+        <div id="deep-view-overview" role="tabpanel" hidden={view !== 'overview'} className="stack [&[hidden]]:hidden">
           <section className="card grid lg:grid-cols-[minmax(0,1fr)_19rem]" aria-label="Performans">
-            <div className="p-5 sm:p-7 min-w-0 flex flex-col">
+            <div className="card-body min-w-0 flex flex-col">
               <div className="flex items-baseline justify-between gap-4 mb-3">
                 <h3 className="heading-2">Toplam R</h3>
                 <b className={`text-xl font-semibold ${tone(edge.netR)}`}>{formatR(edge.netR)}</b>
@@ -109,7 +112,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
                 <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px]" />
               )}
             </div>
-            <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 px-5 sm:px-7 py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
+            <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
               <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= 5 ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
               <Metric label="Kazanma Oranı" value={`%${edge.winRate.toFixed(1)}`} note={be !== null ? `Başabaş %${be.toFixed(0)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
@@ -123,20 +126,18 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
       )}
 
       {visited.has('calendar') && (
-        <div id="deep-view-calendar" role="tabpanel" hidden={view !== 'calendar'} className="pane-content-in [&[hidden]]:hidden">
+        <div id="deep-view-calendar" role="tabpanel" hidden={view !== 'calendar'}>
           <CalendarView trades={trades} onEdit={onEdit} onDelete={onDelete} definitionTitles={definitionTitles} />
         </div>
       )}
+      </div>
 
       <TradeHistoryModal
         isOpen={!!list}
         onClose={() => setList(null)}
         title={list?.title || ''}
         trades={list?.trades || []}
-        onEdit={(trade) => {
-          onEdit?.(trade);
-          setList(null);
-        }}
+        onEdit={onEdit}
         onDelete={onDelete}
         definitionTitles={definitionTitles}
       />

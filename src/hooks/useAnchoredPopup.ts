@@ -12,6 +12,7 @@ export function useAnchoredPopup({
   popupRef,
   width,
   estimate,
+  align = 'left',
 }: {
   open: boolean;
   close: () => void;
@@ -20,6 +21,7 @@ export function useAnchoredPopup({
   width: number;
   /** Katman henüz çizilmemişken kullanılacak yükseklik */
   estimate: number;
+  align?: 'left' | 'right';
 }) {
   const [pos, setPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const closeRef = useRef(close);
@@ -35,7 +37,7 @@ export function useAnchoredPopup({
     const fitsBelow = below >= h;
     const fitsAbove = above >= h;
     let raw = fitsBelow || (!fitsAbove && below >= above) ? a.bottom + 6 : a.top - h - 6;
-    let x = a.left;
+    let x = align === 'right' ? a.right - w : a.left;
     // Altta da üstte de yer yoksa alanın yanına açılır: yazılan değer katmanın altında kalmaz (telefonda yan yer yok, üstüne açılır)
     if (!fitsBelow && !fitsAbove) {
       const right = a.right + 6;
@@ -46,7 +48,7 @@ export function useAnchoredPopup({
     const top = Math.round(Math.max(8, Math.min(raw, window.innerHeight - h - 8)));
     const left = Math.round(Math.max(8, Math.min(x, window.innerWidth - w - 8)));
     setPos((p) => (p && p.top === top && p.left === left && p.width === w ? p : { top, left, width: w }));
-  }, [anchorRef, popupRef, width, estimate]);
+  }, [anchorRef, popupRef, width, estimate, align]);
 
   // İki adımda, ikisi de boyamadan önce: önce tahmini yükseklikle yer bulunur, katman çizilince gerçek yükseklikle düzeltilir
   useLayoutEffect(() => {

@@ -34,7 +34,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
 
   return (
     <section aria-label="Özet" className="card grid lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] overflow-hidden">
-      <div className="flex flex-col gap-4 p-5 sm:p-7 min-w-0">
+      <div className="card-body flex flex-col gap-4 min-w-0">
         <div className="flex items-start justify-between gap-6">
           <div>
             <p className="text-sm text-zinc-400">Net R</p>
@@ -51,7 +51,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-1 border-t lg:border-t-0 lg:border-l border-zinc-800 divide-x lg:divide-x-0 lg:divide-y divide-zinc-800">
-        <div className="p-5 sm:px-7 sm:py-6 min-w-0">
+        <div className="card-body min-w-0">
           <p className="text-sm text-zinc-400">Kazanma Oranı</p>
           <p className="mt-0.5 text-2xl font-semibold text-zinc-100">
             <AnimatedNumber value={edge.winRate} format={(v) => `%${v.toFixed(0)}`} />
@@ -66,7 +66,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
             {be !== null && <span className="max-sm:hidden">, Başabaş %{be.toFixed(0)}</span>}
           </p>
         </div>
-        <div className="p-5 sm:px-7 sm:py-6 min-w-0">
+        <div className="card-body min-w-0">
           <p className="text-sm text-zinc-400">İşlem Başı</p>
           <p className={`mt-0.5 text-2xl font-semibold ${tone(edge.expectancy)}`}>
             <AnimatedNumber value={edge.expectancy} format={formatR} />

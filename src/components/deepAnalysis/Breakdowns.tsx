@@ -19,7 +19,7 @@ function Row({ row, lo, hi, hour, onOpen }: { row: BreakdownRow; lo: number; hi:
   const name = hour ? shortHour(row.label) : row.label;
   return (
     <li>
-      <button type="button" onClick={() => onOpen(row, name)} className={`${GRID} w-full min-h-12 py-2 px-3 text-left text-sm rounded-lg cursor-pointer hover:bg-zinc-800/50`}>
+      <button type="button" onClick={() => onOpen(row, name)} className={`${GRID} w-[calc(100%+1.5rem)] -mx-3 min-h-12 py-2 px-3 text-left text-sm rounded-lg cursor-pointer active:scale-100! hover:bg-zinc-800/50`}>
         <span className="min-w-0 truncate" lang={hour ? undefined : 'en'}>
           <span className="font-medium text-zinc-100 tabular-nums">{name}</span>
           <span className="sm:hidden block mt-0.5 text-label text-zinc-500">
@@ -42,8 +42,8 @@ function Panel({ title, data, onOpen, className = '' }: { title: string; data: B
   const hi = Math.max(0, ...data.rows.map((r) => r.netR));
   const lo = Math.max(0, ...data.rows.map((r) => -r.netR));
   return (
-    <section className={`p-4 sm:p-6 min-w-0 ${className}`} aria-label={title}>
-      <div className={`${GRID} px-3 mb-1 text-label text-zinc-500`}>
+    <section className={`card-body min-w-0 ${className}`} aria-label={title}>
+      <div className={`${GRID} mb-1 text-label text-zinc-500`}>
         <h3 className="text-sm font-semibold text-zinc-200">{title}</h3>
         <span className="max-sm:hidden" />
         <span className="max-sm:hidden text-right">İşlem</span>
@@ -56,7 +56,7 @@ function Panel({ title, data, onOpen, className = '' }: { title: string; data: B
           <Row key={row.label} row={row} lo={lo} hi={hi} hour={data.key === 'hour'} onOpen={(r, name) => onOpen(`${title}: ${name}`, r.trades)} />
         ))}
       </ul>
-      {data.missing > 0 && <p className="px-3 mt-2 text-label text-zinc-500">{data.missing} İşlemde Girilmemiş</p>}
+      {data.missing > 0 && <p className="mt-2 text-label text-zinc-500">{data.missing} İşlemde Girilmemiş</p>}
     </section>
   );
 }

@@ -1,10 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
 import { Check, Clock, Minus, Plus, X } from "lucide-react";
-import { POPOVER } from "../../lib/motion";
 import { formatClockTyping, parseClockTyping } from "../../lib/clockTyping";
-import { useAnchoredPopup } from "../../hooks/useAnchoredPopup";
+import { AnchoredPanel } from "../ui/AnchoredPanel";
 
 /**
  * Giriş saati: New York saatiyle "HH:mm" alanı (grafikteki saat; yaz / kış ayarı gerekmez). İki yol var:
@@ -37,9 +34,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const popRef = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
-  const pos = useAnchoredPopup({ open, close, anchorRef: boxRef, popupRef: popRef, width: 300, estimate: 380 });
   const cur = parse(value);
   // Seçim taslağı: saat seçilince dakika boş kalır; dakika seçilince değer kaydedilir
   const [draft, setDraft] = useState<{ h: number | null; m: number | null }>({ h: cur?.h ?? null, m: cur?.m ?? null });
@@ -86,7 +81,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
   };
   const waitingMinute = draft.h !== null && draft.m === null;
 
-  const cell = (active: boolean) => `h-10 rounded-lg text-sm cursor-pointer ${active ? "bg-blue-500 font-semibold text-white" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"}`;
+  const cell = (active: boolean) => `h-10 max-sm:h-12 rounded-lg text-sm cursor-pointer ${active ? "bg-blue-500 font-semibold text-white" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"}`;
 
   return (
     <div className="relative">
@@ -149,68 +144,53 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
         </button>
       </div>
 
-      {typeof document !== "undefined" &&
-        createPortal(
-          <AnimatePresence>
-            {open && pos && (
-              <motion.div
-                key="entry-time-popup"
-                {...POPOVER}
-                ref={popRef}
-                onClick={(e) => e.stopPropagation()}
-                onMouseDown={(e) => e.stopPropagation()}
-                role="dialog"
-                aria-label={`${label} Seç`}
-                style={{ position: "fixed", ...pos, zIndex: 99999 }}
-                className="menu rounded-2xl p-4 space-y-4"
-              >
-                {/* Seçili değer + dakika ince ayarı */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-semibold text-zinc-100">
-                      {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
-                    </span>
-                    {waitingMinute && <span className="text-label text-zinc-500">Dakikayı Seç</span>}
-                  </div>
-                  <div className="flex items-center gap-1">
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 Dakika Geri" className="btn-icon">
-                      <Minus size={14} />
-                    </button>
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 Dakika İleri" className="btn-icon">
-                      <Plus size={14} />
-                    </button>
-                    <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" className="btn-primary w-10 h-9 p-0">
-                      <Check size={15} strokeWidth={2.5} />
-                    </button>
-                  </div>
-                </div>
+      <AnchoredPanel open={open} close={close} anchorRef={boxRef} label={label} estimate={380}>
+        <div className="space-y-4">
+          {/* Seçili değer + dakika ince ayarı */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-2xl font-semibold text-zinc-100">
+                {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
+              </span>
+              {waitingMinute && <span className="text-label text-zinc-500">Dakikayı Seç</span>}
+            </div>
+            <div className="flex items-center gap-1">
+              <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 Dakika Geri" className="btn-icon">
+                <Minus size={14} />
+              </button>
+              <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 Dakika İleri" className="btn-icon">
+                <Plus size={14} />
+              </button>
+              <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" className="btn-primary w-10 h-9 p-0 max-sm:hidden">
+                <Check size={15} strokeWidth={2.5} />
+              </button>
+            </div>
+          </div>
 
-                <div>
-                  <div className="text-label text-zinc-500 mb-1">Saat</div>
-                  <div className="grid grid-cols-6 gap-1">
-                    {HOURS.map((h) => (
-                      <button key={h} type="button" data-selected={draft.h === h} onClick={() => pickHour(h)} className={cell(draft.h === h)}>
-                        {pad(h)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+          <div>
+            <div className="text-label text-zinc-500 mb-1">Saat</div>
+            <div className="grid grid-cols-6 gap-1">
+              {HOURS.map((h) => (
+                <button key={h} type="button" data-selected={draft.h === h} onClick={() => pickHour(h)} className={cell(draft.h === h)}>
+                  {pad(h)}
+                </button>
+              ))}
+            </div>
+          </div>
 
-                <div>
-                  <div className={`text-label mb-1 ${waitingMinute ? "text-blue-300" : "text-zinc-500"}`}>Dakika{draft.h === null && ", Önce Saati Seç"}</div>
-                  <div className={`grid grid-cols-6 gap-1 transition-opacity duration-200 ${draft.h === null ? "opacity-40 pointer-events-none" : ""}`}>
-                    {MINUTES.map((m) => (
-                      <button key={m} type="button" data-selected={draft.m === m} disabled={draft.h === null} onClick={() => pickMinute(m)} className={cell(draft.m === m)}>
-                        {pad(m)}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>,
-          document.body,
-        )}
+          <div>
+            <div className={`text-label mb-1 ${waitingMinute ? "text-blue-300" : "text-zinc-500"}`}>Dakika{draft.h === null && ", Önce Saati Seç"}</div>
+            <div className={`grid grid-cols-6 gap-1 transition-opacity duration-200 ${draft.h === null ? "opacity-40 pointer-events-none" : ""}`}>
+              {MINUTES.map((m) => (
+                <button key={m} type="button" data-selected={draft.m === m} disabled={draft.h === null} onClick={() => pickMinute(m)} className={cell(draft.m === m)}>
+                  {pad(m)}
+                </button>
+              ))}
+            </div>
+          </div>
+          <button type="button" disabled={!cur || waitingMinute} onClick={close} className="btn-primary h-12 w-full sm:hidden">Tamam</button>
+        </div>
+      </AnchoredPanel>
     </div>
   );
 });

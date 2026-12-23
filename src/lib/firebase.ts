@@ -37,45 +37,36 @@ googleProvider.setCustomParameters({
   prompt: 'select_account'
 });
 
-// Mobile environment check
-const isMobileDevice = () => {
-  return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
-    (window.innerWidth <= 768 && ('ontouchstart' in window || navigator.maxTouchPoints > 0));
-};
-
-// Check if running inside iframe
 const isInIframe = () => {
   try {
     return window.self !== window.top;
-  } catch (e) {
+  } catch {
     return true;
   }
 };
 
-export const loginWithGoogle = async () => {
+const codeOf = (err: unknown) => String((err as { code?: unknown } | null)?.code ?? '');
+
+/** Kullanıcı giriş penceresini kapattı ya da vazgeçti: hata sayılmaz */
+export const isLoginCancelled = (err: unknown): boolean =>
+  ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'].includes(codeOf(err));
+
+/**
+ * Google girişi, telefonda da açılır pencereyle. Yönlendirmeyle giriş (signInWithRedirect) kullanılmaz: site ile Firebase'in giriş
+ * adresi ayrı alan adlarında durduğu için güncel tarayıcılar sonucu siteye geri vermez, oturum açılmadan geri dönülür.
+ * Dönen değer: oturum açıldı mı (false: açılır pencere hiç desteklenmiyor, sayfa Google'a gidiyor).
+ */
+export const loginWithGoogle = async (): Promise<boolean> => {
   try {
-    if (isMobileDevice() && !isInIframe()) {
+    await signInWithPopup(auth, googleProvider);
+    return true;
+  } catch (err) {
+    if (codeOf(err) === 'auth/operation-not-supported-in-this-environment' && !isInIframe()) {
       await signInWithRedirect(auth, googleProvider);
-      return;
+      return false;
     }
-    return await signInWithPopup(auth, googleProvider);
-  } catch (err: unknown) {
-    const error = err as { code?: string; message?: string } | null;
-    if (error?.code === 'auth/popup-closed-by-user' || error?.code === 'auth/cancelled-popup-request') {
-      throw error;
-    }
-
-    console.warn('Google Sign-In issue:', error?.code, error?.message);
-
-    if (error?.code === 'auth/popup-blocked' || error?.code === 'auth/operation-not-supported-in-this-environment') {
-      if (!isInIframe()) {
-        await signInWithRedirect(auth, googleProvider);
-        return;
-      }
-    }
-
     // Kullanıcıya bildirimi giriş penceresi (AuthModal) gösterir
-    throw error;
+    throw err;
   }
 };
 

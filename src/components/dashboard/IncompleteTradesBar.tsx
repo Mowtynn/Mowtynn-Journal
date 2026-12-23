@@ -4,6 +4,7 @@ import type { DefinitionTitles, Trade } from '../../types';
 import { SETUP_FIELDS, setupFieldTitle, summarizeIncomplete } from '../../lib/tradeCompleteness';
 import { loadRequiredFields, REQUIRED_FIELDS_EVENT } from '../../lib/requiredFields';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
+import { Collapse } from '../ui/Collapse';
 
 // İşlem listesi penceresi yalnızca "Tamamla"ya basılınca indirilir (ana paket büyümez)
 const TradeHistoryModal = lazyWithPreload(() => named(import('../TradeHistoryModal'), 'TradeHistoryModal'));
@@ -54,7 +55,6 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
 
   const count = summary.trades.length;
   const visible = summary.trades.some((t) => !dismissed.has(t.id));
-  if (!visible && !mounted) return null;
 
   const openList = () => {
     void TradeHistoryModal.preload();
@@ -74,8 +74,8 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
 
   return (
     <>
-      {visible && (
-        <div className="card flex items-center gap-3.5 pl-5 pr-2.5 py-2.5 min-h-14">
+      <Collapse open={visible} gap="var(--page-gap)">
+        <div className="card flex items-center gap-3.5 card-x py-2.5 min-h-14">
           <ClipboardList size={18} className="text-amber-300 shrink-0" aria-hidden />
           <button type="button" onClick={openList} className="flex-1 min-w-0 text-left cursor-pointer">
             <span className="block text-sm text-zinc-100">{count} İşlemde Kurulum Alanı Boş</span>
@@ -91,11 +91,11 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
             </span>
           </button>
           <button type="button" onClick={openList} className="btn-secondary h-9">Tamamla</button>
-          <button type="button" onClick={dismiss} aria-label="Bu İşlemler İçin Gizle" className="btn-icon">
+          <button type="button" onClick={dismiss} aria-label="Bu İşlemler İçin Gizle" className="btn-icon -mr-2 -ml-2">
             <X size={16} />
           </button>
         </div>
-      )}
+      </Collapse>
       {mounted && (
         <Suspense fallback={null}>
           <TradeHistoryModal
@@ -104,10 +104,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
             title="Kurulum Alanı Boş İşlemler"
             trades={summary.trades}
             definitionTitles={definitionTitles}
-            onEdit={(t) => {
-              setOpen(false);
-              onEdit(t);
-            }}
+            onEdit={onEdit}
             onDelete={onDelete}
           />
         </Suspense>

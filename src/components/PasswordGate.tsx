@@ -1,8 +1,7 @@
-import { MODAL_PANEL, EASE } from '../lib/motion';
 import React, { useState, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
 import { gateStart, type GateStart } from '../lib/siteToken';
+import { Collapse } from './ui/Collapse';
 
 interface PasswordGateProps {
   children: React.ReactNode;
@@ -27,6 +26,8 @@ export const getSiteToken = (): string => {
   if (typeof window === 'undefined') return '';
   return ls.getItem(STORAGE_KEY) || ss.getItem(STORAGE_KEY) || memoryToken;
 };
+/** "Bu Cihazda Beni Hatırla" bir kez seçildiyse sonraki girişte seçili gelir */
+const REMEMBER_KEY = 'tj_app_remember';
 const LOCKOUT_KEY = 'tj_app_lockout';
 const ATTEMPTS_KEY = 'tj_app_attempts';
 const MAX_ATTEMPTS = 5;
@@ -83,7 +84,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
   const [error, setError] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(() => ls.getItem(REMEMBER_KEY) === '1');
   
   const [attempts, setAttempts] = useState(0);
   const [lockoutTime, setLockoutTime] = useState(0);
@@ -176,9 +177,11 @@ export function PasswordGate({ children }: PasswordGateProps) {
       if (response.ok && data.success && typeof data.token === 'string') {
         memoryToken = data.token;
         if (rememberMe) {
+          ls.setItem(REMEMBER_KEY, '1');
           ls.setItem(STORAGE_KEY, data.token);
           ss.removeItem(STORAGE_KEY);
         } else {
+          ls.removeItem(REMEMBER_KEY);
           ss.setItem(STORAGE_KEY, data.token);
           ls.removeItem(STORAGE_KEY);
         }
@@ -237,10 +240,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
 
   return (
     <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-4 text-zinc-100 font-sans selection:bg-blue-500/30 relative overflow-hidden">
-      <motion.div 
-        {...MODAL_PANEL}
-        className="w-full max-w-sm relative z-10"
-      >
+      <div className="pane-content-in w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-zinc-100">Trading Journal</h1>
         <p className="mt-1.5 mb-7 text-sm text-zinc-400">Devam Etmek İçin Erişim Şifreni Gir</p>
         {notice && <p role="status" className="mb-5 text-sm text-zinc-400">{notice}</p>}
@@ -264,20 +264,9 @@ export function PasswordGate({ children }: PasswordGateProps) {
               className={`field h-12 disabled:opacity-60 ${error || isLockedOut ? 'border-rose-400/60!' : ''}`}
             />
             {/* Hata metni akış içinde: uzun mesaj alttaki düğmelerin üstüne binmez */}
-            <AnimatePresence initial={false}>
-              {error && !isLockedOut && (
-                <motion.p
-                  key="gate-error"
-                  role="alert"
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: 'auto', marginTop: 8, transition: { duration: 0.2, ease: EASE } }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.15, ease: EASE } }}
-                  className="overflow-hidden text-sm text-rose-300"
-                >
-                  {errorMessage || `Hatalı Şifre, Kalan Hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}
-                </motion.p>
-              )}
-            </AnimatePresence>
+            <Collapse open={error && !isLockedOut}>
+              <p role="alert" className="pt-2 text-sm text-rose-300">{errorMessage || `Hatalı Şifre, Kalan Hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}</p>
+            </Collapse>
           </div>
           <label className="flex items-center gap-3 py-1 text-sm text-zinc-300 cursor-pointer select-none">
             <input type="checkbox" checked={rememberMe} disabled={isLockedOut || isProcessing} onChange={(e) => setRememberMe(e.target.checked)} className="w-4.5 h-4.5 accent-blue-500 cursor-pointer" />
@@ -285,7 +274,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
           </label>
           <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor' : 'Giriş Yap'}</button>
         </form>
-      </motion.div>
+      </div>
     </div>
   );
 }

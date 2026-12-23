@@ -1,0 +1,4 @@
+# İkili dosyalar metin sayılıp dönüştürülmesin (simgeler bir kez böyle bozulmuştu)
+*.png binary
+*.ico binary
+*.woff2 binary

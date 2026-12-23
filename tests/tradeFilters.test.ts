@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyGlobalFilters, countExtraFilters, describeFilters, EMPTY_EXTRA_FILTERS, getMinTimestamp, GlobalTradeFilters, sanitizeExtraFilters } from '../src/lib/tradeFilters';
+import { recentSince } from '../src/lib/tradingTime';
 import { NOW, DAY, trade } from './fixtures';
 
 const none: GlobalTradeFilters = {
@@ -38,7 +39,7 @@ test('tarih aralığı "şimdi"ye göre', () => {
   assert.deepEqual(ids(applyGlobalFilters(all, f({ activeAccountCategory: 'DEMO', globalDateLimit: '1w' }), NOW)), ids([demo, legacy]));
   assert.deepEqual(ids(applyGlobalFilters(all, f({ globalDateLimit: '1m' }), NOW)), ids([p1, p2]));
   assert.equal(getMinTimestamp('all', NOW), 0);
-  assert.equal(getMinTimestamp('1w', NOW), NOW - 7 * DAY);
+  assert.equal(getMinTimestamp('1w', NOW), recentSince(7, NOW)); // bugün dahil 7 gün, günün başından
 });
 
 test('filtreler birlikte VE ile çalışır', () => {

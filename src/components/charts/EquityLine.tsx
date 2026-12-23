@@ -40,7 +40,7 @@ export const EquityLine = React.memo(function EquityLine({ points, detailed = fa
     const padTop = detailed ? 18 : 8;
     const padBottom = detailed ? 14 : 6;
     const padRight = detailed ? 48 : 7;
-    const padLeft = detailed ? 6 : 1;
+    const padLeft = 1;
     const values = [0, ...points.map((p) => p.cum)];
     const max = Math.max(...values);
     const min = Math.min(...values);
@@ -159,7 +159,7 @@ export const EquityLine = React.memo(function EquityLine({ points, detailed = fa
       {detailed && (
         <div className="relative h-6 mt-1.5 text-label text-zinc-500" aria-hidden>
           {labels.map((l, k) => (
-            <span key={l.i} className={`absolute whitespace-nowrap ${k === 0 ? '' : k === labels.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: k === 0 ? g!.left : l.x }}>
+            <span key={l.i} className={`absolute whitespace-nowrap ${k === 0 ? '' : k === labels.length - 1 ? '-translate-x-full' : '-translate-x-1/2'}`} style={{ left: k === 0 ? 0 : l.x }}>
               {l.text}
             </span>
           ))}

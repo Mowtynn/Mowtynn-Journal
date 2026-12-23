@@ -1,5 +1,4 @@
 import { StrictMode } from 'react';
-import { MotionConfig } from 'motion/react';
 import { createRoot } from 'react-dom/client';
 // Yazı tipi projeye gömülü (çevrimdışı da çalışır; PWA önbelleğine woff2 olarak girer)
 import '@fontsource-variable/dm-sans';
@@ -25,9 +24,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
       <PasswordGate>
-        <MotionConfig reducedMotion="user">
-          <App />
-        </MotionConfig>
+        <App />
       </PasswordGate>
     </ErrorBoundary>
   </StrictMode>,

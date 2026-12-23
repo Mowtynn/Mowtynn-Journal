@@ -2,27 +2,14 @@ import { Trade, AccountCategory } from '../types';
 import { inScope } from './accountScope';
 import { normalizeSearchString } from '../constants/constants';
 import { canonicalAsset } from './tradeModel';
+import { recentSince } from './tradingTime';
 
 /** Varsayılan tarih aralığı: tüm zamanlar (sayılar üst menüdeki hesap sayılarıyla tutarlı kalsın) */
 export const DEFAULT_DATE_LIMIT = "all";
 
-/** Tarih filtresinin alt sınırı ("all" → 0) */
-export const getMinTimestamp = (limit: string, now: number = Date.now()): number => {
-  switch (limit) {
-    case "1w":
-      return now - 7 * 24 * 60 * 60 * 1000;
-    case "1m":
-      return now - 30 * 24 * 60 * 60 * 1000;
-    case "3m":
-      return now - 90 * 24 * 60 * 60 * 1000;
-    case "6m":
-      return now - 180 * 24 * 60 * 60 * 1000;
-    case "1y":
-      return now - 365 * 24 * 60 * 60 * 1000;
-    default:
-      return 0; // "all"
-  }
-};
+const LIMIT_DAYS: Record<string, number> = { '1w': 7, '1m': 30, '3m': 90, '6m': 180, '1y': 365 };
+/** Tarih filtresinin alt sınırı: bugün dahil son N gün, Türkiye takvimiyle ("all" → 0). Ana Panel'deki "Son 7 / 30 Gün" ile aynı ölçü */
+export const getMinTimestamp = (limit: string, now: number = Date.now()): number => (LIMIT_DAYS[limit] ? recentSince(LIMIT_DAYS[limit], now) : 0);
 
 /** Alan filtrelerinin dışındaki ek süzgeç. Kaldırılan analizlerin kayıtlı filtreleri (gün, saat, sıra, Asia Range) okunurken düşer: gizli filtre kalmaz */
 export interface ExtraTradeFilters {

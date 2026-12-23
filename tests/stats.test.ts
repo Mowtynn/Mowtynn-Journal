@@ -2,15 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { breakevenWinRate, breakevenWinRateOf, recentR } from '../src/lib/stats';
 import { edgeOfTrades } from '../src/lib/edgeStats';
-import { NOW, DAY, trade } from './fixtures';
+import { NOW, trade } from './fixtures';
+import { entryTimestamp } from '../src/lib/tradingTime';
 import type { Trade } from '../src/types';
 
 const t = (rr: number, p: Partial<Trade> = {}) => trade({ status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, ...p });
 
-test('son 7 / 30 gün: "şimdi"ye göre, sınır dahil', () => {
-  const list = [t(3, { createdAt: NOW - DAY }), t(-1, { createdAt: NOW - 7 * DAY }), t(-2, { createdAt: NOW - 7 * DAY - 1 }), t(2, { createdAt: NOW - 29 * DAY }), t(5, { createdAt: NOW - 40 * DAY })];
-  assert.deepEqual(recentR(list, 7, NOW), { r: 2, n: 2 });
-  assert.deepEqual(recentR(list, 30, NOW), { r: 2, n: 4 });
+test('son 7 / 30 gün: bugün dahil takvim günleri, günün başından', () => {
+  const now = Date.parse('2026-12-23T09:00:00Z');
+  const on = (day: string, rr: number, clock = '16:00') => t(rr, { createdAt: entryTimestamp(day, clock)! });
+  const list = [on('2026-12-23', 3), on('2026-12-17', -1), on('2026-12-16', -2, '15:59'), on('2026-11-24', 2), on('2026-11-23', 5)];
+  assert.deepEqual(recentR(list, 7, now), { r: 2, n: 2 });
+  assert.deepEqual(recentR(list, 30, now), { r: 2, n: 4 });
   assert.deepEqual(recentR([], 7, NOW), { r: 0, n: 0 });
   // Kayan nokta artığı "0R" yerine "-0R" yazdırmasın; geçersiz R sıfır
   assert.deepEqual(recentR([t(0.7, { createdAt: NOW }), t(-0.4, { createdAt: NOW }), t(-0.3, { createdAt: NOW }), t(Number.NaN, { createdAt: NOW })], 7, NOW), { r: 0, n: 4 });

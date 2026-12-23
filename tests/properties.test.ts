@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeWeekReview, weekStartOf, weekDays } from '../src/lib/weeklyReview';
-import { nyDateKey, getNyParts, toNyInput, nyInputToTs } from '../src/lib/tradingTime';
+import { computeWeekReview, weekStartOf } from '../src/lib/weeklyReview';
+import { nyDateKey, getNyParts, shiftDay, toNyInput, nyInputToTs } from '../src/lib/tradingTime';
 import { NOW, DAY, trade } from './fixtures';
 import type { Trade } from '../src/types';
 
@@ -15,6 +15,7 @@ const make = (n: number): Trade[] =>
     const rr = [2.1, -1, -1, 0, 1.4][Math.floor(rnd() * 5)];
     return trade({ rr, status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', createdAt: NOW - Math.floor(rnd() * 120) * DAY - Math.floor(rnd() * 1440) * 60_000 });
   });
+const weekDays = (ws: string) => Array.from({ length: 7 }, (_, i) => shiftDay(ws, i));
 const NY = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
 const nyKeyIntl = (ts: number) => NY.format(new Date(ts));
 const assertClose = (a: number, b: number, path: string) => assert.ok(Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b)), `${path}: ${a} ≠ ${b}`);

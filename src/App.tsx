@@ -1,7 +1,6 @@
 import { AllTradesContext } from "./lib/allTradesContext";
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTransition, type Dispatch, type SetStateAction } from "react";
-import { createPortal, flushSync } from "react-dom";
-import { CalendarRange } from "lucide-react";
+import { flushSync } from "react-dom";
 import { toast } from "react-hot-toast";
 import { collection, query, where, onSnapshot, doc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
@@ -19,22 +18,28 @@ import { reportCloudError, reportWriteError, muteAuthErrors } from "./lib/cloudE
 import { batchWrite, heldRecords, isBeingWritten, isOnlyOnDevice, removeRecord, saveRecord } from "./lib/cloudRecords";
 import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS } from "./lib/syncedIds";
 import { watchCloud } from "./lib/cloudWatch";
-import { weeklyReviewDue, currentWeekStart, focusForWeek } from "./lib/weeklyReview";
-import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
+import { planQuestion } from "./lib/weeklyReview";
+import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
+import { watchLaunch } from "./lib/launch";
+import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
 import { useSettings } from "./hooks/useSettings";
-import { useEscapeLayer } from "./hooks/useEscapeLayer";
 import { useExitMount } from "./hooks/useExitMount";
+import { hasLayer } from "./lib/layers";
 import { useLocalStorageState } from "./hooks/useLocalStorageState";
+import { useDirection } from "./hooks/useDirection";
+import { useBackLayer } from "./hooks/useEscapeLayer";
 import { useAppStore } from "./store/useAppStore";
 import StatsDashboard from "./components/StatsDashboard";
 import TradeList from "./components/TradeList";
 import { ChartPeekLayer } from "./components/tradeList/ChartPeek";
 import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
-import { WeeklyFocusBar } from "./components/dashboard/WeeklyFocusBar";
+import { PlanCheck } from "./components/weekly/PlanCheck";
+import { Collapse } from "./components/ui/Collapse";
 import { PaneLoader } from "./components/common/PaneLoader";
+import { Dialog } from "./components/ui/Dialog";
 import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
 import { STORAGE_KEY as SITE_TOKEN_KEY } from "./components/PasswordGate";
 import { AppHeader } from "./components/app/AppHeader";
@@ -44,11 +49,11 @@ import { DataDialog, preloadDataDialog } from "./components/app/DataDialog";
 import { ActiveFilterNote } from "./components/app/ActiveFilterNote";
 import { MainTabs, MAIN_TAB_ORDER, type MainTab } from "./components/app/MainTabs";
 import { AtaturkQuote } from "./components/app/AtaturkQuote";
+import { normalizeChartLink, isHttpLink } from "./lib/chartUrls";
+import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sabit öğe: her render'da yeni nesne olmasın (MainTabs memo'su bozulmaz)
 const ATATURK_QUOTE = <AtaturkQuote className="xl:ml-auto min-w-0" />;
-import { normalizeChartLink, isHttpLink } from "./lib/chartUrls";
-import { PanesSkeleton, TabPane } from "./components/app/TabPane";
 
 // Sekmeler ve pencereler ayrı parçalarda: ilk açılışta yalnızca ana panel indirilir.
 // Kalanlar tarayıcı boşta kaldıkça arka planda indirilir (preloadWhenIdle), açılınca beklemeden gelir.
@@ -82,7 +87,6 @@ const withStoredImage = (uid: string, trade: Trade): Trade | (() => Promise<Trad
 const IDLE_PRELOAD = [
   GlobalFilterModal.preload,
   DeepAnalysis.preload,
-  // Detaylı Analiz'in iç parçaları (metrikler + strateji laboratuvarı)
   PropView.preload,
   preloadDataDialog,
   NotesView.preload,
@@ -142,10 +146,15 @@ export default function App() {
   // Ana bölüm sekmesi
   const [currentTab, setCurrentTab] = useState<MainTab>("dashboard");
 
+  const tabDir = useDirection(MAIN_TAB_ORDER.indexOf(currentTab));
+
   const handleTabChange = useCallback((tab: MainTab) => {
     setCurrentTab(tab);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
+
+  // Telefonun geri tuşu başka sekmedeyken uygulamadan çıkmaz, Ana Panel'e döner
+  useBackLayer(currentTab !== "dashboard", () => handleTabChange("dashboard"));
 
   // Hesap kapsamı (üst çubuk): PROP ya da DEMO. Uygulama her açılışta PROP ile başlar; seçim oturum içinde tutulur.
   const [activeAccountCategory, setActiveAccountCategory] = useState<AccountCategory>("PROP");
@@ -284,7 +293,7 @@ export default function App() {
   const quickSwapBusy = useRef(false);
   const swapFormQuickMode = useCallback((next: boolean) => {
     const panel = formPanelRef.current;
-    const content = panel?.firstElementChild as HTMLElement | null;
+    const content = panel?.querySelector<HTMLElement>(".trade-form-root");
     const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (!panel || !content || reduce || typeof panel.animate !== "function") {
       setFormQuickMode(next);
@@ -293,6 +302,8 @@ export default function App() {
     if (quickSwapBusy.current) return;
     quickSwapBusy.current = true;
     const first = panel.getBoundingClientRect();
+    // Telefonda pencere alttan açılır: boyu değişirken alt kenarı yerinde durur
+    const transformOrigin = window.matchMedia("(max-width: 639px)").matches ? "50% 100%" : "50% 50%";
     const fadeOut = content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
     let done = false;
     const run = () => {
@@ -303,7 +314,7 @@ export default function App() {
       fadeOut.cancel();
       if (last.width > 0 && last.height > 0) {
         panel.animate(
-          [{ transform: `scale(${first.width / last.width}, ${first.height / last.height})` }, { transform: "none" }],
+          [{ transform: `scale(${first.width / last.width}, ${first.height / last.height})`, transformOrigin }, { transform: "none", transformOrigin }],
           { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
         );
       }
@@ -676,15 +687,7 @@ export default function App() {
     setIsFormOpen(false);
   }, []);
 
-  // İşlem formu kapatma koruması: form kaydedilmemiş değişiklik varsa ya da açık menü varsa isteği kendisi karşılar
-  const formCloseGuardRef = useRef<(() => boolean) | null>(null);
-  const registerFormCloseGuard = useCallback((guard: (() => boolean) | null) => {
-    formCloseGuardRef.current = guard;
-  }, []);
-  const requestCloseForm = useCallback(() => {
-    if (formCloseGuardRef.current?.()) return;
-    handleCancelEdit();
-  }, [handleCancelEdit]);
+  const formIsClean = useCallback(() => !formPanelRef.current?.querySelector("[data-dirty]"), []);
 
   // Kararlı aç / kapat fonksiyonları: üst çubuk ve pencereler React.memo ile korunur, her App çiziminde yeniden çizilmez
   const closeGlobalFilter = useCallback(() => setIsGlobalFilterModalOpen(false), []);
@@ -722,18 +725,14 @@ export default function App() {
     return detailNavIds.map((id) => byId.get(id)).filter((t): t is Trade => !!t);
   }, [detailNavIds, trades]);
 
-  // İşlem formu hep bağlı durduğu için Escape katmanı burada kurulur; diğer pencere ve menüler kendi katmanını yönetir
-  useEscapeLayer(isFormOpen, requestCloseForm);
-
   // Klavye kısayolları: N yeni işlem, / işlem araması, 1–4 ana sekmeler.
-  // Yazı alanındayken, değiştirici tuşla birlikte ya da herhangi bir pencere / menü açıkken çalışmaz.
-  const anyOverlayOpen = isSettingsOpen || isDataOpen || isFormOpen || isPlatformMenuOpen || !!detailedTrade || isGlobalFilterModalOpen || isAuthModalOpen;
+  // Yazı alanındayken, değiştirici tuşla birlikte ya da herhangi bir pencere / menü açıkken (hasLayer) çalışmaz.
   useEffect(() => {
     const handleShortcut = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || anyOverlayOpen) return;
+      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
-      if (document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      if (hasLayer()) return;
       const key = e.key;
       if (key === 'n' || key === 'N') {
         e.preventDefault();
@@ -762,7 +761,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleShortcut);
     return () => window.removeEventListener('keydown', handleShortcut);
-  }, [anyOverlayOpen, currentTab, handleTabChange]);
+  }, [currentTab, handleTabChange]);
 
   // Grafik linki yapıştırma (Ctrl+V, bir yazı alanında değilken):
   // - işlem detayı açıksa link o işleme eklenir (varsa eskisinin yerine geçer)
@@ -785,7 +784,7 @@ export default function App() {
         setDetailedTrade((cur: Trade | null) => (cur && cur.id === t.id ? { ...cur, screenshot: link } : cur));
         return;
       }
-      if (anyOverlayOpen || document.querySelector('[aria-modal="true"], [role="dialog"]')) return;
+      if (hasLayer()) return;
       e.preventDefault();
       setPendingChart(link);
       setEditingTrade(null);
@@ -793,13 +792,45 @@ export default function App() {
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
-  }, [isFormOpen, detailedTrade, anyOverlayOpen, handleSaveTrade]);
+  }, [isFormOpen, detailedTrade, handleSaveTrade]);
 
-  // Silinen işlemler: alttaki çubukta birkaç saniye "Geri al" (art arda silinenler birlikte geri gelir)
-  const [undoTrades, setUndoTrades] = useState<Trade[]>([]);
-  const [undoToken, setUndoToken] = useState(0);
-  const undoTradesRef = useRef(undoTrades);
-  undoTradesRef.current = undoTrades;
+  // Telefondaki kısayollar ve TradingView'dan paylaşılan grafik linki
+  useEffect(() => {
+    watchLaunch((l) => {
+      if ("tab" in l) {
+        handleTabChange(l.tab);
+        return;
+      }
+      setDetailedTrade(null);
+      setEditingTrade(null);
+      if (l.chart) setPendingChart(l.chart);
+      setIsFormOpen(true);
+    });
+  }, [handleTabChange]);
+
+  // Geri al: silinen işlemler aynı kimlik ve aynı verilerle geri yazılır (görselleri silinmediği için aynen geçerli)
+  const restoreTrades = useCallback((list: Trade[]) => {
+    setTrades((current) => list.reduce((acc, t) => restoreDeleted(acc, t, byCreatedDesc), current));
+    if (!user) return;
+    const uid = user.uid;
+    list.forEach((t) => {
+      saveRecord(uid, "trades", t.id, withStoredImage(uid, t), { isNew: true }).catch((err) =>
+        reportWriteError("işlemi geri alma", err, "İşlem buluta geri yazılamadı; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir."),
+      );
+    });
+  }, [user, setTrades]);
+
+  // Art arda silinen işlemler çubuk açıkken birlikte geri gelir
+  const deletedRef = useRef<{ token: number; list: Trade[] }>({ token: 0, list: [] });
+  const offerTradeUndo = useCallback((list: Trade[]) => {
+    const t = list[0];
+    const text = list.length > 1 ? (
+      <><span className="font-semibold text-zinc-100">{list.length} İşlem</span> Silindi</>
+    ) : (
+      <><span className="font-semibold text-zinc-100">{t.asset || "İşlem"}</span> {t.type === "LONG" ? "Long " : t.type === "SHORT" ? "Short " : ""}Silindi</>
+    );
+    deletedRef.current = { token: offerUndo(text, () => restoreTrades(list)), list };
+  }, [restoreTrades]);
 
   // İşlem sil: onay sorulmaz, hemen silinir; geri alma çubuğu açılır
   const handleDeleteTrade = useCallback(
@@ -815,13 +846,17 @@ export default function App() {
         removeRecord("trades", id).catch((err) => {
           reportWriteError("işlem silme", err, "İşlem buluttan silinemedi, geri yüklendi.");
           setTrades((current) => restoreDeleted(current, deletedTrade, byCreatedDesc));
-          setUndoTrades((prev) => prev.filter((t) => t.id !== id));
+          const { token, list } = deletedRef.current;
+          if (!isUndoOpen(token)) return;
+          const rest = list.filter((t) => t.id !== id);
+          if (rest.length) offerTradeUndo(rest);
+          else closeUndo(token);
         });
       }
 
       if (deletedTrade) {
-        setUndoTrades((prev) => [...prev.filter((t) => t.id !== id), deletedTrade]);
-        setUndoToken((n) => n + 1);
+        const { token, list } = deletedRef.current;
+        offerTradeUndo([...(isUndoOpen(token) ? list.filter((t) => t.id !== id) : []), deletedTrade]);
       }
       setDetailedTrade((prev) => (prev?.id === id ? null : prev));
       // Düzenlenmekte olan işlem silindiyse form da kapanır
@@ -830,24 +865,30 @@ export default function App() {
         setIsFormOpen(false);
       }
     },
-    [user, setTrades]
+    [user, setTrades, offerTradeUndo]
   );
 
-  // Geri al: silinen işlemler aynı kimlik ve aynı verilerle geri yazılır (görselleri silinmediği için aynen geçerli)
-  const handleUndoDelete = useCallback(() => {
-    const list = undoTradesRef.current;
-    setUndoTrades([]);
-    if (!list.length) return;
-    setTrades((current) => list.reduce((acc, t) => restoreDeleted(acc, t, byCreatedDesc), current));
+  // Haftanın plana uygunluğu: işaretler işlemlerin kendisine yazılır (undefined: işaret kalkar)
+  const applyPlanMarks = useCallback((marks: Map<string, boolean | undefined>) => {
+    const changed = tradesRef.current.filter((t) => marks.has(t.id) && t.onPlan !== marks.get(t.id));
+    if (!changed.length) return;
+    setTrades((prev) => prev.map((t) => (marks.has(t.id) ? { ...t, onPlan: marks.get(t.id) } : t)));
     if (!user) return;
-    const uid = user.uid;
-    list.forEach((t) => {
-      saveRecord(uid, "trades", t.id, withStoredImage(uid, t), { isNew: true }).catch((err) =>
-        reportWriteError("işlemi geri alma", err, "İşlem buluta geri yazılamadı; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir."),
-      );
+    changed.forEach((before) => {
+      saveRecord(user.uid, "trades", before.id, { ...before, onPlan: marks.get(before.id) }, { isNew: false }).catch((err) => {
+        reportWriteError("plana uygunluk işareti", err, "İşaret buluta kaydedilemedi, geri alındı. Tekrar dene.");
+        setTrades((current) => current.map((t) => (t.id === before.id ? { ...t, onPlan: before.onPlan } : t)));
+      });
     });
   }, [user, setTrades]);
-  const closeUndoDelete = useCallback(() => setUndoTrades([]), []);
+  const handleMarkPlan = useCallback((marks: Map<string, boolean>) => {
+    const before = new Map(tradesRef.current.filter((t) => marks.has(t.id)).map((t) => [t.id, t.onPlan] as const));
+    applyPlanMarks(marks);
+    const off = [...marks.values()].filter((v) => !v).length;
+    const on = marks.size - off;
+    const text = !off ? (on > 1 ? "Hepsi Uydu" : "Uydu") : !on ? (off > 1 ? "Hiçbiri Uymadı" : "Uymadı") : `${on} Uydu, ${off} Uymadı`;
+    offerUndo(<><span className="font-semibold text-zinc-100">{text}</span> Olarak Kaydedildi</>, () => applyPlanMarks(before));
+  }, [applyPlanMarks]);
 
   // Tanımlamalar'da bir öğe yeniden adlandırılınca, ona bağlı tüm işlemlerdeki değer de güncellenir
   // (aksi halde eski kayıtlar eski adla kalır ve istatistik gruplaması ikiye bölünür).
@@ -891,8 +932,6 @@ export default function App() {
     [user, setTrades]
   );
 
-  // Set Notes
-
   const handleSaveNote = useCallback(
     async (
       noteData: Note,
@@ -921,7 +960,7 @@ export default function App() {
     [user]
   );
   const handleDeleteNote = useCallback(
-    async (id: string, options?: { silent?: boolean }) => {
+    async (id: string) => {
       const deletedNote = notesRef.current.find((n) => n.id === id);
 
       setNotes((prev) => removeById(prev, id));
@@ -930,38 +969,6 @@ export default function App() {
           reportWriteError("not silme", err, "Not buluttan silinemedi, geri yüklendi.");
           setNotes((current) => restoreDeleted(current, deletedNote, byUpdatedDesc));
         });
-      }
-      if (!options?.silent) toast.success("Not Silindi");
-    },
-    [user],
-  );
-
-  // Haftalık değerlendirme kaydı (journals koleksiyonu; Günlük sekmesi kaldırıldı, eski kayıtlar silinmez)
-  const handleSaveJournal = useCallback(
-    async (
-      entryData: (Omit<JournalEntry, "id" | "createdAt" | "updatedAt"> & {
-        id?: string;
-      }) | JournalEntry,
-      options?: { silent?: boolean }
-    ) => {
-      const newJournalId = () =>
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `journal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
-      const { entry: finalEntry, isNew, previous: existingEntry } = prepareJournalSave(journalsRef.current, entryData, Date.now(), newJournalId);
-      setJournals((prev) => upsertById(prev, finalEntry, byJournalDateDesc));
-      if (user) {
-        saveRecord(user.uid, "journals", finalEntry.id, finalEntry, { isNew }).catch((err) => {
-          if (isOnlyOnDevice(finalEntry.id)) {
-            reportWriteError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir.");
-            return;
-          }
-          reportWriteError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi, son değişiklik geri alındı.");
-          setJournals((current) => rollbackUpsert(current, finalEntry.id, existingEntry));
-        });
-      }
-      if (!options?.silent) {
-        toast.success(isNew ? "Haftalık Değerlendirme Kaydedildi" : "Haftalık Değerlendirme Güncellendi");
       }
     },
     [user],
@@ -1284,23 +1291,15 @@ export default function App() {
   ]);
 
   // Ana sayfa panelleri: modal aç/kapa (isFormOpen, filtre penceresi vb.) bu bloğu yeniden çizmez.
-  // Haftalık değerlendirme: Cuma NY kapanışından sonra ve hafta sonu, bu hafta işlem varsa ve yazılmadıysa hatırlatılır.
-  // Saat ilerledikçe (ör. Cuma 17:00 NY) panel kendiliğinden güncellensin diye 5 dakikada bir yeniden değerlendirilir.
+  // Haftanın sorusu: hafta sonu biten hafta, hafta içi (cevaplanmadıysa) geçen hafta. Uygulama açık kalsa da Cumartesi gelince
+  // görünsün diye 5 dakikada bir yeniden bakılır.
   const [weeklyTick, setWeeklyTick] = useState(0);
   useEffect(() => {
     const id = window.setInterval(() => setWeeklyTick((n) => n + 1), 5 * 60 * 1000);
     return () => window.clearInterval(id);
   }, []);
-  const weeklyDue = useMemo(() => weeklyReviewDue(scopedTrades, journals, Date.now(), activeScopeKey), [scopedTrades, journals, activeScopeKey, weeklyTick]);
-  // Bu haftanın odağı: geçen haftanın değerlendirmesinde yazılan (Ana Panel'in üstünde, kapatılabilir)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const thisWeekStart = useMemo(() => currentWeekStart(), [weeklyTick]);
-  const weeklyFocus = useMemo(() => focusForWeek(journals, thisWeekStart, activeScopeKey), [journals, thisWeekStart, activeScopeKey]);
-  const [weeklyRequest, setWeeklyRequest] = useState<{ week: string; nonce: number } | null>(null);
-  const openWeeklyReview = useCallback((week: string) => {
-    setWeeklyRequest({ week, nonce: Date.now() });
-    handleTabChange("notes");
-  }, [handleTabChange]);
+  const planAsk = useMemo(() => planQuestion(scopedTrades), [scopedTrades, weeklyTick]);
 
   const openNewTrade = useCallback(() => {
     setEditingTrade(null);
@@ -1309,24 +1308,23 @@ export default function App() {
 
   // Yalnızca aşağıdaki veriler değişince yeniden hesaplanır; pencereler bu yüzden takılmadan açılır.
   const mainPanes = useMemo(() => (
-            <div className="relative">
+            <div className="relative" data-dir={tabDir || undefined}>
                   <TabPane active={currentTab === "dashboard"}
-                    className="flex flex-col gap-4 sm:gap-5">
-                    {/* Haftalık şerit: bu haftanın odağı ve (hafta sonu) bekleyen değerlendirme; ikisi birden varsa geniş ekranda yan yana */}
-                    <div className="grid gap-2.5 lg:grid-flow-col lg:auto-cols-fr empty:hidden">
-                      <WeeklyFocusBar focus={weeklyFocus} weekStart={thisWeekStart} onOpen={() => openWeeklyReview(thisWeekStart)} />
-                      {weeklyDue && (
-                        <button
-                          type="button"
-                          onClick={() => openWeeklyReview(weeklyDue)}
-                          className="card px-5 py-3.5 flex items-center gap-3 text-left text-sm cursor-pointer hover:border-zinc-700"
-                        >
-                          <CalendarRange size={17} className="text-blue-300 shrink-0" aria-hidden />
-                          <span className="flex-1 min-w-0 text-zinc-200">Haftanın Değerlendirmesi Bekliyor{activeScopeKey ? ` (${activeScopeName})` : ""}</span>
-                          <span className="font-medium text-blue-300 shrink-0">Değerlendir</span>
-                        </button>
+                    className="stack">
+                    {/* Haftanın tek sorusu: cevaplanınca kapanır */}
+                    <Collapse open={!!planAsk} gap="var(--page-gap)">
+                      {planAsk && (
+                        <section className="card card-body" aria-label="Haftanın Sorusu">
+                          <PlanCheck
+                            key={`${planAsk.weekStart}-${planAsk.open.length}`}
+                            when={planAsk.current ? "Bu Hafta" : "Geçen Hafta"}
+                            trades={planAsk.open}
+                            added={planAsk.open.length < planAsk.total}
+                            onMark={handleMarkPlan}
+                          />
+                        </section>
                       )}
-                    </div>
+                    </Collapse>
                     <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     <SectionErrorBoundary sectionName="Özet">
                       <StatsDashboard edge={overallEdge} trades={filteredGlobalTrades} hour={hourTick} />
@@ -1336,8 +1334,7 @@ export default function App() {
                     <IncompleteTradesBar trades={scopedTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
 
                     {/* İşlem listesi */}
-                    <div className="w-full space-y-3">
-                      <SectionErrorBoundary sectionName="İşlem Listesi">
+                    <SectionErrorBoundary sectionName="İşlem Listesi">
                         <TradeList
                           trades={filteredGlobalTrades}
                           onEdit={handleStartEdit}
@@ -1348,16 +1345,13 @@ export default function App() {
                           filterCount={activeFilterCount}
                           freshId={freshId}
                           filteredOut={scopedTrades.length > 0 && filteredGlobalTrades.length === 0}
-                          filterText={filterParts.join(' · ')}
+                          filterText={filterParts.join(', ')}
                           definitionTitles={definitionTitles}
                         />
-                      </SectionErrorBoundary>
-                    </div>
+                    </SectionErrorBoundary>
                   </TabPane>
-                  <TabPane active={currentTab === "deep-analysis"} warm={warmLevel >= 1}>
-                    <div className="mb-3 empty:hidden">
-                      <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
-                    </div>
+                  <TabPane active={currentTab === "deep-analysis"} warm={warmLevel >= 1} className="stack">
+                    <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     <SectionErrorBoundary sectionName="Detaylı Analiz">
                       <DeepAnalysis
                         trades={filteredGlobalTrades}
@@ -1379,9 +1373,8 @@ export default function App() {
                         weeklyEntries={journals}
                         weeklyScope={activeScopeKey}
                         weeklyScopeName={activeScopeName}
-                        onSaveWeekly={handleSaveJournal}
-                        weeklyRequest={weeklyRequest}
-                        weeklyDue={!!weeklyDue}
+                        weeklyDue={!!planAsk}
+                        onMarkPlan={handleMarkPlan}
                         onEditTrade={handleStartEdit}
                         onDeleteTrade={handleDeleteTrade}
                         definitionTitles={definitionTitles}
@@ -1394,23 +1387,13 @@ export default function App() {
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
-  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, hourTick, overallEdge, freshId, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, setDetailedTrade, openNewTrade, trades, trendTypes ]);
+  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, planAsk, handleMarkPlan, tabDir, scopedTrades, activeScopeKey, activeScopeName, hourTick, overallEdge, freshId, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, setDetailedTrade, openNewTrade, trades, trendTypes ]);
 
   return (
     <AllTradesContext.Provider value={trades}>
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-blue-400/30 selection:text-white">
       <AppToaster />
-      <UndoBar open={undoTrades.length > 0} token={undoToken} onUndo={handleUndoDelete} onClose={closeUndoDelete} layer="z-[5000]">
-        {undoTrades.length === 1 ? (
-          <>
-            <span className="font-semibold text-zinc-100">{undoTrades[0].asset || "İşlem"}</span> {undoTrades[0].type === "LONG" ? "Long" : undoTrades[0].type === "SHORT" ? "Short" : ""} Silindi
-          </>
-        ) : (
-          <>
-            <span className="font-semibold text-zinc-100">{undoTrades.length} İşlem</span> Silindi
-          </>
-        )}
-      </UndoBar>
+      <UndoBar />
       {/* İşlem listelerinde satırın üzerine gelince grafik önizlemesi (masaüstü) */}
       <ChartPeekLayer />
       <AppHeader
@@ -1431,7 +1414,8 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      <main className="w-full">
+      {/* Sekme yandan gelirken sayfa genişlemesin: telefonda ekran o an küçülür, üst ve alt çubuk oynardı */}
+      <main className="w-full overflow-x-clip">
         <MainTabs current={currentTab} onChange={handleTabChange} onAdd={openNewTrade} aside={ATATURK_QUOTE} />
 
         <div className="shell pt-4 sm:pt-5 pb-10 flex flex-col">
@@ -1485,6 +1469,7 @@ export default function App() {
         onImportTrades={handleImportTrades}
         onClearAll={handleClearAll}
         onEditTrade={editFromDataDialog}
+        signedIn={!!user}
       />
 
       {platformMenuMounted && (
@@ -1514,52 +1499,43 @@ export default function App() {
         </SectionErrorBoundary>
       )}
 
-      {/* OVERLAY MODALS WRAPPER */}
-        {/* OVERLAY MODAL: TRANSACTION FORM (ADD OR EDIT) — hep bağlı, CSS ile açılır/kapanır (index.css: .form-modal) */}
-        {(formWarm || isFormOpen || formSlot.needsReset) &&
-          createPortal(
-            <div
-              className="form-modal fixed inset-0 modal-layer modal-dim z-[1500] overflow-hidden flex items-center justify-center p-2 sm:p-4 cursor-pointer"
-              data-open={isFormOpen ? "" : undefined}
-              aria-hidden={!isFormOpen}
-              inert={!isFormOpen}
-              onClick={() => {
-                // Yarım kalan form, dışarıya kazara tıklamayla silinmez; X, Vazgeç ya da Esc kapatır
-                if (!formPanelRef.current?.querySelector("[data-dirty]")) requestCloseForm();
-              }}
-            >
-              <div
-                ref={formPanelRef}
-                onClick={(e) => e.stopPropagation()}
-                className="form-modal-panel w-full max-w-4xl h-auto max-h-[96vh] overflow-hidden bg-zinc-900 border border-zinc-700/70 rounded-2xl relative shadow-2xl flex flex-col cursor-default my-auto"
-              >
-                <SectionErrorBoundary sectionName="İşlem Formu">
-                <Suspense fallback={<div className="p-4"><PaneLoader minHeight={360} label="Form Hazırlanıyor" /></div>}>
-                  <AddTradeForm
-                    key={formKey}
-                    onSave={handleSaveTradeAndClose}
-                    editingTrade={formSlot.editing}
-                    onCancelEdit={handleCancelEdit}
-                    assets={assets}
-                    trendTypes={trendTypes}
-                    definitionTitles={definitionTitles}
-                    lastTrade={latestTrade}
-                    registerCloseGuard={registerFormCloseGuard}
-                    defaultAccountKind={defaultAccountKind}
-                    quickMode={formQuickMode}
-                    onQuickModeChange={swapFormQuickMode}
-                    active={isFormOpen}
-                    pendingChart={pendingChart}
-                    onPendingChartUsed={clearPendingChart}
-                  />
-                </Suspense>
-                </SectionErrorBoundary>
-              </div>
-            </div>,
-            document.body,
-          )}
+      {/* İşlem formu: hep bağlı ve hazır bekler, açılış yalnızca pencerenin geçişidir */}
+      {(formWarm || isFormOpen || formSlot.needsReset) && (
+        <Dialog
+          keep
+          open={isFormOpen}
+          onClose={handleCancelEdit}
+          label={editingTrade ? "İşlemi Düzenle" : "Yeni İşlem"}
+          width="sm:max-w-4xl"
+          layer={1600}
+          panelRef={formPanelRef}
+          // Yarım kalan form dışarıya kazara dokunmayla ya da aşağı çekmeyle silinmez; X, Vazgeç, Esc ve geri tuşu kapatır
+          canDismiss={formIsClean}
+        >
+          <SectionErrorBoundary sectionName="İşlem Formu">
+            <Suspense fallback={<PaneLoader minHeight={360} label="Form Hazırlanıyor" />}>
+              <AddTradeForm
+                key={formKey}
+                onSave={handleSaveTradeAndClose}
+                editingTrade={formSlot.editing}
+                onCancelEdit={handleCancelEdit}
+                assets={assets}
+                trendTypes={trendTypes}
+                definitionTitles={definitionTitles}
+                lastTrade={latestTrade}
+                defaultAccountKind={defaultAccountKind}
+                quickMode={formQuickMode}
+                onQuickModeChange={swapFormQuickMode}
+                active={isFormOpen}
+                pendingChart={pendingChart}
+                onPendingChartUsed={clearPendingChart}
+              />
+            </Suspense>
+          </SectionErrorBoundary>
+        </Dialog>
+      )}
 
-        {/* LIGHTBOX DETAILS MODAL */}
+        {/* İşlem detayı */}
         {detailMounted && (
           <SectionErrorBoundary sectionName="İşlem Detayı" fallback={null} notify>
           <Suspense fallback={null}>
@@ -1578,7 +1554,7 @@ export default function App() {
         )}
 
 
-        {/* AUTH MODAL */}
+        {/* Giriş penceresi */}
         {authModalMounted && (
           <SectionErrorBoundary sectionName="Giriş Penceresi" fallback={null} notify>
           <Suspense fallback={null}>

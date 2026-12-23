@@ -1,4 +1,3 @@
-import { saveBlob } from '../lib/download';
 import React, { useState, useRef, useMemo } from 'react';
 import { Check, Download, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -11,37 +10,22 @@ import { isImageRef, loadImage } from '../lib/imageStore';
 import { loadRequiredFields } from '../lib/requiredFields';
 import { useEscapeLayer } from '../hooks/useEscapeLayer';
 import { nyInputToTs, nyWallDate, trNow } from '../lib/tradingTime';
+import { saveBlob } from '../lib/download';
 
-function getLocalStorageUsage() {
-
-  let usedBytes = 0;
-  // Depolama engelliyse (gizli mod, çerez engeli) erişimin kendisi hata fırlatır: pencere çökmesin, 0 göster
+/** Uygulamanın bu tarayıcıda kapladığı yer: "9.3 KB", "1.2 MB" */
+function storedSize(): string {
+  let bytes = 0;
+  // Depolama engelliyse (gizli mod, çerez engeli) erişimin kendisi hata fırlatır: pencere çökmesin
   try {
-    if (typeof window === 'undefined' || !window.localStorage) {
-      return { usedBytes: 0, percentage: 0, isHeavilyUsed: false };
-    }
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key === null) continue;
-      const val = localStorage.getItem(key);
-      if (val) usedBytes += (key.length + val.length) * 2;
+      if (key !== null) bytes += (key.length + (localStorage.getItem(key)?.length ?? 0)) * 2;
     }
   } catch {
-    return { usedBytes: 0, percentage: 0, isHeavilyUsed: false };
+    /* depolama kapalı */
   }
-  const maxQuota = 5 * 1024 * 1024;
-  const percentage = Math.min((usedBytes / maxQuota) * 100, 100);
-  const isHeavilyUsed = percentage > 80;
-  return { usedBytes, percentage, isHeavilyUsed };
-}
-
-function formatBytes(bytes: number, decimals = 2): string {
-  if (bytes === 0) return '0 Bytes';
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ['Bytes', 'KB', 'MB', 'GB'];
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
+  const kb = bytes / 1024;
+  return kb >= 1024 ? `${Number((kb / 1024).toFixed(1))} MB` : `${Number(kb.toFixed(1))} KB`;
 }
 
 interface BackupRescueProps {
@@ -68,6 +52,8 @@ interface BackupRescueProps {
   onClearAll: () => Promise<boolean | void> | boolean | void;
   /** Eksik/hatalı kaydı düzenleme formunda açar */
   onEditTrade?: (trade: Trade) => void;
+  /** Oturum açık: kayıtlar bulutla eşitleniyor */
+  signedIn?: boolean;
 }
 
 const BackupRescue = React.memo(function BackupRescue({
@@ -78,6 +64,7 @@ const BackupRescue = React.memo(function BackupRescue({
   onImportTrades,
   onClearAll,
   onEditTrade,
+  signedIn = false,
 }: BackupRescueProps) {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
   const [confirmInput, setConfirmInput] = useState('');
@@ -92,10 +79,7 @@ const BackupRescue = React.memo(function BackupRescue({
   };
   useEscapeLayer(showClearConfirm, cancelWipe);
 
-  const { usedBytes } = React.useMemo(
-    () => getLocalStorageUsage(),
-    [trades.length, notes.length, journals.length]
-  );
+  const size = useMemo(storedSize, [trades.length, notes.length, journals.length]);
 
   const handleExport = async () => {
     const toastId = toast.loading('Yedek Hazırlanıyor');
@@ -130,7 +114,7 @@ const BackupRescue = React.memo(function BackupRescue({
       const now = trNow();
       const dateStr = localDateKey(now);
       const timeStr = now.toTimeString().slice(0, 5).replace(':', '-');
-      const fileName = `trading_journal_backup_${dateStr}_${timeStr}_[${trades.length}_trades]_[${notes.length}_notes]_[${journals.length}_journals].json`;
+      const fileName = `Yedek_${dateStr}_${timeStr}_${trades.length}_islem.json`;
       await saveBlob(blob, fileName);
 
       if (missingImages > 0) {
@@ -269,6 +253,7 @@ const BackupRescue = React.memo(function BackupRescue({
             riskPct: num(item.riskPct),
             riskAmount: num(item.riskAmount),
             quickEntry: item.quickEntry === true ? true : undefined,
+            onPlan: typeof item.onPlan === 'boolean' ? item.onPlan : undefined,
             exitAt: num(item.exitAt),
           };
           validatedTrades.push(trade);
@@ -279,7 +264,7 @@ const BackupRescue = React.memo(function BackupRescue({
           if (!item || typeof item !== 'object') continue;
           validatedNotes.push({
             id: typeof item.id === 'string' && item.id ? item.id : `note_${Math.random().toString(36).slice(2, 11)}`,
-            title: typeof item.title === 'string' ? item.title : 'Başlıksız Not',
+            title: typeof item.title === 'string' ? item.title : 'İsimsiz Not',
             content: typeof item.content === 'string' ? item.content : (item.body || ''),
             createdAt: num(item.createdAt) ?? Date.now(),
             updatedAt: num(item.updatedAt) ?? Date.now(),
@@ -336,7 +321,7 @@ const BackupRescue = React.memo(function BackupRescue({
   };
 
   const executeWipe = async () => {
-    if (confirmInput.toUpperCase() === 'SIFIRLA') {
+    if (confirmInput.trim().toLocaleUpperCase('en') === 'SIFIRLA') {
       try {
         setIsWiping(true);
         const ok = await onClearAll();
@@ -366,7 +351,7 @@ const BackupRescue = React.memo(function BackupRescue({
           <button type="button" onClick={handleExport} className="btn-primary"><Download size={16} /> Yedek İndir</button>
           <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary"><Upload size={16} /> Yedekten Yükle</button>
           <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
-          <span className="text-label text-zinc-500">Bu cihazda {formatBytes(usedBytes)}. Giriş yapınca bulutla eşitlenir.</span>
+          <span className="text-label text-zinc-500">{signedIn ? `Bu Cihazda ${size}, Bulutla Eşit` : `Bu cihazda ${size}. Giriş yapınca bulutla eşitlenir.`}</span>
         </div>
       </section>
 

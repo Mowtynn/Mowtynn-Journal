@@ -1,24 +1,12 @@
-import { Trade, JournalEntry, Note } from '../types';
+import type { Note, Trade } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
 import { getNyParts, istanbulWallDate, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
 import { breakevenWinRateOf } from '../lib/stats';
 import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
-import { weekLabel } from '../lib/weeklyReview';
-
-// Excel kütüphanesi (xlsx, ~400 kB) yalnızca Excel'e aktarırken indirilir; uygulama açılışını yavaşlatmaz.
-// PWA önbelleği ilk ziyaretten sonra dosyayı arka planda saklar, sonraki aktarımlar anında olur.
-let xlsxPromise: Promise<typeof import('xlsx')> | null = null;
-const loadXlsx = () => {
-  if (!xlsxPromise) {
-    xlsxPromise = import('xlsx').catch((err) => {
-      xlsxPromise = null; // bağlantı geri gelince yeniden denenebilsin
-      throw new Error('Excel modülü yüklenemedi. İnternet bağlantını kontrol edip tekrar dene.', { cause: err });
-    });
-  }
-  return xlsxPromise;
-};
+import { weekLabel, type WeekRow } from '../lib/weeklyReview';
+import { buildWorkbook, type Sheet } from '../lib/workbook';
 
 /** Dosya adı için güvenli metin: Türkçe harfler sadeleşir, boşluk / işaretler "_" olur (her işletim sisteminde açılır) */
 export const fileSlug = (v: string): string => {
@@ -38,7 +26,7 @@ interface ExportOptions {
   definitionTitles?: Record<string, string>;
 }
 
-/** İşlem günü "GG.AA.YYYY": uygulamanın her yerinde görünen tarih (kayıttaki New York günü) */
+/** İşlem günü "GG.AA.YYYY": uygulamanın her yerinde görünen tarih */
 const tradeDay = (timestamp: number): string =>
   Number.isFinite(timestamp) ? nyWallDate(timestamp).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
 
@@ -88,38 +76,69 @@ const downloadCsv = (rows: Row[], filename: string) => {
 };
 
 /** Excel dosyasını bellekte üretip ortak kaydetme yolundan teslim eder (iPhone PWA'da paylaş menüsü) */
-const saveWorkbook = async (XLSX: typeof import('xlsx'), workbook: import('xlsx').WorkBook, filename: string) => {
-  const data = XLSX.write(workbook, { bookType: 'xlsx', type: 'array', compression: true }) as ArrayBuffer;
-  await saveBlob(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), xlsxName(filename));
+const saveWorkbook = async (sheets: Sheet[], filename: string) =>
+  saveBlob(new Blob([await buildWorkbook(sheets)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${fileSlug(filename.replace(/\.xlsx$/i, ''))}.xlsx`);
+
+/** "22.12.2026" → Excel'in gün sayısı (tarih sütunu metin değil gerçek tarih olur: sıralanır, süzülür) */
+export const excelDay = (v: string): number | null => {
+  const m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(v);
+  return m ? Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1])) / 86_400_000 + 25569 : null;
 };
 
-/** Excel sayfası: uzun metin kısaltılır, sütun genişliği içeriğe göre (en fazla 60) */
-const sheetFromRows = (XLSX: typeof import('xlsx'), rows: Row[], minWidth: number) => {
-  const safe = rows.map((row) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, typeof v === 'string' ? fitCell(v) : v])));
-  const ws = XLSX.utils.json_to_sheet(safe);
-  const keys = Object.keys(safe[0] || {});
-  ws['!cols'] = keys.map((key) => {
-    let maxLen = key.length;
-    safe.forEach((row) => {
-      const len = String(row[key] ?? '').split('\n').reduce((m, l) => Math.max(m, l.length), 0);
-      if (len > maxLen) maxLen = Math.min(len, 60);
-    });
-    return { wch: Math.max(maxLen + 3, minWidth) };
+/** Sayı sütununun biçimi: en uzun ondalığa göre, ki 2 ile 1,9 aynı hizada dursun ("2,0" ve "1,9"). Tam sayılarda biçim yok */
+export const decimalFormat = (values: readonly unknown[]): string | null => {
+  const digits = values.reduce<number>((m, v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(m, (String(v).split('.')[1] || '').length) : m), 0);
+  return digits ? `0.${'0'.repeat(Math.min(digits, 3))}` : null;
+};
+
+/** En fazla bu kadar karakter genişlik; daha uzun metin hücrede alt satıra iner */
+const MAX_WIDTH = 60;
+
+/**
+ * Satırlardan Excel sayfası: sayı sütunu sağa, yazı ve tarih sola hizalı; genişlik içeriğe göre; R sütunları işaretli ve renkli.
+ */
+export const tableSheet = (name: string, rows: Row[]): Sheet => {
+  const keys = Object.keys(rows[0] || {});
+  const columns = keys.map((header) => {
+    const values = rows.map((row) => row[header]);
+    const texts = values.filter((v): v is string => typeof v === 'string' && v !== '-');
+    const numeric = values.some((v) => typeof v === 'number');
+    const dates = !numeric && texts.length > 0 && texts.every((v) => excelDay(v) !== null);
+    const signed = numeric && /(^|[\s(])R\)?$/.test(header);
+    const decimals = decimalFormat(values) ?? (signed ? '0' : null);
+    const longest = values.reduce<number>((m, v) => String(v ?? '').split('\n').reduce((k, line) => Math.max(k, line.length), m), 0);
+    const width = Math.min(MAX_WIDTH, Math.max(header.length + (numeric ? 7 : 5), longest + (numeric ? 6 : 3)));
+    return {
+      header,
+      width,
+      align: numeric ? ('right' as const) : ('left' as const),
+      format: dates ? 'dd.mm.yyyy' : decimals && signed ? `+${decimals};-${decimals};${decimals}` : (decimals ?? undefined),
+      signed,
+      wrap: longest + 3 > MAX_WIDTH || texts.some((v) => v.includes('\n')),
+      dates,
+    };
   });
-  return ws;
+  return {
+    name,
+    filter: true,
+    columns,
+    rows: rows.map((row) => columns.map((c) => {
+      const v = row[c.header] ?? '';
+      return typeof v === 'string' ? ((c.dates ? excelDay(v) : null) ?? fitCell(v)) : v;
+    })),
+  };
 };
 
-const summarySheet = (XLSX: typeof import('xlsx'), rows: { Metrik: string; Değer: string | number }[]) => {
-  const ws = XLSX.utils.json_to_sheet(rows);
-  ws['!cols'] = [{ wch: 35 }, { wch: 30 }];
-  return ws;
-};
+const summarySheet = (name: string, rows: { Metrik: string; Değer: string | number }[]): Sheet => ({
+  name,
+  columns: [{ header: 'Metrik', width: 34 }, { header: 'Değer', width: 44 }],
+  rows: rows.map((r) => [r.Metrik, r.Değer]),
+});
 
 const nowText = () => {
   const x = formatDateTime(Date.now());
   return `${x.date} ${x.time}`;
 };
-const xlsxName = (filename: string) => `${fileSlug(filename.replace(/\.xlsx$/i, ''))}.xlsx`;
 
 // ==========================================
 // 📊 TRADE (İŞLEM GEÇMİŞİ) EXPORT UTILITIES
@@ -128,6 +147,9 @@ const xlsxName = (filename: string) => `${fileSlug(filename.replace(/\.xlsx$/i, 
 /** Excel hücre sınırı (32.767 karakter); daha uzun metin kesilip işaretlenir */
 const EXCEL_CELL_MAX = 32000;
 export const fitCell = (v: string) => (v.length > EXCEL_CELL_MAX ? `${v.slice(0, EXCEL_CELL_MAX)}… (kısaltıldı)` : v);
+
+const TYPE_TEXT: Record<string, string> = { LONG: 'Long', SHORT: 'Short' };
+const STATUS_TEXT: Record<string, string> = { WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Başabaş' };
 
 const listText = (v?: string[] | null) => (Array.isArray(v) && v.length > 0 ? v.join(', ') : '-');
 
@@ -147,7 +169,10 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Hızlı Kayıt']);
+  const FIXED = new Set(['Sıra', 'Gün', 'Durum', 'Plana Uygun', 'Hızlı Kayıt']);
+  // Bu iki sütun yalnızca listede öyle bir işlem varsa yazılır
+  const anyPlan = trades.some((t) => t.onPlan !== undefined);
+  const anyQuick = trades.some((t) => t.quickEntry);
   const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
   const T = (key: string, fallback: string) => {
@@ -166,20 +191,20 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
 
     return {
       'Sıra': index + 1,
-      'İşlem ID': t.id,
       [T('tradeDate', 'Tarih')]: tradeDay(t.createdAt),
       'Gün': ny ? WEEKDAY_NAMES_TR[ny.weekday] : '-',
       [T('assets', 'Parite')]: t.asset || '-',
-      [T('direction', 'Yön')]: t.type || '-',
+      [T('direction', 'Yön')]: TYPE_TEXT[t.type] || '-',
       // Durum formda seçilmez; R'nin işaretinden gelir (kayıtta tutulur)
-      'Durum': t.status || '-',
+      'Durum': STATUS_TEXT[t.status] || '-',
       [`${T('rr', 'Sonuç')} (R)`]: Number(t.rr) || 0,
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
       [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       [T('entryClock', 'Giriş Saati')]: t.entryNy || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      'Hızlı Kayıt': t.quickEntry ? 'Evet (Eksik Alan Olabilir)' : 'Hayır',
+      ...(anyPlan ? { 'Plana Uygun': t.onPlan === undefined ? '-' : t.onPlan ? 'Evet' : 'Hayır' } : {}),
+      ...(anyQuick ? { 'Hızlı Kayıt': t.quickEntry ? 'Evet (Eksik Alan Olabilir)' : 'Hayır' } : {}),
       ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
       [T('notesCard', 'Not')]: t.notes ? t.notes : '-',
       // Kayıtlı / gömülü görsel hücreye sığmaz; bağlantı ise aynen yazılır
@@ -190,11 +215,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
 
 export const exportTradesToExcel = async (trades: Trade[], filename: string, options?: ExportOptions): Promise<void> => {
   if (!trades || trades.length === 0) throw new Error('Dışa Aktarılacak İşlem Bulunamadı');
-  const XLSX = await loadXlsx();
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareTradeExportRows(trades, options?.definitionTitles), 10), 'İşlemler');
-  XLSX.utils.book_append_sheet(workbook, summarySheet(XLSX, tradeSummaryRows(trades, options?.title)), 'Özet');
-  await saveWorkbook(XLSX, workbook, filename);
+  await saveWorkbook([tableSheet('İşlemler', prepareTradeExportRows(trades, options?.definitionTitles)), summarySheet('Özet', tradeSummaryRows(trades, options?.title))], filename);
 };
 
 /** Özet sayfası: Performans ekranındaki sayılarla aynı hesap */
@@ -230,37 +251,43 @@ export const exportTradesToCSV = (trades: Trade[], filename: string, options?: E
 };
 
 // ==========================================
-// 🗓️ HAFTALIK DEĞERLENDİRME EXPORT
+// 🗓️ HAFTALIK EXPORT
 // ==========================================
 
 const FOCUS_KEPT_LABELS = { yes: 'Uydum', partly: 'Kısmen', no: 'Uymadım' } as const;
+const OLD_ANSWERS: { label: string; text: (r: WeekRow) => string }[] = [
+  { label: 'Neyi İyi Yaptım?', text: (r) => r.entry?.weekly?.good?.trim() || '-' },
+  { label: 'Neyi Tekrar Etmemeliyim?', text: (r) => r.entry?.weekly?.avoid?.trim() || '-' },
+  { label: 'Gelecek Haftanın Odağı', text: (r) => r.entry?.weekly?.focus?.trim() || '-' },
+  { label: 'Haftanın Odağına Uyum', text: (r) => (r.entry?.focusKept ? FOCUS_KEPT_LABELS[r.entry.focusKept] : '-') },
+];
 
-/** Haftalık değerlendirmeler (en yeni hafta üstte): yalnızca kullanıcının cevapları; istatistikler işlemlerden hesaplanır */
-export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
-  [...entries]
-    .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
-    .map((e, index) => ({
-      'Sıra': index + 1,
-      'Hafta': /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? weekLabel(e.date) : e.date || '-',
-      'Hafta Başı (Pzt)': e.date || '-',
-      'Neyi İyi Yaptım?': e.weekly?.good?.trim() || '-',
-      'Neyi Tekrar Etmemeliyim?': e.weekly?.avoid?.trim() || '-',
-      'Gelecek Haftanın Odağı': e.weekly?.focus?.trim() || '-',
-      'Haftanın Odağına Uyum': e.focusKept ? FOCUS_KEPT_LABELS[e.focusKept] : '-',
-      'Son Güncelleme': e.updatedAt ? (() => { const x = formatDateTime(e.updatedAt); return `${x.date} ${x.time}`; })() : '-',
-    }));
-
-export const exportWeeklyToExcel = async (entries: JournalEntry[], filename: string): Promise<void> => {
-  if (!entries || entries.length === 0) throw new Error('Dışa Aktarılacak Haftalık Değerlendirme Bulunamadı');
-  const XLSX = await loadXlsx();
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareWeeklyExportRows(entries), 12), 'Haftalık Değerlendirmeler');
-  await saveWorkbook(XLSX, workbook, filename);
+/** Haftalar (en yeni üstte): işlemlerden hesaplanan sonuç ve plana uygunluk; eski yazılı cevapların sütunu yalnızca varsa */
+export const prepareWeeklyExportRows = (weeks: WeekRow[]) => {
+  const old = OLD_ANSWERS.filter((o) => weeks.some((r) => o.text(r) !== '-'));
+  return weeks.map((r, index) => ({
+    'Sıra': index + 1,
+    'Hafta': weekLabel(r.weekStart),
+    'Hafta Başı (Pzt)': r.weekStart.split('-').reverse().join('.'),
+    'İşlem': r.totals.n,
+    'Net R': Number(r.totals.netR.toFixed(2)),
+    'İşlem Başı R': r.totals.n ? Number(r.totals.expectancy.toFixed(2)) : '-',
+    'Kazanma (%)': r.totals.n ? Number(r.totals.winRate.toFixed(1)) : '-',
+    'Plana Uyan': r.plan.on.n,
+    'Uymayan': r.plan.off.n,
+    'İşaretlenmemiş': r.plan.open,
+    ...Object.fromEntries(old.map((o) => [o.label, o.text(r)])),
+  }));
 };
 
-export const exportWeeklyToCSV = (entries: JournalEntry[], filename: string) => {
-  if (!entries || entries.length === 0) throw new Error('Dışa Aktarılacak Haftalık Değerlendirme Bulunamadı');
-  downloadCsv(prepareWeeklyExportRows(entries), filename);
+export const exportWeeklyToExcel = async (weeks: WeekRow[], filename: string): Promise<void> => {
+  if (!weeks.length) throw new Error('Dışa Aktarılacak Hafta Bulunamadı');
+  await saveWorkbook([tableSheet('Haftalar', prepareWeeklyExportRows(weeks))], filename);
+};
+
+export const exportWeeklyToCSV = (weeks: WeekRow[], filename: string) => {
+  if (!weeks.length) throw new Error('Dışa Aktarılacak Hafta Bulunamadı');
+  downloadCsv(prepareWeeklyExportRows(weeks), filename);
 };
 
 // ==========================================
@@ -274,11 +301,10 @@ const prepareNoteExportRows = (notes: Note[]) => {
 
     return {
       'Sıra': index + 1,
-      'Not ID': n.id,
       'Oluşturulma Tarihi': created.date,
       'Oluşturulma Saati': created.time,
       'Son Güncelleme': `${updated.date} ${updated.time}`,
-      'Başlık': n.title || 'Başlıksız Not',
+      'Başlık': n.title || 'İsimsiz Not',
       'Sabitli': n.isPinned ? 'Evet' : 'Hayır',
       'Not İçeriği': n.content || '-',
     };
@@ -287,20 +313,7 @@ const prepareNoteExportRows = (notes: Note[]) => {
 
 export const exportNotesToExcel = async (notes: Note[], filename: string): Promise<void> => {
   if (!notes || notes.length === 0) throw new Error('Dışa Aktarılacak Not Bulunamadı');
-  const XLSX = await loadXlsx();
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareNoteExportRows(notes), 12), 'Notlarım');
-  XLSX.utils.book_append_sheet(
-    workbook,
-    summarySheet(XLSX, [
-      { Metrik: 'Rapor Başlığı', Değer: 'Notlar Raporu' },
-      { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
-      { Metrik: 'Toplam Not', Değer: notes.length },
-      { Metrik: 'Sabitli Notlar', Değer: notes.filter((n) => n.isPinned).length },
-    ]),
-    'Notlar Özeti',
-  );
-  await saveWorkbook(XLSX, workbook, filename);
+  await saveWorkbook([tableSheet('Notlar', prepareNoteExportRows(notes))], filename);
 };
 
 export const exportNotesToCSV = (notes: Note[], filename: string) => {

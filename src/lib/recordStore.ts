@@ -62,29 +62,6 @@ export function prepareTradeSave(
   return { trade: dropUndefined(merged) as Trade, isNew, previous };
 }
 
-/**
- * Günlük kaydı hazırlığı. "Yeni mi" kimliğin verilip verilmediğine değil kaydın listede olup
- * olmadığına bakar: sabit kimlikli kayıtlar (haftalık değerlendirme) ilk kez eklenirken listeye girer.
- * Var olan kaydın oluşturulma zamanı korunur, güncelleme zamanı yenilenir.
- */
-export function prepareJournalSave(
-  list: JournalEntry[],
-  data: Partial<JournalEntry> & { id?: string },
-  now: number,
-  newId: () => string,
-): { entry: JournalEntry; isNew: boolean; previous: JournalEntry | undefined } {
-  const id = data.id || newId();
-  const previous = list.find((j) => j.id === id);
-  const entry = dropUndefined({
-    ...data,
-    ...(typeof data.title === 'string' ? { title: titleCase(data.title) } : {}),
-    id,
-    createdAt: previous?.createdAt || data.createdAt || now,
-    updatedAt: now,
-  }) as JournalEntry;
-  return { entry, isNew: !previous, previous };
-}
-
 /** Not kaydı hazırlığı (kimlik yoksa yeni) */
 export function prepareNoteSave(
   list: Note[],

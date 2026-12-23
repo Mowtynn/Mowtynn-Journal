@@ -6,7 +6,10 @@ import { PrintReportModal } from './report/PrintReportModal';
 import { TurkishDatePicker } from './TurkishDatePicker';
 import { TradeTable } from './tradeList/TradeTable';
 import { TradeExportMenu } from './tradeList/TradeExportMenu';
+import { Collapse } from './ui/Collapse';
 import { EmptyState } from './ui/EmptyState';
+import { useListMotion } from '../hooks/useListMotion';
+import { usePaneMotion } from '../hooks/usePaneMotion';
 import { entryRank, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { tradeConfirmations } from '../lib/tradeModel';
@@ -161,6 +164,11 @@ const TradeList = React.memo(function TradeList({
     return filteredTrades.slice(start, start + itemsPerPage);
   }, [filteredTrades, effectivePage]);
 
+  // Sayfa değişince liste yumuşakça belirir; silinen / eklenen işlemde kalan satırlar yeni yerine kayar
+  const listRef = usePaneMotion(effectivePage, { slide: 0 });
+  const rowIds = useMemo(() => paginatedTrades.map((t) => t.id), [paginatedTrades]);
+  useListMotion(listRef, rowIds);
+
   // Tarihe göre sıralıyken aynı günün satırları tarihi bir kez yazar; günün toplamı süzülmüş listenin tamamından
   const dateSorted = filter.sortBy === 'dateDes' || filter.sortBy === 'dateAsc';
   const days = useMemo(() => (dateSorted ? summarizeDays(filteredTrades) : null), [dateSorted, filteredTrades]);
@@ -208,11 +216,11 @@ const TradeList = React.memo(function TradeList({
   const blank = !trades.length && !filterCount;
 
   return (
-    <section ref={sectionRef} id="trades-history-section" className="card flex flex-col overflow-hidden" aria-label="İşlemler">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-4">
+    <section ref={sectionRef} id="trades-history-section" className="card flex flex-col scroll-mt-20" aria-label="İşlemler">
+      <div className="card-head flex-wrap">
         <h2 className="heading-1 flex items-baseline gap-2.5">
           İşlemler
-          <span className="text-sm font-normal text-zinc-500">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
+          <span className="text-sm font-normal text-zinc-500 tabular-nums">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
         </h2>
         <div className="flex items-center gap-1.5 max-sm:contents">
           {tools && (
@@ -229,7 +237,7 @@ const TradeList = React.memo(function TradeList({
               />
             </label>
           )}
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 max-sm:-mr-2.5">
             {onOpenFilters && !blank && (
               <button type="button" onClick={onOpenFilters} aria-label="Filtrele" className={`btn-icon w-10 h-10 relative ${filterCount ? 'text-amber-300' : ''}`}>
                 <Filter size={17} />
@@ -268,8 +276,8 @@ const TradeList = React.memo(function TradeList({
         </div>
       </div>
 
-      {sortOpen && (
-        <div className="pane-content-in relative z-30 flex flex-wrap items-end gap-x-8 gap-y-4 px-4 sm:px-6 pb-5">
+      <Collapse open={sortOpen}>
+        <div className="flex flex-wrap items-end gap-x-8 gap-y-4 card-x pt-1 pb-5">
           <div className="flex flex-col gap-2 min-w-0">
             <span className="heading-3">Sıralama</span>
             <div className="flex flex-wrap gap-2">
@@ -293,7 +301,7 @@ const TradeList = React.memo(function TradeList({
             </button>
           )}
         </div>
-      )}
+      </Collapse>
 
       {filteredTrades.length === 0 ? (
         trades.length === 0 && !filteredOut ? (
@@ -317,7 +325,7 @@ const TradeList = React.memo(function TradeList({
         )
       ) : (
         <>
-          <div key={effectivePage} className="trade-tbody-fade border-t border-zinc-800">
+          <div ref={listRef} className={`overflow-x-auto border-t border-zinc-800 ${filteredTrades.length > itemsPerPage ? '' : 'rounded-b-2xl'}`}>
             <TradeTable
               trades={paginatedTrades}
               onOpen={handleViewDetails}
@@ -331,8 +339,8 @@ const TradeList = React.memo(function TradeList({
             />
           </div>
           {filteredTrades.length > itemsPerPage && (
-            <div className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 sm:px-6 py-4">
-              <span className="text-label text-zinc-500">
+            <div className="flex items-center justify-between gap-3 border-t border-zinc-800 card-x py-4">
+              <span className="text-label text-zinc-500 tabular-nums">
                 {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} İşlem
               </span>
               <div className="flex gap-2">

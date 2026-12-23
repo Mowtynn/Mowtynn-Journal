@@ -17,6 +17,8 @@ html { scrollbar-gutter: stable; }
   --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  /* Telefonda alttan gelen pencere: uzun ve yumuşak bir duruş */
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* Yazı ölçeği (kök 17px). Satır aralığı her boyutta ferah */
   --text-xs: 0.765rem;    --text-xs--line-height: 1.5;
@@ -132,26 +134,21 @@ html { scrollbar-gutter: stable; }
   /* Kart: tek ince kenar, hafif üst ışık. İç içe kart yerine `divide` ve boşluk kullanılır */
   .card { @apply rounded-2xl border border-zinc-800 bg-zinc-900; background-image: linear-gradient(rgb(255 255 255 / 0.018), transparent 5rem); }
 
+  /* Kartların, tabloların ve pencerelerin yatay iç boşluğu tek ölçüden gelir: alt alta gelen her bölümün yazısı aynı hizadan başlar */
+  .card-x { padding-inline: var(--card-x); }
+  .card-body { padding: var(--card-y) var(--card-x); }
+  /* Kart başlığı: ad solda, eylemler sağda. Her sayfada aynı yükseklik */
+  .card-head { @apply flex items-center justify-between gap-x-4 gap-y-3; min-height: 4.25rem; padding: 0.75rem var(--card-x); }
+
+  /* Sayfanın bölümleri: aralarındaki boşluk her sekmede aynı */
+  .stack { display: flex; flex-direction: column; gap: var(--page-gap); min-width: 0; width: 100%; }
+
   /* Sayfa genişliği: geniş ekranda kutular da genişler, yazı aynı kalır */
-  .shell { @apply mx-auto w-full px-4 sm:px-6; max-width: 80rem; }
-
-  /* Pencereler */
-  .modal-overlay { @apply fixed inset-0 z-[2500] flex items-center justify-center p-4 sm:p-6 overflow-y-auto overscroll-contain; background: rgb(5 6 9 / 0.8); }
-  .modal-content { @apply rounded-2xl border border-zinc-700/70 bg-zinc-900 w-full flex flex-col my-auto relative overflow-hidden shadow-2xl; }
-  .modal-header { @apply flex items-center justify-between px-5 sm:px-6 py-4 border-b border-zinc-800; }
-
-  /* Onay penceresi */
-  .confirm-panel { @apply rounded-2xl border border-zinc-700/70 bg-zinc-900 p-6 max-w-sm w-full shadow-2xl relative select-none; }
-  .confirm-icon { @apply w-11 h-11 rounded-full bg-rose-500/15 text-rose-300 flex items-center justify-center mx-auto mb-4; }
-  .confirm-icon-warn { @apply w-11 h-11 rounded-full bg-amber-500/15 text-amber-300 flex items-center justify-center mx-auto mb-4; }
-  .confirm-title { @apply text-base font-semibold text-zinc-100 text-center mb-1.5; }
-  .confirm-text { @apply text-sm text-zinc-400 text-center mb-6; }
-  .confirm-actions { @apply flex items-center gap-3; }
+  .shell { @apply mx-auto w-full px-3 sm:px-6; max-width: 80rem; }
 
   /* Düğmeler. Ana eylem dolu mavi: ekranda tek bakışta bulunur */
   .btn-primary { @apply inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed; color: #F1F5FD; background: linear-gradient(#4675DB, var(--color-blue-500)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 6px 18px -8px rgb(59 105 207 / 0.75); }
   .btn-secondary { @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-zinc-700 bg-zinc-800/50 text-zinc-200 text-sm font-medium whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed; }
-  .btn-cancel { @apply flex-1 inline-flex items-center justify-center h-10 px-4 rounded-xl border border-zinc-700 bg-zinc-800/50 text-zinc-200 text-sm font-medium cursor-pointer; }
   .btn-danger { @apply flex-1 inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-sm font-semibold cursor-pointer; }
   .btn-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-xl text-zinc-400 cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed; }
 
@@ -160,10 +157,13 @@ html { scrollbar-gutter: stable; }
   .chip[aria-pressed='true'], .chip[aria-checked='true'], .chip[data-on] { @apply border-blue-400/45 bg-blue-500/20 text-blue-100; }
 
   /* Bölmeli seçim: kayan gösterge ayrı katmanda */
-  .seg { @apply flex items-center gap-1 p-1 rounded-xl border border-zinc-800 bg-zinc-950/60; }
+  .seg { @apply relative flex items-center gap-1 p-1 rounded-xl border border-zinc-800 bg-zinc-950/60; }
   .seg-item { @apply relative flex-auto inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-sm font-medium text-zinc-400 whitespace-nowrap cursor-pointer; }
   .seg-item[aria-pressed='true'], .seg-item[aria-checked='true'], .seg-item[aria-selected='true'] { @apply text-zinc-50; }
-  .seg-mark { @apply absolute inset-0 rounded-lg bg-zinc-700/60; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+  /* Kayan zemin (ui/SlideMark): yeri ve genişliği ölçülür, seçime CSS geçişiyle kayar */
+  .slide-mark { @apply absolute top-0 left-0 rounded-lg border border-transparent bg-zinc-700/60 pointer-events-none; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); transition: transform 260ms var(--ease-out-expo), width 260ms var(--ease-out-expo), height 260ms var(--ease-out-expo), opacity 140ms ease-out, background-color 200ms ease-out, border-color 200ms ease-out; }
+  .slide-mark[data-tone='win'] { @apply bg-emerald-500/20 border-emerald-400/35; }
+  .slide-mark[data-tone='loss'] { @apply bg-rose-500/20 border-rose-400/35; }
 
   /* Yazı alanı */
   .field { @apply w-full h-11 px-3.5 rounded-xl border border-zinc-800 bg-zinc-950/60 text-sm text-zinc-100 placeholder-zinc-500; }
@@ -179,7 +179,7 @@ html { scrollbar-gutter: stable; }
 /* Üzerine gelme: yalnızca renk değişir */
 @media (hover: hover) {
   .btn-primary:not(:disabled):hover { background: linear-gradient(#5482E6, #4473DA); }
-  .btn-secondary:not(:disabled):hover, .btn-cancel:hover { background-color: var(--color-zinc-800); border-color: var(--color-zinc-600); color: var(--color-zinc-50); }
+  .btn-secondary:not(:disabled):hover { background-color: var(--color-zinc-800); border-color: var(--color-zinc-600); color: var(--color-zinc-50); }
   .btn-danger:not(:disabled):hover { background-color: rgb(201 94 94 / 0.28); }
   .btn-icon:not(:disabled):hover { background-color: var(--color-zinc-800); color: var(--color-zinc-100); }
   .chip:not([aria-pressed='true']):not([aria-checked='true']):not([data-on]):not(:disabled):hover { border-color: var(--color-zinc-700); color: var(--color-zinc-100); }
@@ -201,8 +201,12 @@ html { scrollbar-gutter: stable; }
   --nav-h: 48px;
   /* Telefonda alt gezinme çubuğunun kapladığı yer (masaüstünde 0) */
   --dock-h: 0px;
+  --card-x: 1.125rem;
+  --card-y: 1.25rem;
+  --page-gap: 0.875rem;
 }
 @media (max-width: 639px) { :root { --dock-h: calc(4rem + env(safe-area-inset-bottom, 0px)); } }
+@media (min-width: 640px) { :root { --card-x: 1.625rem; --card-y: 1.5rem; --page-gap: 1.25rem; } }
 
 html {
   font-size: 106.25%;
@@ -261,10 +265,23 @@ input[type="number"] { -moz-appearance: textfield; }
   button:disabled { cursor: not-allowed; }
 }
 
-/* Dokunmatik ekran: yazı alanları parmağa göre */
+/* Dokunmatik ekran: yazı alanları parmağa göre, simge düğmeleri göründüğünden geniş bir alanda dokunulur */
 @media (pointer: coarse) {
   select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; }
+  button, a, [role="tab"], .dock { -webkit-touch-callout: none; }
 }
+@layer components {
+  @media (pointer: coarse) {
+    .btn-icon { position: relative; }
+    /* Yalnızca yukarı ve aşağı: yan yana simgeler birbirinin alanına girmez, kap yana taşmaz */
+    .btn-icon::after { content: ""; position: absolute; inset: -5px 0; }
+    .menu-item { min-height: 3rem; }
+    .chip { height: 2.5rem; padding-inline: 0.7rem; }
+  }
+}
+button, [role="tab"], [role="radio"], label { -webkit-user-select: none; user-select: none; }
+/* Ana ekrana eklenmiş uygulamada sayfa sonunda esneyip yenilenmez */
+@media (display-mode: standalone) { html { overscroll-behavior-y: none; } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -277,8 +294,6 @@ input[type="number"] { -moz-appearance: textfield; }
 /* Sekme panelleri bellekte kalır, yalnızca gizlenir */
 .tab-pane[hidden] { display: none !important; }
 @keyframes tabPaneIn { from { opacity: 0; } to { opacity: 1; } }
-/* Sayfa içeriği: kısa bir yukarı süzülme. `backwards`: bitince transform kalmaz (sabit konumlu çocuklar etkilenmez) */
-@keyframes paneRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 
 [role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 
@@ -294,22 +309,14 @@ input[type="number"] { -moz-appearance: textfield; }
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
-/* Yalnızca ana ekrana eklenmiş uygulamada (PWA) ve telefonda: tarayıcıda Safari / Chrome çubukları bu alanı zaten korur */
-@media (display-mode: standalone) and (max-width: 639px) {
-  .modal-overlay {
-    padding-top: calc(0.5rem + env(safe-area-inset-top)) !important;
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)) !important;
-  }
-}
-
 
 /* Slim overlay scrollbars: invisible until the area is hovered/scrolled */
 * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, .modal-overlay, textarea, select):hover,
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, .modal-overlay, textarea, select):focus-within {
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):hover,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):focus-within {
   scrollbar-color: var(--sb-thumb) transparent;
 }
 html { scrollbar-color: var(--sb-thumb) transparent; }
@@ -324,8 +331,8 @@ html { scrollbar-color: var(--sb-thumb) transparent; }
   background-clip: padding-box;
   transition: background-color 0.2s ease;
 }
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, .modal-overlay, textarea, select):hover::-webkit-scrollbar-thumb,
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, .modal-overlay, textarea, select):focus-within::-webkit-scrollbar-thumb,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):hover::-webkit-scrollbar-thumb,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):focus-within::-webkit-scrollbar-thumb,
 html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
 
@@ -358,16 +365,13 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .trade-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 720px; }
 .trade-table th { height: 2.75rem; padding: 0 0.75rem; text-align: left; font-size: 0.735rem; font-weight: 500; color: var(--color-zinc-500); white-space: nowrap; }
 .trade-table td { height: 3.25rem; padding: 0 0.75rem; border-top: 1px solid rgb(45 49 59 / 0.55); white-space: nowrap; transition: background-color 140ms ease-out; }
-.trade-table :is(th, td):first-child { padding-left: 1.5rem; }
-.trade-table :is(th, td):last-child { padding-right: 1.25rem; }
+.trade-table :is(th, td):first-child { padding-left: var(--card-x); }
+.trade-table :is(th, td):last-child { padding-right: var(--card-x); }
 @media (hover: hover) { .trade-table tbody tr:hover td { background-color: rgb(45 49 59 / 0.32); } }
 
 /* Yeni kaydedilen işlem: satır bir kez parlar ve söner */
 @keyframes rowFresh { from { background-color: rgb(59 105 207 / 0.34); } to { background-color: transparent; } }
 .trade-table tr[data-fresh] td, .trade-card[data-fresh] { animation: rowFresh 2.2s cubic-bezier(0.3, 0, 0.4, 1) 250ms backwards; }
-
-/* Sayfa değişince liste yumuşakça belirir */
-.trade-tbody-fade { animation: tabPaneIn 180ms ease-out backwards; overflow-x: auto; }
 
 /* Listede grafik önizlemesi: satıra bağlı kart. İlk açılışta yerinde belirir (yalnızca saydamlık);
    satırdan satıra geçişte yalnızca kısa bir kayma, yeni grafik eskisinin üzerinde solarak gelir. */
@@ -379,7 +383,11 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .peek-img-in { animation: peekImgIn 140ms ease-out backwards; }
 @keyframes peekImgIn { from { opacity: 0; } to { opacity: 1; } }
 
+@keyframes toastIn { from { opacity: 0; transform: translateY(var(--toast-y, 14px)); } to { opacity: 1; transform: none; } }
+@keyframes toastOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(calc(var(--toast-y, 14px) / 2)); } }
+
 /* Geri al çubuğu: alttaki ince çizgi kalan süreyi gösterir (üzerine gelince / odakta durur) */
+.undo-bar { position: fixed; z-index: 100000; left: 50%; translate: -50%; bottom: calc(var(--dock-h) + max(14px, env(safe-area-inset-bottom, 0px))); display: flex; align-items: center; gap: 0.875rem; max-width: calc(100vw - 20px); padding: 0.45rem 0.5rem 0.45rem 1.15rem; overflow: hidden; border-radius: 0.875rem; border: 1px solid var(--color-zinc-700); background: var(--color-zinc-800); box-shadow: var(--shadow-2xl); }
 .undo-progress { position: absolute; left: 12px; right: 12px; bottom: 0; height: 1px; background: var(--color-zinc-500); opacity: 0.7; transform-origin: left center; animation: undoProgress linear forwards; }
 .undo-bar:hover .undo-progress, .undo-bar:focus-within .undo-progress { animation-play-state: paused; }
 @keyframes undoProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
@@ -392,19 +400,84 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 
 /* ==========================================================================
-   PENCERE KATMANLARI
-   - Tüm modal arka planları navigasyon çubuğunun ALTINDAN başlar: çubuk pencere açıkken de
-     karartılmadan, yerinde ve görünür kalır.
-   - Tek bir karartma rengi (bg-zinc-950/80 yerine); açılış/kapanış hareketi lib/motion.ts'te.
+   HAREKET: her şey buradaki CSS geçişleridir (ayrı bir animasyon kütüphanesi yok). Kısa, kısa mesafeli ve yalnızca saydamlık +
+   transform; kapanış açılıştan hızlı. "Hareketi azalt" ayarında hepsi anında olur.
    ========================================================================== */
-.modal-layer { top: var(--nav-h, 0px); }
-/* Arka plan sakinleşsin: pencerenin arkasındaki yazılar okunacak kadar belirgin kalırsa göz iki katman arasında gider gelir */
-.modal-dim { background-color: rgba(6, 8, 12, 0.82); }
-/* Kaydırılmayan ortalanmış pencereler, çubuğun altındaki alana sığsın */
-.modal-layer:not(.overflow-y-auto):not(.overflow-auto) > * {
-  max-height: calc(100dvh - var(--nav-h, 0px) - 1rem);
-}
 
+@layer components {
+  /* PENCERE (ui/Dialog): masaüstünde ortada, telefonda alttan gelir. Üst çubuk pencere açıkken de görünür kalır.
+     --drag / --dim: telefonda aşağı çekerken parmağın yeri ve arkanın karartısı (hooks/useSheetDrag) */
+  .dlg {
+    position: fixed; inset: var(--nav-h, 0px) 0 0; z-index: 1500;
+    display: flex; align-items: center; justify-content: center;
+    padding: 1rem;
+    visibility: hidden; pointer-events: none;
+    transition: visibility 0s linear 200ms;
+  }
+  .dlg[data-open] { visibility: visible; pointer-events: auto; transition-delay: 0s; }
+  /* Arka plan sakinleşsin: pencerenin arkasındaki yazılar okunacak kadar belirgin kalırsa göz iki katman arasında gider gelir */
+  .dlg-dim { position: absolute; inset: 0; background: rgb(6 8 12 / 0.82); opacity: 0; transition: opacity 180ms ease-in; }
+  .dlg[data-open] > .dlg-dim { opacity: var(--dim, 1); transition: opacity 240ms ease-out; }
+  .dlg-panel {
+    position: relative; display: flex; flex-direction: column;
+    width: 100%; max-height: 100%; overflow: hidden;
+    border: 1px solid rgb(45 49 59 / 0.9); border-radius: var(--radius-2xl);
+    background: var(--color-zinc-900); box-shadow: var(--shadow-2xl);
+    opacity: 0; transform: translateY(10px);
+    transition: opacity 160ms ease-in, transform 180ms cubic-bezier(0.4, 0, 1, 1);
+  }
+  .dlg-panel:focus, .dlg-panel:focus-visible { outline: none; }
+  .dlg[data-open] > .dlg-panel { opacity: 1; transform: none; transition: opacity 200ms ease-out, transform 300ms var(--ease-out-expo); }
+  @starting-style {
+    .dlg[data-open] > .dlg-dim { opacity: 0; }
+    .dlg[data-open] > .dlg-panel { opacity: 0; transform: translateY(18px); }
+  }
+  .dlg-head { flex-shrink: 0; display: flex; align-items: center; gap: 1rem; min-height: 4.25rem; padding: 0.75rem var(--card-x); border-bottom: 1px solid var(--color-zinc-800); }
+  /* Simge düğmesinin kendi boşluğu kadar sağa: simgeler içeriğin sağ kenarıyla aynı hizada durur */
+  .dlg-head-actions { display: flex; align-items: center; flex-shrink: 0; gap: 0.25rem; margin-right: -0.5rem; }
+  .dlg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--card-y) var(--card-x); }
+  .dlg-foot { flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; gap: 0.75rem 1rem; padding: 1rem var(--card-x); border-top: 1px solid var(--color-zinc-800); }
+  .dlg-grip { display: none; }
+  @media (max-width: 639px) {
+    .dlg { padding: 0; align-items: flex-end; transition-delay: 280ms; }
+    .dlg-panel {
+      max-width: none; max-height: calc(100% - 0.5rem);
+      border-width: 1px 0 0; border-radius: 1.375rem 1.375rem 0 0;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      opacity: 1; transform: translateY(100%);
+      transition: transform 260ms cubic-bezier(0.4, 0, 0.6, 1);
+    }
+    .dlg[data-open] > .dlg-panel { transform: translateY(var(--drag, 0px)); transition: transform 380ms var(--ease-sheet); }
+    .dlg[data-drag] > .dlg-panel, .dlg[data-drag] > .dlg-dim { transition: none !important; }
+    @starting-style { .dlg[data-open] > .dlg-panel { opacity: 1; transform: translateY(100%); } }
+    /* Tutamaç: aşağı çekilebildiğini gösterir */
+    .dlg-grip { display: block; position: absolute; z-index: 40; top: 0.45rem; left: 50%; width: 2.4rem; height: 0.25rem; margin-left: -1.2rem; border-radius: 999px; background: var(--color-zinc-700); pointer-events: none; }
+    .dlg-head { min-height: 4rem; padding-top: 1.1rem; padding-bottom: 0.6rem; }
+  }
+
+  /* AÇILIR MENÜ (ui/Popover): açan düğmenin yanından kısa bir kaymayla */
+  .pop { opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity 110ms ease-in, transform 110ms ease-in; }
+  .pop[data-open] { opacity: 1; transform: none; pointer-events: auto; transition: opacity 150ms ease-out, transform 220ms var(--ease-out-expo); }
+  @starting-style { .pop[data-open] { opacity: 0; transform: translateY(-6px); } }
+  /* Alttan çıkan çubuk (Geri Al) */
+  .pop-up { transform: translateY(20px); transition: opacity 160ms ease-in, transform 200ms ease-in; }
+  .pop-up[data-open] { transition: opacity 180ms ease-out, transform 340ms var(--ease-out-expo); }
+  @starting-style { .pop-up[data-open] { opacity: 0; transform: translateY(28px); } }
+
+  /* YERİNDE AÇILIP KAPANAN BÖLÜM (ui/Collapse) ve LİSTE SATIRI (useExitList): yükseklik, saydamlık ve ardındaki boşluk birlikte
+     kapanır; alttaki içerik zıplamadan kayar */
+  .collapse-y { display: grid; grid-template-rows: 0fr; opacity: 0; margin-bottom: calc(-1 * var(--gap, 0px)); transition: grid-template-rows 260ms cubic-bezier(0.4, 0, 0.2, 1), margin-bottom 260ms cubic-bezier(0.4, 0, 0.2, 1), opacity 160ms ease-out; }
+  .collapse-y > * { min-height: 0; min-width: 0; overflow: hidden; }
+  .collapse-y[data-open] { grid-template-rows: 1fr; opacity: 1; margin-bottom: 0; transition: grid-template-rows 300ms var(--ease-out-expo), margin-bottom 300ms var(--ease-out-expo), opacity 240ms ease-out; }
+  @starting-style { .collapse-y[data-open] { grid-template-rows: 0fr; opacity: 0; margin-bottom: calc(-1 * var(--gap, 0px)); } }
+  /* Sayfa açılırken zaten duran bölüm ve satırlar */
+  .collapse-y[data-still] { transition: none; }
+
+  /* TAM EKRAN GRAFİK (tradeDetail/ChartZoom): kaymadan, yalnızca belirir */
+  .chart-zoom { position: fixed; inset: 0; z-index: 4600; display: grid; place-items: center; background: rgb(0 0 0 / 0.94); touch-action: none; overflow: hidden; }
+  .chart-zoom, .chart-zoom[data-open] { transform: none; }
+  .chart-zoom:not([data-open]) { transition-duration: 180ms; }
+}
 
 /* ==========================================================================
    YÜKLENİYOR İŞARETİ: ~120 ms gecikmeli belirir; anlık yüklemelerde hiç görünmez
@@ -413,8 +486,12 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .pane-loader-ring { width: 18px; height: 18px; border-radius: 999px; border: 2px solid var(--color-zinc-700); border-top-color: var(--color-blue-400); animation: paneLoaderSpin 0.9s linear infinite; }
 @keyframes paneLoaderSpin { to { transform: rotate(360deg); } }
 
-/* Ağır içerik yer tutucunun yerine geçerken yumuşak giriş */
-.pane-content-in { animation: paneRise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+/* SAYFA: sekmenin olduğu yönden kısa bir kaymayla gelir (sağdaki sekmeye geçince sağdan; yönü App verir). Sayfanın içindeki
+   bölümler aynı hareketi hooks/usePaneMotion'dan alır. `backwards`: bitince transform kalmaz (sabit konumlu çocuklar etkilenmez) */
+@keyframes paneIn { from { opacity: 0; transform: translateX(var(--from, 0px)); } to { opacity: 1; transform: none; } }
+.pane-content-in { animation: paneIn 280ms var(--ease-out-expo) backwards; }
+[data-dir='1'] > .tab-pane > .pane-content-in { --from: 18px; }
+[data-dir='-1'] > .tab-pane > .pane-content-in { --from: -18px; }
 /* İlk yükleme iskeleti: 150 ms'den kısa yüklemede hiç görünmez */
 .pane-skeleton { animation: tabPaneIn 220ms ease-out 150ms backwards; }
 
@@ -425,43 +502,21 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 
 
 /* ==========================================================================
-   İŞLEM FORMU PENCERESİ: form arka planda hazır (gizli) bekler; açılış yalnızca bu sınıfların geçişidir (motion.ts MODAL_PANEL
-   ile aynı süre ve mesafe). Kapalıyken `visibility: hidden` → çizilmez, tıklanmaz; `inert` ile odak da almaz.
+   İŞLEM FORMU
    ========================================================================== */
-.form-modal {
-  opacity: 0; visibility: hidden; pointer-events: none;
-  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 150ms;
-}
-.form-modal[data-open] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 200ms ease-out, visibility 0s; }
-.form-modal-panel {
-  opacity: 0; transform: translateY(14px);
-  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 150ms cubic-bezier(0.4, 0, 1, 1);
-}
-.form-modal[data-open] .form-modal-panel { opacity: 1; transform: none; transition: opacity 220ms ease-out, transform 260ms var(--ease-out-expo); }
-
 /* Kısa pencere (tarayıcı çubukları, küçük dizüstü): form kaydırmadan sığsın diye yalnızca boşluklar daralır */
 @media (min-width: 1024px) and (max-height: 780px) {
-  .tf-head { padding-top: 0.9rem; padding-bottom: 0.7rem; }
-  .tf-body { gap: 1.05rem; padding-bottom: 1.05rem; }
+  .dlg-head { min-height: 3.6rem; padding-block: 0.4rem; }
+  .tf-body { gap: 1.05rem; padding-block: 1.05rem; }
   .tf-result { padding-block: 1.05rem; }
   .tf-foot { padding-block: 0.75rem; }
 }
 @media (min-width: 1024px) and (max-height: 660px) {
-  .tf-body { gap: 0.8rem; padding-bottom: 0.8rem; }
+  .tf-body { gap: 0.8rem; padding-block: 0.8rem; }
   .tf-result { padding-block: 0.8rem; }
-  .tf-head { padding-top: 0.65rem; padding-bottom: 0.45rem; }
+  .dlg-head { min-height: 3.1rem; padding-block: 0.2rem; }
   .tf-foot { padding-block: 0.6rem; }
 }
-/* Telefonda form alttan gelen tam genişlikte bir sayfa: kaydet düğmesi başparmağın altında */
-@media (max-width: 639px) {
-  .form-modal { padding: 0 !important; align-items: flex-end !important; }
-  .form-modal-panel { max-height: calc(100dvh - var(--nav-h, 0px) - 0.5rem) !important; margin: 0 !important; border-radius: 1.25rem 1.25rem 0 0; border-width: 1px 0 0; transform: translateY(40px); }
-  .tf-foot { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .form-modal, .form-modal-panel, .form-modal[data-open] .form-modal-panel { transition-duration: 0s; transform: none; }
-}
-
 /* Sonuç cetveli: yatay sürükleme cetvelin, dikey kaydırma sayfanın. Sürüklerken düğme parmağı gecikmesiz izler */
 .r-slider { touch-action: pan-y; }
 .r-slider:focus-visible { outline-offset: 5px; }
@@ -477,10 +532,18 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   position: fixed; inset: auto 0 0 0; z-index: 45;
   height: var(--dock-h); padding: 0 0.5rem env(safe-area-inset-bottom, 0px);
   border-top: 1px solid var(--color-zinc-800);
-  background: rgb(15 17 22 / 0.94); backdrop-filter: blur(14px);
+  /* Opak: arkayı bulanıklaştırmak telefonda her kaydırma karesinde yeniden hesap ister */
+  background: #0F1116;
 }
 @media (max-width: 639px) { #root { padding-bottom: var(--dock-h); } }
+/* Seçim işareti: simgenin arkasında, yeni sekmenin sütununa kayar */
+.dock-mark { position: absolute; top: 0.42rem; left: 0.5rem; width: calc((100% - 1rem) / 5); height: 1.95rem; transform: translateX(calc(var(--i) * 100%)); transition: transform 320ms var(--ease-out-expo); }
+.dock-mark::before { content: ""; position: absolute; inset: 0 auto; left: 50%; width: 3.4rem; margin-left: -1.7rem; border-radius: 999px; background: rgb(118 160 238 / 0.16); }
+/* Ekran klavyesi açıkken yer kaplamaz */
+[data-kb] .dock { visibility: hidden; }
+[data-kb] { --dock-h: 0px; }
 
-/* Çubuklar bir kez soldan dolar */
+/* Çubuklar sekme ilk açıldığında bir kez soldan dolar, sonra yalnızca değer değişince yeni yerine kayar */
 @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-.bar-grow { transform-origin: 0 50%; animation: barGrow 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.bar-grow { transform-origin: 0 50%; animation: barGrow 700ms var(--ease-out-expo) backwards; transition: width 650ms var(--ease-out-expo); }
+.tab-pane[data-seen] .bar-grow { animation: none; }

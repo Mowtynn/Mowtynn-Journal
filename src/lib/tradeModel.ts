@@ -227,6 +227,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   }
   if (t.accountCategory !== undefined && !['FUNDED', 'CHALLENGE', 'DEMO'].includes(t.accountCategory)) delete t.accountCategory;
   if (t.quickEntry !== undefined && typeof t.quickEntry !== 'boolean') delete t.quickEntry;
+  if (t.onPlan !== undefined && typeof t.onPlan !== 'boolean') delete t.onPlan;
   if (t.prop !== undefined && t.prop !== true) delete t.prop;
   if (typeof t.notes !== 'string') t.notes = t.notes == null ? '' : String(t.notes);
   if (t.screenshot !== null && typeof t.screenshot !== 'string') t.screenshot = null;
@@ -270,6 +271,7 @@ export function isValidTrade(t: unknown): t is Trade {
     (x.management === undefined || x.management === null || (Array.isArray(x.management) && x.management.every((v: unknown) => (MANAGEMENT_TYPES as readonly unknown[]).includes(v)))) &&
     (x.afterExitTp === undefined || x.afterExitTp === null || typeof x.afterExitTp === 'boolean') &&
     (x.prop === undefined || x.prop === null || typeof x.prop === 'boolean') &&
+    (x.onPlan === undefined || x.onPlan === null || typeof x.onPlan === 'boolean') &&
     ['sweepTime', 'entryNy', 'entryClock'].every((k) => x[k] === undefined || x[k] === null || (typeof x[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x[k])))
   );
 }

@@ -1,111 +1,93 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  addDays,
-  weekStartOf,
-  weekLabel,
-  computeWeekReview,
-  buildWeeklyEntry,
-  weeklyReviewDue,
-  weeklyEntryId,
-  isWeeklyEntry,
-  weekTotals,
-  focusForWeek, currentWeekStart } from '../src/lib/weeklyReview';
+import { computeWeekReview, currentWeekStart, isWeeklyEntry, planQuestion, planStats, weekLabel, weekRows, weekStartOf, weeklyEntryScope } from '../src/lib/weeklyReview';
 import { normalizeJournal } from '../src/lib/recordStore';
-import { nyInputToTs } from '../src/lib/tradingTime';
+import { entryTimestamp, nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 import type { JournalEntry } from '../src/types';
 
-const ny = (s: string) => nyInputToTs(s)!;
+const at = (day: string, clock = '05:20') => entryTimestamp(day, clock)!;
+const t = (id: string, day: string, rr: number, onPlan?: boolean) => trade({ id, status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, createdAt: at(day), ...(onPlan === undefined ? {} : { onPlan }) });
+const old = (date: string, over: Partial<JournalEntry> = {}): JournalEntry => ({ id: `weekly-${date}`, date, title: '', content: '', createdAt: 1, updatedAt: 1, ...over });
 
-test('hafta sınırları: NY günüyle Pazartesi–Pazar; ay ve yıl geçişi', () => {
+test('hafta sınırları: Pazartesi–Pazar; ay ve yıl geçişi', () => {
   assert.equal(weekStartOf('2026-10-22'), '2026-10-19'); // Perşembe → Pazartesi
   assert.equal(weekStartOf('2026-10-19'), '2026-10-19'); // Pazartesi kendisi
   assert.equal(weekStartOf('2026-10-25'), '2026-10-19'); // Pazar aynı haftada
   assert.equal(weekStartOf('2027-01-01'), '2026-12-28'); // yıl geçişi
-  assert.equal(addDays('2026-10-26', 6), '2026-11-01');
   assert.equal(weekLabel('2026-10-19'), '19–25 Eki 2026');
   assert.equal(weekLabel('2026-10-26'), '26 Eki – 1 Kas 2026');
 });
 
-test('haftalık özet: toplamlar, gün şeridi, önceki hafta', () => {
-  const trades = [
-    // bu hafta (19–25 Eki 2026, NY)
-    trade({ id: 'a', status: 'WIN', rr: 2, createdAt: ny('2026-10-19T09:30'), level: 'PDH/PDL', poiTimeframe: '4H', asiaRange: 'Range', trend: 'Reversal', session: 'London', entryModels: ['Breaker'] }),
-    trade({ id: 'b', status: 'LOSS', rr: -1, createdAt: ny('2026-10-20T09:30'), level: 'Asia H/L', asiaRange: 'Range', session: 'NY AM', entryModels: ['FVG'] }),
-    trade({ id: 'c', status: 'BREAKEVEN', rr: 0, createdAt: ny('2026-10-20T11:00') }),
-    // NY'de Pazar akşamı: aynı hafta (İstanbul'da Pazartesi olsa bile)
-    trade({ id: 'd', status: 'WIN', rr: 1, createdAt: ny('2026-10-25T20:00'), level: 'PDH/PDL', poiTimeframe: 'Daily', asiaRange: 'Range', trend: 'Reversal', session: 'London', entryModels: ['Breaker'] }),
-    // geçen hafta
-    trade({ id: 'p', status: 'LOSS', rr: -1, createdAt: ny('2026-10-14T10:00') }),
-  ];
-  const r = computeWeekReview(trades, '2026-10-19');
-  assert.equal(r.totals.n, 4);
-  assert.equal(r.totals.netR, 2);
-  assert.equal(r.totals.wins, 2);
-  assert.equal(r.totals.losses, 1);
-  assert.equal(r.totals.breakevens, 1);
-  assert.equal(r.totals.winRate, 50);
-  assert.equal(r.previous.n, 1);
-  assert.equal(r.previous.netR, -1);
-  assert.equal(r.days[0].netR, 2);
-  assert.equal(r.days[1].n, 2);
-  assert.equal(r.days[6].n, 1); // Pazar
-});
-
-test('kayıt: sabit kimlik, etiket, okunur içerik; mevcut kaydın oluşturulma zamanı korunur', () => {
-  const e = buildWeeklyEntry('2026-10-19', { good: 'Plana uydum', avoid: '', focus: 'Günde 2 işlem' });
-  assert.equal(e.id, weeklyEntryId('2026-10-19'));
-  assert.equal(e.date, '2026-10-19');
-  assert.ok(isWeeklyEntry(e));
-  assert.match(e.content, /Plana uydum/);
-  assert.match(e.content, /Günde 2 işlem/);
-  const again = buildWeeklyEntry('2026-10-19', { good: 'x', avoid: 'y', focus: 'z' }, { ...e, createdAt: 123, updatedAt: 456 });
-  assert.equal(again.createdAt, 123);
-});
-
-test('hatırlatma: Cuma 17:00 NY öncesi yok; sonrası işlem varsa ve yazılmadıysa var; yazılınca kalkar', () => {
-  const trades = [trade({ id: 'x', status: 'WIN', rr: 1, createdAt: ny('2026-10-20T09:30') })];
-  assert.equal(weeklyReviewDue(trades, [], ny('2026-10-23T16:59')), null); // Cuma kapanış öncesi
-  assert.equal(weeklyReviewDue(trades, [], ny('2026-10-23T17:00')), '2026-10-19');
-  assert.equal(weeklyReviewDue(trades, [], ny('2026-10-25T12:00')), '2026-10-19'); // Pazar
-  assert.equal(weeklyReviewDue([], [], ny('2026-10-24T12:00')), null); // bu hafta işlem yok
-  const written = buildWeeklyEntry('2026-10-19', { good: 'iyi', avoid: '', focus: '' }) as JournalEntry;
-  assert.equal(weeklyReviewDue(trades, [written], ny('2026-10-24T12:00')), null);
-});
-
-test('odağa uyum: kayıtta korunur, değiştirilir ya da kaldırılır; bozuk değer okunmaz', () => {
-  const answers = { good: 'plan', avoid: '', focus: 'günde 2 işlem' };
-  const first = buildWeeklyEntry('2026-11-30', answers, undefined, '', '', 'yes');
-  assert.equal(first.focusKept, 'yes');
-  // Verilmezse korunur (yazarken otomatik kayıt işareti silmez)
-  assert.equal(buildWeeklyEntry('2026-11-30', { ...answers, good: 'plan!' }, first).focusKept, 'yes');
-  assert.equal(buildWeeklyEntry('2026-11-30', answers, first, '', '', 'partly').focusKept, 'partly');
-  assert.equal('focusKept' in buildWeeklyEntry('2026-11-30', answers, first, '', '', null), false, 'null → kaldırılır');
-  // Kayıt onarımı: bilinen değerler kalır, bozuk değer düşer
-  assert.equal(normalizeJournal({ ...first, focusKept: 'no' })?.focusKept, 'no');
-  assert.equal(normalizeJournal({ ...first, focusKept: 'belki' })?.focusKept, undefined);
-});
-
-test('hafta toplamları ve haftanın odağı (bir önceki haftanın kaydından)', () => {
-  const list = [
-    trade({ id: 'a', status: 'WIN', rr: 2, createdAt: nyInputToTs('2026-11-30T09:00')! }),
-    trade({ id: 'b', status: 'LOSS', rr: -1, createdAt: nyInputToTs('2026-12-06T09:00')! }),
-    trade({ id: 'c', status: 'WIN', rr: 3, createdAt: nyInputToTs('2026-12-07T09:00')! }),
-  ];
-  const t = weekTotals(list, '2026-11-30');
-  assert.equal(t.n, 2);
-  assert.equal(t.netR, 1);
-  assert.equal(t.wins, 1);
-  const prev = { ...buildWeeklyEntry('2026-11-23', { good: '', avoid: '', focus: '  sabırlı ol ' }), createdAt: 1, updatedAt: 1 };
-  assert.equal(focusForWeek([prev], '2026-11-30'), 'sabırlı ol');
-  assert.equal(focusForWeek([prev], '2026-11-30', 'demo'), '', 'başka kapsamın odağı gösterilmez');
-  assert.equal(focusForWeek([prev], '2026-12-07'), '');
-});
-
-test('bu hafta piyasanın açılışıyla değişir: Pazar New York 17:00', () => {
-  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 21, 59)), '2026-12-14'); // 16:59 NY
-  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 22, 0)), '2026-12-21'); // 17:00 NY (Pazartesi 01:00 TSİ)
+test('bu hafta Türkiye\'de Pazartesi gece yarısı değişir (yaz ve kış)', () => {
+  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 20, 59)), '2026-12-14');
+  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 21, 0)), '2026-12-21');
   assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 20, 59)), '2026-06-29');
-  assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 21, 0)), '2026-07-06'); // yazın Pazartesi 00:00 TSİ
+  assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 21, 0)), '2026-07-06');
+});
+
+test('haftanın özeti: toplamlar, günler, önceki hafta', () => {
+  const trades = [t('a', '2026-10-19', 2), t('b', '2026-10-20', -1), t('c', '2026-10-20', 0), t('d', '2026-10-25', 1), t('p', '2026-10-14', -1)];
+  const r = computeWeekReview(trades, '2026-10-19');
+  assert.deepEqual([r.totals.n, r.totals.netR, r.totals.wins, r.totals.losses, r.totals.breakevens, r.totals.winRate], [4, 2, 2, 1, 1, 50]);
+  assert.deepEqual([r.previous.n, r.previous.netR], [1, -1]);
+  assert.deepEqual(r.days.map((d) => d.n), [1, 2, 0, 0, 0, 0, 1]);
+  assert.equal(r.days[0].netR, 2);
+});
+
+test('haftanın sorusu: hafta sonu bu hafta, hafta içi geçen hafta; hepsi işaretliyse sorulmaz', () => {
+  const now = (iso: string) => Date.parse(iso);
+  const list = [t('a', '2026-12-15', 2), t('b', '2026-12-17', -1), t('c', '2026-12-22', 3)];
+  // Cuma: biten hafta henüz sorulmaz, bir önceki haftada işlem yok
+  assert.equal(planQuestion(list, now('2026-12-18T18:00:00Z')), null);
+  const sat = planQuestion(list, now('2026-12-19T09:00:00Z'))!;
+  assert.deepEqual([sat.weekStart, sat.current, sat.total, sat.open.map((x) => x.id)], ['2026-12-14', true, 2, ['a', 'b']]);
+  // Cumartesi Türkiye'de gece yarısı başlar
+  assert.equal(planQuestion(list, now('2026-12-18T20:59:00Z')), null);
+  assert.equal(planQuestion(list, now('2026-12-18T21:00:00Z'))?.weekStart, '2026-12-14');
+  // Hafta içi cevaplanmamış geçen hafta
+  const wed = planQuestion(list, now('2026-12-23T09:00:00Z'))!;
+  assert.deepEqual([wed.weekStart, wed.current], ['2026-12-14', false]);
+  // İşaretlenince kalkar; o haftaya sonradan işlem eklenirse yalnızca o sorulur
+  const marked = [t('a', '2026-12-15', 2, true), t('b', '2026-12-17', -1, false), t('c', '2026-12-22', 3)];
+  assert.equal(planQuestion(marked, now('2026-12-23T09:00:00Z')), null);
+  const late = planQuestion([...marked, t('d', '2026-12-16', 1)], now('2026-12-23T09:00:00Z'))!;
+  assert.deepEqual([late.total, late.open.map((x) => x.id)], [3, ['d']]);
+  assert.equal(planQuestion([], now('2026-12-19T09:00:00Z')), null);
+});
+
+test('plana uyan ve uymayan: işlem başı ortalama; işaretsizler ayrı sayılır', () => {
+  const s = planStats([t('a', '2026-12-14', 2, true), t('b', '2026-12-14', -1, true), t('c', '2026-12-15', -1, false), t('d', '2026-12-16', 3)]);
+  assert.deepEqual(s.on, { n: 2, netR: 1, avgR: 0.5 });
+  assert.deepEqual(s.off, { n: 1, netR: -1, avgR: -1 });
+  assert.equal(s.open, 1);
+  assert.deepEqual(planStats([]).on, { n: 0, netR: 0, avgR: 0 });
+});
+
+test('geçmiş haftalar: işlem alınmış ya da yazılmış her hafta, en yeni önce; eski yazı ve odak korunur', () => {
+  const rows = weekRows(
+    [t('a', '2026-11-30', 2, true), t('b', '2026-12-06', -1), t('c', '2026-12-08', 3), trade({ id: 'x', status: 'WIN', rr: 1, createdAt: Number.NaN })],
+    [
+      old('2026-11-23', { weekly: { good: '', avoid: '', focus: ' sabırlı ol ' } }),
+      old('2026-11-30', { focusKept: 'yes' }),
+      old('2026-11-16'), // boş kayıt: satır açmaz
+    ],
+  );
+  assert.deepEqual(rows.map((r) => r.weekStart), ['2026-12-07', '2026-11-30', '2026-11-23']);
+  assert.deepEqual([rows[1].totals.n, rows[1].totals.netR, rows[1].plan.on.n, rows[1].plan.open], [2, 1, 1, 1]);
+  assert.equal(rows[1].focus, 'sabırlı ol'); // uyum işaretinin hangi odağa ait olduğu
+  assert.equal(rows[1].entry?.focusKept, 'yes');
+  assert.equal(rows[2].totals.n, 0);
+  assert.equal(rows[0].entry, undefined);
+});
+
+test('eski haftalık kayıt: kapsamı kimliğinden okunur, bilinmeyen uyum işareti düşer', () => {
+  assert.equal(weeklyEntryScope({ id: 'weekly-2026-10-19' }), '');
+  assert.equal(weeklyEntryScope({ id: 'weekly-2026-10-19--demo' }), 'demo');
+  assert.ok(isWeeklyEntry(old('2026-10-19')));
+  assert.equal(isWeeklyEntry({ id: 'j1' }), false);
+  assert.equal(normalizeJournal(old('2026-10-19', { focusKept: 'no' }))?.focusKept, 'no');
+  assert.equal(normalizeJournal({ ...old('2026-10-19'), focusKept: 'belki' })?.focusKept, undefined);
+  // Eski kayıtların zaman damgası değişmez
+  assert.equal(nyInputToTs('2026-10-19T09:30'), Date.parse('2026-10-19T13:30:00Z'));
 });

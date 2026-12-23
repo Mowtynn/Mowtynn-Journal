@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug } from '../src/utils/exportTrades';
+import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, excelDay } from '../src/utils/exportTrades';
+import { weekRows } from '../src/lib/weeklyReview';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
@@ -17,7 +18,7 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
   });
   const row = prepareTradeExportRows([t])[0] as Record<string, unknown>;
   const values = Object.values(row).map(String);
-  for (const expected of ['XAUUSD', 'SHORT', 'WIN', '2.5', 'Prop',
+  for (const expected of ['XAUUSD', 'Short', 'Kazanç', '2.5', 'Prop',
     'Trend', '02:15', 'Continuation', 'LON', 'Discount', 'CRT', 'PDH/PDL', '09:30',
     'satır 1\nsatır 2', 'https://www.tradingview.com/x/abc/', '19.10.2026']) {
     assert.ok(values.includes(expected), `eksik: ${expected}`);
@@ -68,19 +69,39 @@ test('özet sayfası: Performans ekranıyla aynı; kayıp yoksa oran yazılmaz',
   assert.equal(get('Kazanç / Kayıp (Profit Factor)'), '-');
 });
 
-test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cevap ve kayıt saati yoksa "-"', () => {
-  const rows = prepareWeeklyExportRows([
-    { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' }, focusKept: 'partly' },
-    { id: 'weekly-2026-10-19', date: '2026-10-19', title: '', content: '', createdAt: 0, updatedAt: 0 },
+test('haftalık dışa aktarım: sonuç ve plana uygunluk; eski cevapların sütunu yalnızca varsa', () => {
+  const list = [
+    trade({ id: 'a', status: 'WIN', rr: 2, onPlan: true, createdAt: nyInputToTs('2026-10-20T09:30')! }),
+    trade({ id: 'b', status: 'LOSS', rr: -1, onPlan: false, createdAt: nyInputToTs('2026-10-21T09:30')! }),
+    trade({ id: 'c', status: 'WIN', rr: 1, createdAt: nyInputToTs('2026-10-13T09:30')! }),
+  ];
+  const yalin = prepareWeeklyExportRows(weekRows(list)) as Record<string, unknown>[];
+  assert.deepEqual(yalin.map((r) => [r['Hafta'], r['Hafta Başı (Pzt)'], r['İşlem'], r['Net R'], r['Plana Uyan'], r['Uymayan'], r['İşaretlenmemiş']]), [
+    ['19–25 Eki 2026', '19.10.2026', 2, 1, 1, 1, 0],
+    ['12–18 Eki 2026', '12.10.2026', 1, 1, 0, 0, 1],
   ]);
-  assert.deepEqual(rows.map((r) => r['Hafta Başı (Pzt)']), ['2026-10-19', '2026-10-12']);
-  assert.equal(rows[0]['Hafta'], '19–25 Eki 2026');
-  assert.equal(rows[0]['Neyi İyi Yaptım?'], '-');
-  assert.equal(rows[0]['Son Güncelleme'], '-');
-  assert.equal(rows[1]['Neyi İyi Yaptım?'], 'plan');
-  assert.equal(rows[1]['Gelecek Haftanın Odağı'], '2 işlem');
-  assert.equal(rows[0]['Haftanın Odağına Uyum'], '-');
-  assert.equal(rows[1]['Haftanın Odağına Uyum'], 'Kısmen');
+  assert.equal('Neyi İyi Yaptım?' in yalin[0], false);
+  const eski = { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' }, focusKept: 'partly' as const };
+  const rows = prepareWeeklyExportRows(weekRows(list, [eski])) as Record<string, unknown>[];
+  assert.deepEqual([rows[0]['Neyi İyi Yaptım?'], rows[1]['Neyi İyi Yaptım?'], rows[1]['Gelecek Haftanın Odağı'], rows[1]['Haftanın Odağına Uyum']], ['-', 'plan', '2 işlem', 'Kısmen']);
+  assert.equal('Neyi Tekrar Etmemeliyim?' in rows[0], false); // hiç yazılmamış cevabın sütunu yok
+  assert.deepEqual(Object.keys(rows[0]), Object.keys(rows[1]));
+});
+
+test('Excel: tarih metni gerçek tarih olur, başka metin olmaz', () => {
+  // 1 Ocak 2026 = 46023 (Excel'in 1900 takvimi)
+  assert.equal(excelDay('01.01.2026'), 46023);
+  assert.equal(excelDay('22.12.2026'), 46023 + 355);
+  for (const v of ['2026-12-22', '22.12.26', '22.12.2026 14:00', '-', '']) assert.equal(excelDay(v), null, v);
+});
+
+test('plana uygunluk ve hızlı kayıt sütunu yalnızca listede varsa', () => {
+  const a = trade({ id: 'a', status: 'WIN', rr: 2 });
+  const b = trade({ id: 'b', status: 'LOSS', rr: -1, onPlan: false });
+  const only = prepareTradeExportRows([a])[0] as Record<string, unknown>;
+  assert.equal('Plana Uygun' in only || 'Hızlı Kayıt' in only || 'İşlem ID' in only, false);
+  const rows = prepareTradeExportRows([a, b]) as Record<string, unknown>[];
+  assert.deepEqual(rows.map((r) => r['Plana Uygun']), ['-', 'Hayır']);
 });
 
 test('dışa aktarım: formdan kalkan alanların sütunu yalnızca eski işlemlerde değer varsa yazılır', () => {

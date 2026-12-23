@@ -3,6 +3,7 @@ import { nyDateKey, normalizePair } from './tradingTime';
 import { formatR, trPossessive } from './format';
 import { byEntryTime } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
+import { weekdayIndex } from './weeklyReview';
 import { titleCase } from '../constants/constants';
 
 /**
@@ -20,12 +21,6 @@ const ofN = (n: number) => `${n}'${trPossessive(n)}`;
 
 const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
 const round = (v: number) => Math.round(v * 1e6) / 1e6;
-
-/** "2026-11-10" → 0 (Pazartesi) … 6 (Pazar) */
-const weekdayIndex = (key: string) => {
-  const [y, m, d] = key.split('-').map(Number);
-  return (new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay() + 6) % 7;
-};
 
 function daySentence(list: Trade[]): string | null {
   const days = new Map<string, { key: string; n: number; r: number }>();
@@ -91,8 +86,11 @@ function resultSentence(list: Trade[]): string | null {
   return [loss, contrib].filter(Boolean).join(', ');
 }
 
+/** Sayı ve toplam, ait olduğu sözcükten ayrılmaz: satır "Cuma 2" ile "(+1R)" arasından bölünmez */
+const keepTogether = (text: string) => text.replace(/ (?=\d+ \(|\(|[+-]\d)/g, '\u00a0');
+
 export function weekObservations(trades: Trade[]): string[] {
   const list = trades.filter((t) => Number.isFinite(t.createdAt)).sort(byEntryTime);
   if (list.length < 2) return [];
-  return [daySentence(list), resultSentence(list)].filter((s): s is string => !!s).map(titleCase);
+  return [daySentence(list), resultSentence(list)].filter((s): s is string => !!s).map((s) => keepTogether(titleCase(s)));
 }

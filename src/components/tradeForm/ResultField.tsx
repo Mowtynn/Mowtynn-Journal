@@ -81,12 +81,13 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
   const pos = rounded === null ? zero : rToPos(rounded) * 100;
 
   return (
-    <div className="grid sm:grid-cols-[10.5rem_minmax(0,1fr)] gap-x-8 gap-y-5 items-center">
+    // Formun dörtlü ızgarası: sayı ilk sütunda, cetvel kalan üçünde
+    <div className="grid sm:grid-cols-[10.5rem_minmax(0,1fr)] lg:grid-cols-4 gap-x-4 gap-y-4 items-center">
       <div
-        className={`flex items-center h-16 rounded-2xl border bg-zinc-950/60 pl-2 pr-4 cursor-text transition-colors ${error ? 'border-rose-400/70' : 'border-zinc-800 hover:border-zinc-700 focus-within:border-blue-400/60!'}`}
+        className={`grid grid-cols-[2.5rem_minmax(0,1fr)_2.5rem] items-center h-16 max-sm:h-14 rounded-2xl border bg-zinc-950/60 px-2 cursor-text transition-colors ${error ? 'border-rose-400/70' : 'border-zinc-800 hover:border-zinc-700 focus-within:border-blue-400/60!'}`}
         onClick={() => inputRef.current?.focus()}
       >
-        <button type="button" onClick={(e) => { e.stopPropagation(); flip(); }} aria-label={neg ? 'Kazanca Çevir' : 'Kayba Çevir'} className={`w-10 h-11 shrink-0 rounded-xl text-2xl font-semibold leading-none cursor-pointer hover:bg-zinc-800 ${TEXT[tone]}`}>
+        <button type="button" onClick={(e) => { e.stopPropagation(); flip(); }} aria-label={neg ? 'Kazanca Çevir' : 'Kayba Çevir'} className={`h-11 rounded-xl text-2xl font-semibold leading-none cursor-pointer hover:bg-zinc-800 ${TEXT[tone]}`}>
           {neg ? '−' : '+'}
         </button>
         <input
@@ -102,12 +103,13 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
           onChange={(e) => onType(e.target.value)}
           onFocus={(e) => e.currentTarget.select()}
           onBlur={() => value !== '' && setText(String(Math.abs(roundR(Number(value)))))}
-          className={`min-h-0! w-0 flex-1 bg-transparent p-0 text-3xl font-semibold focus:outline-none placeholder:text-zinc-700 ${TEXT[tone]}`}
+          className={`min-h-0! w-full min-w-0 bg-transparent p-0 text-center text-3xl font-semibold focus:outline-none placeholder:text-zinc-700 ${TEXT[tone]}`}
         />
-        <span className="text-xl font-medium text-zinc-500" aria-hidden>R</span>
+        <span className="text-center text-xl font-medium text-zinc-500" aria-hidden>R</span>
       </div>
 
-      <div className="px-2.5 sm:px-3">
+      {/* Kenar payı düğmenin yarısı kadar: uçtayken düğme de uç etiketleri de alanların kenarında durur */}
+      <div className="px-3 lg:col-span-3">
         <div
           ref={track}
           role="slider"
@@ -147,14 +149,15 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
         <div className="relative h-8 mt-0.5" role="group" aria-label="Hazır Sonuçlar">
           {TICKS.map((t) => {
             const on = rounded === t;
+            const edge = t === R_LO ? 'left' : t === R_HI ? 'right' : null;
             return (
               <button
                 key={t}
                 type="button"
                 aria-pressed={on}
                 onClick={() => onChange(t)}
-                className={`absolute -translate-x-1/2 min-w-9 h-8 px-1 rounded-lg text-label cursor-pointer hover:bg-zinc-800 ${on ? `font-semibold ${TEXT[tone]}` : t === 0 ? 'text-zinc-300' : 'text-zinc-500 hover:text-zinc-200'}`}
-                style={{ left: `${rToPos(t) * 100}%` }}
+                className={`absolute h-8 rounded-lg text-label cursor-pointer hover:bg-zinc-800 ${edge ? 'px-1.5' : '-translate-x-1/2 min-w-9 px-1'} ${on ? `font-semibold ${TEXT[tone]}` : t === 0 ? 'text-zinc-300' : 'text-zinc-500 hover:text-zinc-200'}`}
+                style={edge ? { [edge]: '-1.125rem' } : { left: `${rToPos(t) * 100}%` }}
               >
                 {t === 0 ? 'BE' : formatR(t)}
               </button>

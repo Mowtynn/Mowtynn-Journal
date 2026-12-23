@@ -6,8 +6,13 @@ import { caseInsensitiveMatch } from '../../constants/constants';
 import { notePreview, noteStamp } from '../../lib/noteText';
 import { exportNotesToCSV, exportNotesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
+import { offerUndo } from '../../lib/undo';
+import { useEscapeLayer } from '../../hooks/useEscapeLayer';
+import { useMedia } from '../../hooks/useMedia';
+import { useTabActive } from '../../lib/tabActive';
+import { rowMotion, useExitList } from '../../hooks/useExitList';
+import { usePaneMotion } from '../../hooks/usePaneMotion';
 import { ExportMenu } from '../common/ExportMenu';
-import { UndoBar } from '../common/UndoBar';
 import { EmptyState } from '../ui/EmptyState';
 import { NoteEditor } from './NoteEditor';
 
@@ -19,6 +24,8 @@ const loadSelected = (): string | null => {
     return null;
   }
 };
+
+type NoteLine = { key: string; label: string } | { key: string; note: Note; draft?: boolean };
 
 const byPinnedThenRecent = (a: Note, b: Note) => Number(!!b.isPinned) - Number(!!a.isPinned) || b.updatedAt - a.updatedAt;
 
@@ -33,14 +40,13 @@ export function NotesWorkspace({
 }: {
   notes: Note[];
   onSaveNote: (note: Note, options?: { silent?: boolean }) => void;
-  onDeleteNote: (id: string, options?: { silent?: boolean }) => void;
+  onDeleteNote: (id: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState<string | null>(loadSelected);
   // Henüz kaydedilmemiş yeni not (yazılınca kaydedilir ve listeye girer; boş bırakılırsa iz bırakmaz)
   const [draft, setDraft] = useState<Note | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState('');
-  const [undo, setUndo] = useState<Note | null>(null);
 
   const savedIds = useMemo(() => new Set(notes.map((n) => n.id)), [notes]);
   const sorted = useMemo(() => [...notes].sort(byPinnedThenRecent), [notes]);
@@ -64,6 +70,11 @@ export function NotesWorkspace({
     }
   }, [selectedId]);
 
+  // Telefonda açık nottan geri tuşu / Geri düğmesi listeye döner
+  const backToList = () => setMobileOpen(false);
+  const narrow = useMedia('(max-width: 1023px)');
+  useEscapeLayer(useTabActive() && narrow && mobileOpen, backToList);
+
   const open = (id: string) => {
     if (draftLive && draftLive.id !== id) setDraft(null);
     setSelectedId(id);
@@ -86,15 +97,11 @@ export function NotesWorkspace({
     if (draft?.id === snapshot.id) setDraft(null);
     setMobileOpen(false);
     if (!wasSaved) return;
-    onDeleteNote(snapshot.id, { silent: true });
-    setUndo(snapshot);
-  };
-
-  const restore = () => {
-    if (!undo) return;
-    onSaveNote({ ...undo, updatedAt: Date.now() }, { silent: true });
-    setSelectedId(undo.id);
-    setUndo(null);
+    onDeleteNote(snapshot.id);
+    offerUndo(<><span className="font-semibold text-zinc-100">{snapshot.title || 'Not'}</span> Silindi</>, () => {
+      onSaveNote({ ...snapshot, updatedAt: Date.now() }, { silent: true });
+      setSelectedId(snapshot.id);
+    });
   };
 
   const exportList = (kind: 'excel' | 'csv') => {
@@ -117,9 +124,22 @@ export function NotesWorkspace({
     }
   };
 
-  const pinned = filtered.filter((n) => n.isPinned);
-  const others = filtered.filter((n) => !n.isPinned);
-  const groups = pinned.length && others.length ? [{ label: 'Sabitlenenler', list: pinned }, { label: 'Diğer Notlar', list: others }] : [{ label: '', list: filtered }];
+  // Listenin satırı: grup adı (sabitli ve sabitsiz not birlikteyse), kaydedilmemiş yeni not ya da not
+  const lines = useMemo<NoteLine[]>(() => {
+    const pinned = filtered.filter((n) => n.isPinned);
+    const others = filtered.filter((n) => !n.isPinned);
+    const group = pinned.length > 0 && others.length > 0;
+    return [
+      ...(draftLive ? [{ key: draftLive.id, note: draftLive, draft: true }] : []),
+      ...(group ? [{ key: 'g-pinned', label: 'Sabitlenenler' }] : []),
+      ...pinned.map((note) => ({ key: note.id, note })),
+      ...(group ? [{ key: 'g-others', label: 'Diğer Notlar' }] : []),
+      ...others.map((note) => ({ key: note.id, note })),
+    ];
+  }, [filtered, draftLive]);
+  const rows = useExitList(lines, (x) => x.key);
+  // Telefonda liste → not ileri, geri dönüş geri yönde kayar
+  const paneRef = usePaneMotion(mobileOpen ? 1 : 0, { on: narrow });
 
   if (notes.length === 0 && !draftLive) {
     return (
@@ -127,7 +147,6 @@ export function NotesWorkspace({
         <EmptyState icon={<FileText size={22} />} title="Henüz Not Yok" action={<button type="button" onClick={create} className="btn-primary"><Plus size={17} /> Yeni Not</button>}>
           Konseptlerini, izleme listeni ya da günlük gözlemlerini yaz. Yazdıkların kendiliğinden kaydedilir.
         </EmptyState>
-        <NoteUndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
       </div>
     );
   }
@@ -136,11 +155,10 @@ export function NotesWorkspace({
     const active = shown?.id === n.id;
     return (
       <button
-        key={n.id}
         type="button"
         onClick={() => open(n.id)}
         aria-current={active ? 'true' : undefined}
-        className={`w-full text-left rounded-xl px-4 py-3 cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}
+        className={`w-full text-left lg:rounded-xl px-(--card-x) lg:px-3.5 py-3 cursor-pointer active:scale-100! ${active ? 'lg:bg-zinc-800 max-lg:hover:bg-zinc-800/50' : 'hover:bg-zinc-800/50'}`}
       >
         <span className="flex items-baseline gap-2 min-w-0">
           <span className={`text-sm font-medium truncate ${isDraft ? 'text-zinc-400' : 'text-zinc-100'}`}>{isDraft ? 'Yeni Not' : n.title || 'İsimsiz Not'}</span>
@@ -153,13 +171,14 @@ export function NotesWorkspace({
   };
 
   return (
-    <div className="grid gap-4 sm:gap-5 lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
+    <div ref={paneRef} className="grid gap-(--page-gap) lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
       {/* Liste */}
       <aside
         aria-label="Not Listesi"
-        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col card overflow-hidden lg:sticky lg:top-[calc(var(--nav-h,52px)+1rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-2rem)]`}
+        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col card lg:sticky lg:top-[calc(var(--nav-h,52px)+1rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-2rem)]`}
       >
-        <div className="p-3 flex items-center gap-1 border-b border-zinc-800">
+        {/* Telefonda satırlar kartın diğer yazılarıyla, masaüstünde seçili satırın zemini arama alanıyla aynı hizada */}
+        <div className="px-(--card-x) lg:px-3 py-3 flex items-center gap-1.5 border-b border-zinc-800">
           <div className="relative flex-1 min-w-0">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Notlarda Ara" aria-label="Notlarda Ara" className="field h-10 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden" />
@@ -175,18 +194,13 @@ export function NotesWorkspace({
           />
           <button type="button" onClick={create} aria-label="Yeni Not" className="btn-primary w-10 px-0 shrink-0"><Plus size={18} /></button>
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
-          {draftLive && item(draftLive, true)}
-          {filtered.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-zinc-500">“{query.trim()}” ile Eşleşen Not Yok</p>
-          ) : (
-            groups.map((g) => (
-              <div key={g.label || 'all'} className="space-y-0.5">
-                {g.label && <p className="px-4 pt-3 pb-1 text-label text-zinc-500">{g.label}</p>}
-                {g.list.map((n) => item(n))}
-              </div>
-            ))
-          )}
+        <div className="flex-1 overflow-y-auto custom-scrollbar py-2 lg:px-3">
+          {filtered.length === 0 && !draftLive && <p className="px-(--card-x) lg:px-3.5 py-6 text-sm text-zinc-500">“{query.trim()}” ile Eşleşen Not Yok</p>}
+          {rows.map((x) => (
+            <div key={x.key} {...rowMotion(x)}>
+              <div>{'label' in x.item ? <p className="px-(--card-x) lg:px-3.5 pt-3 pb-1 text-label text-zinc-500">{x.item.label}</p> : item(x.item.note, x.item.draft)}</div>
+            </div>
+          ))}
         </div>
       </aside>
 
@@ -199,21 +213,10 @@ export function NotesWorkspace({
             saved={savedIds.has(shown.id)}
             onSave={(n) => onSaveNote(n, { silent: true })}
             onDelete={remove}
-            onBack={() => setMobileOpen(false)}
+            onBack={backToList}
           />
         )}
       </div>
-
-      <NoteUndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
     </div>
-  );
-}
-
-/** Silinen not için kısa süreli geri alma çubuğu (işlemlerle aynı çubuk) */
-function NoteUndoBar({ note, onUndo, onClose }: { note: Note | null; onUndo: () => void; onClose: () => void }) {
-  return (
-    <UndoBar open={!!note} token={note?.id} onUndo={onUndo} onClose={onClose}>
-      <span className="font-semibold text-zinc-100">{note?.title || 'Not'}</span> Silindi
-    </UndoBar>
   );
 }

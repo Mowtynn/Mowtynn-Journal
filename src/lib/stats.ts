@@ -1,8 +1,9 @@
 import type { Trade } from '../types';
+import { recentSince } from './tradingTime';
 
-/** Son `days` günün işlemleri: toplam R ve adet */
+/** Bugün dahil son `days` günün işlemleri (Türkiye takvimi): toplam R ve adet */
 export function recentR(trades: readonly Trade[], days: number, now: number = Date.now()): { r: number; n: number } {
-  const since = now - days * 24 * 60 * 60 * 1000;
+  const since = recentSince(days, now);
   let r = 0;
   let n = 0;
   for (const t of trades) {

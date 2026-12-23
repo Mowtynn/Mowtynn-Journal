@@ -1,11 +1,9 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DefinitionTitles, Trade } from '../../types';
-import { POPOVER } from '../../lib/motion';
-import { marketNow, nyInputToTs } from '../../lib/tradingTime';
-import { useEscapeLayer } from '../../hooks/useEscapeLayer';
+import { trNow, nyInputToTs } from '../../lib/tradingTime';
+import { AnchoredPanel } from '../ui/AnchoredPanel';
 import { Segmented } from '../ui/Segmented';
 import { exportTradesToCSV, exportTradesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
@@ -27,22 +25,22 @@ const lastCount = (v: string): number => {
 const byEntryTimeDesc = (a: Trade, b: Trade) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 /** Rapor aralığının yanına açık filtre de yazılır */
-const within = (range: string, filterText: string) => (filterText ? `${range} · Filtre: ${filterText}` : range);
+const within = (range: string, filterText: string) => (filterText ? `${range}, Filtre: ${filterText}` : range);
 
 const nyStart = (y: number, m: number, d: number) => {
   const wall = new Date(y, m, d);
   const pad = (n: number) => String(n).padStart(2, '0');
   return nyInputToTs(`${wall.getFullYear()}-${pad(wall.getMonth() + 1)}-${pad(wall.getDate())}T00:00`) ?? 0;
 };
-/** Bu hafta / bu ay: şu anki piyasa gününe göre. Üst sınır: ileri tarihli kayıt girmesin */
+/** Bu hafta / bu ay: Türkiye takvimiyle. Üst sınır: ileri tarihli kayıt girmesin */
 const between = (trades: Trade[], from: number, to: number) => trades.filter((t) => t.createdAt >= from && t.createdAt < to).sort(byEntryTimeDesc);
 const thisWeek = (trades: Trade[]) => {
-  const n = marketNow();
+  const n = trNow();
   const monday = n.getDate() - (n.getDay() === 0 ? 6 : n.getDay() - 1);
   return between(trades, nyStart(n.getFullYear(), n.getMonth(), monday), nyStart(n.getFullYear(), n.getMonth(), monday + 7));
 };
 const thisMonth = (trades: Trade[]) => {
-  const n = marketNow();
+  const n = trNow();
   return between(trades, nyStart(n.getFullYear(), n.getMonth(), 1), nyStart(n.getFullYear(), n.getMonth() + 1, 1));
 };
 
@@ -83,15 +81,7 @@ export function TradeExportMenu({
   const [last, setLast] = useState('5');
   const ref = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [open]);
-  useEscapeLayer(open, () => setOpen(false));
+  const close = useCallback(() => setOpen(false), []);
 
   // Kapsamlar yalnızca menü açıkken hesaplanır
   const scopes = useMemo<Scope[]>(() => {
@@ -120,7 +110,7 @@ export function TradeExportMenu({
     }
     const n = s.trades.length;
     const filename = `Islem_Gecmisi_${s.file}_${localDateKey()}_[${n}_islem]`;
-    const options = { title: `İşlem Geçmişi (${s.file.replace(/_/g, ' ')})`, definitionTitles: definitionTitles as unknown as Record<string, string> };
+    const options = { title: `${s.title}, ${s.range}`, definitionTitles: definitionTitles as unknown as Record<string, string> };
     if (format === 'excel') {
       void toast.promise(exportTradesToExcel(s.trades, filename, options), {
         loading: 'Excel Hazırlanıyor',
@@ -144,43 +134,41 @@ export function TradeExportMenu({
   };
 
   return (
-    <div className="relative" ref={ref}>
-      <button type="button" aria-label="İndir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+    <div className="shrink-0" ref={ref}>
+      <button type="button" aria-label="İşlemleri İndir" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
         <Download size={17} />
       </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div key="trade-export-menu" {...POPOVER} role="dialog" aria-label="İşlemleri İndir" className="menu absolute right-0 mt-2 w-[300px] max-w-[calc(100vw-2rem)] z-50">
-            <Segmented<Format> label="Dosya Biçimi" value={format} onChange={setFormat} className="mb-2" options={FORMATS.map((f) => ({ value: f.id, label: f.label, icon: <f.icon size={15} className="text-zinc-400" /> }))} />
-            {scopes.map((s) => (
-              <button key={s.id} type="button" disabled={!s.trades.length} onClick={() => run(s)} className="menu-item justify-between">
-                {s.label}
-                <span className="text-label text-zinc-500 tabular-nums shrink-0">{s.trades.length} İşlem</span>
-              </button>
-            ))}
-            <div className="mt-1.5 pt-3 px-3 pb-1.5 border-t border-zinc-800 flex items-center gap-2.5 text-sm text-zinc-200">
-              Son
-              <input
-                type="number"
-                inputMode="numeric"
-                min="1"
-                max={trades.length || 100}
-                value={last}
-                aria-label="Son Kaç İşlem"
-                onChange={(e) => setLast(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') runLast();
-                }}
-                className="field w-16 h-9 px-2 text-center"
-              />
-              İşlem
-              <button type="button" onClick={runLast} disabled={!trades.length} className="btn-secondary h-9 ml-auto">
-                {format === 'pdf' ? 'Aç' : 'İndir'}
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      <AnchoredPanel open={open} close={close} anchorRef={ref} label="İşlemleri İndir" align="right" estimate={290} className="">
+        <Segmented<Format> label="Dosya Biçimi" value={format} onChange={setFormat} className="mb-2" options={FORMATS.map((f) => ({ value: f.id, label: f.label, icon: <f.icon size={15} className="text-zinc-400" /> }))} />
+        <div className="max-sm:-mx-3">
+          {scopes.map((s) => (
+            <button key={s.id} type="button" disabled={!s.trades.length} onClick={() => run(s)} className="menu-item justify-between">
+              {s.label}
+              <span className="text-label text-zinc-500 tabular-nums shrink-0">{s.trades.length} İşlem</span>
+            </button>
+          ))}
+        </div>
+        <div className="mt-1.5 pt-3 px-3 pb-1.5 max-sm:px-0 border-t border-zinc-800 flex items-center gap-2.5 text-sm text-zinc-200">
+          Son
+          <input
+            type="number"
+            inputMode="numeric"
+            min="1"
+            max={trades.length || 100}
+            value={last}
+            aria-label="Son Kaç İşlem"
+            onChange={(e) => setLast(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') runLast();
+            }}
+            className="field w-16 h-9 px-2 text-center"
+          />
+          İşlem
+          <button type="button" onClick={runLast} disabled={!trades.length} className="btn-secondary h-9 max-sm:h-11 ml-auto">
+            {format === 'pdf' ? 'Aç' : 'İndir'}
+          </button>
+        </div>
+      </AnchoredPanel>
     </div>
   );
 }

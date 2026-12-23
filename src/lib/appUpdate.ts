@@ -4,6 +4,7 @@
  * dokunduysa sekmeden ayrılınca yenilenir. Açık bir pencere ya da form varken hiç yenilenmez (bir sonraki ayrılışa kalır).
  */
 import { reloadForNewVersion } from './chunkReload';
+import { hasLayer } from './layers';
 
 const CHECK_EVERY = 60 * 60 * 1000;
 
@@ -21,7 +22,7 @@ export function watchAppUpdate(): void {
 
   const apply = () => {
     if (!waiting || (touched && document.visibilityState === 'visible')) return;
-    if (document.querySelector('[role="dialog"], .form-modal[data-open]')) return;
+    if (hasLayer()) return;
     // Yenileme 30 saniyede en çok bir kez (döngü olmaz); yenilenemezse bir sonraki ayrılışta denenir
     if (reloadForNewVersion()) waiting = false;
   };
