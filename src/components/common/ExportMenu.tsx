@@ -40,39 +40,24 @@ export function ExportMenu({
     setOpen(false);
     onExport(kind);
   };
-  const item = 'w-full px-2.5 h-9 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 font-medium rounded-lg transition-colors flex items-center gap-2 cursor-pointer';
   return (
     <div className="relative shrink-0" ref={ref}>
-      <button
-        type="button"
-        aria-label={label}
-        title={label}
-        aria-expanded={open}
-        disabled={disabled}
-        onClick={() => setOpen((o) => !o)}
-        className={`h-9 w-9 rounded-xl border flex items-center justify-center transition-ui cursor-pointer disabled:opacity-40 disabled:cursor-default ${
-          open ? 'bg-zinc-800 border-zinc-600 text-zinc-100' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800'
-        }`}
-      >
-        <Download size={14} />
+      <button type="button" aria-label={label} title={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+        <Download size={17} />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div
-            key="export-menu"
-            {...POPOVER}
-            className="origin-top-right absolute top-11 right-0 z-50 w-52 bg-zinc-900 border border-zinc-700/80 rounded-xl shadow-2xl p-1.5"
-          >
-            <div className="px-2.5 pt-1 pb-1.5 text-label text-zinc-500">{summary}</div>
-            <button type="button" onClick={() => run('excel')} className={item}>
-              <FileSpreadsheet size={14} className="text-emerald-400 shrink-0" /> Excel (.xlsx)
+          <motion.div key="export-menu" {...POPOVER} className="menu origin-top-right absolute top-12 right-0 z-50 w-56">
+            <p className="px-3 pt-1.5 pb-2 text-label text-zinc-500">{summary}</p>
+            <button type="button" onClick={() => run('excel')} className="menu-item">
+              <FileSpreadsheet size={16} className="text-zinc-400 shrink-0" /> Excel
             </button>
-            <button type="button" onClick={() => run('csv')} className={item}>
-              <FileText size={14} className="text-blue-400 shrink-0" /> CSV (.csv)
+            <button type="button" onClick={() => run('csv')} className="menu-item">
+              <FileText size={16} className="text-zinc-400 shrink-0" /> CSV
             </button>
             {onPdf && (
-              <button type="button" onClick={() => { setOpen(false); onPdf(); }} className={item}>
-                <Printer size={14} className="text-blue-400 shrink-0" /> PDF raporu
+              <button type="button" onClick={() => { setOpen(false); onPdf(); }} className="menu-item">
+                <Printer size={16} className="text-zinc-400 shrink-0" /> PDF raporu
               </button>
             )}
           </motion.div>

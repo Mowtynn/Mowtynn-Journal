@@ -1,128 +1,43 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calculateComprehensiveStats } from '../src/lib/stats';
-import { calculateProfitFactor, toRR } from '../src/lib/statMath';
+import { breakevenWinRate, breakevenWinRateOf, recentR } from '../src/lib/stats';
+import { edgeOfTrades } from '../src/lib/edgeStats';
 import { NOW, DAY, trade } from './fixtures';
+import type { Trade } from '../src/types';
 
-const close = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} ≈ ${b}`);
+const t = (rr: number, p: Partial<Trade> = {}) => trade({ status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, ...p });
 
-const sample = [
-  trade({ asset: 'EURUSD', status: 'WIN', rr: 3, createdAt: NOW - 1 * DAY }),
-  trade({ asset: 'EURUSD', status: 'LOSS', rr: -1, createdAt: NOW - 2 * DAY }),
-  trade({ asset: 'USDJPY', status: 'LOSS', rr: -2, createdAt: NOW - 3 * DAY }),
-  trade({ asset: 'GBPUSD', status: 'WIN', rr: 2, createdAt: NOW - 10 * DAY }),
-  trade({ asset: 'GBPUSD', status: 'LOSS', rr: -1, createdAt: NOW - 20 * DAY }),
-  trade({ asset: 'XAUUSD', status: 'BREAKEVEN', rr: 0, createdAt: NOW - 40 * DAY }),
-];
-
-test('sayımlar: WIN / LOSS / BE ayrı sayılır', () => {
-  const s = calculateComprehensiveStats(sample, NOW);
-  assert.equal(s.totalTrades, 6);
-  assert.equal(s.winningTrades, 2);
-  assert.equal(s.losingTrades, 3);
-  assert.equal(s.breakevenTrades, 1);
+test('son 7 / 30 gün: "şimdi"ye göre, sınır dahil', () => {
+  const list = [t(3, { createdAt: NOW - DAY }), t(-1, { createdAt: NOW - 7 * DAY }), t(-2, { createdAt: NOW - 7 * DAY - 1 }), t(2, { createdAt: NOW - 29 * DAY }), t(5, { createdAt: NOW - 40 * DAY })];
+  assert.deepEqual(recentR(list, 7, NOW), { r: 2, n: 2 });
+  assert.deepEqual(recentR(list, 30, NOW), { r: 2, n: 4 });
+  assert.deepEqual(recentR([], 7, NOW), { r: 0, n: 0 });
+  // Kayan nokta artığı "0R" yerine "-0R" yazdırmasın; geçersiz R sıfır
+  assert.deepEqual(recentR([t(0.7, { createdAt: NOW }), t(-0.4, { createdAt: NOW }), t(-0.3, { createdAt: NOW }), t(Number.NaN, { createdAt: NOW })], 7, NOW), { r: 0, n: 4 });
 });
 
-test('kazanma oranı BE dahil tüm işlemlere bölünür', () => {
-  close(calculateComprehensiveStats(sample, NOW).winRate, (2 / 6) * 100);
+test('başabaş kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eşit', () => {
+  // 2 kazanç (3R), 4 kayıp (-1R), 2 BE: 1 ÷ (3 + 1) × 6/8 = %18.75
+  assert.equal(breakevenWinRateOf([t(3), t(3), t(-1), t(-1), t(-1), t(-1), t(0), t(0)])!.toFixed(2), '18.75');
+  const flat = [t(2), t(-1), t(-1), t(0)];
+  assert.equal(edgeOfTrades(flat).expectancy, 0);
+  assert.equal(breakevenWinRateOf(flat)!.toFixed(6), edgeOfTrades(flat).winRate.toFixed(6));
+  // Kazanç ya da kayıp yoksa tanımsız
+  assert.equal(breakevenWinRateOf([t(2), t(0)]), null);
+  assert.equal(breakevenWinRateOf([]), null);
+  // Ortalama kayıp eksi ya da artı verilse de aynı
+  assert.equal(breakevenWinRate(2, 4, 8, 3, -1), breakevenWinRate(2, 4, 8, 3, 1));
 });
 
-test('Net R, ortalama kazanç/kayıp, en büyükler', () => {
-  const s = calculateComprehensiveStats(sample, NOW);
-  close(s.netR, 1);
-  close(s.averageWinRR, 2.5);
-  close(s.averageLossRR, 4 / 3); // kayıp ortalaması pozitif büyüklük olarak tutulur
-  assert.equal(s.largestWinRR, 3);
-  assert.equal(s.largestLossRR, 2);
-});
-
-test('profit factor = brüt kazanç R ÷ brüt kayıp R', () => {
-  close(calculateComprehensiveStats(sample, NOW).profitFactorRR, 5 / 4);
-});
-
-test('beklenti = Net R ÷ tüm işlemler (BE dahil)', () => {
-  close(calculateComprehensiveStats(sample, NOW).expectancyRR, 1 / 6);
-});
-
-test('son 7 / 30 gün R pencereleri "şimdi"ye göre', () => {
-  const s = calculateComprehensiveStats(sample, NOW);
-  close(s.weeklyR, 3 - 1 - 2);
-  close(s.monthlyR, 3 - 1 - 2 + 2 - 1);
-});
-
-test('en verimli / verimsiz parite R toplamına göre', () => {
-  const s = calculateComprehensiveStats(sample, NOW, 1);
-  assert.equal(s.bestAsset, 'EURUSD');
-  assert.equal(s.worstAsset, 'USDJPY');
-});
-
-test('boş liste: her şey sıfır, NaN yok', () => {
-  const s = calculateComprehensiveStats([], NOW);
-  assert.equal(s.totalTrades, 0);
-  assert.equal(s.winRate, 0);
-  assert.equal(s.netR, 0);
-  assert.equal(s.expectancyRR, 0);
-  assert.equal(s.profitFactorRR, 0);
-  assert.equal(s.bestAsset, '');
-  assert.equal(s.worstAsset, '');
-});
-
-test('yalnızca BE işlemler: kazanç/kayıp yok, en iyi/kötü parite boş', () => {
-  const s = calculateComprehensiveStats([trade({ status: 'BREAKEVEN', rr: 0 }), trade({ status: 'BREAKEVEN', rr: 0 })], NOW);
-  assert.equal(s.breakevenTrades, 2);
-  assert.equal(s.netR, 0);
-  assert.equal(s.bestAsset, '');
-  assert.equal(s.worstAsset, '');
-});
-
-test('profit factor sınırları: kayıp yoksa 999, kazanç yoksa 0, bozuk girdi 0', () => {
-  assert.equal(calculateProfitFactor(toRR(5), toRR(0)), 999);
-  assert.equal(calculateProfitFactor(toRR(0), toRR(0)), 0);
-  assert.equal(calculateProfitFactor(toRR(0), toRR(3)), 0);
-  assert.equal(calculateProfitFactor(toRR(NaN), toRR(3)), 0);
-  assert.equal(toRR(undefined), 0);
-  assert.equal(toRR(Infinity), 0);
-});
-
-test('kart ayrıntıları: parite R/işlem sayısı, dönem işlem/kazanç, brüt kazanç/kayıp', () => {
-  const s = calculateComprehensiveStats([
-    trade({ asset: 'EURUSD', rr: 2, status: 'WIN', createdAt: NOW - 1 * DAY }),
-    trade({ asset: 'EURUSD', rr: 1, status: 'WIN', createdAt: NOW - 10 * DAY }),
-    trade({ asset: 'GBPUSD', rr: -1, status: 'LOSS', createdAt: NOW - 2 * DAY }),
-  ], NOW, 1);
-  assert.equal(s.bestAsset, 'EURUSD');
-  assert.equal(s.bestAssetR, 3);
-  assert.equal(s.bestAssetCount, 2);
-  assert.equal(s.worstAssetR, -1);
-  assert.equal(s.weeklyCount, 2);
-  assert.equal(s.weeklyWins, 1);
-  assert.equal(s.monthlyCount, 3);
-  assert.equal(s.grossWinR, 3);
-  assert.equal(s.grossLossR, 1);
-});
-
-test('en verimli parite: varsayılan olarak en az 5 işlemli pariteler arasından', () => {
-  const eu = Array.from({ length: 5 }, (_, i) => trade({ asset: 'EURUSD', rr: i % 2 ? 2 : -1, status: i % 2 ? 'WIN' : 'LOSS', createdAt: NOW - i * DAY }));
-  const one = trade({ asset: 'XAUUSD', rr: 3, status: 'WIN', createdAt: NOW });
-  const s = calculateComprehensiveStats([...eu, one], NOW);
-  assert.equal(s.bestAsset, 'EURUSD', '1 işlemlik +3R parite seçilmez');
-  assert.equal(calculateComprehensiveStats([one], NOW).bestAsset, '');
-});
-
-test('parite eşiği: eşiğe ulaşan parite sayısı ve en çok işlem alınan parite', () => {
-  const list = [
-    trade({ asset: 'XAUUSD', rr: 2, status: 'WIN' }),
-    trade({ asset: 'XAUUSD', rr: -1, status: 'LOSS' }),
-    trade({ asset: 'XAUUSD', rr: 3, status: 'WIN' }),
-    trade({ asset: 'EURUSD', rr: 2, status: 'WIN' }),
-  ];
-  const below = calculateComprehensiveStats(list, NOW, 5);
-  assert.equal(below.rankedPairs, 0);
-  assert.equal(below.bestAsset, '');
-  assert.equal(below.mostTradedAsset, 'XAUUSD');
-  assert.equal(below.mostTradedCount, 3);
-  const reached = calculateComprehensiveStats(list, NOW, 3);
-  assert.equal(reached.rankedPairs, 1);
-  assert.equal(reached.bestAsset, 'XAUUSD');
-  assert.equal(calculateComprehensiveStats([], NOW).mostTradedAsset, '');
+test('başabaş oranında beklenti sıfırdır (rastgele listeler)', () => {
+  let seed = 31;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let k = 0; k < 20; k++) {
+    const list = Array.from({ length: 40 }, () => t([-1, -1, 0, 1.5 + rnd() * 2][Math.floor(rnd() * 4)]));
+    const e = edgeOfTrades(list);
+    const be = breakevenWinRateOf(list);
+    if (be === null) continue;
+    const need = (be / 100) * e.n; // başabaş için gereken kazanç sayısı
+    assert.ok(Math.abs(need * e.avgWin + (e.wins + e.losses - need) * e.avgLoss) < 1e-4);
+  }
 });

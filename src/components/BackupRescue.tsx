@@ -1,7 +1,6 @@
 import { saveBlob } from '../lib/download';
 import React, { useState, useRef, useEffect, useMemo } from 'react';
-import { smartUpper } from '../constants/constants';
-import { Download, Upload, AlertTriangle, Cloud, X, CheckCircle2, Pencil, ChevronDown } from 'lucide-react';
+import { Check, Download, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Trade, Note, DefinitionTitles, Payout, FOCUS_KEPT_VALUES } from '../types';
 import { missingFields, logicProblem } from '../lib/integrity';
@@ -144,15 +143,15 @@ const BackupRescue = React.memo(function BackupRescue({
 
       if (missingImages > 0) {
         toast.error(
-          `${missingImages} işlem görseli bulunamadı ya da okunamadı; yedeğe yalnızca referansı yazıldı. Bağlantını kontrol edip tekrar dene.`,
+          `${missingImages} grafik görseli yedeğe eklenemedi. Bağlantını kontrol edip yedeği yeniden indir.`,
           { id: toastId, duration: 9000 },
         );
       } else {
-        toast.success(`Tüm verilerin (${trades.length} işlem, ${notes.length} not, ${journals.length} haftalık değerlendirme, prop hesapları ve ayarlar) dışa aktarıldı.`, { id: toastId });
+        toast.success(`Yedek indirildi: ${trades.length} işlem, ${notes.length} not, ${journals.length} haftalık değerlendirme, payout'lar ve tanımlar.`, { id: toastId });
       }
     } catch (err) {
       console.error('Export error:', err);
-      toast.error('Dışa aktarım sırasında bir hata oluştu.', { id: toastId });
+      toast.error('Yedek indirilemedi, tekrar dene.', { id: toastId });
     }
   };
 
@@ -174,7 +173,7 @@ const BackupRescue = React.memo(function BackupRescue({
     const reader = new FileReader();
 
     reader.onerror = () => {
-      toast.error('Dosya okunamadı. Lütfen tekrar dene.');
+      toast.error('Dosya okunamadı, tekrar dene.');
       input.value = '';
     };
 
@@ -184,7 +183,7 @@ const BackupRescue = React.memo(function BackupRescue({
         try {
           parsed = JSON.parse(event.target?.result as string);
         } catch {
-          toast.error('Dosya geçerli bir JSON değil. Lütfen "Yedek İndir" ile aldığın dosyayı seç.');
+          toast.error('Bu bir yedek dosyası değil. "Yedek indir" ile aldığın dosyayı seç.');
           return;
         }
 
@@ -202,7 +201,7 @@ const BackupRescue = React.memo(function BackupRescue({
           else if (Array.isArray(parsed.entries)) importedJournals = parsed.entries;
           if (parsed.settings && typeof parsed.settings === 'object') importedSettings = parsed.settings;
         } else {
-          toast.error('Hata: Yüklenen dosya geçerli bir yedek formatı içermiyor.');
+          toast.error('Bu bir yedek dosyası değil. "Yedek indir" ile aldığın dosyayı seç.');
           return;
         }
 
@@ -315,7 +314,7 @@ const BackupRescue = React.memo(function BackupRescue({
           validatedTrades.length + validatedNotes.length + validatedJournals.length === 0 &&
           !importedSettings
         ) {
-          toast.error('Yedek dosyasında içe aktarılacak veri bulunamadı.');
+          toast.error('Yedek dosyası boş.');
           return;
         }
 
@@ -328,7 +327,7 @@ const BackupRescue = React.memo(function BackupRescue({
         );
       } catch (err: any) {
         console.error('Import error:', err);
-        toast.error(err?.message || 'Dosya okunamadı. Lütfen geçerli bir yedek JSON dosyası seç.');
+        toast.error('Dosya okunamadı. "Yedek indir" ile aldığın dosyayı seç.');
       } finally {
         // Aynı dosya tekrar seçilebilsin
         input.value = '';
@@ -349,91 +348,70 @@ const BackupRescue = React.memo(function BackupRescue({
           setConfirmInput('');
         }
       } catch (e) {
-        toast.error('Sıfırlama sırasında bir sorun oluştu.');
+        toast.error('Veriler silinemedi, tekrar dene.');
       } finally {
         setIsWiping(false);
       }
     } else {
-      toast.error("Doğrulama kelimesi yanlış girildi. Onaylamak için 'SIFIRLA' yazın.");
+      toast.error('Onaylamak için SIFIRLA yaz.');
     }
   };
 
   return (
-    <div id="settings-backup-panel" className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <section className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
-          <h3 className="heading-3 m-0">Yedek</h3>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            İşlemler, notlar, haftalık değerlendirmeler, payout'lar ve ayarların tek dosyada iner; aynı dosyayı buradan geri yükleyebilirsin.
-          </p>
-          <dl className="m-0 mt-auto text-label border-t border-zinc-800/80 pt-3 flex flex-col gap-1.5">
-            <div className="flex justify-between gap-3">
-              <dt className="text-zinc-400">Bu cihazdaki kayıt</dt>
-              <dd className="m-0 text-zinc-200 font-semibold tabular-nums">{formatBytes(usedBytes)}</dd>
-            </div>
-            <div className="flex justify-between gap-3">
-              <dt className="text-zinc-400 flex items-center gap-1.5"><Cloud size={12} aria-hidden /> Firebase bulutu</dt>
-              <dd className="m-0 text-zinc-200 font-semibold">Giriş yapınca eşitlenir</dd>
-            </div>
-          </dl>
-          <div className="grid grid-cols-2 gap-2">
-            <button type="button" onClick={handleExport} className="btn-primary px-3">
-              <Download size={14} /> Yedek indir
-            </button>
-            <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary px-3">
-              <Upload size={14} /> Yedekten yükle
-            </button>
-            <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
-          </div>
-        </section>
-
-        <section className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-4 flex flex-col gap-3">
-          <h3 className="heading-3 m-0 text-rose-400">Tehlikeli Bölge</h3>
-          <p className="text-xs text-zinc-400 leading-relaxed">
-            Bu cihazdaki ve buluttaki tüm işlemleri, notları, haftalık değerlendirmeleri, payout'ları ve görselleri kalıcı olarak siler; tanımlamalar varsayılana döner. Giriş ve site şifresi korunur. Geri alınamaz; önce yedek indir.
-          </p>
-          <div className="mt-auto">
-            {!showClearConfirm ? (
-              <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger w-full">
-                Verileri Sıfırla
-              </button>
-            ) : (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="wipe-confirm" className="text-label text-zinc-300">Onaylamak için <b>SIFIRLA</b> yaz</label>
-                <div className="flex gap-2">
-                  <input
-                    id="wipe-confirm"
-                    type="text"
-                    autoComplete="off"
-                    placeholder="SIFIRLA"
-                    value={confirmInput}
-                    disabled={isWiping}
-                    onChange={(e) => setConfirmInput(e.target.value)}
-                    className="flex-1 min-w-0 h-10 bg-zinc-900 border border-rose-500/40 rounded-xl px-3 text-xs font-bold text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-rose-500/70"
-                  />
-                  <button type="button" disabled={isWiping} onClick={executeWipe} className="btn-danger flex-none px-4 disabled:opacity-50">
-                    {isWiping ? 'Siliniyor…' : 'Sil'}
-                  </button>
-                  <button
-                    aria-label="Vazgeç"
-                    type="button"
-                    disabled={isWiping}
-                    onClick={() => {
-                      setShowClearConfirm(false);
-                      setConfirmInput('');
-                    }}
-                    className="btn-icon w-10 h-10"
-                  >
-                    <X size={15} />
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        </section>
-      </div>
+    <div id="settings-backup-panel" className="flex flex-col divide-y divide-zinc-800">
+      <section className="pb-7 flex flex-col gap-4">
+        <div>
+          <h3 className="heading-1">Yedek</h3>
+          <p className="mt-1 text-sm text-zinc-400">İşlemler, notlar, haftalık değerlendirmeler, payout'lar ve ayarlar tek dosyada iner. Aynı dosyayı buradan geri yükleyebilirsin.</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" onClick={handleExport} className="btn-primary"><Download size={16} /> Yedek indir</button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary"><Upload size={16} /> Yedekten yükle</button>
+          <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
+          <span className="text-label text-zinc-500 tabular-nums">Bu cihazda {formatBytes(usedBytes)}. Giriş yapınca bulutla eşitlenir.</span>
+        </div>
+      </section>
 
       <IntegrityPanel trades={trades} onEditTrade={onEditTrade} />
+
+      <section className="pt-7 flex flex-col gap-4">
+        <div>
+          <h3 className="heading-1">Verileri sıfırla</h3>
+          <p className="mt-1 text-sm text-zinc-400">Bu cihazdaki ve buluttaki bütün işlemler, notlar, değerlendirmeler, payout'lar ve görseller kalıcı olarak silinir, tanımlamalar varsayılana döner. Geri alınamaz; önce yedek indir.</p>
+        </div>
+        {!showClearConfirm ? (
+          <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger flex-none self-start px-5">Verileri sıfırla</button>
+        ) : (
+          <div className="flex flex-col gap-2">
+            <label htmlFor="wipe-confirm" className="text-sm text-zinc-300">Onaylamak için <b>SIFIRLA</b> yaz</label>
+            <div className="flex gap-3">
+              <input
+                id="wipe-confirm"
+                type="text"
+                autoComplete="off"
+                placeholder="SIFIRLA"
+                value={confirmInput}
+                disabled={isWiping}
+                onChange={(e) => setConfirmInput(e.target.value)}
+                className="field flex-1 min-w-0 sm:max-w-60 border-rose-400/40!"
+              />
+              <button type="button" disabled={isWiping} onClick={executeWipe} className="btn-danger h-11 flex-none px-5 disabled:opacity-50">{isWiping ? 'Siliniyor…' : 'Sil'}</button>
+              <button
+                aria-label="Vazgeç"
+                type="button"
+                disabled={isWiping}
+                onClick={() => {
+                  setShowClearConfirm(false);
+                  setConfirmInput('');
+                }}
+                className="btn-icon w-11 h-11"
+              >
+                <X size={18} />
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
     </div>
   );
 });
@@ -456,69 +434,45 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
   const problemCount = rows.filter((r) => r.problem).length;
   const incompleteCount = rows.length - problemCount;
   const ok = rows.length === 0;
-  // Varsayılan 4 satır (pencere masaüstünde kaydırmasız sığar); tümü açılınca liste kendi içinde kayar
+  // Varsayılan 4 satır; tümü açılınca liste kendi içinde kayar
   const visible = expanded ? rows : rows.slice(0, 4);
 
+  if (ok) {
+    return (
+      <section className="py-7 flex items-center gap-3 text-sm text-zinc-300">
+        <Check size={18} className="text-emerald-400 shrink-0" />
+        {trades.length === 0 ? 'Henüz kayıt yok.' : `${trades.length} işlemin tamamı eksiksiz ve tutarlı.`}
+      </section>
+    );
+  }
   return (
-    <div className={`rounded-2xl p-4 border ${ok ? 'bg-emerald-500/5 border-emerald-500/20' : problemCount > 0 ? 'bg-rose-500/5 border-rose-500/20' : 'bg-amber-500/5 border-amber-500/20'}`}>
-      <div className="flex gap-3 items-start w-full">
-        <div className="mt-0.5">{ok ? <CheckCircle2 size={16} className="text-emerald-500" /> : <AlertTriangle size={16} className={problemCount > 0 ? 'text-rose-400' : 'text-amber-500'} />}</div>
-        <div className="w-full min-w-0">
-          <span className={`text-label font-bold uppercase tracking-wide block mb-1 ${ok ? 'text-emerald-400' : problemCount > 0 ? 'text-rose-400' : 'text-amber-400'}`}>
-            Sistem Bütünlüğü ve Veri Analizi
-          </span>
-          {ok ? (
-            <p className="text-xs text-emerald-300 leading-relaxed max-w-2xl">
-              {trades.length === 0
-                ? 'Henüz kayıt yok.'
-                : `${trades.length} işlemin tamamı eksiksiz ve tutarlı. Analizler tüm örneklemi kullanıyor.`}
-            </p>
-          ) : (
-            <>
-              <p className="text-xs text-zinc-300 leading-relaxed max-w-2xl mb-2">
-                {problemCount > 0 && <><b className="text-rose-300">{problemCount} hatalı</b> (istatistiği bozar){incompleteCount > 0 ? ', ' : ' '}</>}
-                {incompleteCount > 0 && <><b className="text-amber-300">{incompleteCount} eksik</b> kayıt var (bu işlemler ilgili analizlerin dışında kalır). </>}
-                Tamamla ile işlemi açıp boş alanları doldurabilirsin.
-                <span className="block text-label text-zinc-500 mt-0.5">Bu kontrol hesap seçiminden bağımsızdır: tüm hesaplar ve hesapsız işlemler dahil.</span>
+    <section className="py-7">
+      <h3 className="heading-1">Kontrol edilecek kayıtlar</h3>
+      <p className="mt-1 text-sm text-zinc-400">
+        {problemCount > 0 && <>{problemCount} kayıt hatalı (istatistiği bozar){incompleteCount > 0 ? ', ' : '. '}</>}
+        {incompleteCount > 0 && <>{incompleteCount} kayıt eksik. </>}
+        Bütün hesaplar dahildir.
+      </p>
+      <ul className={`mt-4 divide-y divide-zinc-800 border-y border-zinc-800 ${expanded ? 'max-h-[45vh] overflow-y-auto custom-scrollbar' : ''}`}>
+        {visible.map(({ t, problem, missing }) => (
+          <li key={t.id} className="flex items-center gap-4 py-3">
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-medium text-zinc-100">
+                {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500 tabular-nums">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', hızlı kayıt' : ''}</span>
               </p>
-              <ul className={`rounded-xl border border-zinc-800/80 bg-zinc-950/40 divide-y divide-zinc-800/80 ${expanded ? 'max-h-[45vh] overflow-y-auto custom-scrollbar' : 'overflow-hidden'}`}>
-                {visible.map(({ t, problem, missing }) => (
-                  <li key={t.id} className="p-2 sm:p-2.5 flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
-                    <div className="flex items-center gap-2 min-w-0 sm:w-48 shrink-0">
-                      <span className="text-xs font-bold text-zinc-200 truncate">{t.asset || 'Bilinmiyor'}</span>
-                      <span className="text-label text-zinc-500 tabular-nums">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}</span>
-                      <span className="text-label font-bold uppercase text-zinc-500 truncate">{ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}</span>
-                      {t.quickEntry && <span className="whitespace-nowrap px-1.5 py-0.5 rounded-md text-label font-bold uppercase border border-amber-500/30 bg-amber-500/10 text-amber-300">{smartUpper("Hızlı")}</span>}
-                    </div>
-                    <div className="flex-1 min-w-0 flex flex-wrap gap-1">
-                      {problem && <span className="whitespace-nowrap px-1.5 py-0.5 rounded-md text-label font-bold border border-rose-500/30 bg-rose-500/10 text-rose-300">{problem}</span>}
-                      {missing.map((m) => (
-                        <span key={m} className="px-1.5 py-0.5 rounded-md text-label font-bold border border-zinc-700 bg-zinc-900 text-zinc-400">{m}</span>
-                      ))}
-                    </div>
-                    {onEditTrade && (
-                      <button
-                        type="button"
-                        onClick={() => onEditTrade(t)}
-                        className="h-7 px-2.5 rounded-lg border border-blue-500/30 bg-blue-500/10 hover:bg-blue-500/20 text-blue-300 text-label font-bold flex items-center gap-1.5 cursor-pointer shrink-0 self-start sm:self-auto"
-                      >
-                        <Pencil size={12} /> Tamamla
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-              {rows.length > 4 && (
-                <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-2 text-label font-bold text-zinc-400 hover:text-zinc-200 flex items-center gap-1 cursor-pointer">
-                  <ChevronDown size={13} className={`transition-transform ${expanded ? 'rotate-180' : ''}`} />
-                  {expanded ? 'Daha Az Göster' : `Tümünü Göster (${rows.length})`}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      </div>
-    </div>
+              <p className="text-label text-zinc-400">
+                {problem && <span className="text-rose-300">{problem}{missing.length ? '. ' : ''}</span>}
+                {missing.length > 0 && <>Eksik: {missing.join(', ')}</>}
+              </p>
+            </div>
+            {onEditTrade && <button type="button" onClick={() => onEditTrade(t)} className="btn-secondary h-9 shrink-0">Tamamla</button>}
+          </li>
+        ))}
+      </ul>
+      {rows.length > 4 && (
+        <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-3 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">{expanded ? 'Daha az göster' : `Tümünü göster (${rows.length})`}</button>
+      )}
+    </section>
   );
 }
 

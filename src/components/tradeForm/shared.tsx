@@ -1,8 +1,6 @@
-import { SPRING } from '../../lib/motion';
 import React, { useMemo } from "react";
-import { motion } from "motion/react";
 import { Trade, DefinitionTitles, AccountCategory } from "../../types";
-import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, getTradeAccountKind } from "../../constants/constants";
+import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, getTradeAccountKind } from "../../constants/constants";
 import { toNyInput, newTradeDateInput } from '../../lib/tradingTime';
 
 /** İşlem formu: bölümlerin ortak sabitleri, türleri ve yardımcıları */
@@ -18,7 +16,7 @@ export const withSelected = (list: string[], selected: string[]) => {
   return extra.length > 0 ? [...list, ...extra] : list;
 };
 
-export const numOr = (v: unknown): Num => (typeof v === "number" && Number.isFinite(v) ? v : "");
+const numOr = (v: unknown): Num => (typeof v === "number" && Number.isFinite(v) ? v : "");
 export { statusOfR } from '../../lib/tradeModel';
 
 /**
@@ -41,42 +39,12 @@ export function buildInitial(t: Trade | null) {
   };
 }
 
-/** Form başlıkları (Tanımlamalar > Form Başlıkları) — başlık nesnesi değişmedikçe aynı fonksiyonlar, büyük harf dönüşümü önbellekli */
+/** Form başlıkları (Tanımlamalar > Form Başlıkları): başlık nesnesi değişmedikçe aynı fonksiyonlar */
 export function useTitles(definitionTitles: DefinitionTitles) {
   return useMemo(() => {
-    const cache = new Map<string, string>();
-    const T: TitleFn = (key) =>
-      cleanDefinitionTitleString(definitionTitles[key]) || cleanDefinitionTitleString(DEFAULT_DEFINITION_TITLES[key]) || "";
-    const L: TitleFn = (key) => {
-      let v = cache.get(key);
-      if (v === undefined) {
-        v = smartUpper(T(key));
-        cache.set(key, v);
-      }
-      return v;
-    };
-    // Tanımlama listesi başlıkları (örn. definitionTitles.sessions || "SESSION") için de aynı önbellek
-    const H = (key: keyof DefinitionTitles, fallback: string) => {
-      const k = `h:${key}`;
-      let v = cache.get(k);
-      if (v === undefined) {
-        v = smartUpper(cleanDefinitionTitleString(definitionTitles[key]) || fallback);
-        cache.set(k, v);
-      }
-      return v;
-    };
-    return { T, L, H };
+    const T: TitleFn = (key) => cleanDefinitionTitleString(definitionTitles[key]) || cleanDefinitionTitleString(DEFAULT_DEFINITION_TITLES[key]) || "";
+    /** Tanım listesi başlıkları (ör. definitionTitles.sessions || "Session") */
+    const H = (key: keyof DefinitionTitles, fallback: string) => cleanDefinitionTitleString(definitionTitles[key]) || fallback;
+    return { T, H };
   }, [definitionTitles]);
-}
-export type Titles = ReturnType<typeof useTitles>;
-
-const SLIDE_SPRING = SPRING.indicator;
-export function SlideBg({ id, className, rounded = "rounded-lg" }: { id: string; className: string; rounded?: string }) {
-  return (
-    <motion.span
-      layoutId={id}
-      transition={SLIDE_SPRING}
-      className={`absolute inset-0 border pointer-events-none ${rounded} ${className}`}
-    />
-  );
 }

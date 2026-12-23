@@ -9,7 +9,6 @@ import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { PasswordGate } from './components/PasswordGate.tsx';
 import App from './App.tsx';
 import { reloadForNewVersion } from './lib/chunkReload.ts';
-import { startUppercaseFixer } from './lib/upperText.ts';
 import './lib/firebase.ts'; // Eagerly initialize Firebase auth in the background
 
 // Yeni sürüm yayınlandıktan sonra eski sekmede eksik parça: bir kez yenile
@@ -35,4 +34,3 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // Büyük harfli başlıklarda Türkçe / İngilizce harf kuralı (GİRİŞ, TIMEFRAME)
-startUppercaseFixer();

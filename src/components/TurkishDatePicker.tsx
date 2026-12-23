@@ -6,12 +6,12 @@ import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-reac
 import { trNow } from '../lib/tradingTime';
 import { useAnchoredPopup } from '../hooks/useAnchoredPopup';
 
-export const TURKISH_MONTHS = [
+const TURKISH_MONTHS = [
   'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
   'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'
 ];
 
-export const TURKISH_DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+const TURKISH_DAYS_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
 interface TurkishDatePickerProps {
   value: string; // "YYYY-MM-DD" format
@@ -178,15 +178,13 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
         aria-haspopup="dialog"
         aria-expanded={isOpen}
         onClick={() => setIsOpen((o) => !o)}
-        className="w-full h-9 bg-zinc-950 hover:bg-zinc-900 border border-zinc-700/70 hover:border-zinc-500 rounded-xl px-3 text-xs text-zinc-200 transition-colors font-sans flex items-center justify-between gap-3 cursor-pointer group"
+        className="field flex items-center justify-between gap-3 cursor-pointer"
       >
-        <span className={`tracking-wide font-medium ${!value ? 'text-zinc-500' : 'text-zinc-200'}`}>
+        <span className={`truncate ${value ? 'text-zinc-100' : 'text-zinc-500'}`}>
           {displayFormatted}
         </span>
         
-        <div className="flex items-center text-zinc-400 group-hover:text-zinc-200 transition-colors">
-          <CalendarIcon size={14} className="shrink-0" />
-        </div>
+        <CalendarIcon size={16} className="shrink-0 text-zinc-500" />
       </button>
 
       {/* Takvim (body'ye taşınır: pencerenin kaydırma kabı kesmesin) */}
@@ -201,7 +199,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
           role="dialog"
           aria-label="Tarih seç"
           style={{ position: 'fixed', ...popupPos, zIndex: 99999 }}
-          className="bg-zinc-900 border border-zinc-700/80 rounded-2xl p-3 shadow-2xl select-none"
+          className="menu rounded-2xl p-4 select-none"
         >
           {/* Hızlı seçim */}
           <div className="grid grid-cols-2 gap-2 mb-3">
@@ -221,14 +219,14 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
               <button aria-label="Önceki"
                 type="button"
                 onClick={handlePrevMonth}
-                className="w-9 h-9 rounded-lg text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="btn-icon"
               >
                 <ChevronLeft size={16} />
               </button>
               <button aria-label="Sonraki"
                 type="button"
                 onClick={handleNextMonth}
-                className="w-9 h-9 rounded-lg text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 flex items-center justify-center transition-colors cursor-pointer"
+                className="btn-icon"
               >
                 <ChevronRight size={16} />
               </button>
@@ -266,12 +264,8 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
                       setIsOpen(false);
                     }
                   }}
-                  className={`h-9 text-xs tabular-nums font-sans rounded-lg transition-ui flex items-center justify-center relative cursor-pointer ${
-                    selected
-                      ? 'bg-blue-500/25 text-blue-100 border border-blue-500/50 font-bold'
-                      : !item.isCurrentMonth
-                      ? 'text-zinc-500 hover:text-zinc-300 hover:bg-zinc-800/40'
-                      : 'text-zinc-200 hover:text-white hover:bg-zinc-800/80'
+                  className={`h-10 text-sm tabular-nums rounded-lg grid place-items-center relative cursor-pointer ${
+                    selected ? 'bg-blue-500 font-semibold text-white' : item.isCurrentMonth ? 'text-zinc-200 hover:bg-zinc-800' : 'text-zinc-600 hover:bg-zinc-800/50'
                   }`}
                 >
                   <span>{item.day}</span>

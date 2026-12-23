@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixed, signed, formatR, rnum, rsigned, formatMoney, trPossessive, formatDateKey } from '../src/lib/format';
+import { fixed, signed, formatR, rnum, rsigned, formatMoney, trPossessive } from '../src/lib/format';
 import { roundR, normalizeTrade } from '../src/lib/tradeModel';
 
 test('biçim: R değeri işaretli, gereksiz sıfırsız, eksi sıfır yok', () => {
@@ -50,12 +50,4 @@ test('biçim: sayıdan sonra iyelik eki Türkçe okunuşa uyar', () => {
     100: 'ü', 25: 'i', 92: 'si', 66: 'sı', 73: 'ü',
   };
   for (const [n, suffix] of Object.entries(expected)) assert.equal(trPossessive(Number(n)), suffix, `%${n}`);
-});
-
-test('biçim: tarih anahtarı diğer ekranlardaki gibi yazılır', () => {
-  assert.equal(formatDateKey('2026-11-11'), '11 Kas 2026');
-  assert.equal(formatDateKey('2026-01-05'), '5 Oca 2026');
-  assert.equal(formatDateKey('2026-13-05'), '2026-13-05');
-  assert.equal(formatDateKey('bozuk'), 'bozuk');
-  assert.equal(formatDateKey(''), '');
 });

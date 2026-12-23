@@ -17,16 +17,11 @@ export const WeeklyFocusBar = React.memo(function WeeklyFocusBar({ focus, weekSt
   });
   if (!focus || hiddenWeek === weekStart) return null;
   return (
-    <div className="w-full min-h-[46px] flex items-center gap-2.5 rounded-2xl border border-blue-500/20 bg-blue-500/[0.06] pl-3.5 pr-2 py-1.5">
-      <Target size={14} className="text-blue-300 shrink-0" aria-hidden />
-      <button
-        type="button"
-        onClick={onOpen}
-        title="Haftalık değerlendirmeyi aç"
-        className="flex-1 min-w-0 text-left flex flex-col sm:flex-row sm:items-baseline gap-0.5 sm:gap-2.5 cursor-pointer group"
-      >
-        <span className="text-label font-bold text-blue-300 shrink-0">Bu haftanın odağı</span>
-        <span className="text-xs text-zinc-100 group-hover:text-white line-clamp-2 sm:line-clamp-1 break-words">{focus}</span>
+    <div className="card flex items-center gap-3.5 pl-5 pr-2.5 py-2.5 min-h-14">
+      <Target size={18} className="text-blue-300 shrink-0" aria-hidden />
+      <button type="button" onClick={onOpen} title="Haftalık değerlendirmeyi aç" className="flex-1 min-w-0 text-left cursor-pointer">
+        <span className="block text-label text-zinc-400">Bu haftanın odağı</span>
+        <span className="block text-sm text-zinc-100 line-clamp-2 sm:line-clamp-1 break-words">{focus}</span>
       </button>
       <button
         type="button"
@@ -40,9 +35,9 @@ export const WeeklyFocusBar = React.memo(function WeeklyFocusBar({ focus, weekSt
             /* depolama kapalı: yalnızca bu oturumda gizlenir */
           }
         }}
-        className="btn-icon w-7 h-7 shrink-0"
+        className="btn-icon"
       >
-        <X size={13} />
+        <X size={16} />
       </button>
     </div>
   );

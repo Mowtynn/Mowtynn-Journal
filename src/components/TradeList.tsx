@@ -1,19 +1,18 @@
 import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallback } from 'react';
+import { ArrowDownWideNarrow, Filter, NotebookPen, Plus, RotateCcw, Search, SearchX } from 'lucide-react';
 import { Trade, TradeFilter, DefinitionTitles } from '../types';
 import { DEFAULT_DEFINITION_TITLES, caseInsensitiveMatch, getTradeAccountName } from '../constants/constants';
-import { ArrowDownWideNarrow, Clock, Plus, RotateCcw, Search } from 'lucide-react';
 import { PrintReportModal } from './PrintReportModal';
 import { TurkishDatePicker } from './TurkishDatePicker';
-import { TR_COLLATOR, MemoizedTradeRow, DAY_UP, DAY_DOWN } from './tradeList/TradeRow';
-import { HeaderLabel } from './tradeList/controls';
+import { TradeTable } from './tradeList/TradeTable';
 import { TradeExportMenu } from './tradeList/TradeExportMenu';
-import { FILTER_LABEL, FilterChip } from './filters/FilterControls';
+import { EmptyState } from './ui/EmptyState';
 import { nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { tradeConfirmations } from '../lib/tradeModel';
-import { dayClusterKey } from '../lib/asiaAnalytics';
 import { summarizeDays } from '../lib/dayContext';
 
+const TR_COLLATOR = new Intl.Collator('tr', { sensitivity: 'base' });
 /** Giriş saati sıralaması (Türkiye saati "HH:mm"); saati girilmemiş işlem her iki yönde de en sonda */
 const MISSING = Number.MAX_SAFE_INTEGER;
 const clockRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
@@ -28,68 +27,54 @@ const SORTS: { id: TradeFilter['sortBy']; label: string }[] = [
   { id: 'rrAsc', label: 'En düşük R' },
 ];
 
+const PAGE_SIZE = 30;
+/** Bu kadar işleme kadar arama ve sıralama gerekmez: liste zaten tek bakışta görünür */
+const TOOLS_FROM = 8;
+
 interface TradeListProps {
   trades: Trade[];
   onEdit: (trade: Trade) => void;
   onDelete: (id: string) => void;
   onViewDetails: (trade: Trade, list?: Trade[]) => void;
-  /** Yeni işlem formunu açar (geniş ekranda düğme liste başlığında durur; telefonda sayfanın en üstünde) */
+  /** Yeni işlem formunu açar (telefonda alt çubuktaki artı) */
   onAdd?: () => void;
-  /** Kayıt var ama üstteki filtre hepsini eliyor: boş liste "henüz işlem yok" demesin */
+  /** Filtreleme penceresi ve açık filtre sayısı */
+  onOpenFilters?: () => void;
+  filterCount?: number;
+  /** Kayıt var ama filtre hepsini eliyor: boş liste "henüz işlem yok" demesin */
   filteredOut?: boolean;
-  /** Üstteki açık filtrelerin metni (rapor başlığında geçer) */
+  /** Açık filtrelerin metni (rapor başlığında geçer) */
   filterText?: string;
+  /** Az önce kaydedilen işlem (satırı kısa süre vurgulanır) */
+  freshId?: string | null;
   definitionTitles?: DefinitionTitles;
 }
 
-const TradeList = React.memo(function TradeList({ 
-  trades, 
-  onEdit, 
-  onDelete, 
-  onViewDetails, 
+const TradeList = React.memo(function TradeList({
+  trades,
+  onEdit,
+  onDelete,
+  onViewDetails,
   onAdd,
+  onOpenFilters,
+  filterCount = 0,
   filteredOut = false,
   filterText = '',
+  freshId = null,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
 }: TradeListProps) {
-  // Liste yalnızca kendine özgü süzgeçleri tutar (arama, sıralama, tarih aralığı).
-  // Sonuç, yön, parite, seans, timeframe vb. tek yerde: üstteki Filtreleme Menüsü.
-  const [filter, setFilter] = useState<TradeFilter>({
-    search: '',
-    sortBy: 'dateDes',
-    startDate: '',
-    endDate: ''
-  });
-  
-  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  // Liste yalnızca kendine özgü süzgeçleri tutar (arama, sıralama, tarih aralığı); diğerleri Filtreleme penceresinde
+  const [filter, setFilter] = useState<TradeFilter>({ search: '', sortBy: 'dateDes', startDate: '', endDate: '' });
+  const [sortOpen, setSortOpen] = useState(false);
+  const sortActive = !!filter.startDate || !!filter.endDate || filter.sortBy !== 'dateDes';
+  const [report, setReport] = useState<{ open: boolean; trades: Trade[]; title: string; dateRangeText: string }>({ open: false, trades: [], title: '', dateRangeText: '' });
+  const openReport = useCallback((r: { title: string; dateRangeText: string; trades: Trade[] }) => setReport({ open: true, ...r }), []);
 
-  const isFilteringActive = !!filter.startDate || !!filter.endDate || filter.sortBy !== 'dateDes';
-
-  const handleResetFilters = () => {
-    setFilter({ search: filter.search, sortBy: 'dateDes', startDate: '', endDate: '' });
-  };
-  
-  // State to manage high-fidelity report print modal
-  const [printModalState, setPrintModalState] = useState<{
-    isOpen: boolean;
-    trades: Trade[];
-    title: string;
-    dateRangeText: string;
-  }>({
-    isOpen: false,
-    trades: [],
-    title: '',
-    dateRangeText: ''
-  });
-  
-  const openReport = useCallback((r: { title: string; dateRangeText: string; trades: Trade[] }) => setPrintModalState({ isOpen: true, ...r }), []);
-
-  const sectionRef = useRef<HTMLDivElement>(null);
-  // Pagination state
+  const sectionRef = useRef<HTMLElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 30; // Limit items per page to 30
+  const itemsPerPage = PAGE_SIZE;
 
-  // Apply filters & sorting
+  // Arama, tarih aralığı ve sıralama
   const filteredTrades = useMemo(() => {
     // Tarih aralığı NY takvim gününe göre (YYYY-MM-DD karşılaştırması; yaz/kış saatinden etkilenmez)
     const startKey = filter.startDate ? String(filter.startDate).slice(0, 10) : null;
@@ -151,7 +136,6 @@ const TradeList = React.memo(function TradeList({
   const maxPage = Math.max(1, Math.ceil(filteredTrades.length / itemsPerPage));
   const effectivePage = Math.min(Math.max(1, currentPage), maxPage);
 
-  // Clamp current page when total items change
   useEffect(() => {
     if (currentPage > maxPage) {
       setCurrentPage(maxPage);
@@ -166,23 +150,9 @@ const TradeList = React.memo(function TradeList({
     return filteredTrades.slice(start, start + itemsPerPage);
   }, [filteredTrades, effectivePage]);
 
-  // Gün bağlamı: tarihe göre sıralıyken aynı günün satırları ince bir çizgiyle birleşir; günün sayfadaki ilk satırında
-  // günün toplamı (ve hepsi aynı USD yönündeyse o yön). Toplamlar sayfadan değil, süzülmüş listenin tamamından.
+  // Tarihe göre sıralıyken aynı günün satırları tarihi bir kez yazar; günün toplamı süzülmüş listenin tamamından
   const dateSorted = filter.sortBy === 'dateDes' || filter.sortBy === 'dateAsc';
-  const dayRows = useMemo(() => {
-    if (!dateSorted) return null;
-    const summaries = summarizeDays(filteredTrades);
-    const start = (effectivePage - 1) * itemsPerPage;
-    const keyAt = (i: number) => (i >= 0 && i < filteredTrades.length ? dayClusterKey(filteredTrades[i]) : null);
-    return paginatedTrades.map((t, i) => {
-      const k = dayClusterKey(t);
-      const sum = summaries.get(k);
-      if (!sum || sum.n < 2) return { link: 0, head: null };
-      const up = keyAt(start + i - 1) === k;
-      const down = keyAt(start + i + 1) === k;
-      return { link: (up ? DAY_UP : 0) | (down ? DAY_DOWN : 0), head: !up || i === 0 ? sum : null };
-    });
-  }, [dateSorted, filteredTrades, paginatedTrades, effectivePage]);
+  const days = useMemo(() => (dateSorted ? summarizeDays(filteredTrades) : null), [dateSorted, filteredTrades]);
 
   const handleDeleteRow = useCallback((t: Trade) => onDelete(t.id), [onDelete]);
 
@@ -218,225 +188,149 @@ const TradeList = React.memo(function TradeList({
     sectionRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
   }, [effectivePage]);
 
+  const handleSort = useCallback((sortBy: TradeFilter['sortBy']) => {
+    setFilter((f) => ({ ...f, sortBy }));
+    setCurrentPage(1);
+  }, []);
+  const tools = trades.length >= TOOLS_FROM || !!filter.search || sortActive;
+  // Hiç işlem yokken başlıkta düğme durmaz: tek eylem ortadaki "İşlem ekle"
+  const blank = !trades.length && !filterCount;
+
   return (
-    <div ref={sectionRef} id="trades-history-section" className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl p-3.5 sm:p-4 flex flex-col">
-      {/* HEADER WITH SEARCH BAR */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-2.5">
-        <div>
-          <h2 className="text-label font-bold uppercase tracking-wider text-zinc-400 flex items-center gap-2 font-sans">
-            <span className="p-1.5 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400">
-              <Clock size={11} />
-            </span>
-            <div className="flex items-center gap-1.5 mt-[1px]">
-              <span className="leading-none flex items-center">{"İşlem Geçmişi"}</span>
-            </div>
-            <span className="text-label font-sans bg-zinc-900 px-2 py-0.5 rounded-lg border border-zinc-800 text-zinc-300 flex items-center justify-center leading-none mt-[1px]">
-              {filteredTrades.length} / {trades.length} {"işlem"}
-            </span>
-          </h2>
-        </div>
-
-        {/* HEADER CONTROLS: SEARCH */}
-        <div className="flex items-center gap-2 w-full sm:w-auto">
-          <div className="relative flex-1 sm:w-56">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" size={13} />
-            <input
-              id="trade-search"
-              type="text"
-              placeholder={"Parite veya not ara..."}
-              aria-label="İşlem ara (kısayol: /)"
-              title="Kısayol: /"
-              value={filter.search}
-              onChange={(e) => handleFilterChange({ ...filter, search: e.target.value })}
-              className="w-full h-9 bg-zinc-900/80 border border-zinc-800 rounded-xl pl-8.5 pr-3 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-blue-500/50 transition-colors font-sans"
-            />
-          </div>
-
-          <button
-            type="button"
-            aria-label="Sıralama ve tarih aralığı"
-            title="Sıralama ve tarih aralığı"
-            aria-expanded={isFilterOpen}
-            onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className={`flex items-center justify-center w-9 h-9 rounded-xl border transition-ui ${
-              isFilterOpen 
-                ? 'bg-blue-500/10 border-blue-500/30 text-blue-400' 
-                : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200'
-            } shrink-0 cursor-pointer relative`}
-          >
-            <ArrowDownWideNarrow size={15} />
-            {isFilteringActive && (
-              <span className="absolute -top-1 -right-1 w-2 h-2 bg-blue-500 rounded-full border border-zinc-800" />
+    <section ref={sectionRef} id="trades-history-section" className="card flex flex-col overflow-hidden" aria-label="İşlemler">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-4">
+        <h2 className="heading-1 flex items-baseline gap-2.5">
+          İşlemler
+          <span className="text-sm font-normal text-zinc-500 tabular-nums">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
+        </h2>
+        <div className="flex items-center gap-1.5 max-sm:contents">
+          {tools && (
+            <label className="relative max-sm:order-last max-sm:w-full sm:w-56 sm:mr-1">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" size={15} aria-hidden />
+              <input
+                id="trade-search"
+                type="text"
+                placeholder="Parite ya da not ara"
+                aria-label="İşlem ara (kısayol: /)"
+                title="Kısayol: /"
+                value={filter.search}
+                onChange={(e) => handleFilterChange({ ...filter, search: e.target.value })}
+                className="field h-10 pl-10"
+              />
+            </label>
+          )}
+          <div className="flex items-center gap-1">
+            {onOpenFilters && !blank && (
+              <button type="button" onClick={onOpenFilters} aria-label="Filtrele" title="Filtrele" className={`btn-icon w-10 h-10 relative ${filterCount ? 'text-amber-300' : ''}`}>
+                <Filter size={17} />
+                {filterCount > 0 && <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-amber-300" />}
+              </button>
             )}
-          </button>
-          
-          <TradeExportMenu
-            trades={trades}
-            visible={filteredTrades}
-            rangeText={filter.startDate || filter.endDate ? `${filter.startDate || 'Başlangıç'} – ${filter.endDate || 'Bitiş'}` : ''}
-            filterText={filterText}
-            definitionTitles={definitionTitles}
-            onReport={openReport}
-          />
-
-          {onAdd && (
-            <button
-              type="button"
-              onClick={onAdd}
-              title="Kısayol: N"
-              aria-keyshortcuts="N"
-              className="btn-primary max-sm:hidden h-9 px-3.5 shrink-0"
-            >
-              <Plus size={15} />
-              İşlem Ekle
-              <kbd className="hidden md:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 ml-0.5 rounded-[5px] border border-blue-400/40 text-label font-bold font-sans text-blue-200 leading-none">N</kbd>
+            {tools && (
+              <button
+                type="button"
+                aria-label="Sıralama ve tarih aralığı"
+                title="Sıralama ve tarih aralığı"
+                aria-expanded={sortOpen}
+                onClick={() => setSortOpen((o) => !o)}
+                className={`btn-icon w-10 h-10 relative ${sortOpen || sortActive ? 'text-blue-300' : ''}`}
+              >
+                <ArrowDownWideNarrow size={18} />
+                {sortActive && <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-blue-400" />}
+              </button>
+            )}
+            {trades.length > 0 && (
+              <TradeExportMenu
+                trades={trades}
+                visible={filteredTrades}
+                rangeText={filter.startDate || filter.endDate ? `${filter.startDate || 'Başlangıç'} – ${filter.endDate || 'Bitiş'}` : ''}
+                filterText={filterText}
+                definitionTitles={definitionTitles}
+                onReport={openReport}
+              />
+            )}
+          </div>
+          {onAdd && !blank && (
+            <button type="button" onClick={onAdd} title="Kısayol: N" aria-keyshortcuts="N" className="btn-primary max-sm:hidden ml-2">
+              <Plus size={17} />
+              İşlem ekle
             </button>
           )}
         </div>
       </div>
 
-      {/* Sıralama ve tarih aralığı: açıkken listenin üstünde durur (yükseklik animasyonu yok, satırlar kaymaz) */}
-      {isFilterOpen && (
-        <div className="pane-content-in relative z-30 mb-3 bg-zinc-900/80 border border-zinc-700/50 rounded-2xl p-3.5 sm:p-4">
-          <div className="grid grid-cols-1 sm:grid-cols-[auto_minmax(0,1fr)] gap-x-8 gap-y-3.5">
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className={FILTER_LABEL}>Sıralama</span>
-              <div className="flex flex-wrap gap-1.5">
-                {SORTS.map((o) => (
-                  <FilterChip key={o.id} check={false} active={filter.sortBy === o.id} onClick={() => handleFilterChange({ ...filter, sortBy: o.id })}>
-                    {o.label}
-                  </FilterChip>
-                ))}
-              </div>
-            </div>
-            <div className="flex flex-col gap-1.5 min-w-0">
-              <span className={FILTER_LABEL}>Tarih aralığı</span>
-              <div className="grid grid-cols-2 gap-2 sm:max-w-[360px]">
-                <TurkishDatePicker value={filter.startDate || ''} onChange={(val) => handleFilterChange({ ...filter, startDate: val || undefined })} placeholder="Başlangıç" className="w-full min-w-0" />
-                <TurkishDatePicker value={filter.endDate || ''} onChange={(val) => handleFilterChange({ ...filter, endDate: val || undefined })} placeholder="Bitiş" className="w-full min-w-0" />
-              </div>
+      {sortOpen && (
+        <div className="pane-content-in relative z-30 flex flex-wrap items-end gap-x-8 gap-y-4 px-4 sm:px-6 pb-5">
+          <div className="flex flex-col gap-2 min-w-0">
+            <span className="heading-3">Sıralama</span>
+            <div className="flex flex-wrap gap-2">
+              {SORTS.map((o) => (
+                <button key={o.id} type="button" aria-pressed={filter.sortBy === o.id} onClick={() => handleSort(o.id)} className="chip">
+                  {o.label}
+                </button>
+              ))}
             </div>
           </div>
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-label text-zinc-500">Yalnızca bu listeyi etkiler. Parite, yön, sonuç ve session için üstteki ayarlardan Filtreleme Menüsü.</p>
-            {isFilteringActive && (
-              <button type="button" onClick={handleResetFilters} className="text-label font-bold text-zinc-300 hover:text-zinc-100 flex items-center gap-1.5 transition-colors cursor-pointer">
-                <RotateCcw size={12} /> Sıfırla
-              </button>
-            )}
+          <div className="flex flex-col gap-2 min-w-0 max-sm:w-full">
+            <span className="heading-3">Tarih aralığı</span>
+            <div className="grid grid-cols-2 gap-2 sm:w-[340px]">
+              <TurkishDatePicker value={filter.startDate || ''} onChange={(val) => handleFilterChange({ ...filter, startDate: val || undefined })} placeholder="Başlangıç" className="w-full min-w-0" />
+              <TurkishDatePicker value={filter.endDate || ''} onChange={(val) => handleFilterChange({ ...filter, endDate: val || undefined })} placeholder="Bitiş" className="w-full min-w-0" />
+            </div>
           </div>
+          {sortActive && (
+            <button type="button" onClick={() => handleFilterChange({ search: filter.search, sortBy: 'dateDes', startDate: '', endDate: '' })} className="btn-secondary h-9">
+              <RotateCcw size={14} /> Sıfırla
+            </button>
+          )}
         </div>
       )}
 
-      {/* TABLE/GRID CONTAINER */}
       {filteredTrades.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-1.5 py-12 px-4 text-center border border-zinc-800 border-dashed rounded-2xl my-1">
-          <Clock size={22} className="text-zinc-600 mb-1" aria-hidden />
-          <h4 className="text-sm font-bold text-zinc-200 font-sans">{trades.length === 0 && !filteredOut ? 'Henüz işlem yok' : 'Eşleşen işlem yok'}</h4>
-          <p className="text-xs text-zinc-400 max-w-sm leading-relaxed font-sans">
-            {filteredOut ? 'Açık filtreler tüm işlemleri eliyor. Üstteki satırdan filtreyi kaldırabilirsin.' : trades.length === 0 ? 'İlk kaydını girince liste ve istatistikler burada dolar.' : 'Aramayı ya da tarih aralığını değiştir.'}
-          </p>
-          {filteredOut ? null : trades.length === 0
-            ? onAdd && (
-                <button type="button" onClick={onAdd} className="btn-primary mt-3 max-sm:hidden">
-                  <Plus size={15} /> İşlem Ekle
-                </button>
-              )
-            : (
-                <button type="button" onClick={() => handleFilterChange({ search: '', sortBy: filter.sortBy, startDate: '', endDate: '' })} className="btn-secondary mt-3">
+        trades.length === 0 && !filteredOut ? (
+          <EmptyState icon={<NotebookPen size={20} />} title="İlk işlemini kaydet" action={onAdd && <button type="button" onClick={onAdd} className="btn-primary"><Plus size={17} /> İşlem ekle</button>}>
+            Kaydettiğin her işlemle eğri, kazanma oranı ve kırılımlar burada büyür.
+          </EmptyState>
+        ) : (
+          <EmptyState
+            icon={<SearchX size={20} />}
+            title="Eşleşen işlem yok"
+            action={
+              !filteredOut && (
+                <button type="button" onClick={() => handleFilterChange({ search: '', sortBy: filter.sortBy, startDate: '', endDate: '' })} className="btn-secondary">
                   Aramayı temizle
                 </button>
-              )}
-        </div>
+              )
+            }
+          >
+            {filteredOut ? 'Açık filtreler bütün işlemleri eliyor. Üstteki satırdan kaldırabilirsin.' : 'Aramayı ya da tarih aralığını değiştir.'}
+          </EmptyState>
+        )
       ) : (
         <>
-          {/* Soldaki ince boşluk: aynı günün satırlarını birleştiren çizgi burada (satırların dışında) */}
-          <div 
-            className="relative z-0 overflow-x-auto w-full rounded-xl sm:pl-3.5"
-          >
-            <table className="trade-table w-full text-left border-separate sm:border-spacing-x-0 sm:border-spacing-y-1 text-label sm:text-xs font-sans whitespace-nowrap sm:table-fixed sm:min-w-[750px] block sm:table">
-              <thead className="sticky top-0 z-20 hidden sm:table-header-group">
-                <tr className="text-label text-zinc-400 uppercase tracking-wide border-b border-zinc-800/80">
-                  <th 
-                    className={`py-2 px-3 font-sans select-none min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 text-center ${
-                      filter.sortBy === 'dateAsc' || filter.sortBy === 'dateDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[15%]'}`}
-                    onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'dateDes' ? 'dateAsc' : 'dateDes'})}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'dateAsc' ? 'asc' : filter.sortBy === 'dateDes' ? 'des' : null}>Tarih</HeaderLabel>
-                    </div>
-                  </th>
-                  <th 
-                    className={`py-2 px-3 font-sans select-none min-w-[90px] cursor-pointer group/th transition-colors hover:text-zinc-200 text-center ${
-                      filter.sortBy === 'assetAsc' || filter.sortBy === 'assetDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[13%]'}`}
-                    onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'assetAsc' ? 'assetDes' : 'assetAsc'})}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'assetAsc' ? 'asc' : filter.sortBy === 'assetDes' ? 'des' : null}>{definitionTitles.assets || "Parite"}</HeaderLabel>
-                    </div>
-                  </th>
-                  <th 
-                    className={`py-2 px-2 text-center font-sans select-none min-w-[65px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
-                      filter.sortBy === 'typeAsc' || filter.sortBy === 'typeDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[11%]'}`}
-                    onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'typeAsc' ? 'typeDes' : 'typeAsc'})}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'typeAsc' ? 'asc' : filter.sortBy === 'typeDes' ? 'des' : null}>Yön</HeaderLabel>
-                    </div>
-                  </th>
-                  <th 
-                    className={`py-2 px-2 text-center font-sans select-none min-w-[65px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
-                      filter.sortBy === 'rrAsc' || filter.sortBy === 'rrDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    } ${'w-[11%]'}`}
-                    onClick={() => handleFilterChange({...filter, sortBy: filter.sortBy === 'rrDes' ? 'rrAsc' : 'rrDes'})}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'rrAsc' ? 'asc' : filter.sortBy === 'rrDes' ? 'des' : null}>R</HeaderLabel>
-                    </div>
-                  </th>
-                  <th className="py-2 px-2 text-center font-sans select-none min-w-[110px] w-[19%] text-zinc-400">{definitionTitles.trendTypes || "İşlem Tipi"}</th>
-                  {/* Hesap sütunu yok: Prop / Hesapsız üstteki seçiciyle zaten ayrılıyor. Giriş: saat (Türkiye) · session */}
-                  <th
-                    className={`py-2 px-2 text-center font-sans select-none w-[21%] min-w-[130px] cursor-pointer group/th transition-colors hover:text-zinc-200 ${
-                      filter.sortBy === 'timeAsc' || filter.sortBy === 'timeDes' ? 'text-blue-400 font-bold' : 'text-zinc-400'
-                    }`}
-                    onClick={() => handleFilterChange({ ...filter, sortBy: filter.sortBy === 'timeAsc' ? 'timeDes' : 'timeAsc' })}
-                  >
-                    <div className="flex items-center justify-center gap-1.5">
-                      <HeaderLabel sortState={filter.sortBy === 'timeAsc' ? 'asc' : filter.sortBy === 'timeDes' ? 'des' : null}>Giriş</HeaderLabel>
-                    </div>
-                  </th>
-                  <th className="py-2 px-1.5 text-center font-sans select-none w-[10%] min-w-[80px]">İşlem</th>
-                </tr>
-              </thead>
-              <tbody key={effectivePage} className="trade-tbody-fade block sm:table-row-group">
-                {paginatedTrades.map((trade, idx) => (
-                  <MemoizedTradeRow 
-                    key={trade.id ? `${trade.id}` : `trade-fallback-${idx}`}
-                    trade={trade}
-                    onViewDetails={handleViewDetails}
-                    onEdit={onEdit}
-                    onDelete={handleDeleteRow}
-                    dayLink={dayRows?.[idx]?.link ?? 0}
-                    dayHead={dayRows?.[idx]?.head ?? null}
-                  />
-                ))}
-              </tbody>
-            </table>
+          <div key={effectivePage} className="trade-tbody-fade border-t border-zinc-800">
+            <TradeTable
+              trades={paginatedTrades}
+              onOpen={handleViewDetails}
+              onEdit={onEdit}
+              onDelete={handleDeleteRow}
+              sortBy={filter.sortBy}
+              onSort={handleSort}
+              days={days}
+              freshId={freshId}
+              titles={definitionTitles}
+            />
           </div>
           {filteredTrades.length > itemsPerPage && (
-            <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3 mt-2">
-              <span className="text-label text-zinc-500 font-sans">
+            <div className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 sm:px-6 py-4">
+              <span className="text-label text-zinc-500 tabular-nums">
                 {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} işlem
               </span>
               <div className="flex gap-2">
-                <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary h-9 px-3.5">
+                <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary">
                   Önceki
                 </button>
-                <button type="button" disabled={effectivePage >= maxPage} onClick={() => goToPage(effectivePage + 1)} className="btn-secondary h-9 px-3.5">
+                <button type="button" disabled={effectivePage >= maxPage} onClick={() => goToPage(effectivePage + 1)} className="btn-secondary">
                   Sonraki
                 </button>
               </div>
@@ -445,13 +339,8 @@ const TradeList = React.memo(function TradeList({
         </>
       )}
 
-      {/* High-fidelity PDF/Print Report Preview Modal */}
-      <PrintReportModal title={printModalState.title || "İşlem Raporu"} isOpen={printModalState.isOpen}
-        onClose={() => setPrintModalState(prev => ({ ...prev, isOpen: false }))}
-        trades={printModalState.trades}
-        dateRangeText={printModalState.dateRangeText}
-      />
-    </div>
+      <PrintReportModal title={report.title || 'İşlem Raporu'} isOpen={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} trades={report.trades} dateRangeText={report.dateRangeText} />
+    </section>
   );
 });
 

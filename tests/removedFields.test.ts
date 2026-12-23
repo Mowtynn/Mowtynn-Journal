@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SETUP_DIMENSIONS, DEFAULT_SETUP_DIMENSIONS } from '../src/lib/setupScorecard';
-import { SCAN_DIMENSIONS, scanDimensionsFor } from '../src/lib/edgeSummary';
-import { applyGlobalFilters, EMPTY_EXTRA_FILTERS, FILTER_DIMENSIONS, countExtraFilters, sanitizeExtraFilters } from '../src/lib/tradeFilters';
+import { BREAKDOWN_KEYS } from '../src/lib/performance';
+import { applyGlobalFilters, EMPTY_EXTRA_FILTERS, countExtraFilters, sanitizeExtraFilters } from '../src/lib/tradeFilters';
 import { REQUIRABLE_FIELDS } from '../src/lib/requiredFields';
 import { SETUP_FIELDS } from '../src/lib/tradeCompleteness';
 import { FORM_LABEL_KEYS } from '../src/constants/constants';
@@ -22,20 +21,16 @@ const old = (p: Partial<Trade> = {}): Trade =>
     ...p,
   }));
 
-test('kaldırılan alanlar form, zorunlu alan, eksik alan, karne, tarama ve filtre listelerinde yok', () => {
+test('kaldırılan alanlar form, zorunlu alan, eksik alan, kırılım ve filtre listelerinde yok', () => {
   const gone = ['level', 'levels', 'target', 'targets', 'sweepTime', 'sweepHour', 'sweepHour1h', 'premiumDiscount', 'premiumDiscounts', 'confCount', 'poiZone', 'poiTimeframe', 'asiaRange', 'sweptSide'];
   const lists: Record<string, readonly string[]> = {
     form: FORM_LABEL_KEYS,
     zorunlu: REQUIRABLE_FIELDS.map((f) => f.id),
     eksik: SETUP_FIELDS.map((f) => f.field),
-    karne: SETUP_DIMENSIONS.map((d) => d.id),
-    varsayılan: DEFAULT_SETUP_DIMENSIONS,
-    tarama: SCAN_DIMENSIONS,
-    filtre: FILTER_DIMENSIONS,
+    kırılım: BREAKDOWN_KEYS,
+    filtre: Object.keys(EMPTY_EXTRA_FILTERS),
   };
   for (const [name, list] of Object.entries(lists)) for (const k of gone) assert.ok(!list.includes(k), `${name}: ${k}`);
-  // Eski işlemler taransa da kaldırılan alanlardan boyut üretilmez
-  assert.ok(scanDimensionsFor(Array.from({ length: 30 }, () => old())).every((d) => !d.startsWith('conf')));
 });
 
 test('düzenleyip kaydetme: form yalnızca kendi alanlarını yazar, eski değerlerin hepsi kalır', () => {
@@ -56,13 +51,11 @@ test('düzenleyip kaydetme: form yalnızca kendi alanlarını yazar, eski değer
 });
 
 test('kayıtlı eski filtreler okunurken düşer: gizli filtre listeyi süzmez', () => {
-  const saved = sanitizeExtraFilters({
-    premiumDiscounts: ['SMT'],
-    dims: { level: ['FVG'], target: ['CRT'], poiZone: ['4H+'], poiTimeframe: ['4H'], sweepHour: ['02:00–02:30'], weekday: ['Pazartesi'] },
+  // Bu sürümde kalkan filtreler de dahil: gün, giriş saati, günün işlem sırası, Asia Range
+  const only = sanitizeExtraFilters({
+    premiumDiscounts: ['SMT'], asiaRanges: ['Range'], newsDay: 'YES',
+    dims: { level: ['FVG'], sweepHour: ['02:00–02:30'], weekday: ['Pazartesi'], entryHour1h: ['05:00–06:00'], tradeOfDay: ['1. İşlem'] },
   });
-  assert.equal('premiumDiscounts' in saved, false);
-  assert.deepEqual(saved.dims, { weekday: ['Pazartesi'] });
-  const only = sanitizeExtraFilters({ premiumDiscounts: ['SMT'], dims: { level: ['FVG'] } });
   assert.deepEqual(only, EMPTY_EXTRA_FILTERS);
   assert.equal(countExtraFilters(only), 0);
   const list = [old(), old({ id: 'b', level: 'CRT', confirmationTags: undefined })];

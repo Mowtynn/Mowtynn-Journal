@@ -9,6 +9,7 @@ import { WeeklyHistory } from './journal/WeeklyHistory';
 import { NotesWorkspace } from './notes/NotesWorkspace';
 import { ExportMenu } from './common/ExportMenu';
 import { SubTabs, type SubTab } from './common/SubTabs';
+import { Segmented } from './ui/Segmented';
 import { currentWeekStart, isAnswered, isWeeklyEntry, weeklyEntryScope } from '../lib/weeklyReview';
 
 interface NotesViewProps {
@@ -34,7 +35,7 @@ interface NotesViewProps {
 type NoteSection = 'notes' | 'weekly';
 const NOTE_SECTIONS: SubTab<NoteSection>[] = [
   { id: 'notes', label: 'Notlar', icon: FileText },
-  { id: 'weekly', label: 'Haftalık Değerlendirme', short: 'Haftalık', icon: CalendarRange },
+  { id: 'weekly', label: 'Haftalık değerlendirme', short: 'Haftalık', icon: CalendarRange },
 ];
 const SECTION_KEY = 'tj.notes.section';
 const loadSection = (): NoteSection => {
@@ -87,7 +88,7 @@ const NotesView = memo(function NotesView({
   );
 
   return (
-    <div className="w-full max-w-6xl mx-auto space-y-3">
+    <div className="w-full flex flex-col gap-4 sm:gap-5">
       <SubTabs
         items={NOTE_SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Bu haftanın değerlendirmesi bekliyor' } : x))}
         active={section}
@@ -172,36 +173,20 @@ const WeeklySection = memo(function WeeklySection({
       toast.error(e?.message || 'Dosya oluşturulamadı.');
     }
   };
-  const views: { id: WeeklyView; label: string; count?: number }[] = [
-    { id: 'review', label: 'Değerlendirme' },
-    { id: 'history', label: 'Geçmiş haftalar', count: written.length },
-  ];
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <div role="tablist" aria-label="Haftalık görünüm" className="flex items-center gap-0.5 bg-zinc-900 border border-zinc-800 rounded-xl p-0.5">
-          {views.map((v) => {
-            const on = view === v.id;
-            return (
-              <button
-                key={v.id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => onChangeView(v.id)}
-                className={`h-7 px-3 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
-                  on ? 'bg-zinc-800 text-zinc-100 shadow-xs' : 'text-zinc-400 hover:text-zinc-200'
-                }`}
-              >
-                {v.label}
-                {v.count !== undefined && v.count > 0 && <span className="text-label tabular-nums text-zinc-500">{v.count}</span>}
-              </button>
-            );
-          })}
-        </div>
-        <div className="ml-auto">
-          <ExportMenu label="Haftalık değerlendirmeleri dışa aktar" summary={`${written.length} hafta`} onExport={exportWeeks} disabled={!written.length} />
-        </div>
+    <div className="flex flex-col gap-4 sm:gap-5">
+      <div className="flex items-center justify-between gap-3">
+        <Segmented<WeeklyView>
+          label="Haftalık görünüm"
+          value={view}
+          onChange={onChangeView}
+          itemClassName="h-8 sm:px-4"
+          options={[
+            { value: 'review', label: 'Değerlendirme' },
+            { value: 'history', label: written.length ? `Geçmiş haftalar (${written.length})` : 'Geçmiş haftalar' },
+          ]}
+        />
+        <ExportMenu label="Haftalık değerlendirmeleri dışa aktar" summary={`${written.length} hafta`} onExport={exportWeeks} disabled={!written.length} />
       </div>
       {view === 'history' ? (
         <WeeklyHistory
@@ -215,7 +200,7 @@ const WeeklySection = memo(function WeeklySection({
           }}
         />
       ) : (
-        <div className="bg-zinc-950/60 border border-zinc-800/80 rounded-2xl overflow-hidden">
+        <div className="card overflow-hidden">
           <WeeklyReview
             key={`${scope}|${week}`}
             trades={trades}

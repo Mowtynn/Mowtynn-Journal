@@ -2,7 +2,7 @@ import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
-import { ShieldCheck, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { loginWithGoogle } from '../lib/firebase';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
@@ -40,7 +40,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     setLoading(true);
     loginWithGoogle().then(() => {
       setLoading(false);
-      toast.success('Giriş başarılı!');
+      toast.success('Giriş yapıldı.');
       onClose();
     }).catch((err: any) => {
       setLoading(false);
@@ -53,11 +53,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       }
       console.warn('Google Auth notice:', err?.code || err?.message);
       if (err?.code === 'auth/unauthorized-domain') {
-        toast.error('Bu alan adı Firebase yetkili alan adları listesinde değil.');
+        toast.error('Bu site adresine Google girişi için izin verilmemiş (Firebase, yetkili alan adları).');
+      } else if (err?.code === 'auth/popup-blocked' || err?.code === 'auth/operation-not-supported-in-this-environment') {
+        toast.error('Tarayıcı giriş penceresini engelledi. Açılır pencerelere izin verip tekrar dene.');
       } else if (err?.code === 'auth/missing-initial-state' || err?.message?.includes('missing initial state')) {
-        toast.error('Tarayıcı gizlilik/çerez kısıtlamaları nedeniyle oturum başlatılamadı. Lütfen çerez izinlerini kontrol et.');
+        toast.error('Tarayıcı çerezleri engellediği için giriş yapılamadı. Çerez iznini açıp tekrar dene.');
       } else {
-        toast.error('Google ile giriş yapılırken bir sorun oluştu. Lütfen tekrar dene.');
+        toast.error('Google girişi tamamlanamadı, tekrar dene.');
       }
     });
   };
@@ -75,7 +77,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             key="auth-modal-content"
             {...MODAL_PANEL}
             onClick={(e) => e.stopPropagation()}
-            className="relative w-full max-w-sm bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl p-6 overflow-hidden text-center"
+            className="relative w-full max-w-sm bg-zinc-900 border border-zinc-700/70 rounded-2xl shadow-2xl p-8 overflow-hidden"
           >
             <button aria-label="Kapat"
               type="button"
@@ -85,15 +87,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               }}
               className="btn-icon absolute top-4 right-4"
             >
-              <X size={16} />
+              <X size={19} />
             </button>
 
-            <div className="w-12 h-12 bg-blue-500/10 border border-blue-500/20 rounded-2xl flex items-center justify-center mx-auto mb-4 text-blue-400">
-              <ShieldCheck size={26} />
-            </div>
-
-            <h2 className="heading-1">Hesabına giriş yap</h2>
-            <p className="text-xs text-zinc-400 mt-1.5 mb-6 font-sans leading-relaxed">
+            <h2 className="text-xl font-semibold text-zinc-100">Hesabına giriş yap</h2>
+            <p className="text-sm text-zinc-400 mt-2 mb-7">
               İşlemlerin, notların ve payout'ların bulutta saklanır, telefonda ve bilgisayarda aynı görünür.
             </p>
 
@@ -101,7 +99,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               type="button"
               onClick={handleGoogleLogin}
               disabled={loading}
-              className="w-full flex items-center justify-center gap-3 h-11 px-4 bg-zinc-950 hover:bg-zinc-800 border border-zinc-600 hover:border-zinc-500 rounded-xl text-xs font-bold font-sans text-zinc-100 transition-colors cursor-pointer disabled:opacity-50"
+              className="btn-secondary w-full h-12 gap-3"
             >
               <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
                 <path

@@ -6,15 +6,16 @@ import { DefinitionTitles, Trade } from '../../types';
 import { POPOVER } from '../../lib/motion';
 import { nyInputToTs, trNow } from '../../lib/tradingTime';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
+import { Segmented } from '../ui/Segmented';
 import { exportTradesToCSV, exportTradesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
 
 type Format = 'excel' | 'csv' | 'pdf';
 
-const FORMATS: { id: Format; label: string; icon: React.ComponentType<{ size?: number; className?: string }>; note: string }[] = [
-  { id: 'excel', label: 'Excel', icon: FileSpreadsheet, note: 'Tüm sütunlar ve özet sayfası (.xlsx)' },
-  { id: 'csv', label: 'CSV', icon: FileText, note: 'Excel uyumlu düz tablo (.csv)' },
-  { id: 'pdf', label: 'PDF', icon: Printer, note: 'Yazdırılabilir rapor, önce önizlenir' },
+const FORMATS: { id: Format; label: string; icon: React.ComponentType<{ size?: number; className?: string }> }[] = [
+  { id: 'excel', label: 'Excel', icon: FileSpreadsheet },
+  { id: 'csv', label: 'CSV', icon: FileText },
+  { id: 'pdf', label: 'PDF', icon: Printer },
 ];
 
 /** "Son N işlem": geçersiz / negatif / aşırı değer güvenli aralığa çekilir (boş → 7) */
@@ -144,60 +145,20 @@ export function TradeExportMenu({
 
   return (
     <div className="relative" ref={ref}>
-      <button
-        type="button"
-        aria-label="İndir"
-        title="Excel, CSV veya PDF indir"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className={`flex items-center justify-center w-9 h-9 rounded-xl border transition-ui shrink-0 cursor-pointer ${
-          open ? 'bg-zinc-800 border-zinc-600 text-zinc-100' : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:bg-zinc-800/80 hover:text-zinc-200'
-        }`}
-      >
-        <Download size={14} />
+      <button type="button" aria-label="İndir" title="Excel, CSV ya da PDF indir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+        <Download size={17} />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div
-            key="trade-export-menu"
-            {...POPOVER}
-            role="dialog"
-            aria-label="İşlemleri indir"
-            className="absolute right-0 mt-2 w-[290px] max-w-[calc(100vw-2rem)] bg-zinc-900 border border-zinc-700/80 rounded-2xl shadow-2xl z-50 p-2"
-          >
-            <div role="group" aria-label="Dosya biçimi" className="grid grid-cols-3 gap-1 p-1 bg-zinc-950 rounded-xl border border-zinc-800/80">
-              {FORMATS.map((f) => {
-                const on = f.id === format;
-                return (
-                  <button
-                    key={f.id}
-                    type="button"
-                    aria-pressed={on}
-                    onClick={() => setFormat(f.id)}
-                    className={`h-8 text-label font-bold rounded-lg border transition-ui flex items-center justify-center gap-1.5 cursor-pointer ${
-                      on ? 'bg-blue-500/15 text-blue-300 border-blue-500/30' : 'text-zinc-400 border-transparent hover:text-zinc-200 hover:bg-zinc-800/40'
-                    }`}
-                  >
-                    <f.icon size={13} className={on ? 'text-blue-400' : 'text-zinc-500'} />
-                    {f.label}
-                  </button>
-                );
-              })}
-            </div>
-            <p className="px-2.5 pt-2 pb-1.5 text-label text-zinc-500">{FORMATS.find((f) => f.id === format)!.note}</p>
+          <motion.div key="trade-export-menu" {...POPOVER} role="dialog" aria-label="İşlemleri indir" className="menu absolute right-0 mt-2 w-[300px] max-w-[calc(100vw-2rem)] z-50">
+            <Segmented<Format> label="Dosya biçimi" value={format} onChange={setFormat} className="mb-2" options={FORMATS.map((f) => ({ value: f.id, label: f.label, icon: <f.icon size={15} className="text-zinc-400" /> }))} />
             {scopes.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                disabled={!s.trades.length}
-                onClick={() => run(s)}
-                className="w-full px-2.5 h-9 text-left text-xs font-medium text-zinc-200 enabled:hover:bg-zinc-800/80 disabled:text-zinc-500 disabled:cursor-default rounded-xl transition-colors flex items-center justify-between gap-3 cursor-pointer"
-              >
+              <button key={s.id} type="button" disabled={!s.trades.length} onClick={() => run(s)} className="menu-item justify-between">
                 {s.label}
                 <span className="text-label text-zinc-500 tabular-nums shrink-0">{s.trades.length} işlem</span>
               </button>
             ))}
-            <div className="mt-1 pt-2 px-2.5 pb-1 border-t border-zinc-800/80 flex items-center gap-2 text-xs text-zinc-200">
+            <div className="mt-1.5 pt-3 px-3 pb-1.5 border-t border-zinc-800 flex items-center gap-2.5 text-sm text-zinc-200">
               Son
               <input
                 type="number"
@@ -210,10 +171,10 @@ export function TradeExportMenu({
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') runLast();
                 }}
-                className="w-14 h-8 bg-zinc-950 border border-zinc-700 text-center text-zinc-100 font-bold rounded-lg text-xs tabular-nums focus:outline-none focus:border-blue-500/60"
+                className="field w-16 h-9 px-2 text-center tabular-nums"
               />
               işlem
-              <button type="button" onClick={runLast} disabled={!trades.length} className="btn-secondary h-8 px-3 ml-auto">
+              <button type="button" onClick={runLast} disabled={!trades.length} className="btn-secondary h-9 ml-auto">
                 {format === 'pdf' ? 'Aç' : 'İndir'}
               </button>
             </div>

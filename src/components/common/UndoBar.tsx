@@ -72,18 +72,18 @@ export function UndoBar({
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget as Node | null)) run();
           }}
-          className={`undo-bar group fixed ${layer} left-1/2 -translate-x-1/2 bottom-[max(16px,env(safe-area-inset-bottom))] flex items-center gap-3 overflow-hidden rounded-xl border border-zinc-700/80 bg-zinc-900 shadow-2xl pl-3.5 pr-1.5 py-1.5 max-w-[calc(100vw-24px)]`}
+          className={`undo-bar group fixed ${layer} left-1/2 -translate-x-1/2 bottom-[calc(var(--dock-h)+max(18px,env(safe-area-inset-bottom)))] flex items-center gap-4 overflow-hidden rounded-xl border border-zinc-700 bg-zinc-800 shadow-2xl pl-5 pr-2 py-2 max-w-[calc(100vw-24px)]`}
         >
-          <span className="text-xs text-zinc-200 truncate">{children}</span>
+          <span className="text-sm text-zinc-100 truncate">{children}</span>
           <button
             type="button"
             onClick={onUndo}
-            className="btn-primary h-8 px-3 shrink-0"
+            className="btn-secondary h-9 px-3.5 shrink-0"
           >
-            <Undo2 size={13} /> Geri al
+            <Undo2 size={15} /> Geri al
           </button>
-          <button type="button" aria-label="Kapat" onClick={onClose} className="w-8 h-8 rounded-lg flex items-center justify-center text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800/80 transition-colors cursor-pointer shrink-0">
-            <X size={14} />
+          <button type="button" aria-label="Kapat" onClick={onClose} className="btn-icon">
+            <X size={16} />
           </button>
           {/* Kalan süre */}
           <span key={token} aria-hidden className="undo-progress" style={{ animationDuration: `${duration}ms` }} />

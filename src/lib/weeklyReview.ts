@@ -1,8 +1,6 @@
 import type { FocusKept, JournalEntry, Trade, WeeklyAnswers } from '../types';
 import { byEntryTime } from './tradeModel';
 import { nyDateKey, getNyParts } from './tradingTime';
-import { dimensionValue, DEFAULT_SETUP_DIMENSIONS, UNSPECIFIED } from './setupScorecard';
-import { computeEdgeSummary } from './edgeSummary';
 
 /**
  * Haftalık değerlendirme — saf hesaplar (arayüzden bağımsız, test edilebilir).
@@ -97,21 +95,6 @@ interface WeekDay {
   netR: number;
 }
 
-interface WeekSetup {
-  label: string;
-  n: number;
-  netR: number;
-}
-
-interface WeekViolation {
-  /** "edge:<başlık>" — Kurallarım'daki (verinden çıkan) ALMA kuralı */
-  id: `edge:${string}`;
-  title: string;
-  count: number;
-  costR: number;
-  tradeIds: string[];
-}
-
 interface WeekReview {
   weekStart: string;
   label: string;
@@ -119,22 +102,9 @@ interface WeekReview {
   totals: WeekTotals;
   previous: WeekTotals;
   days: WeekDay[];
-  best: WeekSetup | null;
-  worst: WeekSetup | null;
-  violations: WeekViolation[];
-  cleanCount: number;
-  /** Haftadan önceki işlemlerden çıkan ALMA kuralları (yalnızca başlıklar) ve incelenen işlem sayısı */
-  avoidRules: string[];
-  priorTrades: number;
 }
 
-const setupLabel = (t: Trade) => {
-  // Kurulum: İşlem Tipi · Session
-  const parts = DEFAULT_SETUP_DIMENSIONS.map((d) => dimensionValue(t, d)).filter((v) => v && v !== UNSPECIFIED);
-  return parts.length ? parts.join(' · ') : '';
-};
-
-/** Yalnızca haftanın toplamları (geçmiş haftalar listesi için hafif hesap: kural taraması yapmaz) */
+/** Yalnızca haftanın toplamları (geçmiş haftalar listesi) */
 export function weekTotals(allTrades: Trade[], weekStart: string): WeekTotals {
   const days = new Set(weekDays(weekStart));
   return totals(allTrades.filter((t) => days.has(nyDateKey(t.createdAt))));
@@ -144,7 +114,7 @@ export function weekTotals(allTrades: Trade[], weekStart: string): WeekTotals {
 export const focusForWeek = (entries: JournalEntry[], weekStart: string, scope = '') =>
   findWeeklyEntry(entries, addDays(weekStart, -7), scope)?.weekly?.focus?.trim() || '';
 
-/** Haftanın tüm istatistikleri. Kurallarım'daki ALMA kuralları yalnızca haftadan önceki işlemlerden çıkarılır. */
+/** Haftanın özeti: toplamlar, önceki hafta ve günler */
 export function computeWeekReview(allTrades: Trade[], weekStart: string): WeekReview {
   const days = weekDays(weekStart);
   const inWeek = new Set(days);
@@ -157,39 +127,6 @@ export function computeWeekReview(allTrades: Trade[], weekStart: string): WeekRe
     return { key, index, n: list.length, netR: list.reduce((s, t) => s + rOf(t), 0) };
   });
 
-  // Kurulumlar (İşlem Tipi · Session) — haftalık R'ye göre en iyi / en kötü
-  const groups = new Map<string, WeekSetup>();
-  trades.forEach((t) => {
-    const label = setupLabel(t);
-    if (!label) return;
-    const g = groups.get(label) || { label, n: 0, netR: 0 };
-    g.n += 1;
-    g.netR += rOf(t);
-    groups.set(label, g);
-  });
-  const ranked = [...groups.values()].sort((a, b) => b.netR - a.netR || b.n - a.n);
-  const best = ranked.length && ranked[0].netR > 0 ? ranked[0] : null;
-  const worstCandidate = ranked.length ? ranked[ranked.length - 1] : null;
-  const worst = worstCandidate && worstCandidate.netR < 0 ? worstCandidate : null;
-
-  const violatingIds = new Set<string>();
-  const violations: WeekViolation[] = [];
-
-  // Kurallarım: haftadan ÖNCEKİ işlemlerle kesinleşmiş ALMA kuralları (geriye dönük bilgi kullanılmaz)
-  const before = allTrades.filter((t) => nyDateKey(t.createdAt) < weekStart);
-  const avoidRules: string[] = [];
-  if (before.length) {
-    computeEdgeSummary(before)
-      .rules.filter((r) => r.kind === 'AVOID')
-      .forEach((r) => {
-        avoidRules.push(r.title);
-        const hit = trades.filter(r.match);
-        if (!hit.length) return;
-        hit.forEach((t) => violatingIds.add(t.id));
-        violations.push({ id: `edge:${r.title}`, title: `Kural: ${r.title} alma`, count: hit.length, costR: hit.reduce((s, t) => s + rOf(t), 0), tradeIds: hit.map((t) => t.id) });
-      });
-  }
-
   return {
     weekStart,
     label: weekLabel(weekStart),
@@ -197,12 +134,6 @@ export function computeWeekReview(allTrades: Trade[], weekStart: string): WeekRe
     totals: totals(trades),
     previous: totals(prevTrades),
     days: dayRows,
-    best,
-    worst,
-    violations,
-    cleanCount: trades.length - violatingIds.size,
-    avoidRules,
-    priorTrades: before.length,
   };
 }
 

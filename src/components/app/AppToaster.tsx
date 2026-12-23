@@ -1,28 +1,28 @@
 import { Toaster } from 'react-hot-toast';
+import { usePhone } from '../../hooks/useMedia';
 
-const base = { background: '#131720', color: '#C5CBD6' };
-
-/** Bildirimler: sağ altta; telefonda / PWA'da ana ekran çubuğunun ve yan çentiğin altında kalmaz */
+/** Bildirimler: masaüstünde sağ altta; telefonda üst çubuğun altında (alt çubuğu ve yeni kaydedilen satırı örtmez) */
 export function AppToaster() {
+  const phone = usePhone();
   return (
     <Toaster
-      position="bottom-right"
-      containerStyle={{ zIndex: 999999, bottom: 'max(16px, env(safe-area-inset-bottom))', right: 'max(16px, env(safe-area-inset-right))' }}
+      position={phone ? 'top-center' : 'bottom-right'}
+      containerStyle={{ zIndex: 999999, top: 'calc(var(--nav-h) + 10px)', bottom: 'max(16px, env(safe-area-inset-bottom))', right: 'max(16px, env(safe-area-inset-right))' }}
       toastOptions={{
         style: {
-          ...base,
-          border: '1px solid #2A2F3A',
-          borderRadius: '12px',
-          fontSize: '14px',
+          background: 'var(--color-zinc-800)',
+          color: 'var(--color-zinc-100)',
+          border: '1px solid var(--color-zinc-700)',
+          borderRadius: '0.875rem',
+          fontSize: '0.85rem',
           fontFamily: 'var(--font-sans)',
           fontWeight: 500,
-          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
-          padding: '12px 18px',
-          maxWidth: '380px',
+          boxShadow: 'var(--shadow-xl)',
+          padding: '0.8rem 1.1rem',
+          maxWidth: '400px',
         },
-        success: { style: { ...base, borderLeft: '4px solid #34A87C' }, iconTheme: { primary: '#34A87C', secondary: '#131720' } },
-        error: { style: { ...base, borderLeft: '4px solid #DA6B6B' }, iconTheme: { primary: '#DA6B6B', secondary: '#131720' } },
-        loading: { style: { ...base, borderLeft: '4px solid #5B88D6' } },
+        success: { iconTheme: { primary: '#45BA8E', secondary: '#0B0C10' } },
+        error: { iconTheme: { primary: '#E28080', secondary: '#0B0C10' } },
       }}
     />
   );

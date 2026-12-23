@@ -27,11 +27,13 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
   value,
   onChange,
   nyValue = null,
+  error = false,
 }: {
   value: string;
   onChange: (v: string) => void;
   /** Seçili saatin New York karşılığı (işlemin tarihine göre) */
   nyValue?: string | null;
+  error?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -85,20 +87,13 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
   };
   const waitingMinute = draft.h !== null && draft.m === null;
 
-  const cell = (active: boolean) =>
-    `h-9 rounded-lg text-xs font-sans font-bold tabular-nums transition-ui border cursor-pointer ${
-      active
-        ? "bg-blue-500/20 text-blue-200 border-blue-500/50 shadow-xs"
-        : "bg-zinc-950/70 text-zinc-300 border-zinc-800 hover:text-white hover:border-zinc-600 hover:bg-zinc-800/60"
-    }`;
+  const cell = (active: boolean) => `h-10 rounded-lg text-sm tabular-nums cursor-pointer ${active ? "bg-blue-500 font-semibold text-white" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"}`;
 
   return (
     <div className="relative">
       <div
         ref={boxRef}
-        className={`h-10 bg-zinc-950/80 border rounded-xl pl-3 pr-1 flex items-center gap-1 transition-ui ${
-          badTyping ? "border-rose-500/70" : open ? "border-blue-500/60 ring-1 ring-blue-500/25" : cur ? "border-blue-500/40" : "border-zinc-700/70 hover:border-zinc-500"
-        }`}
+        className={`field flex items-center gap-0.5 pr-1.5 focus-within:border-blue-400/60! ${badTyping || error ? "border-rose-400/70!" : open ? "border-blue-400/60!" : ""}`}
       >
         <input
           ref={inputRef}
@@ -110,7 +105,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
           aria-expanded={open}
           aria-invalid={badTyping || undefined}
           readOnly={!canType}
-          placeholder="Saat Seç"
+          placeholder="--:--"
           title={canType ? "Yazabilirsin: 1320 → 13:20" : undefined}
           value={typing ?? value}
           onClick={(e) => {
@@ -132,7 +127,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
               setOpen(true);
             } else if (e.key === "Tab") setOpen(false);
           }}
-          className="min-h-0! flex-1 min-w-0 h-full bg-transparent p-0 text-sm font-bold tabular-nums tracking-wide text-blue-200 placeholder:text-zinc-500 placeholder:text-xs placeholder:font-semibold focus:outline-none cursor-pointer"
+          className="min-h-0! w-0 flex-1 h-full bg-transparent p-0 text-base font-medium tabular-nums text-zinc-100 placeholder:text-zinc-600 focus:outline-none cursor-pointer"
         />
         {cur && (
           <button
@@ -140,9 +135,9 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
             tabIndex={-1}
             onClick={() => { setTyping(null); onChange(""); }}
             aria-label="Giriş saatini temizle"
-            className="h-8 w-7 shrink-0 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-ui cursor-pointer"
+            className="btn-icon w-7 h-8 rounded-lg"
           >
-            <X size={13} />
+            <X size={15} />
           </button>
         )}
         <button
@@ -150,9 +145,9 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
           tabIndex={-1}
           aria-label={open ? "Saat ızgarasını kapat" : "Saat ızgarasını aç"}
           onClick={() => setOpen((o) => !o)}
-          className="h-8 w-8 shrink-0 flex items-center justify-center rounded-lg text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 transition-ui cursor-pointer"
+          className="btn-icon w-8 h-8 rounded-lg"
         >
-          <Clock size={14} className={cur ? "text-blue-400" : undefined} />
+          <Clock size={16} />
         </button>
       </div>
 
@@ -169,35 +164,35 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                 role="dialog"
                 aria-label="Giriş saati seç"
                 style={{ position: "fixed", ...pos, zIndex: 99999 }}
-                className="bg-zinc-900 border border-zinc-700/80 rounded-2xl p-3 shadow-2xl space-y-3"
+                className="menu rounded-2xl p-4 space-y-4"
               >
                 {/* Seçili değer + dakika ince ayarı */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-xl font-bold tabular-nums text-zinc-100">
+                    <span className="text-2xl font-semibold tabular-nums text-zinc-100">
                       {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
                     </span>
                     {waitingMinute ? (
-                      <span className="text-label font-bold text-zinc-500">dakikayı seç</span>
+                      <span className="text-label text-zinc-500">dakikayı seç</span>
                     ) : cur && nyValue ? (
-                      <span className="text-label font-bold text-zinc-500 tabular-nums">NY {nyValue}</span>
+                      <span className="text-label text-zinc-500 tabular-nums">NY {nyValue}</span>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1">
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 dakika geri" className="disabled:opacity-40 disabled:cursor-default h-9 w-9 flex items-center justify-center rounded-lg border border-zinc-700/70 bg-zinc-950 text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer transition-ui">
+                    <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 dakika geri" className="btn-icon">
                       <Minus size={14} />
                     </button>
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 dakika ileri" className="disabled:opacity-40 disabled:cursor-default h-9 w-9 flex items-center justify-center rounded-lg border border-zinc-700/70 bg-zinc-950 text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer transition-ui">
+                    <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 dakika ileri" className="btn-icon">
                       <Plus size={14} />
                     </button>
-                    <button type="button" onClick={close} aria-label="Tamam" title="Tamam" className="h-9 w-9 flex items-center justify-center rounded-lg border border-blue-500/50 bg-blue-500/25 hover:bg-blue-500/40 text-blue-100 cursor-pointer transition-ui">
+                    <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" title="Tamam" className="btn-primary w-10 h-9 p-0">
                       <Check size={15} strokeWidth={2.5} />
                     </button>
                   </div>
                 </div>
 
                 <div>
-                  <div className="text-label uppercase font-bold text-zinc-400 tracking-wide mb-1.5">Saat</div>
+                  <div className="text-label text-zinc-500 mb-1">Saat</div>
                   <div className="grid grid-cols-6 gap-1">
                     {HOURS.map((h) => (
                       <button key={h} type="button" data-selected={draft.h === h} onClick={() => pickHour(h)} className={cell(draft.h === h)}>
@@ -208,7 +203,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                 </div>
 
                 <div>
-                  <div className={`text-label uppercase font-bold tracking-wide mb-1.5 transition-ui ${waitingMinute ? "text-blue-300" : "text-zinc-400"}`}>Dakika{draft.h === null && <span className="normal-case font-medium text-zinc-500"> · önce saati seç</span>}</div>
+                  <div className={`text-label mb-1 ${waitingMinute ? "text-blue-300" : "text-zinc-500"}`}>Dakika{draft.h === null && ", önce saati seç"}</div>
                   <div className={`grid grid-cols-6 gap-1 transition-opacity duration-200 ${draft.h === null ? "opacity-40 pointer-events-none" : ""}`}>
                     {MINUTES.map((m) => (
                       <button key={m} type="button" data-selected={draft.m === m} disabled={draft.h === null} onClick={() => pickMinute(m)} className={cell(draft.m === m)}>

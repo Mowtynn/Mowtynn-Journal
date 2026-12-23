@@ -4,25 +4,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
-import {
-  SlidersHorizontal,
-  X,
-  LineChart,
-  Sun,
-  Plus,
-  Search,
-  Edit2,
-  Check,
-  Trash2,
-  GripVertical,
-  RotateCcw,
-  Download,
-  Upload,
-  AlertCircle,
-  TrendingUp,
-  Type,
-  Asterisk,
-} from 'lucide-react';
+import { AlertCircle, Check, Download, GripVertical, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
 import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
 import { splitSharedLevels } from '../lib/strategyLists';
@@ -37,9 +19,7 @@ import {
   FORM_LABEL_KEYS,
   DEFAULT_DEFINITION_TITLES,
   caseInsensitiveMatch,
-  caseInsensitiveEquals,
-  smartUpper,
-} from '../constants/constants';
+  caseInsensitiveEquals } from '../constants/constants';
 import { useAfterPaint } from '../hooks/useAfterPaint';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { localDateKey } from '../utils/math';
@@ -74,23 +54,19 @@ const SEARCH_MIN = 8;
 
 type TabType = 'assets' | 'sessions' | 'trendTypes' | 'formLabels' | 'requiredFields';
 
-/** Sekme kimliği -> DefinitionTitles anahtarı (Form Başlıkları sekmesinin kendi başlığı yok) */
-const titleKeyFor = (tab: TabType): keyof DefinitionTitles =>
-  tab === 'formLabels' || tab === 'requiredFields' ? 'basicInfoCard' : tab;
+/** Sekme kimliği → DefinitionTitles anahtarı (yalnızca listesi olan sekmelerde kullanılır) */
+const titleKeyFor = (tab: TabType) => tab as keyof DefinitionTitles;
 
 const FORM_LABEL_HINTS: Record<string, string> = {
-  basicInfoCard: 'Kart başlığı: Temel Bilgiler',
-  financialCard: 'Kart başlığı: Sonuç',
-  setupCard: 'Kart başlığı: Kurulum',
-  notesCard: 'Kart başlığı: Analiz & Notlar',
-  direction: 'LONG / SHORT seçimi',
+  direction: 'Long / Short seçimi',
   tradeDate: 'Tarih seçici',
-  rr: 'Sonuç R',
-  chartLink: 'Grafik bağlantısı alanı',
-  entryClock: 'Giriş saati (Türkiye saati)',
+  entryClock: 'Türkiye saatiyle giriş',
+  rr: 'R olarak sonuç',
+  chartLink: 'Grafik bağlantısı',
+  notesCard: 'Not alanı',
 };
 
-/** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı Kayıt muaf) */
+/** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı kayıt muaf) */
 const RequiredFieldsPanel: React.FC = () => {
   const [req, setReq] = useState<RequirableField[]>(loadRequiredFields);
   const update = (next: RequirableField[]) => {
@@ -98,34 +74,24 @@ const RequiredFieldsPanel: React.FC = () => {
     saveRequiredFields(next);
   };
   return (
-    <div className="flex flex-col gap-3 min-h-0">
-      <p className="text-label text-zinc-400 leading-snug">
-        Seçili alanlar boşken tam kayıt yapılamaz; Hızlı Kayıt muaftır, ayrıntıları sonra "Tamamla" ile girersin. Parite, yön, sonuç ve hesap her zaman zorunludur. Girişliyken ayar buluta da kaydedilir.
+    <div className="flex flex-col gap-5 min-h-0">
+      <p className="text-sm text-zinc-400">
+        Seçili alanlar boşken işlem kaydedilmez. Hızlı kayıt bunun dışındadır, ayrıntısını sonra tamamlarsın. Parite, yön, sonuç ve hesap her zaman zorunludur.
       </p>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 overflow-y-auto custom-scrollbar">
+      <div className="divide-y divide-zinc-800 border-y border-zinc-800 overflow-y-auto custom-scrollbar">
         {REQUIRABLE_FIELDS.map((f) => {
           const on = req.includes(f.id);
           return (
-            <button
-              key={f.id}
-              type="button"
-              data-selected={on}
-              onClick={() => update(on ? req.filter((x) => x !== f.id) : [...req, f.id])}
-              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-ui cursor-pointer ${on ? 'bg-blue-500/15 text-blue-200 border-blue-500/40' : 'bg-zinc-950/60 text-zinc-400 border-zinc-800 hover:text-zinc-200 hover:border-zinc-700'}`}
-            >
-              <span className="truncate">{f.label}</span>
-              <span className="text-label font-semibold shrink-0">{on ? 'Zorunlu' : 'İsteğe Bağlı'}</span>
+            <button key={f.id} type="button" role="switch" aria-checked={on} onClick={() => update(on ? req.filter((x) => x !== f.id) : [...req, f.id])} className="w-full min-h-13 flex items-center justify-between gap-4 text-sm text-zinc-200 cursor-pointer hover:text-zinc-50 active:scale-100!">
+              {f.label}
+              <span className={`relative w-10 h-6 rounded-full transition-colors ${on ? 'bg-blue-500' : 'bg-zinc-700'}`} aria-hidden>
+                <span className={`absolute top-1 left-1 w-4 h-4 rounded-full bg-zinc-50 transition-transform ${on ? 'translate-x-4' : ''}`} />
+              </span>
             </button>
           );
         })}
       </div>
-      <button
-        type="button"
-        onClick={() => update(DEFAULT_REQUIRED_FIELDS)}
-        className="self-start px-3 py-1.5 rounded-xl border border-zinc-700/70 bg-zinc-900 text-label font-bold text-zinc-300 hover:text-white hover:border-zinc-500 cursor-pointer transition-ui"
-      >
-        Önerilen Ayara Dön
-      </button>
+      <button type="button" onClick={() => update(DEFAULT_REQUIRED_FIELDS)} className="self-start text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">Önerilen ayara dön</button>
     </div>
   );
 };
@@ -161,20 +127,15 @@ const FormLabelsPanel: React.FC<{
   };
 
   return (
-    <div className="flex flex-col min-h-0 flex-1">
-      <div className="flex items-center justify-between gap-2 bg-zinc-950/60 border border-zinc-800/80 rounded-xl px-3.5 py-2.5 mb-3.5">
-        <div className="min-w-0">
-          <span className="text-xs font-bold text-zinc-100 font-sans">Form Başlıkları</span>
-          <p className="text-label text-zinc-500 font-sans mt-0.5">Listesi olmayan alanların işlem ekleme ekranındaki adları. Enter veya alandan çıkınca kaydedilir.</p>
-        </div>
-        <button type="button" onClick={resetAll} className="text-label font-sans text-zinc-400 hover:text-rose-400 flex items-center gap-1 transition-colors cursor-pointer shrink-0">
-          <RotateCcw size={11} /> Varsayılanlara Sıfırla
-        </button>
+    <div className="flex flex-col gap-4 min-h-0 flex-1">
+      <div className="flex items-start justify-between gap-6">
+        <p className="text-sm text-zinc-400">Formdaki alan adları. Enter'a basınca ya da alandan çıkınca kaydedilir.</p>
+        <button type="button" onClick={resetAll} className="text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer shrink-0 whitespace-nowrap">Varsayılana dön</button>
       </div>
-      <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar min-h-0">
+      <div className="flex-1 overflow-y-auto divide-y divide-zinc-800 border-y border-zinc-800 pr-1 custom-scrollbar min-h-0">
         {FORM_LABEL_KEYS.map((key) => (
-          <div key={key} className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl border bg-zinc-950/40 border-zinc-800/80">
-            <span className="text-label text-zinc-500 font-sans truncate">{FORM_LABEL_HINTS[key]}</span>
+          <label key={key} className="flex items-center justify-between gap-4 py-2.5">
+            <span className="text-sm text-zinc-400 truncate">{FORM_LABEL_HINTS[key]}</span>
             <input
               type="text"
               value={drafts[key] ?? current(key)}
@@ -185,9 +146,9 @@ const FormLabelsPanel: React.FC<{
                 if (e.key === 'Escape') setDrafts((d) => { const { [key]: _o, ...rest } = d; return rest; });
               }}
               maxLength={40}
-              className="w-48 bg-zinc-900 border border-zinc-700/60 focus:border-blue-500 rounded-lg px-2.5 py-1.5 text-xs text-zinc-100 font-sans font-bold focus:outline-none transition-colors"
+              className="field h-10 w-44 sm:w-56 shrink-0"
             />
-          </div>
+          </label>
         ))}
       </div>
     </div>
@@ -250,13 +211,13 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     return counts;
   }, [trades, ready]);
 
-  const tabs: { id: TabType; label: string; /** Telefonda iki sütuna sığan kısa ad */ short?: string; icon: React.ComponentType<{ size?: number; className?: string }>; list: string[]; persist: (list: string[]) => void; defaultList: string[]; special?: boolean }[] = [
-    { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, icon: LineChart, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
-    { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || "İşlem Tipi", icon: TrendingUp, list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
-    { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, icon: Sun, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
-    // Listesi olmayan form alanlarının (Yön, Stop, R:R, Notlar...) başlıkları
-    { id: 'formLabels', label: 'Form Başlıkları', short: 'Başlıklar', icon: Type, list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
-    { id: 'requiredFields', label: 'Zorunlu Alanlar', short: 'Zorunlu', icon: Asterisk, list: [], persist: () => {}, defaultList: [], special: true },
+  const tabs: { id: TabType; label: string; list: string[]; persist: (list: string[]) => void; defaultList: string[]; special?: boolean }[] = [
+    { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
+    { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || 'İşlem tipi', list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
+    { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
+    // Listesi olmayan form alanlarının başlıkları
+    { id: 'formLabels', label: 'Alan adları', list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
+    { id: 'requiredFields', label: 'Zorunlu alanlar', list: [], persist: () => {}, defaultList: [], special: true },
   ];
 
   const currentTabObj = tabs.find(t => t.id === activeTab) || tabs[0];
@@ -277,7 +238,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         [titleKeyFor(activeTab)]: trimmed,
       };
       persistDefinitionTitles(updatedTitles);
-      toast.success(`"${trimmed}" başlığı güncellendi ve tüm projeye uygulandı.`);
+      toast.success('Başlık güncellendi.');
     }
     setIsEditingTitle(false);
   };
@@ -292,15 +253,12 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     const val = newItemText.trim();
     if (!val) return;
     if (activeList.some(i => caseInsensitiveEquals(i, val))) {
-      toast.error(`"${smartUpper(val)}" zaten listede mevcut!`);
+      toast.error(`"${val}" zaten listede.`);
       return;
     }
     currentPersist([...activeList, val]);
     setNewItemText('');
-    const singularLabel = currentTabObj.label.endsWith('lar') || currentTabObj.label.endsWith('ler')
-      ? currentTabObj.label.slice(0, -3)
-      : currentTabObj.label;
-    toast.success(`Yeni ${singularLabel} eklendi: ${smartUpper(val)}`);
+    toast.success(`${val} eklendi.`);
   };
 
   const handleSaveEdit = (originalIndex: number) => {
@@ -312,7 +270,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       return;
     }
     if (activeList.some((i, idx) => idx !== originalIndex && caseInsensitiveEquals(i, val))) {
-      toast.error(`"${smartUpper(val)}" zaten listede mevcut!`);
+      toast.error(`"${val}" zaten listede.`);
       return;
     }
     const updated = [...activeList];
@@ -320,7 +278,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
     currentPersist(updated);
     const migrated = onRenameDefinition ? onRenameDefinition(activeTab, previous, val) : 0;
-    toast.success(migrated > 0 ? `Tanım güncellendi; ${migrated} işlemdeki değer de yeni adla değiştirildi.` : 'Tanım başarıyla güncellendi.');
+    toast.success(migrated > 0 ? `Tanım güncellendi, ${migrated} işlemde de yeni ad kullanılıyor.` : 'Tanım güncellendi.');
     setEditingIndex(null);
     setEditingText('');
   };
@@ -342,7 +300,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       persistDefinitionTitles(updatedTitles);
     }
     setShowResetConfirm(false);
-    toast.success(`${currentTabObj.label} ve başlığı varsayılan değerlere sıfırlandı.`);
+    toast.success(`${currentTabObj.label} varsayılana döndü.`);
   };
 
   const [draggedItemIndex, setDraggedItemIndex] = useState<number | null>(null);
@@ -386,7 +344,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     void saveBlob(blob, `Trading_Journal_Definitions_${localDateKey()}.json`);
-    toast.success('Tüm tanımlamalar ve başlıklar JSON olarak indirildi.');
+    toast.success('Tanımlar indirildi.');
   };
 
   // Import JSON definitions
@@ -427,12 +385,12 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         apply(shared ? shared.levels : data.levels, persistLevels);
         apply(shared ? shared.targets : data.targets, persistTargets);
         if (applied === 0) {
-          toast.error('Dosyada içe aktarılabilecek tanımlama bulunamadı.');
+          toast.error('Bu dosyada tanım yok.');
         } else {
-          toast.success('Tanımlamalar ve başlıklar başarıyla içe aktarıldı.');
+          toast.success('Tanımlar yüklendi.');
         }
       } catch (err) {
-        toast.error('Geçersiz JSON dosyası!');
+        toast.error('Dosya okunamadı. Daha önce buradan indirdiğin tanım dosyasını seç.');
       }
     };
     reader.readAsText(file);
@@ -446,324 +404,168 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         <motion.div
           key="definitions-modal-backdrop"
           {...MODAL_BACKDROP}
-          className="fixed inset-0 modal-layer modal-dim z-[2500] flex items-center justify-center p-3 sm:p-5   overflow-y-auto"
+          className="fixed inset-0 modal-layer modal-dim z-[2500] flex items-center justify-center p-3 sm:p-5 overflow-y-auto"
           onClick={onClose}
         >
           <motion.div
             key="definitions-modal-content"
             {...MODAL_PANEL}
-            className="relative w-full max-w-4xl h-[560px] max-h-[calc(100dvh-var(--nav-h)-1.5rem)] min-h-[420px] bg-zinc-900 border border-zinc-700/50 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-auto"
+            className="relative w-full max-w-3xl h-[600px] max-h-[calc(100dvh-var(--nav-h)-1.5rem)] min-h-[420px] bg-zinc-900 border border-zinc-700/70 rounded-2xl shadow-2xl overflow-hidden flex flex-col my-auto"
             onClick={e => e.stopPropagation()}
           >
-            
-          {/* Header */}
-          <div className="modal-header">
-            <h2 className="heading-1 flex items-center gap-3">
-              <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-                <SlidersHorizontal size={16} />
+            <div className="modal-header">
+              <h2 className="text-lg font-semibold text-zinc-100">Tanımlamalar</h2>
+              <div className="flex items-center gap-1 shrink-0 -mr-2">
+                <button type="button" aria-label="Tanımları indir" title="Tanımları dosyaya indir" onClick={handleExportJSON} className="btn-icon"><Download size={16} /></button>
+                <label className="btn-icon" title="Tanımları dosyadan yükle">
+                  <Upload size={16} />
+                  <input aria-label="Tanımları dosyadan yükle" type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
+                </label>
+                <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); onClose(); }} className="btn-icon"><X size={19} /></button>
               </div>
-              Tanımlamalar
-            </h2>
-            <div className="flex items-center gap-2 shrink-0">
-              <button aria-label="Tanımları indir"
-                title="Tanımları dosyaya indir"
-                type="button"
-                onClick={handleExportJSON}
-                className="btn-icon"
-              >
-                <Download size={16} />
-              </button>
-              <label className="btn-icon" title="Tanımları dosyadan yükle">
-                <Upload size={16} />
-                <input
-                  aria-label="Tanımları dosyadan yükle"
-                  type="file"
-                  accept=".json"
-                  onChange={handleImportJSON}
-                  className="hidden"
-                />
-              </label>
-              <button aria-label="Kapat"
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onClose();
-                }}
-                className="btn-icon"
-              >
-                <X size={16} />
-              </button>
             </div>
-          </div>
 
-            {/* Main Modal Layout */}
-            <div className="p-4 sm:p-5 flex flex-col md:flex-row gap-4 sm:gap-5 flex-1 min-h-0 overflow-hidden">
-              
-              {/* Sidebar Tabs */}
-              <div className="grid grid-cols-2 auto-rows-min md:flex md:flex-col gap-1 md:gap-1.5 md:w-52 shrink-0 bg-zinc-900/90 border border-zinc-700/50 p-1.5 md:p-2 rounded-2xl md:self-stretch">
+            <div className="flex flex-col md:flex-row flex-1 min-h-0 overflow-hidden">
+              <div className="flex md:flex-col gap-1 p-3 md:w-52 shrink-0 border-b md:border-b-0 md:border-r border-zinc-800 max-md:overflow-x-auto [scrollbar-width:none]">
                 {tabs.map(tab => {
                   const isActive = activeTab === tab.id;
-                  const IconComp = tab.icon;
                   return (
                     <button
                       lang="en"
                       key={tab.id}
                       type="button"
+                      aria-pressed={isActive}
                       onClick={() => {
                         setActiveTab(tab.id);
                         setSearchQuery('');
                         setNewItemText('');
                         setEditingIndex(null);
+                        setIsEditingTitle(false);
                       }}
-                      className={`relative px-3 h-9 md:h-10 min-w-0 text-xs font-semibold rounded-xl transition-ui flex items-center justify-between gap-2 cursor-pointer select-none shrink-0 text-left ${
-                        isActive
-                          ? 'text-blue-400 font-bold'
-                          : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
-                      }`}
+                      className={`relative h-10 px-4 text-sm font-medium rounded-xl flex items-center justify-between gap-4 cursor-pointer shrink-0 whitespace-nowrap ${isActive ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}
                     >
-                      {isActive && (
-                        <motion.div
-                          layoutId="activeDefTabIndicator"
-                          className="absolute inset-0 bg-blue-500/15 rounded-xl border border-blue-500/30 shadow-xs"
-                          transition={SPRING.indicator}
-                        />
-                      )}
-                      <span className="relative z-10 flex items-center gap-2 min-w-0">
-                        <IconComp size={14} className={`shrink-0 ${isActive ? 'text-blue-400' : 'text-zinc-500'}`} />
-                        {tab.short ? (
-                          <>
-                            <span className="truncate md:hidden">{tab.short}</span>
-                            <span className="truncate hidden md:inline">{tab.label}</span>
-                          </>
-                        ) : (
-                          <span className="truncate">{tab.label}</span>
-                        )}
-                      </span>
-
-                      <span className={`whitespace-nowrap relative z-10 text-label font-sans px-2 py-0.5 rounded-md border ${
-                        isActive
-                          ? 'bg-blue-500/20 text-blue-300 border-blue-500/30 font-bold'
-                          : 'bg-zinc-800 text-zinc-400 border-zinc-700/60'
-                      }`}>
-                        {tab.id === 'requiredFields' ? requiredCount : tab.list.length}
-                      </span>
+                      {isActive && <motion.span layoutId="activeDefTabIndicator" className="seg-mark rounded-xl" transition={SPRING.indicator} aria-hidden />}
+                      <span className="relative z-10">{tab.label}</span>
+                      <span className="relative z-10 text-label tabular-nums text-zinc-500 max-md:hidden">{tab.id === 'requiredFields' ? requiredCount : tab.list.length}</span>
                     </button>
                   );
                 })}
               </div>
 
-              {/* Active Tab Panel */}
-              <div className="flex-1 flex flex-col min-h-0 min-w-0">
-                
+              <div className="flex-1 flex flex-col min-h-0 min-w-0 p-5 sm:p-6">
                 {isSpecialTab && activeTab === 'requiredFields' ? (
                   <RequiredFieldsPanel />
                 ) : isSpecialTab ? (
-                  <FormLabelsPanel
-                    definitionTitles={definitionTitles}
-                    persistDefinitionTitles={persistDefinitionTitles}
-                  />
+                  <FormLabelsPanel definitionTitles={definitionTitles} persistDefinitionTitles={persistDefinitionTitles} />
                 ) : (
-                <>
-                {/* Category Header & Title Rename Strip */}
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 bg-zinc-950/60 border border-zinc-800/80 rounded-xl px-3.5 py-2.5 mb-3.5">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-7 h-7 rounded-lg bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-                      <currentTabObj.icon size={14} />
+                  <>
+                    <div className="flex items-center justify-between gap-4 mb-4 min-h-10">
+                      {isEditingTitle ? (
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <input
+                            type="text"
+                            value={customTitleInput}
+                            onChange={(e) => setCustomTitleInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveCategoryTitle();
+                              if (e.key === 'Escape') { e.stopPropagation(); setIsEditingTitle(false); }
+                            }}
+                            aria-label="Liste adı"
+                            className="field h-10 flex-1 min-w-0"
+                            autoFocus
+                          />
+                          <button type="button" onClick={handleSaveCategoryTitle} aria-label="Adı kaydet" className="btn-icon text-blue-300"><Check size={18} /></button>
+                          <button type="button" onClick={() => setIsEditingTitle(false)} aria-label="Vazgeç" className="btn-icon"><X size={17} /></button>
+                        </div>
+                      ) : (
+                        <h3 className="flex items-center gap-1 min-w-0 text-base font-semibold text-zinc-100">
+                          <span className="truncate">{currentTabObj.label}</span>
+                          <button type="button" aria-label="Liste adını değiştir" title="Adı değiştir" onClick={() => { setCustomTitleInput(currentTabObj.label); setIsEditingTitle(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
+                        </h3>
+                      )}
+                      {!isEditingTitle && (
+                        <button type="button" onClick={() => setShowResetConfirm(true)} className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer whitespace-nowrap">
+                          <RotateCcw size={14} /> Varsayılana dön
+                        </button>
+                      )}
                     </div>
-                    {isEditingTitle ? (
-                      <div className="flex items-center gap-1.5 flex-1 max-w-md">
+
+                    {/* Ekleme; arama yalnızca liste uzunsa */}
+                    <div className="flex flex-col sm:flex-row items-stretch gap-3 mb-2">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
                         <input
                           type="text"
-                          value={customTitleInput}
-                          onChange={(e) => setCustomTitleInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') handleSaveCategoryTitle();
-                            if (e.key === 'Escape') setIsEditingTitle(false);
-                          }}
-                          placeholder="Kategori başlığı yazın..."
-                          className="flex-1 bg-zinc-900 border border-blue-500 rounded-lg px-2.5 py-1 text-xs text-zinc-100 font-bold font-sans focus:outline-none focus:ring-1 focus:ring-blue-500"
-                          autoFocus
+                          placeholder={`Yeni ${currentTabObj.label.toLocaleLowerCase('tr-TR')}`}
+                          aria-label={`Yeni ${currentTabObj.label} ekle`}
+                          value={newItemText}
+                          onChange={e => setNewItemText(e.target.value)}
+                          onKeyDown={e => { if (e.key === 'Enter') handleAddItem(); }}
+                          className="field flex-1 min-w-0"
                         />
-                        <button
-                          type="button"
-                          onClick={handleSaveCategoryTitle}
-                          className="px-2.5 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-400 border border-blue-500/30 rounded-lg text-xs font-sans font-bold flex items-center gap-1 cursor-pointer transition-colors shadow-xs"
-                        >
-                          <Check size={12} /> Kaydet
-                        </button>
-                        <button aria-label="Vazgeç"
-                          type="button"
-                          onClick={() => setIsEditingTitle(false)}
-                          className="px-2 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs font-sans cursor-pointer transition-colors"
-                        >
-                          <X size={12} />
-                        </button>
+                        <button type="button" onClick={handleAddItem} disabled={!newItemText.trim()} className="btn-secondary h-11 shrink-0"><Plus size={16} /> Ekle</button>
                       </div>
-                    ) : (
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-xs font-bold text-zinc-100 font-sans tracking-wide truncate">
-                          {currentTabObj.label}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomTitleInput(currentTabObj.label);
-                            setIsEditingTitle(true);
-                          }}
-                          className="px-2 py-0.5 text-zinc-400 hover:text-blue-300 bg-zinc-800/80 hover:bg-blue-500/10 border border-zinc-700/60 hover:border-blue-500/30 rounded-lg transition-ui flex items-center gap-1 text-label font-sans cursor-pointer"
-                        >
-                          <Edit2 size={10} className="text-blue-400" />
-                          <span>Başlığı Değiştir</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center justify-end gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setShowResetConfirm(true)}
-                      className="text-label font-sans text-zinc-400 hover:text-rose-400 flex items-center gap-1 transition-colors cursor-pointer"
-                    >
-                      <RotateCcw size={11} /> Varsayılanlara Sıfırla
-                    </button>
-                  </div>
-                </div>
-
-                {/* Ekleme; arama yalnızca liste uzunsa (birkaç öğede aranacak bir şey yok) */}
-                <div className="flex flex-col sm:flex-row items-stretch gap-2 mb-3.5">
-                  <div className="flex items-center gap-2 flex-1 min-w-0">
-                    <input
-                      type="text"
-                      placeholder={`Yeni ${currentTabObj.label.toLocaleLowerCase('tr-TR')} ekle`}
-                      aria-label={`Yeni ${currentTabObj.label} ekle`}
-                      value={newItemText}
-                      onChange={e => setNewItemText(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') handleAddItem(); }}
-                      className="flex-1 min-w-0 h-10 bg-zinc-950/60 border border-zinc-700/60 rounded-xl px-3.5 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/60 transition-colors"
-                    />
-                    <button type="button" onClick={handleAddItem} disabled={!newItemText.trim()} className="btn-primary px-4 shrink-0">
-                      <Plus size={15} /> Ekle
-                    </button>
-                  </div>
-                  {activeList.length > SEARCH_MIN && (
-                    <div className="relative sm:w-48 shrink-0">
-                      <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                      <input
-                        type="search"
-                        placeholder="Ara"
-                        aria-label={`${currentTabObj.label} ara`}
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        className="w-full h-10 bg-zinc-950/60 border border-zinc-700/60 rounded-xl pl-9 pr-3 text-xs text-zinc-100 placeholder:text-zinc-500 focus:outline-none focus:border-blue-500/60 transition-colors"
-                      />
-                    </div>
-                  )}
-                </div>
-
-                {/* Item List Scrollable */}
-                <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar min-h-0">
-                  {filteredList.length === 0 ? (
-                    <p className="py-10 text-center text-xs text-zinc-500">{searchQuery.trim() ? 'Aramayla eşleşen tanım yok.' : 'Liste boş. Yukarıdan ekleyebilirsin.'}</p>
-                  ) : (
-                    filteredList.map((item) => {
-                      const originalIndex = activeList.indexOf(item);
-                      const isEditing = editingIndex === originalIndex;
-                      const usageKey = `${activeTab}:${item}`;
-                      const count = usageCounts[usageKey] || 0;
-
-                      return (
-                        <div
-                          key={item}
-                          draggable={!searchQuery.trim() && !isEditing}
-                          onDragStart={(e) => handleDragStart(e, originalIndex)}
-                          onDragEnter={(e) => handleDragEnter(e, originalIndex)}
-                          onDragEnd={handleDragEnd}
-                          onDragOver={(e) => e.preventDefault()}
-                          className={`flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-xl border transition-ui duration-150 group ${
-                            draggedItemIndex === originalIndex
-                              ? 'bg-zinc-800/80 border-blue-500/50 opacity-50'
-                              : 'bg-zinc-950/40 border-zinc-800/80 hover:border-zinc-700/80'
-                          }`}
-                        >
-                          {isEditing ? (
-                            <div className="flex items-center gap-2 flex-1">
-                              <input
-                                type="text"
-                                value={editingText}
-                                onChange={e => setEditingText(e.target.value)}
-                                onKeyDown={e => {
-                                  if (e.key === 'Enter') handleSaveEdit(originalIndex);
-                                  if (e.key === 'Escape') setEditingIndex(null);
-                                }}
-                                autoFocus
-                                className="flex-1 bg-zinc-900 border border-blue-500 rounded-lg px-2.5 py-1 text-xs text-white font-sans uppercase focus:outline-none"
-                              />
-                              <button aria-label="Onayla"
-                                onClick={() => handleSaveEdit(originalIndex)}
-                                className="p-1 rounded-lg bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
-                              >
-                                <Check size={14} />
-                              </button>
-                              <button aria-label="Vazgeç"
-                                onClick={() => setEditingIndex(null)}
-                                className="p-1 rounded-lg bg-zinc-800 text-zinc-400 hover:text-white transition-colors"
-                              >
-                                <X size={14} />
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <GripVertical size={14} className="text-zinc-600 group-hover:text-zinc-400 transition-colors cursor-grab" aria-hidden />
-                                <span lang="en" className="font-sans font-bold text-xs text-zinc-200 tracking-wide truncate uppercase">
-                                  {item}
-                                </span>
-                              </div>
-
-                              <div className="flex items-center gap-2 shrink-0">
-                                {/* Usage Badge */}
-                                <span className={`px-2 py-0.5 rounded-md text-label font-sans font-medium border ${
-                                  count > 0 
-                                    ? 'toggle-item-brand' 
-                                    : 'bg-zinc-800/60 text-zinc-500 border-zinc-800'
-                                }`}>
-                                  {count > 0 ? `${count} İşlem` : 'Kullanılmıyor'}
-                                </span>
-
-                                {/* Edit Button */}
-                                <button aria-label="Düzenle"
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingIndex(originalIndex);
-                                    setEditingText(item);
-                                  }}
-                                  className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-blue-300 hover:bg-blue-500/10 transition-colors cursor-pointer"
-                                >
-                                  <Edit2 size={14} />
-                                </button>
-
-                                {/* Delete Button */}
-                                <button aria-label="Sil"
-                                  type="button"
-                                  onClick={() => handleDeleteItem(item)}
-                                  className="w-8 h-8 flex items-center justify-center rounded-lg text-zinc-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              </div>
-                            </>
-                          )}
+                      {activeList.length > SEARCH_MIN && (
+                        <div className="relative sm:w-44 shrink-0">
+                          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
+                          <input type="search" placeholder="Ara" aria-label={`${currentTabObj.label} ara`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-9" />
                         </div>
-                      );
-                    })
-                  )}
-                </div>
+                      )}
+                    </div>
 
-                </>
+                    <div className="flex-1 overflow-y-auto divide-y divide-zinc-800 -mr-2 pr-2 custom-scrollbar min-h-0">
+                      {filteredList.length === 0 ? (
+                        <p className="py-8 text-sm text-zinc-500">{searchQuery.trim() ? 'Aramayla eşleşen tanım yok.' : 'Liste boş. Yukarıdan ekleyebilirsin.'}</p>
+                      ) : (
+                        filteredList.map((item) => {
+                          const originalIndex = activeList.indexOf(item);
+                          const isEditing = editingIndex === originalIndex;
+                          const count = usageCounts[`${activeTab}:${item}`] || 0;
+                          return (
+                            <div
+                              key={item}
+                              draggable={!searchQuery.trim() && !isEditing}
+                              onDragStart={(e) => handleDragStart(e, originalIndex)}
+                              onDragEnter={(e) => handleDragEnter(e, originalIndex)}
+                              onDragEnd={handleDragEnd}
+                              onDragOver={(e) => e.preventDefault()}
+                              className={`flex items-center gap-3 min-h-13 group ${draggedItemIndex === originalIndex ? 'opacity-40' : ''}`}
+                            >
+                              {isEditing ? (
+                                <>
+                                  <input
+                                    type="text"
+                                    value={editingText}
+                                    onChange={e => setEditingText(e.target.value)}
+                                    onKeyDown={e => {
+                                      if (e.key === 'Enter') handleSaveEdit(originalIndex);
+                                      if (e.key === 'Escape') { e.stopPropagation(); setEditingIndex(null); }
+                                    }}
+                                    aria-label={`${item} yeni adı`}
+                                    autoFocus
+                                    className="field h-10 flex-1 min-w-0"
+                                  />
+                                  <button type="button" aria-label="Onayla" onClick={() => handleSaveEdit(originalIndex)} className="btn-icon text-blue-300"><Check size={18} /></button>
+                                  <button type="button" aria-label="Vazgeç" onClick={() => setEditingIndex(null)} className="btn-icon"><X size={17} /></button>
+                                </>
+                              ) : (
+                                <>
+                                  <GripVertical size={16} className="text-zinc-700 group-hover:text-zinc-500 cursor-grab shrink-0" aria-hidden />
+                                  <span lang="en" className="flex-1 min-w-0 text-sm font-medium text-zinc-100 truncate">{item}</span>
+                                  <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{count > 0 ? `${count} işlem` : ''}</span>
+                                  <span className="flex items-center shrink-0">
+                                    <button type="button" aria-label="Düzenle" onClick={() => { setEditingIndex(originalIndex); setEditingText(item); }} className="btn-icon"><Pencil size={15} /></button>
+                                    <button type="button" aria-label="Sil" onClick={() => handleDeleteItem(item)} className="btn-icon"><Trash2 size={15} /></button>
+                                  </span>
+                                </>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
-
             </div>
 
             {/* Custom Delete Confirmation Modal */}
@@ -786,18 +588,15 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                     </div>
                     <div>
                       <h4 className="confirm-title">
-                        {smartUpper("Tanımı Sil")}
+                        Tanımı sil
                       </h4>
                       <p className="confirm-text">
-                        <span className="font-sans font-bold text-zinc-200">"{deleteConfirmItem.item}"</span> tanımını silmek istediğine emin misin?
+                        <b className="font-semibold text-zinc-200">{deleteConfirmItem.item}</b> listeden silinsin mi?
                       </p>
                       {deleteConfirmItem.count > 0 && (
-                        <div className="-mt-2 mb-5 p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-amber-300 text-label font-sans leading-relaxed text-left flex items-start gap-2">
-                          <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
-                            <div>
-                              Bu tanım <strong className="text-amber-200 underline">{deleteConfirmItem.count} işlemde</strong> kullanılıyor. Silerseniz yalnızca seçim listesinden kalkar; işlemlerdeki kayıtlı değer ve istatistikler korunur.
-                            </div>
-                        </div>
+                        <p className="-mt-3 mb-6 text-sm text-amber-200 text-center">
+                          {deleteConfirmItem.count} işlemde kullanılıyor. Silersen yalnızca seçim listesinden kalkar, işlemlerdeki değer kalır.
+                        </p>
                       )}
                     </div>
 
@@ -820,7 +619,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                           }}
                           className="btn-danger"
                         >
-                          Evet, Sil
+                          Sil
                         </button>
                       </div>
                     )}
@@ -848,9 +647,9 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                       <AlertCircle size={20} />
                     </div>
                     <div>
-                      <h4 className="confirm-title">{smartUpper("Varsayılanlara Sıfırla")}</h4>
+                      <h4 className="confirm-title">Varsayılana dön</h4>
                       <p className="confirm-text">
-                        <span className="font-sans font-bold text-zinc-200">"{currentTabObj.label}"</span> kategorisindeki tüm özel tanımlar silinip varsayılan listeye dönecek. Emin misin?
+                        <b className="font-semibold text-zinc-200">{currentTabObj.label}</b> listesindeki kendi eklediklerin silinir, varsayılan liste gelir.
                       </p>
                     </div>
                     <div className="confirm-actions">
@@ -866,7 +665,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                         onClick={handleResetDefaults}
                         className="btn-danger"
                       >
-                        Evet, Sıfırla
+                        Varsayılana dön
                       </button>
                     </div>
                   </motion.div>

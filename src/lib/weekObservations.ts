@@ -2,14 +2,12 @@ import type { Trade } from '../types';
 import { nyDateKey, normalizePair } from './tradingTime';
 import { formatR, trPossessive } from './format';
 import { byEntryTime } from './tradeModel';
-import { dayClusterKey } from './asiaAnalytics';
-import { usdSideOf } from './usdExposure';
+import { dayClusterKey } from './edgeStats';
 
 /**
- * Haftalık değerlendirmenin otomatik gözlemleri: en çok üç kısa, olgusal cümle. Tavsiye ya da kural yazılmaz.
- *  1. USD yönü: işlemlerin USD long / short dağılımı ve bağımsız USD kararı
- *  2. Gün yoğunluğu: aynı gün açılan işlemler (gün toplamıyla)
- *  3. Sonuçlar: kayıpların hangi paritede olduğu ve en büyük katkı
+ * Haftalık değerlendirmenin otomatik gözlemleri: en çok iki kısa, olgusal cümle. Tavsiye ya da kural yazılmaz.
+ *  1. Gün yoğunluğu: aynı gün açılan işlemler (gün toplamıyla)
+ *  2. Sonuçlar: kayıpların hangi paritede olduğu ve en büyük katkı
  * İkiden az işlemli haftada gözlem yok (özet kutuları zaten yeterli). Saf fonksiyon.
  */
 
@@ -27,30 +25,6 @@ const weekdayIndex = (key: string) => {
   const [y, m, d] = key.split('-').map(Number);
   return (new Date(Date.UTC(y, (m || 1) - 1, d || 1)).getUTCDay() + 6) % 7;
 };
-
-function usdSentence(list: Trade[]): string | null {
-  const n = list.length;
-  const side = { LONG: { n: 0, r: 0, days: new Set<string>() }, SHORT: { n: 0, r: 0, days: new Set<string>() } };
-  for (const t of list) {
-    const s = usdSideOf(t);
-    if (!s) continue;
-    side[s].n++;
-    side[s].r += rOf(t);
-    side[s].days.add(dayClusterKey(t));
-  }
-  const L = side.LONG;
-  const S = side.SHORT;
-  const usd = L.n + S.n;
-  if (!usd) return null;
-  const decisions = L.days.size + S.days.size;
-  const decisionNote = decisions < usd ? ` (${decisions} bağımsız USD kararı)` : '';
-  if (!L.n || !S.n) {
-    const k = L.n || S.n;
-    return `${n} işlemin ${ofN(k)} USD ${L.n ? 'long' : 'short'}${decisionNote}.`;
-  }
-  const other = n - usd;
-  return `USD long ${L.n} işlem ${formatR(round(L.r))}, USD short ${S.n} işlem ${formatR(round(S.r))}${other ? `, ${other} işlem USD dışı` : ''}${decisionNote}.`;
-}
 
 function daySentence(list: Trade[]): string | null {
   const days = new Map<string, { key: string; n: number; r: number }>();
@@ -119,5 +93,5 @@ function resultSentence(list: Trade[]): string | null {
 export function weekObservations(trades: Trade[]): string[] {
   const list = trades.filter((t) => Number.isFinite(t.createdAt)).sort(byEntryTime);
   if (list.length < 2) return [];
-  return [usdSentence(list), daySentence(list), resultSentence(list)].filter((s): s is string => !!s);
+  return [daySentence(list), resultSentence(list)].filter((s): s is string => !!s);
 }

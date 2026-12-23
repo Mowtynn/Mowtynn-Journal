@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, maxDrawdownR } from '../src/utils/exportTrades';
+import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug } from '../src/utils/exportTrades';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
@@ -27,11 +27,11 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
     assert.ok(!(gone in row), `sütun kaldırılmalıydı: ${gone}`);
   }
   // Giriş saati Türkiye saatiyle; New York karşılığı ayrı sütunda (Ekim: 7 saat geri)
-  assert.equal(row['Giriş Saati'], '16:30');
-  assert.equal(row['Giriş Saati (NY)'], '09:30');
+  assert.equal(row['Giriş saati'], '16:30');
+  assert.equal(row['Giriş saati (NY)'], '09:30');
   assert.ok(!values.includes('FVG, OB') && !values.includes('15M') && !values.includes('5M'));
   assert.ok(!values.includes('Breaker') && !values.includes('PDH / PDL') && !values.includes('Var') && !values.includes('A+'));
-  assert.match(String(row['Hızlı Kayıt']), /Evet/);
+  assert.match(String(row['Hızlı kayıt']), /Evet/);
   // kullanıcının başlıkları sütun adı olur
   const titled = prepareTradeExportRows([t], { sessions: 'Seans' })[0] as Record<string, unknown>;
   assert.equal(titled['Seans'], 'London');
@@ -62,12 +62,12 @@ test('CSV: Türkçe Excel için ondalık virgül, formül enjeksiyonu engelli, s
   assert.ok(csv.includes('"1,5";"x;y"'));
 });
 
-test('özet sayfası: proje tanımlarıyla aynı; kayıp yoksa PF ∞', () => {
+test('özet sayfası: Performans ekranıyla aynı; kayıp yoksa oran yazılmaz', () => {
   const rows = tradeSummaryRows([trade({ id: 'a', status: 'WIN', rr: 2 }), trade({ id: 'b', status: 'BREAKEVEN', rr: 0 })]);
   const get = (m: string) => rows.find((r) => r.Metrik === m)?.Değer;
-  assert.equal(get('Kazanma Oranı (%)'), 50);
-  assert.equal(get('Toplam Net R'), 2);
-  assert.equal(get('Kâr Faktörü (R bazlı)'), '∞');
+  assert.equal(get('Kazanma oranı (%)'), 50);
+  assert.equal(get('Net R'), 2);
+  assert.equal(get('Kazanç / kayıp (profit factor)'), '-');
 });
 
 test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cevap ve kayıt saati yoksa "-"', () => {
@@ -92,25 +92,15 @@ test('dışa aktarım: formdan kalkan alanların sütunu yalnızca eski işlemle
   // Yalnızca yeni işlemler: kaldırılan sütunların hiçbiri yok
   const only = prepareTradeExportRows([yeni])[0] as Record<string, unknown>;
   for (const k of [...removed, 'POI Bölgesi', 'POI Sweep Saati (30 dk)', 'POI Timeframe']) assert.equal(k in only, false, k);
-  for (const k of ['İşlem Tipi', 'Giriş Saati', 'Giriş Saati (NY)', 'Session', 'Günün İşlemi', 'Durum']) assert.ok(k in only, `sütun yok: ${k}`);
-  assert.equal(only['Giriş Saati (NY)'], '05:20');
+  for (const k of ['İşlem tipi', 'Giriş saati', 'Giriş saati (NY)', 'Session', 'Sonuç (R)', 'Durum']) assert.ok(k in only, `sütun yok: ${k}`);
+  assert.equal(only['Giriş saati (NY)'], '05:20');
   // Eski işlem varsa: değeri olan alanların sütunu her satırda aynı yerde
   const rows = prepareTradeExportRows([yeni, eski]) as Record<string, unknown>[];
   assert.deepEqual(Object.keys(rows[0]), Object.keys(rows[1]));
   assert.deepEqual(removed.filter((k) => k in rows[0]), ['POI Sweep Time', 'Target', 'Asia Range']);
   assert.deepEqual([rows[0]['POI Sweep Time'], rows[1]['POI Sweep Time'], rows[1]['Target'], rows[1]['Asia Range']], ['-', '02:40', 'CRT', 'Trend']);
-  assert.equal(rows[1]['Giriş Saati'], '-');
-  assert.equal(rows[1]['Giriş Saati (NY)'], '-');
-});
-
-test('dışa aktarım: süpürülen Asia tarafı yalnızca Reversal işlemlerde, yönden', () => {
-  const rows = prepareTradeExportRows([
-    trade({ id: 'r1', status: 'WIN', rr: 2, type: 'SHORT', trend: 'Reversal', asiaRange: 'Range' }),
-    trade({ id: 'r2', status: 'WIN', rr: 2, type: 'LONG', trend: 'Reversal' }),
-    trade({ id: 'c1', status: 'WIN', rr: 2, type: 'SHORT', trend: 'Continuation', asiaRange: 'Swept' }),
-    trade({ id: 'n1', status: 'WIN', rr: 2, type: 'LONG' }),
-  ]) as Record<string, unknown>[];
-  assert.deepEqual(rows.map((r) => r['Süpürülen Asia Tarafı']), ['High', 'Low', '-', '-']);
+  assert.equal(rows[1]['Giriş saati'], '-');
+  assert.equal(rows[1]['Giriş saati (NY)'], '-');
 });
 
 test('CSV: boş alan "-" ve düz sayı metni tırnaklanmaz; formül yine tırnaklanır', () => {
@@ -128,16 +118,15 @@ test('dosya adı: Türkçe harf / boşluk / işaret güvenli, boş ad "rapor"', 
   assert.equal(fileSlug('***'), 'rapor');
 });
 
-test('özet sayfası: ortalama kazanç / kayıp, başabaş WR ve maks. düşüş elle hesaplananla aynı', () => {
+test('özet sayfası: ortalama kazanç / kayıp, başabaş oranı ve en derin düşüş elle hesaplananla aynı', () => {
   const mk = (i: number, rr: number) => ({ id: `t${i}`, asset: 'EURUSD', type: 'LONG', status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, createdAt: 1_790_000_000_000 + i * 3_600_000 }) as any;
   // Eğri: 2, 1, 0, -1(dip), 2, 2 → zirve 2, dip -1 → MDD 3
   const trades = [mk(1, 2), mk(2, -1), mk(3, -1), mk(4, -1), mk(5, 3), mk(6, 0)];
   const rows = Object.fromEntries(tradeSummaryRows(trades).map((r) => [r.Metrik, r.Değer]));
-  assert.equal(rows['Ortalama Kazanç (R)'], 2.5);
-  assert.equal(rows['Ortalama Kayıp (R)'], -1);
-  assert.equal(rows['Maks. Düşüş (R)'], 3);
-  assert.equal(rows['Toplam Net R'], 2);
+  assert.equal(rows['Ortalama kazanç (R)'], 2.5);
+  assert.equal(rows['Ortalama kayıp (R)'], -1);
+  assert.equal(rows['En derin düşüş (R)'], -3);
+  assert.equal(rows['Net R'], 2);
   // Başabaş WR = 1/(2.5+1) × (2+3)/6 × 100 = 23.8
-  assert.equal(rows['Başabaş Kazanma Oranı (%)'], 23.8);
-  assert.equal(maxDrawdownR(trades), 3);
+  assert.equal(rows['Başabaş kazanma oranı (%)'], 23.8);
 });

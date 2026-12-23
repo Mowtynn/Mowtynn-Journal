@@ -54,16 +54,10 @@ export function TabPane({ active, warm = false, className = '', children }: { ac
  * sayfa kaymaz. Yanıp sönmez; kısa yüklemelerde hiç görünmesin diye gecikmeyle belirir.
  */
 export function PanesSkeleton() {
-  const box = 'rounded-2xl border border-zinc-800/60 bg-zinc-900/60';
   return (
-    <div className="pane-skeleton w-full flex flex-col gap-2.5" role="status" aria-label="Yükleniyor">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className={`h-[132px] lg:h-[148px] ${box}`} />
-        <div className={`h-[132px] lg:h-[148px] ${box}`} />
-        <div className={`h-[148px] col-span-2 ${box}`} />
-      </div>
-      <div className={`h-[70px] ${box}`} />
-      <div className={`h-[420px] mt-1 ${box}`} />
+    <div className="pane-skeleton w-full flex flex-col gap-4 sm:gap-5" role="status" aria-label="Yükleniyor">
+      <div className="card h-[360px] sm:h-[330px] lg:h-[286px]" />
+      <div className="card h-[460px]" />
     </div>
   );
 }

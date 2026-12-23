@@ -7,7 +7,7 @@ function notifyStorageFull(key: string, err: unknown) {
   const now = Date.now();
   if (now - lastQuotaToastAt < 30000) return; // aynı uyarı arka arkaya yığılmasın
   lastQuotaToastAt = now;
-  toast.error('Tarayıcı hafızası dolu! Veriler yerel olarak kaydedilemedi; bulut ile senkronize edebilirsin.');
+  toast.error('Tarayıcı hafızası dolu, değişiklik bu cihaza kaydedilemedi. Google ile girersen veriler bulutta saklanır.');
 }
 
 /**
@@ -38,7 +38,7 @@ export function useLocalStorageState<T>(
         const raw = localStorage.getItem(key);
         if (raw && !localStorage.getItem(`${key}__corrupt_backup`)) {
           localStorage.setItem(`${key}__corrupt_backup`, raw);
-          setTimeout(() => toast.error('Yerel verinin bir kısmı okunamadı; ham kopyası yedeklendi.'), 0);
+          setTimeout(() => toast.error('Bu cihazdaki verinin bir kısmı okunamadı, kopyası saklandı.'), 0);
         }
       } catch {
         /* yedekleme de başarısızsa yapacak bir şey yok */

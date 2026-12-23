@@ -75,38 +75,24 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
   return (
     <>
       {visible && (
-        <div className="w-full flex items-center gap-3 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 px-3.5 py-2.5 shadow-sm">
-          <span className="p-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-300/90 shrink-0">
-            <ClipboardList size={14} />
-          </span>
-          <button type="button" onClick={openList} className="flex-1 min-w-0 text-left cursor-pointer group">
-            <span className="block text-xs font-bold text-zinc-100 sm:truncate group-hover:text-white transition-colors">
-              {count} işlemde kurulum alanı boş
-            </span>
-            <span className="block text-label text-zinc-500 sm:truncate leading-snug tabular-nums">
-              {/* Alan adı ile sayısı dar ekranda ayrı satırlara bölünmez */}
+        <div className="card flex items-center gap-3.5 pl-5 pr-2.5 py-2.5 min-h-14">
+          <ClipboardList size={18} className="text-amber-300 shrink-0" aria-hidden />
+          <button type="button" onClick={openList} className="flex-1 min-w-0 text-left cursor-pointer">
+            <span className="block text-sm text-zinc-100">{count} işlemde kurulum alanı boş</span>
+            <span className="block text-label text-zinc-500 tabular-nums">
               {summary.byField.map((x, i) => (
                 <React.Fragment key={x.field.field}>
-                  {i > 0 && ' · '}
+                  {i > 0 && ', '}
                   <span className="whitespace-nowrap">
                     {setupFieldTitle(x.field, definitionTitles)} {x.count}
                   </span>
                 </React.Fragment>
               ))}
-              <span className="hidden sm:inline"> · Doldurulunca analizler bu işlemleri de kullanır.</span>
             </span>
           </button>
-          <button type="button" onClick={openList} className="text-label font-bold text-zinc-300 hover:text-zinc-100 transition-colors shrink-0 cursor-pointer">
-            Tamamla →
-          </button>
-          <button
-            type="button"
-            onClick={dismiss}
-            aria-label="Bu işlemler için gizle"
-            title="Bu işlemler için gizle; yeni eksik işlem olursa yeniden görünür"
-            className="btn-icon w-7 h-7 shrink-0"
-          >
-            <X size={14} />
+          <button type="button" onClick={openList} className="btn-secondary h-9">Tamamla</button>
+          <button type="button" onClick={dismiss} aria-label="Bu işlemler için gizle" title="Bu işlemler için gizle; yeni eksik işlem olursa yeniden görünür" className="btn-icon">
+            <X size={16} />
           </button>
         </div>
       )}
@@ -116,7 +102,6 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
             isOpen={open && count > 0}
             onClose={() => setOpen(false)}
             title="Kurulum alanı boş işlemler"
-            icon={<ClipboardList size={16} className="shrink-0" />}
             trades={summary.trades}
             definitionTitles={definitionTitles}
             onEdit={(t) => {

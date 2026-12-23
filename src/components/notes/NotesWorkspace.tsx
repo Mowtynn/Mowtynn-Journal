@@ -8,6 +8,7 @@ import { exportNotesToCSV, exportNotesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
 import { ExportMenu } from '../common/ExportMenu';
 import { UndoBar } from '../common/UndoBar';
+import { EmptyState } from '../ui/EmptyState';
 import { NoteEditor } from './NoteEditor';
 
 const SELECTED_KEY = 'tj.notes.selected';
@@ -122,21 +123,10 @@ export function NotesWorkspace({
 
   if (notes.length === 0 && !draftLive) {
     return (
-      <div className="rounded-2xl border border-zinc-800/80 bg-zinc-950/60 px-6 py-14 flex flex-col items-center text-center">
-        <div className="w-11 h-11 rounded-xl bg-zinc-900 border border-zinc-800 text-zinc-400 flex items-center justify-center mb-4">
-          <FileText size={20} />
-        </div>
-        <h3 className="text-sm font-bold text-zinc-100">Henüz not yok</h3>
-        <p className="mt-1.5 text-xs text-zinc-400 max-w-sm leading-relaxed">
-          Konseptlerini, izleme listeni ya da günlük gözlemlerini yaz. Yazdıkların kendiliğinden kaydedilir; tarihli satırlar tek adımda eklenir.
-        </p>
-        <button
-          type="button"
-          onClick={create}
-          className="btn-primary mt-5"
-        >
-          <Plus size={14} /> Yeni not
-        </button>
+      <div className="card">
+        <EmptyState icon={<FileText size={22} />} title="Henüz not yok" action={<button type="button" onClick={create} className="btn-primary"><Plus size={17} /> Yeni not</button>}>
+          Konseptlerini, izleme listeni ya da günlük gözlemlerini yaz. Yazdıkların kendiliğinden kaydedilir.
+        </EmptyState>
         <NoteUndoBar note={undo} onUndo={restore} onClose={() => setUndo(null)} />
       </div>
     );
@@ -150,42 +140,31 @@ export function NotesWorkspace({
         type="button"
         onClick={() => open(n.id)}
         aria-current={active ? 'true' : undefined}
-        className={`w-full text-left rounded-xl px-3 py-2.5 border transition-colors cursor-pointer ${
-          active ? 'bg-blue-500/10 border-blue-500/30' : 'border-transparent hover:bg-zinc-900/80'
-        }`}
+        className={`w-full text-left rounded-xl px-4 py-3 cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}
       >
-        <span className="flex items-center gap-1.5 min-w-0">
-          {n.isPinned && <Pin size={11} className="text-blue-400 fill-current shrink-0" aria-label="Sabitli" />}
-          <span className={`text-sm font-semibold truncate ${isDraft ? 'text-zinc-400 italic' : 'text-zinc-100'}`}>{isDraft ? 'Yeni not' : n.title || 'İsimsiz Not'}</span>
+        <span className="flex items-baseline gap-2 min-w-0">
+          <span className={`text-sm font-medium truncate ${isDraft ? 'text-zinc-400' : 'text-zinc-100'}`}>{isDraft ? 'Yeni not' : n.title || 'İsimsiz Not'}</span>
+          {n.isPinned && <Pin size={12} className="self-center text-blue-300 fill-current shrink-0" aria-label="Sabitli" />}
           {!isDraft && <span className="ml-auto pl-2 text-label text-zinc-500 tabular-nums shrink-0">{noteStamp(n.updatedAt)}</span>}
         </span>
-        <span className="block mt-0.5 text-xs text-zinc-500 truncate">{isDraft ? 'Yazmaya başla' : notePreview(n.content) || 'Boş not'}</span>
+        <span className="block mt-0.5 text-label text-zinc-500 truncate">{isDraft ? 'Yazmaya başla' : notePreview(n.content) || 'Boş not'}</span>
       </button>
     );
   };
 
   return (
-    <div className="grid gap-3 lg:grid-cols-[18.5rem_minmax(0,1fr)] items-start">
+    <div className="grid gap-4 sm:gap-5 lg:grid-cols-[20rem_minmax(0,1fr)] items-start">
       {/* Liste */}
       <aside
         aria-label="Not listesi"
-        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col rounded-2xl border border-zinc-800/80 bg-zinc-950/60 overflow-hidden lg:sticky lg:top-[calc(var(--nav-h,52px)+0.75rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-1.5rem)]`}
+        className={`${mobileOpen ? 'hidden' : 'flex'} lg:flex flex-col card overflow-hidden lg:sticky lg:top-[calc(var(--nav-h,52px)+1rem)] lg:max-h-[calc(100dvh-var(--nav-h,52px)-2rem)]`}
       >
-        <div className="p-2.5 flex items-center gap-2 border-b border-zinc-800/60">
+        <div className="p-3 flex items-center gap-1 border-b border-zinc-800">
           <div className="relative flex-1 min-w-0">
-            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Notlarda ara"
-              aria-label="Notlarda ara"
-              className="w-full h-9 bg-zinc-900 border border-zinc-800 focus:border-zinc-600 rounded-xl pl-8 pr-7 text-xs text-zinc-200 placeholder:text-zinc-500 outline-none transition-colors [&::-webkit-search-cancel-button]:hidden"
-            />
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Notlarda ara" aria-label="Notlarda ara" className="field h-10 pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden" />
             {query && (
-              <button type="button" aria-label="Aramayı temizle" onClick={() => setQuery('')} className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 rounded-md text-zinc-500 hover:text-zinc-200 cursor-pointer">
-                <X size={12} />
-              </button>
+              <button type="button" aria-label="Aramayı temizle" onClick={() => setQuery('')} className="btn-icon w-7 h-7 rounded-md absolute right-1.5 top-1/2 -translate-y-1/2"><X size={14} /></button>
             )}
           </div>
           <ExportMenu
@@ -194,25 +173,16 @@ export function NotesWorkspace({
             onExport={exportList}
             disabled={!filtered.length}
           />
-          <button
-            type="button"
-            onClick={create}
-            aria-label="Yeni not"
-            title="Yeni not"
-            className="btn-primary h-9 px-3 gap-1 shrink-0"
-          >
-            <Plus size={14} />
-            <span className="max-[420px]:hidden">Yeni</span>
-          </button>
+          <button type="button" onClick={create} aria-label="Yeni not" title="Yeni not" className="btn-primary w-10 px-0 shrink-0"><Plus size={18} /></button>
         </div>
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-1.5">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
           {draftLive && item(draftLive, true)}
           {filtered.length === 0 ? (
-            <p className="px-3 py-6 text-center text-xs text-zinc-500">“{query.trim()}” ile eşleşen not yok.</p>
+            <p className="px-4 py-6 text-sm text-zinc-500">“{query.trim()}” ile eşleşen not yok.</p>
           ) : (
             groups.map((g) => (
               <div key={g.label || 'all'} className="space-y-0.5">
-                {g.label && <p className="heading-3 px-3 pt-2.5 pb-1">{g.label}</p>}
+                {g.label && <p className="px-4 pt-3 pb-1 text-label text-zinc-500">{g.label}</p>}
                 {g.list.map((n) => item(n))}
               </div>
             ))

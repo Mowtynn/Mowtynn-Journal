@@ -1,7 +1,4 @@
-import { Activity } from 'lucide-react';
 import { formatR } from '../../lib/format';
-import { ACCOUNT_KIND_LABELS, getTradeAccountKind } from '../../constants/constants';
-import type { Trade } from '../../types';
 import type { Expectancy } from '../../lib/tradeInsight';
 
 /**
@@ -13,16 +10,13 @@ const tone = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400
 
 
 /* ---------------- Sonuç ---------------- */
-const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Breakeven');
-const RESULT_BOX = (r: number) =>
-  r > 0 ? 'border-emerald-500/25 bg-emerald-500/[0.06]' : r < 0 ? 'border-rose-500/25 bg-rose-500/[0.06]' : 'border-zinc-700/70 bg-zinc-900/60';
-
+const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Başabaş');
 const signedR = (v: number) => (Math.abs(v) < 0.005 ? '0R' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}R`);
 
 /**
  * R cetveli: sonucun, hesabın ortalama R beklentisine göre yeri.
  * Ölçek sıfırı, sonucu ve ortalamayı kapsar (en az −1R … +1R); sıfırdan sonuca dolgu, sonuçta bir işaret,
- * ortalamada mavi bir çizgi ve üstünde "ORT" etiketi. Ortalama yoksa (az işlem) yalnızca sonuç ve sıfır gösterilir.
+ * ortalamada mavi bir işaret. Ortalama yoksa (az işlem) yalnızca sonuç ve sıfır gösterilir.
  */
 function RRuler({ r, avg }: { r: number; avg: number | null }) {
   const vals = avg === null ? [r, 0] : [r, avg, 0];
@@ -40,26 +34,17 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
   const fill = r > 0 ? 'bg-emerald-400/80' : r < 0 ? 'bg-rose-400/80' : 'bg-blue-300/80';
   const dot = r > 0 ? 'bg-emerald-300' : r < 0 ? 'bg-rose-300' : 'bg-blue-200';
   const a = avg === null ? null : pos(avg);
-  // "ORT" etiketi kenara yakınsa kenara yaslanır (kartın dışına taşmaz)
-  const avgShift = a === null ? '' : a < 12 ? '' : a > 88 ? '-translate-x-full' : '-translate-x-1/2';
   return (
-    <div className={avg === null ? 'mt-2.5' : 'mt-1.5'} aria-hidden>
-      {a !== null && (
-        <div className="relative h-3.5">
-          <span className={`absolute bottom-0.5 whitespace-nowrap text-label font-bold tracking-wider leading-none text-blue-300 ${avgShift}`} style={{ left: `${a}%` }}>
-            ORT {signedR(avg!)}
-          </span>
-        </div>
-      )}
-      <div className="relative h-1.5 rounded-full bg-zinc-800/90">
+    <div className="mt-5" aria-hidden>
+      <div className="relative h-1.5 rounded-full bg-zinc-800">
         {ticks.map((v) => (
-          <span key={v} className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-px ${v === 0 ? 'h-3 bg-zinc-500' : 'h-2 bg-zinc-700'}`} style={{ left: `${pos(v)}%` }} />
+          <span key={v} className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-px ${v === 0 ? 'h-3.5 bg-zinc-500' : 'h-2 bg-zinc-700'}`} style={{ left: `${pos(v)}%` }} />
         ))}
         <span className={`absolute inset-y-0 rounded-full ${fill}`} style={{ left: `${Math.min(z, p)}%`, width: `${Math.abs(p - z)}%` }} />
-        {a !== null && <span className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-0.5 h-4 rounded-full bg-blue-300" style={{ left: `${a}%` }} />}
-        <span className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-zinc-950 ${dot}`} style={{ left: `${p}%` }} />
+        {a !== null && <span className="absolute -top-2.5 -translate-x-1/2 w-0 h-0 border-x-[4px] border-x-transparent border-t-[5px] border-t-blue-300" style={{ left: `${a}%` }} />}
+        <span className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full border-[3px] border-zinc-900 ${dot}`} style={{ left: `${p}%` }} />
       </div>
-      <div className="relative h-3 mt-1.5">
+      <div className="relative h-4 mt-2.5">
         {labels.map((v) => (
           <span
             key={v}
@@ -75,37 +60,25 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
 }
 
 /**
- * Sonuç kartı: R büyük ve önde, yanında hesap türü (Prop / Hesapsız).
- * Altında işlemin hesabın ortalama R beklentisiyle kıyası (fark) ve R cetveli.
- * dense: sol sütun sıkışınca iç boşluk daralır (1), cetvel gizlenir (2), kıyas satırı da gizlenir (3).
+ * Sonuç: R büyük ve önde, altında R cetveli ve hesabın ortalamasıyla kıyası.
+ * dense: sol sütun sıkışınca cetvel (2), sonra kıyas satırı da (3) gizlenir.
  */
-export function ResultPanel({ trade, realizedR, expectancy = null, dense = 0 }: { trade: Trade; realizedR: number; expectancy?: Expectancy | null; dense?: number }) {
-  const kind = getTradeAccountKind(trade);
+export function ResultPanel({ realizedR, expectancy = null, dense = 0 }: { realizedR: number; expectancy?: Expectancy | null; dense?: number }) {
   const avg = expectancy ? expectancy.avgR : null;
   const diff = avg === null ? 0 : Math.round((realizedR - avg) * 100) / 100;
   return (
-    <section className={`max-lg:order-1! rounded-2xl border px-4 ${dense ? 'py-2' : 'pt-3 pb-3'} ${RESULT_BOX(realizedR)}`}>
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <span className="heading-3 flex items-center gap-1.5"><Activity size={12} /> Sonuç</span>
-          <div className="mt-1.5 flex items-baseline gap-2">
-            <span className={`text-2xl font-bold tabular-nums leading-none ${tone(realizedR)}`}>{formatR(realizedR)}</span>
-            <span className={`text-label font-bold ${tone(realizedR)}`}>{RESULT_WORD(realizedR)}</span>
-          </div>
-        </div>
-        <span className={`whitespace-nowrap shrink-0 text-xs font-bold uppercase tracking-wider ${kind === 'PROP' ? 'text-blue-300' : 'text-amber-300'}`}>{ACCOUNT_KIND_LABELS[kind]}</span>
-      </div>
-      {avg !== null && dense < 3 && (
-        <p className="mt-2 flex items-baseline justify-between gap-3 text-label font-sans" title={`${ACCOUNT_KIND_LABELS[kind]} işlemlerinin ortalaması (bu işlem hariç ${expectancy!.n} işlem)`}>
-          <span className="text-zinc-400 truncate">
-            <span className="max-sm:hidden">Ortalama</span><span className="sm:hidden">Ort.</span> beklenti <span className="font-bold tabular-nums text-blue-300">{signedR(avg)}</span>
-            <span className="text-zinc-500"> /işlem</span>
-          </span>
-          <span className={`shrink-0 font-bold tabular-nums ${Math.abs(diff) < 0.005 ? 'text-zinc-300' : diff > 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {Math.abs(diff) < 0.005 ? 'ortalamada' : `${signedR(diff)} ${diff > 0 ? 'üstünde' : 'altında'}`}
-          </span>
+    <section className="max-lg:order-1! max-lg:pt-5">
+      <div className="flex items-baseline justify-between gap-4">
+        <p className="flex items-baseline gap-3">
+          <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold tabular-nums ${tone(realizedR)}`}>{formatR(realizedR)}</span>
+          <span className="text-sm text-zinc-400">{RESULT_WORD(realizedR)}</span>
         </p>
-      )}
+        {avg !== null && dense < 3 && (
+          <span className="text-label text-zinc-500 text-right" title={`Diğer ${expectancy!.n} işlemin ortalaması ${signedR(avg)}`}>
+            {Math.abs(diff) < 0.005 ? 'ortalamada' : <>ortalamanın <span className="tabular-nums text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'üstünde' : 'altında'}</>}
+          </span>
+        )}
+      </div>
       {dense < 2 && <RRuler r={realizedR} avg={avg} />}
     </section>
   );

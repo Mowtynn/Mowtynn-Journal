@@ -93,18 +93,6 @@ export function getNyParts(timestamp: number): NyParts | null {
   return result;
 }
 
-const pad2 = (n: number) => String(n).padStart(2, '0');
-
-export function hourToBucket(hour: number): string {
-  const h = ((Math.floor(hour) % 24) + 24) % 24;
-  return `${pad2(h)}:00-${pad2((h + 1) % 24)}:00`;
-}
-
-/** Weekday (0-6) of the trade in NY time; falls back to the local weekday if conversion fails. */
-export function getTradeNyWeekday(trade: Pick<Trade, 'createdAt'>): number {
-  const ny = getNyParts(trade.createdAt);
-  return ny ? ny.weekday : new Date(trade.createdAt).getDay();
-}
 
 /**
  * Paritenin projedeki TEK biçimi: harf/rakam dışı her şey atılır, büyük harf.
@@ -119,23 +107,6 @@ export function canonicalAsset(asset: unknown): string {
 export function normalizePair(asset?: string | null): string {
   return canonicalAsset(asset) || 'BELİRSİZ';
 }
-
-type SweepSide = 'HIGH' | 'LOW';
-/** The Asia model fades the swept side: Asia high swept -> SHORT, Asia low swept -> LONG. */
-/**
- * Süpürülen Asia tarafı yalnızca REVERSAL işlemlerde anlamlıdır (Asia high/low alınıp ters yöne dönüş):
- * short → High, long → Low. Continuation işlemlerinde Asia high/low süpürmesi girişle ilgisiz olduğu için null.
- * (Asia Range "Swept" alanından türetilmez; Trend Yapısı alanına bakılır.)
- */
-export function isReversalTrend(trend?: string | null): boolean {
-  const v = (trend || '').toLocaleLowerCase('tr');
-  return v.includes('reversal') || v.includes('dönüş') || v.includes('ters');
-}
-export function getSweepSide(trade: Pick<Trade, 'type' | 'trend'>): SweepSide | null {
-  if (!isReversalTrend(trade.trend)) return null;
-  return trade.type === 'SHORT' ? 'HIGH' : 'LOW';
-}
-
 
 /* ==========================================================================
    NEW YORK SAATİ: işlem giriş/çıkış saatleri NY saatiyle girilir ve gösterilir.
@@ -300,14 +271,4 @@ export function nyDateKey(ts: number): string {
   if (p) return p.date;
   const d = new Date(ts);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-/** ISO hafta anahtarı, New York takvim gününe göre (tarayıcının saat diliminden bağımsız) */
-export function nyIsoWeekKey(ts: number): string {
-  const d = nyWallDate(ts);
-  const day = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7));
-  const yearStart = new Date(Date.UTC(day.getUTCFullYear(), 0, 1));
-  const week = Math.ceil(((day.getTime() - yearStart.getTime()) / 86400000 + 1) / 7);
-  return `${day.getUTCFullYear()}-W${week}`;
 }

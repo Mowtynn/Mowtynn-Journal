@@ -63,16 +63,9 @@ export const loginWithGoogle = async () => {
         await signInWithRedirect(auth, googleProvider);
         return;
       }
-      alert("Giriş penceresi (Pop-up) tarayıcın tarafından engellendi.\n\nLütfen tarayıcı ayarlarından 'Açılır Pencereleri Engelle' seçeneğini kapatıp tekrar dene.");
-      throw error;
     }
 
-    if (error?.code === 'auth/missing-initial-state' || error?.message?.includes('missing initial state')) {
-      alert("Giriş yapılamadı: Tarayıcı gizlilik/çerez kısıtlamaları nedeniyle oturum başlatılamadı.\n\nLütfen tarayıcı ayarlarından çerez izinlerini veya 'Siteler Arası Takibi Engelle' seçeneğini kontrol et.");
-      throw error;
-    }
-
-    alert("Giriş yapılırken bir sorun oluştu. Lütfen tekrar dene.");
+    // Kullanıcıya bildirimi giriş penceresi (AuthModal) gösterir
     throw error;
   }
 };
@@ -84,7 +77,3 @@ export const logout = async () => {
     console.error('Logout error:', error);
   }
 };
-
-
-
-

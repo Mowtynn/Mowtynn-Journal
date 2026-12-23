@@ -5,8 +5,6 @@ export type AccountCategory = 'PROP' | 'DEMO';
 
 export const ASIA_RANGE_TYPES = ['Range', 'Trend', 'Swept'] as const;
 type AsiaRangeType = (typeof ASIA_RANGE_TYPES)[number];
-/** Formda seçilebilenler. "Swept" kaldırıldı: yalnızca eski kayıtlarda görünür. */
-export const ASIA_RANGE_FORM_TYPES: readonly AsiaRangeType[] = ['Range', 'Trend'];
 
 export interface Trade {
   id: string;
@@ -107,42 +105,7 @@ export interface JournalEntry {
   updatedAt: number;
 }
 
-export interface TradeStats {
-  totalTrades: number;
-  winningTrades: number;
-  losingTrades: number;
-  breakevenTrades: number;
-  winRate: number;         // Yüzde (kazanç / tüm işlemler)
-  bestAsset: string;
-  worstAsset: string;
-  netR: number;
-  averageWinRR: number;
-  averageLossRR: number;
-  profitFactorRR: number;
-  largestWinRR: number;
-  largestLossRR: number;
-  expectancyRR: number;
-  weeklyR: number;        // son 7 gün
-  monthlyR: number;       // son 30 gün
-  // Kart ayrıntıları
-  bestAssetR: number;
-  bestAssetCount: number;
-  worstAssetR: number;
-  worstAssetCount: number;
-  /** En az `minPairTrades` işlemli parite sayısı (en verimli / verimsiz yalnızca bunlar arasından seçilir) */
-  rankedPairs: number;
-  /** En çok işlem alınan parite ve işlem sayısı (eşik dolmadan kartta ilerleme göstermek için) */
-  mostTradedAsset: string;
-  mostTradedCount: number;
-  weeklyCount: number;
-  weeklyWins: number;
-  monthlyCount: number;
-  monthlyWins: number;
-  grossWinR: number;
-  grossLossR: number;
-}
-
-/** İşlem listesinin kendi süzgeçleri: arama, sıralama, tarih aralığı (diğerleri üstteki Filtreleme Menüsü'nde) */
+/** İşlem listesinin kendi süzgeçleri: arama, sıralama, tarih aralığı (diğerleri Filtreler penceresinde) */
 export interface TradeFilter {
   search: string;
   sortBy: 'dateDes' | 'dateAsc' | 'assetAsc' | 'assetDes' | 'typeAsc' | 'typeDes' | 'rrAsc' | 'rrDes' | 'timeAsc' | 'timeDes';
@@ -168,9 +131,6 @@ export interface DefinitionTitles {
   poiTimeframes?: string;
   levels?: string;
   // Listesi olmayan form alanlarının başlıkları (Tanımlamalar > Form Başlıkları)
-  basicInfoCard?: string;
-  financialCard?: string;
-  setupCard?: string;
   direction?: string;
   tradeDate?: string;
   rr?: string;

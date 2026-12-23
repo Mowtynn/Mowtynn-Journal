@@ -1,6 +1,6 @@
 import type { Trade } from '../types';
 import { byEntryTime } from './tradeModel';
-import { dayClusterKey } from './asiaAnalytics';
+import { dayClusterKey } from './edgeStats';
 
 /**
  * Challenge simülatörü: kendi işlem geçmişinden (R) rastgele gün dizileri üretip bir prop planını binlerce kez dener.

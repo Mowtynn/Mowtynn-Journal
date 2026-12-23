@@ -10,7 +10,7 @@
  */
 import { istanbulWallDate } from './tradingTime';
 
-export const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const MONTH_KEYS = MONTHS_TR.map((m) => m.toLocaleLowerCase('tr'));
 
 export type NoteLine =

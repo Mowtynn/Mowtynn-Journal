@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import toast from 'react-hot-toast';
-import { smartUpper } from '../constants/constants';
-import { ChevronLeft, ChevronRight, Calendar as CalendarIcon, Download, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
 import { Trade } from '../types';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { nyWallDate, trNow } from '../lib/tradingTime';
@@ -9,7 +8,7 @@ import { formatR, rsigned } from '../lib/format';
 import { saveBlob, dataUrlToBlob, waitForPaint, withExportSafeText } from '../lib/download';
 import { fileSlug } from '../utils/exportTrades';
 
-const DAYS_OF_WEEK = ['PZT', 'SAL', 'ÇAR', 'PER', 'CUM', 'CMT', 'PAZ'];
+const DAYS_OF_WEEK = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 
 const getDaysInMonth = (year: number, month: number) => new Date(year, month + 1, 0).getDate();
 const getFirstDayOfMonth = (year: number, month: number) => {
@@ -63,15 +62,10 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
     try {
       await waitForPaint();
       const htmlToImage = await import('html-to-image');
-      const pad = 16;
-      const { width, height } = node.getBoundingClientRect();
       const dataUrl = await withExportSafeText(node, () =>
         htmlToImage.toPng(node, {
-          backgroundColor: '#0A0A0A',
+          backgroundColor: '#0B0C10',
           pixelRatio: 2,
-          width: Math.ceil(width) + pad * 2,
-          height: Math.ceil(height) + pad * 2,
-          style: { margin: `${pad}px` },
           filter: (el: HTMLElement) => !(el.classList && el.classList.contains('no-export')),
         }),
       );
@@ -83,18 +77,6 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
       setIsSaving(false);
     }
   };
-  const downloadButton = (extra: string) => (
-    <button
-      type="button"
-      aria-label="Takvimi indir"
-      onClick={downloadImage}
-      disabled={isSaving}
-      className={`no-export w-8 h-8 shrink-0 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/50 hover:border-zinc-600 text-zinc-400 hover:text-blue-400 items-center justify-center transition-colors duration-150 cursor-pointer disabled:opacity-60 ${extra}`}
-    >
-      {isSaving ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
-    </button>
-  );
-
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfMonth(year, month);
 
@@ -177,75 +159,46 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
   }, [firstDay, daysInMonth]);
 
   const todayStr = formatDateLocal(trNow());
-  const cellHeight = 'min-h-[62px] sm:min-h-[88px] lg:min-h-[clamp(56px,calc((100dvh_-_372px)/6),116px)]';
+  const cellHeight = 'min-h-[60px] sm:min-h-[84px] lg:min-h-[clamp(58px,calc((100dvh_-_360px)/6),104px)]';
+  const zero = (v: number) => (Math.abs(v) < 1e-9 ? 0 : v);
+  // Ayın en büyük günü: günlerin zemin koyuluğu ona göre
+  const peak = useMemo(() => {
+    let m = 1;
+    for (let day = 1; day <= daysInMonth; day++) m = Math.max(m, Math.abs(dailyStats[formatDateLocal(new Date(year, month, day))]?.rr ?? 0));
+    return m;
+  }, [dailyStats, year, month, daysInMonth]);
 
   const renderDay = (day: number | null, key: string) => {
-    if (day === null) {
-      return <div key={key} className={`rounded-[10px] sm:rounded-xl ${cellHeight} sm:bg-zinc-900 sm:border sm:border-zinc-900/60 sm:opacity-40 pointer-events-none`} />;
-    }
+    if (day === null) return <div key={key} className={cellHeight} />;
     const dateStr = formatDateLocal(new Date(year, month, day));
     const stat = dailyStats[dateStr];
     const isToday = todayStr === dateStr;
-
-    let cardStyle = "bg-zinc-900/80 border-zinc-900";
-    let primaryColor = "text-zinc-400";
-
-    if (stat) {
-       // Kayan nokta toplamı (ör. +0.7 −0.4 −0.3 = −5.6e-17) sıfır sayılır: Gün Performansı ile aynı tolerans
-       const val = Math.abs(stat.rr) < 1e-9 ? 0 : stat.rr;
-       if (val > 0) {
-          cardStyle = "bg-emerald-500/[0.07] hover:bg-emerald-500/15 border-emerald-500/25 hover:border-emerald-500/50 cursor-pointer";
-          primaryColor = "text-emerald-400";
-       } else if (val < 0) {
-          cardStyle = "bg-rose-500/[0.07] hover:bg-rose-500/15 border-rose-500/25 hover:border-rose-500/50 cursor-pointer";
-          primaryColor = "text-rose-400";
-       } else {
-          cardStyle = "bg-zinc-800 hover:bg-zinc-800/60 border-zinc-800/80 hover:border-zinc-700 cursor-pointer";
-          primaryColor = "text-zinc-200";
-       }
-    }
-
+    const number = (
+      <span className={`text-label leading-none tabular-nums ${isToday ? 'inline-grid place-items-center min-w-6 h-6 px-1 -m-1 rounded-full bg-blue-500 font-semibold text-white' : stat ? 'text-zinc-300' : 'text-zinc-500'}`}>{day}</span>
+    );
+    if (!stat) return <div key={key} className={`flex items-start p-2 sm:px-4 sm:py-3 rounded-xl ${cellHeight}`}>{number}</div>;
+    const val = zero(stat.rr);
+    // Zemin günün büyüklüğüyle koyulaşır: iyi ve kötü günler renk aramadan seçilir
+    const alpha = Math.round((0.09 + 0.17 * Math.min(1, Math.abs(val) / peak)) * 100) / 100;
     return (
-      <div
-         key={key}
-         onClick={() => stat ? setSelectedDateStr(dateStr) : null}
-         className={`min-w-0 border rounded-[10px] sm:rounded-xl px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col justify-between transition-ui group relative ${cardStyle}`}
+      <button
+        key={key}
+        type="button"
+        aria-label={`${day} ${monthNames[month]}: ${stat.count} işlem, ${formatR(val)}`}
+        onClick={() => setSelectedDateStr(dateStr)}
+        style={{ backgroundColor: val > 0 ? `rgb(69 186 142 / ${alpha})` : val < 0 ? `rgb(226 128 128 / ${alpha})` : 'rgb(45 49 59 / 0.55)' }}
+        className={`min-w-0 p-2 sm:px-4 sm:py-3 rounded-xl ${cellHeight} flex flex-col justify-between text-left cursor-pointer ring-inset hover:ring-1 ${val > 0 ? 'ring-emerald-400/50' : val < 0 ? 'ring-rose-400/50' : 'ring-zinc-500'}`}
       >
-        {/* Üst satır: gün ve işlem sayısı */}
-        <div className="flex items-start justify-between gap-0.5 min-w-0">
-          <span className={`whitespace-nowrap font-sans text-label sm:text-xs leading-none transition-ui ${
-            isToday
-              ? 'toggle-item-brand border border-blue-500/40 font-black px-1 sm:px-1.5 py-0.5 rounded-md sm:rounded-lg shadow-xs'
-              : stat ? 'text-zinc-200 font-bold' : 'text-zinc-500 font-medium'
-          }`}>
-            {day}
+        {number}
+        <span className="block w-full min-w-0">
+          <span className={`block text-sm sm:text-lg font-semibold tabular-nums leading-tight whitespace-nowrap ${val > 0 ? 'text-emerald-300' : val < 0 ? 'text-rose-300' : 'text-zinc-200'}`}>
+            {/* Dar hücrede taşmasın: tek ondalık, |R| ≥ 10 ise tam sayı */}
+            <span className="sm:hidden">{rsigned(val, Math.abs(val) >= 10 ? 0 : 1)}</span>
+            <span className="max-sm:hidden">{formatR(val)}</span>
           </span>
-
-          {stat && (
-            <span className="hidden sm:inline-flex items-baseline gap-1 px-2 py-1 rounded-lg bg-zinc-950/50 border border-zinc-800/80 text-label font-sans font-semibold text-zinc-400 group-hover:text-zinc-200 transition-colors leading-none tabular-nums whitespace-nowrap">
-              <span className="text-label font-bold text-zinc-200">{stat.count}</span>
-              işlem
-            </span>
-          )}
-        </div>
-
-        {/* Alt satır: günün R'si */}
-        {stat && (
-          <div className="mt-auto flex flex-col items-center sm:items-end text-center sm:text-right min-w-0">
-             {/* Telefonda hücre dar: tek ondalık; masaüstünde büyük ve okunur, "R" aynı taban çizgisinde */}
-             <div className={`max-w-full flex items-baseline justify-center sm:justify-end gap-0.5 font-sans font-extrabold text-sm sm:text-base lg:text-lg leading-none ${primaryColor} tracking-tight tabular-nums whitespace-nowrap`}>
-               {/* Dar hücrede taşmasın: |R| ≥ 10 ise tam sayı (+12.5 → +13) */}
-               <span className="sm:hidden">{rsigned(stat.rr, Math.abs(stat.rr) >= 10 ? 0 : 1)}</span>
-               <span className="hidden sm:inline">{rsigned(stat.rr)}</span>
-               <span className="hidden sm:inline text-label font-bold">R</span>
-             </div>
-             {/* Telefonda işlem sayısı R'nin altında, kısa biçimde (bugün rozetiyle üst satırda çakışmaz) */}
-             <div className="sm:hidden font-sans text-label font-semibold mt-1 leading-none tabular-nums whitespace-nowrap text-zinc-400">
-               {stat.count}×
-             </div>
-          </div>
-        )}
-      </div>
+          <span className="block text-label text-zinc-300/90 tabular-nums whitespace-nowrap max-sm:hidden">{stat.count} işlem</span>
+        </span>
+      </button>
     );
   };
 
@@ -253,135 +206,76 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
   const renderWeekTotal = (row: (number | null)[], key: string) => {
     const days = row.filter((d): d is number => d !== null);
     const weekTrades = days.flatMap((d) => dailyStats[formatDateLocal(new Date(year, month, d))]?.trades || []);
-    const raw = weekTrades.reduce((acc, t) => acc + (t.rr || 0), 0);
-    const rr = Math.abs(raw) < 1e-9 ? 0 : raw;
-    const has = weekTrades.length > 0;
-    const tone = rr > 0 ? 'text-emerald-400' : rr < 0 ? 'text-rose-400' : 'text-zinc-300';
-    const label = days.length ? `${days[0]}–${days[days.length - 1]} ${monthNames[month]}` : '';
+    if (!weekTrades.length) return <div key={key} className={cellHeight} />;
+    const rr = zero(weekTrades.reduce((acc, t) => acc + (t.rr || 0), 0));
+    const label = `${days[0]}–${days[days.length - 1]} ${monthNames[month]}`;
     return (
       <button
         key={key}
         type="button"
-        disabled={!has}
-        title={has ? `${label}: ${weekTrades.length} işlem · ${formatR(rr)}` : undefined}
-        onClick={() => has && setSelectedWeek({ title: `${label} ${year} haftası`, trades: weekTrades })}
-        className={`min-w-0 rounded-[10px] sm:rounded-xl border border-dashed px-1 py-1.5 sm:p-2.5 ${cellHeight} flex flex-col items-center sm:items-end justify-end text-center sm:text-right transition-ui ${
-          has ? 'border-zinc-700/80 bg-zinc-950/60 hover:border-zinc-600 hover:bg-zinc-900/80 cursor-pointer' : 'border-zinc-800/60 bg-transparent cursor-default'
-        }`}
+        aria-label={`${label}: ${weekTrades.length} işlem, ${formatR(rr)}`}
+        onClick={() => setSelectedWeek({ title: `${label} ${year} haftası`, trades: weekTrades })}
+        className={`min-w-0 rounded-xl p-2 sm:px-4 sm:py-3 ${cellHeight} flex flex-col items-end justify-end text-right cursor-pointer hover:bg-zinc-800/60`}
       >
-        {has && (
-          <>
-            <span className={`max-w-full font-sans font-extrabold text-sm sm:text-base leading-none tracking-tight tabular-nums whitespace-nowrap ${tone}`}>
-              <span className="sm:hidden">{rsigned(rr, Math.abs(rr) >= 10 ? 0 : 1)}</span>
-              <span className="hidden sm:inline">{rsigned(rr)}</span>
-              <span className="hidden sm:inline text-label font-bold ml-0.5">R</span>
-            </span>
-            <span className="mt-1 text-label text-zinc-500 tabular-nums whitespace-nowrap leading-none">
-              <span className="sm:hidden">{weekTrades.length}×</span>
-              <span className="hidden sm:inline">{weekTrades.length} işlem</span>
-            </span>
-          </>
-        )}
+        <span className={`text-sm sm:text-base font-semibold tabular-nums whitespace-nowrap ${rr > 0 ? 'text-emerald-400' : rr < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
+          <span className="sm:hidden">{rsigned(rr, Math.abs(rr) >= 10 ? 0 : 1)}</span>
+          <span className="max-sm:hidden">{formatR(rr)}</span>
+        </span>
+        <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap max-sm:hidden">{weekTrades.length} işlem</span>
       </button>
     );
   };
 
   const selectedDateStats = selectedDateStr ? dailyStats[selectedDateStr] : null;
+  const total = monthlyStats.totalRr;
 
   return (
-    <div className="w-full flex flex-col gap-3">
-       <div ref={captureRef} className="flex-1 flex flex-col">
-          {/* Header Controls & Summary Stats */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 mb-3 sm:mb-4">
-             {/* Navigation */}
-             <div className="flex items-center gap-2 w-full lg:w-auto">
-               <button 
-                 type="button"
-                 onClick={goToToday}
-                 className="no-export px-3 py-1.5 text-xs font-semibold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-zinc-100 border border-zinc-700/50 hover:border-zinc-600 rounded-xl transition-colors cursor-pointer"
-               >
-                 Bugün
-               </button>
-               <div className="flex-1 lg:flex-none flex items-center justify-between gap-1.5 bg-zinc-900 border border-zinc-700/50 rounded-xl p-1">
-                 <button aria-label="Önceki" 
-                   type="button"
-                   onClick={prevMonth} 
-                   className="no-export w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors cursor-pointer"
-                 >
-                   <ChevronLeft size={13} />
-                 </button>
-                 <span className="flex-1 min-w-[110px] text-center font-sans font-semibold text-xs text-zinc-100 tracking-wide select-none">
-                   {monthNames[month]} {year}
-                 </span>
-                 <button aria-label="Sonraki" 
-                   type="button"
-                   onClick={nextMonth} 
-                   className="no-export w-7 h-7 rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800/80 flex items-center justify-center transition-colors cursor-pointer"
-                 >
-                   <ChevronRight size={13} />
-                 </button>
-               </div>
-             </div>
-             
-             {/* Aylık özet: solda indirme düğmesi, ardından Aylık R ve İşlem Günü (telefonda rozetler eşit genişlikte) */}
-             <div className="flex items-center gap-2 sm:gap-2.5 text-xs font-sans [&>div]:flex-1 lg:[&>div]:flex-none">
-               {downloadButton('flex')}
-               {/* Total PnL / RR */}
-               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl overflow-hidden">
-                 <div className="flex items-center gap-2">
-                   <span className="text-zinc-500 font-bold uppercase text-label tracking-wider whitespace-nowrap">{smartUpper("Aylık R:")}</span>
-                   <span className={`font-black font-sans text-xs tabular-nums ${monthlyStats.totalRr > 1e-9 ? 'text-emerald-400' : monthlyStats.totalRr < -1e-9 ? 'text-rose-400' : 'text-zinc-400'}`}>
-                     {formatR(monthlyStats.totalRr)}
-                   </span>
-                 </div>
-               </div>
-
-               {/* Trading Days */}
-               <div className="flex items-center justify-center lg:justify-start gap-2 px-3 py-1.5 bg-zinc-900/80 border border-zinc-800/80 rounded-xl">
-                 <span className="text-zinc-500 font-bold uppercase text-label tracking-wider whitespace-nowrap">İşlem Günü:</span>
-                 <span className="font-extrabold text-zinc-200 font-sans text-xs whitespace-nowrap">{monthlyStats.tradingDays}<span className="hidden sm:inline"> Gün</span></span>
-               </div>
-             </div>
+    <>
+      <section ref={captureRef} aria-label="Takvim" className="card p-4 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4 sm:mb-5">
+          <div className="flex items-center gap-1">
+            <button type="button" aria-label="Önceki ay" onClick={prevMonth} className="btn-icon no-export -ml-2"><ChevronLeft size={19} /></button>
+            <h3 className="min-w-32 text-center text-base font-semibold text-zinc-100 select-none">{monthNames[month]} {year}</h3>
+            <button type="button" aria-label="Sonraki ay" onClick={nextMonth} className="btn-icon no-export"><ChevronRight size={19} /></button>
+            {todayStr.slice(0, 7) !== formatDateLocal(new Date(year, month, 1)).slice(0, 7) && (
+              <button type="button" onClick={goToToday} className="btn-icon no-export w-auto px-3 text-sm">Bugün</button>
+            )}
           </div>
-          
-          {/* Calendar Grid Container */}
-          <div className="w-full sm:rounded-2xl sm:bg-zinc-950/80 p-0 sm:p-3 sm:border sm:border-zinc-800/80">
-             {/* Gün başlıkları + Hafta */}
-             <div className="grid gap-[3px] sm:gap-1.5 mb-1.5 pb-1.5 border-b border-zinc-800/60" style={gridStyle}>
-               {DAYS_OF_WEEK.slice(0, dayCols).map(day => (
-                 <div key={day} className="py-0.5 text-center heading-3">
-                   {day}
-                 </div>
-               ))}
-               <div className="py-0.5 text-center sm:text-right sm:pr-2.5 heading-3 text-zinc-500">HAFTA</div>
-             </div>
-             {/* Haftalar: gün hücreleri ve haftanın toplamı */}
-             <div className="grid gap-[3px] sm:gap-1.5 [&>*]:min-w-0" style={gridStyle}>
-               {weeks.flatMap((row, wi) => [
-                 ...row.slice(0, dayCols).map((day, di) => renderDay(day, `d-${wi}-${di}`)),
-                 renderWeekTotal(row, `w-${wi}`),
-               ])}
-             </div>
+          <div className="flex items-center gap-4 max-sm:w-full max-sm:justify-between">
+            <p className="text-sm text-zinc-400">
+              {monthlyStats.tradingDays ? (
+                <><b className={`text-base font-semibold tabular-nums ${total > 0 ? 'text-emerald-400' : total < 0 ? 'text-rose-400' : 'text-zinc-200'}`}>{formatR(total)}</b> <span className="ml-1.5 tabular-nums">{monthlyStats.tradingDays} işlem günü</span></>
+              ) : 'Bu ay işlem yok'}
+            </p>
+            <button type="button" aria-label="Takvimi indir" title="Görsel olarak indir" onClick={downloadImage} disabled={isSaving} className="btn-icon no-export">
+              {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
+            </button>
           </div>
-       </div>
+        </div>
 
-       {/* Daily Trades Modal */}
-       <TradeHistoryModal
-         isOpen={!!(selectedDateStr && selectedDateStats) || !!selectedWeek}
-         onClose={() => {
-           setSelectedDateStr(null);
-           setSelectedWeek(null);
-         }}
-         title={selectedWeek ? selectedWeek.title : selectedDateStr ? formatDisplayDate(selectedDateStr) : ""}
-         icon={<CalendarIcon size={16} className="shrink-0" />}
-         trades={selectedWeek ? selectedWeek.trades : selectedDateStats?.trades || []}
-         onEdit={(trade) => {
-           if (onEdit) onEdit(trade);
-           setSelectedDateStr(null);
-           setSelectedWeek(null);
-         }}
-       />
+        <div className="grid gap-1 sm:gap-1.5 mb-1" style={gridStyle}>
+          {DAYS_OF_WEEK.slice(0, dayCols).map((day) => <span key={day} className="px-2 sm:px-4 text-label text-zinc-500">{day}</span>)}
+          <span className="px-2 sm:px-4 text-right text-label text-zinc-500">Hafta</span>
+        </div>
+        <div className="grid gap-1 sm:gap-1.5 [&>*]:min-w-0" style={gridStyle}>
+          {weeks.flatMap((row, wi) => [...row.slice(0, dayCols).map((day, di) => renderDay(day, `d-${wi}-${di}`)), renderWeekTotal(row, `w-${wi}`)])}
+        </div>
+      </section>
 
-    </div>
+      <TradeHistoryModal
+        isOpen={!!(selectedDateStr && selectedDateStats) || !!selectedWeek}
+        onClose={() => {
+          setSelectedDateStr(null);
+          setSelectedWeek(null);
+        }}
+        title={selectedWeek ? selectedWeek.title : selectedDateStr ? formatDisplayDate(selectedDateStr) : ''}
+        trades={selectedWeek ? selectedWeek.trades : selectedDateStats?.trades || []}
+        onEdit={(trade) => {
+          if (onEdit) onEdit(trade);
+          setSelectedDateStr(null);
+          setSelectedWeek(null);
+        }}
+      />
+    </>
   );
 });

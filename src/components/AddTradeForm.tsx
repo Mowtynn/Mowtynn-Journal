@@ -1,26 +1,39 @@
-import { PANE } from '../lib/motion';
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { motion, AnimatePresence } from "motion/react";
 import { Trade, DefinitionTitles, AccountCategory } from "../types";
 import { formatR } from "../lib/format";
 import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
-  getTradeAccountKind,
-} from "../constants/constants";
+  getTradeAccountKind } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
-import { Plus, X, Zap, Copy } from "lucide-react";
-import { Num, Direction, buildInitial, useTitles, statusOfR } from './tradeForm/shared';
+import { ArrowDownRight, ArrowUpRight, Check, Copy, X, Zap } from "lucide-react";
+import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
 import { asksEntryClock, roundR } from '../lib/tradeModel';
 import { sessionForEntry } from '../lib/sessions';
 import { nyInputToTs, newTradeDateInput, trClockToNy } from '../lib/tradingTime';
-import { BasicInfoCard } from './tradeForm/BasicInfoCard';
-import { ResultCard } from './tradeForm/ResultCard';
-import { SetupChips } from './tradeForm/SetupChips';
-import { NotesCard, ChartLinkCard } from './tradeForm/NotesCard';
+import { PairField } from './tradeForm/PairField';
+import { ResultField } from './tradeForm/ResultField';
+import { EntryTimePicker } from './tradeForm/EntryTimePicker';
+import { ChartField } from './tradeForm/ChartField';
+import { Segmented } from './ui/Segmented';
+import { TurkishDatePicker } from './TurkishDatePicker';
 import { normalizeChartLink, isHttpLink } from '../lib/chartUrls';
+
+/** Alan: ad (zorunluysa nokta), altında giriş */
+function Field({ label, required, error, hint, name, className = "", children }: { label: string; required?: boolean; error?: boolean; hint?: string; name?: string; className?: string; children: React.ReactNode }) {
+  return (
+    <div data-field={name} className={`min-w-0 ${className}`}>
+      <span className={`flex items-center gap-1.5 mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>
+        {label}
+        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} title="Zorunlu alan" aria-label="zorunlu" />}
+        {hint && <span className="text-label text-zinc-500">{hint}</span>}
+      </span>
+      {children}
+    </div>
+  );
+}
 
 interface AddTradeFormProps {
   onSave: (
@@ -85,10 +98,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
   });
   const [asset, setAsset] = useState(init.asset);
   const [type, setType] = useState<Direction>(init.type);
-  const [dirError, setDirError] = useState(false);
   // Hesap türü: Prop ya da Hesapsız (demo / backtest). Seçilmeden kayıt yapılmaz.
   const [accountKind, setAccountKind] = useState<AccountCategory | null>(init.accountKind);
-  const [accountError, setAccountError] = useState(false);
 
   const [tradeDate, setTradeDate] = useState(init.tradeDate);
   const [selectedTrend, setSelectedTrend] = useState(init.trend);
@@ -139,7 +150,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     onPendingChartUsed?.();
   }, [active, pendingChart, editingId, onPendingChartUsed]);
 
-  // Zorunlu alanlar (Tanımlamalar'dan; değişince güncellenir) ve kaydetme denendikten sonra eksiklerin vurgusu
+  // Zorunlu alanlar (Tanımlamalar'dan; değişince güncellenir)
   const [requiredFields, setRequiredFields] = useState(loadRequiredFields);
   useEffect(() => {
     const sync = () => setRequiredFields(loadRequiredFields());
@@ -150,31 +161,37 @@ const AddTradeForm = React.memo(function AddTradeForm({
       window.removeEventListener("storage", sync);
     };
   }, []);
-  const [flagMissing, setFlagMissing] = useState(false);
   // Giriş saati sorulmadan önceki tarihli işlemde (eski kayıt) saat zorunlu gösterilmez
   const shownRequired = asksEntryClock({ createdAt: tradeDay }) ? requiredFields : requiredFields.filter((x) => x !== "entryClock");
 
   const [isAssetDropdownOpen, setIsAssetDropdownOpen] = useState(false);
-  const [pairError, setPairError] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const assetInputRef = useRef<HTMLInputElement>(null);
 
+  // Kaydı engelleyen boş alanlar, formdaki sırayla. Kaydetme denenince hepsi birden gösterilir, doldukça kalkar.
+  const rr = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
+  const setupBlanks = isQuick ? [] : missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryClock }, requiredFields);
+  const blanks = [
+    { name: "asset", label: titles.H("assets", "Parite"), blank: !asset.trim() },
+    { name: "direction", label: titles.T("direction"), blank: !type },
+    { name: "account", label: titles.H("platforms", "Hesap"), blank: !accountKind },
+    { name: "trend", label: titles.H("trendTypes", "İşlem tipi"), blank: setupBlanks.includes("trend") },
+    { name: "entryClock", label: titles.T("entryClock"), blank: setupBlanks.includes("entryClock") },
+    { name: "rr", label: titles.T("rr"), blank: rr === null },
+  ].filter((x) => x.blank);
+  const rrOutOfRange = rr !== null && (rr > 100 || rr < -20);
+  const [tried, setTried] = useState(false);
+  const failed = (name: string) => tried && (blanks.some((x) => x.name === name) || (name === "rr" && rrOutOfRange));
+  const warning = !tried ? null : blanks.length ? `Eksik: ${blanks.map((x) => x.label).join(", ")}` : rrOutOfRange ? "Sonuç −20R ile +100R arasında olmalı" : null;
+  const goTo = (name: string) => {
+    const field = formRef.current?.querySelector<HTMLElement>(`[data-field="${name}"]`);
+    field?.scrollIntoView({ behavior: "smooth", block: "center" });
+    // Telefonda klavye kendiliğinden açılmaz
+    if (window.matchMedia?.("(pointer: fine)").matches) field?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  };
 
-  // Alt çubuk özeti: işlemin tek satırlık "fişi" — parite · yön · hesap · R, ardından işlem tipi › giriş saati + session.
-  // Varlık yazılınca ya da R girilince görünür.
-  const summary = useMemo(() => {
-    const r = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
-    const a = asset.trim();
-    if (!a && r === null) return null;
-    const trail = [selectedTrend, [entryClock, session].filter(Boolean).join(" ")].filter(Boolean);
-    return {
-      asset: a,
-      dir: a && type ? type : null,
-      account: accountKind,
-      r,
-      trail,
-    };
-  }, [asset, type, accountKind, rrValue, entryClock, session, selectedTrend]);
+  // Alt satır: kaydedilecek işlemin tek satırlık özeti (parite, yön, işlem tipi, giriş saati ve session, sonuç)
+  const trail = [selectedTrend, [entryClock, session].filter(Boolean).join(" ")].filter(Boolean);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -182,46 +199,13 @@ const AddTradeForm = React.memo(function AddTradeForm({
     e.preventDefault();
     if (submitLockRef.current) return;
 
-    const safeAsset = (asset || "").trim();
-    const safeNotes = (notes || "").trim();
-
-    if (!safeAsset) {
-      setPairError(true);
-      assetInputRef.current?.focus();
-      toast.error("Bir parite seç ya da yaz.");
+    if (blanks.length || rrOutOfRange || rr === null || !type) {
+      setTried(true);
+      goTo(blanks[0]?.name ?? "rr");
       return;
     }
-    if (!type) {
-      setDirError(true);
-      document.getElementById("direction-field")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error("Yönü seç: Long ya da Short.");
-      return;
-    }
-    if (!accountKind) {
-      setAccountError(true);
-      document.getElementById("account-field")?.scrollIntoView({ behavior: "smooth", block: "center" });
-      toast.error("Hesap türünü seç: Prop ya da Hesapsız.");
-      return;
-    }
-    const matchedAsset = assets.find(
-      (a) => a.toLowerCase() === safeAsset.toLowerCase(),
-    );
-    const finalAsset = matchedAsset || safeAsset.toUpperCase();
-
-    // Sonuç boş bırakılırsa sessizce başabaş sayılmasın: R zorunlu, durum R'nin işaretinden gelir
-    if (rrValue === "" || !Number.isFinite(Number(rrValue))) {
-      document.getElementById("tf-result-r")?.focus();
-      toast.error("Sonuç R'yi gir (kazanç +, kayıp −, başabaş 0).");
-      return;
-    }
-    // Kayıt tek ondalıkla tutulur (alan da tek ondalık kabul eder); durum yuvarlanmış değerden gelir ("-0" yok)
-    const numericRR = roundR(Number(rrValue));
-    const tradeStatus = statusOfR(numericRR);
-
-    if (numericRR > 100 || numericRR < -20) {
-      toast.error("R değeri gerçekçi değil (-20 ile 100 R arası olmalıdır).");
-      return;
-    }
+    const typed = asset.trim();
+    const finalAsset = assets.find((a) => a.toLowerCase() === typed.toLowerCase()) || typed.toUpperCase();
 
     // Seçilen gün (Türkiye takvimi) işlemin günüdür ve kayıt aynı tarihli NY gününe düşer: her yerde seçilen tarihte görünür.
     // Saat kısmı aynı günün işlemlerini dizer: giriş saati, girilmediyse kaydın girildiği an (ikisi de Türkiye saati).
@@ -235,12 +219,13 @@ const AddTradeForm = React.memo(function AddTradeForm({
       createdAt: safeCreatedAt,
       asset: finalAsset,
       type,
-      status: tradeStatus,
-      rr: numericRR,
+      // Durum (kazanç / kayıp / başabaş) sonucun işaretinden gelir
+      status: statusOfR(rr),
+      rr,
       trend: selectedTrend || undefined,
       entryClock: entryClock || undefined,
       session: session || undefined,
-      notes: safeNotes || undefined,
+      notes: notes.trim() || undefined,
       screenshot: screenshot || undefined,
       // Hesap türü: Prop ya da Hesapsız
       prop: accountKind === "PROP" ? true : undefined,
@@ -248,15 +233,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
       // Hızlı kayıt işareti; tam formla kaydedilince kalkar. Hızlı kayıtta girilmeyen alanlar düzenlemede korunur.
       quickEntry: isQuick ? true : undefined,
     };
-    // Zorunlu alanlar (Tanımlamalar > Zorunlu Alanlar): tam kayıtta boş bırakılamaz; Hızlı Kayıt muaf
-    if (!isQuick) {
-      const missing = missingRequired(record, requiredFields);
-      if (missing.length) {
-        setFlagMissing(true);
-        toast.error(`Zorunlu alanlar eksik: ${missing.join(", ")}. Ayrıntıları sonra girmek için Hızlı Kayıt kullan.`, { duration: 6000 });
-        return;
-      }
-    }
     submitLockRef.current = true;
     // Kayıt başarısız olup form açık kalırsa kilit kendiliğinden kalkar
     window.setTimeout(() => {
@@ -279,7 +255,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   }
   const isDirty = baselineRef.current !== snapshot;
 
-  // Kapatma isteği: önce açık menüyü kapat, sonra kaydedilmemiş değişiklik varsa onay iste
   // Kapatma: açık parite listesi varsa önce o kapanır; aksi halde pencere doğrudan kapanır (onay sorulmaz)
   const guardStateRef = useRef({ isDirty, isAssetDropdownOpen });
   guardStateRef.current = { isDirty, isAssetDropdownOpen };
@@ -330,16 +305,18 @@ const AddTradeForm = React.memo(function AddTradeForm({
     const t = lastTrade;
     if (!t) return;
     if (t.asset) setAsset(t.asset);
-    if (t.type) { setType(t.type); setDirError(false); }
+    if (t.type) setType(t.type);
     setAccountKind(getTradeAccountKind(t));
-    setAccountError(false);
     setSelectedTrend(t.trend || "");
-    toast.success("Son işlemin kurulumu uygulandı. Giriş saatini ve sonucu gir.");
   };
+
+  const req = (id: "trend" | "entryClock") => shownRequired.includes(id);
+  const trendOptions = withSelected(trendTypes.length ? trendTypes : DEFAULT_TREND_TYPES, selectedTrend ? [selectedTrend] : []);
+  const sessionOptions = withSelected(sessions, session ? [session] : []);
 
   return (
     <div
-      className="trade-form-root flex flex-col flex-1 min-h-0 bg-zinc-950 overflow-hidden rounded-2xl"
+      className="trade-form-root flex flex-col flex-1 min-h-0"
       data-dirty={isDirty || undefined}
       onKeyDown={(e) => {
         // Ctrl/Cmd + Enter: her alandan kaydet
@@ -349,178 +326,125 @@ const AddTradeForm = React.memo(function AddTradeForm({
         }
       }}
     >
-      
-      {/* Header */}
-      <div className="tf-head flex items-center justify-between px-4 sm:px-5 py-3 sm:py-3.5 border-b border-zinc-800/80 bg-zinc-950/80 shrink-0 select-none">
-        <div className="flex items-center gap-3">
-          <div className="h-2.5 w-2.5 rounded-full bg-blue-400" />
-          <h2 className="heading-1 text-sm sm:text-base tracking-wider">
-            {editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem Ekle"}
-          </h2>
-        </div>
-        <div className="flex items-center gap-2 shrink-0">
-          {!editingTrade && onQuickModeChange && (
-            <button
-              type="button"
-              onClick={() => onQuickModeChange(!quickMode)}
-              aria-pressed={quickMode}
-              className={`flex items-center gap-1.5 h-8 px-3 rounded-xl border text-label font-semibold transition-ui cursor-pointer ${
-                quickMode
-                  ? "border-blue-500/40 bg-blue-500/15 text-blue-200 hover:bg-blue-500/25"
-                  : "border-zinc-700/70 bg-zinc-900/80 text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800"
-              }`}
-            >
-              <Zap size={13} className={quickMode ? "text-blue-300" : "text-blue-400"} />
-              {quickMode ? "Hızlı Kayıt: Açık" : "Hızlı Kayıt"}
-            </button>
-          )}
+      <div className="tf-head flex items-center justify-between gap-3 px-5 sm:px-7 pt-5 pb-4 shrink-0 select-none">
+        <h2 className="text-lg font-semibold text-zinc-100">{editingTrade ? (editingTrade.quickEntry ? "İşlemi tamamla" : "İşlemi düzenle") : isQuick ? "Hızlı kayıt" : "Yeni işlem"}</h2>
+        <div className="flex items-center gap-1 shrink-0 -mr-2">
           {!editingTrade && lastTrade && (
-            <button
-              type="button"
-              onClick={applyLastSetup}
-              className="hidden sm:flex items-center gap-1.5 h-8 px-3 rounded-xl border border-zinc-700/70 bg-zinc-900/80 text-label font-semibold text-zinc-300 hover:text-white hover:border-zinc-500 hover:bg-zinc-800 transition-ui cursor-pointer"
-            >
-              <Copy size={13} className="text-blue-400" />
-              Son Kurulumu Kopyala
+            <button type="button" onClick={applyLastSetup} title="Parite, yön, hesap ve işlem tipini son işlemden al" className="btn-icon w-auto px-3 gap-2 text-sm">
+              <Copy size={15} /> <span className="max-sm:hidden">Son kurulumu kopyala</span>
             </button>
           )}
-          <button lang="en"
-            type="button"
-            aria-label="Kapat"
-            onClick={(e) => {
-              e.stopPropagation();
-              requestClose();
-            }}
-            className="btn-icon w-8 h-8"
-          >
-            <X size={16} />
-          </button>
+          {!editingTrade && onQuickModeChange && (
+            <button type="button" onClick={() => onQuickModeChange(!quickMode)} aria-pressed={quickMode} title="Yalnızca parite, yön ve sonuç; ayrıntısını sonra tamamla" className={`btn-icon w-auto px-3 gap-2 text-sm ${quickMode ? "text-blue-300" : ""}`}>
+              <Zap size={15} /> <span className="max-[359px]:hidden">Hızlı</span>
+            </button>
+          )}
+          <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); requestClose(); }} className="btn-icon"><X size={19} /></button>
         </div>
       </div>
 
-
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
-        {/* Gövde: iki eşit sütun, altında tam genişlikte Notlar.
-            Sol: işlemin kimliği ve sonucu (Temel Bilgiler · Sonuç) — Sağ: Kurulum · Grafik Linki.
-            Telefonda tek sütun ve okuma sırası: Temel → Sonuç → Kurulum → Grafik → Notlar (sütun sarmalayıcıları "contents" olur,
-            kartlar order ile dizilir). Hızlı kayıtta yalnızca Temel ve Sonuç, yan yana. */}
-        <div className={`tf-body p-4 sm:p-5 flex flex-col ${isQuick ? "md:grid md:grid-cols-2 md:items-stretch" : "lg:grid lg:grid-cols-2 lg:items-stretch"} gap-4 overflow-y-auto overscroll-contain flex-1 min-h-0`}>
-
-          {/* SOL SÜTUN */}
-          <div className={isQuick ? "contents" : "contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0"}>
-            <BasicInfoCard
-              className="order-1"
-              titles={titles}
-              assets={assets}
-              asset={asset}
-              setAsset={setAsset}
-              pairError={pairError}
-              setPairError={setPairError}
-              assetInputRef={assetInputRef}
-              isAssetDropdownOpen={isAssetDropdownOpen}
-              setIsAssetDropdownOpen={setIsAssetDropdownOpen}
-              type={type}
-              setType={setType}
-              accountKind={accountKind}
-              setAccountKind={setAccountKind}
-              accountError={accountError}
-              setAccountError={setAccountError}
-              dirError={dirError}
-              setDirError={setDirError}
-              tradeDate={tradeDate}
-              setTradeDate={setTradeDate}
-            />
-            <ResultCard
-              className="order-2 lg:flex-1"
-              titles={titles}
-              rrValue={rrValue}
-              setRrValue={setRrValue}
-            />
+        <div className="tf-body px-5 sm:px-7 pb-6 flex flex-col gap-6 overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0">
+          {/* Kim, hangi yön, hangi hesap, hangi gün */}
+          <div className="grid grid-cols-2 lg:grid-cols-[1fr_1.25fr_1.1fr_1fr] gap-x-4 gap-y-5">
+            <Field name="asset" label={titles.H("assets", "Parite")} error={failed("asset")}>
+              <PairField
+                assets={assets}
+                value={asset}
+                onChange={setAsset}
+                error={failed("asset")}
+                inputRef={assetInputRef}
+                open={isAssetDropdownOpen}
+                setOpen={setIsAssetDropdownOpen}
+                label={titles.H("assets", "Parite")}
+              />
+            </Field>
+            <Field name="direction" label={titles.T("direction")} required error={failed("direction")}>
+              <Segmented<"LONG" | "SHORT">
+                label={titles.T("direction")}
+                value={type}
+                onChange={setType}
+                className={`h-11 ${failed("direction") ? "border-rose-400/70!" : ""}`}
+                itemClassName="h-full"
+                options={[
+                  { value: "LONG", label: "Long", tone: "win", icon: <ArrowUpRight size={16} className="max-sm:hidden" /> },
+                  { value: "SHORT", label: "Short", tone: "loss", icon: <ArrowDownRight size={16} className="max-sm:hidden" /> },
+                ]}
+              />
+            </Field>
+            <Field name="account" label={titles.H("platforms", "Hesap")} error={failed("account")}>
+              <Segmented<AccountCategory>
+                label={titles.H("platforms", "Hesap")}
+                value={accountKind ?? ""}
+                onChange={setAccountKind}
+                className={`h-11 ${failed("account") ? "border-rose-400/70!" : ""}`}
+                itemClassName="h-full max-sm:px-1.5"
+                options={[{ value: "PROP", label: "Prop" }, { value: "DEMO", label: "Hesapsız" }]}
+              />
+            </Field>
+            <Field label={titles.T("tradeDate")}>
+              <TurkishDatePicker value={tradeDate.slice(0, 10)} onChange={(val) => { if (val) setTradeDate(val + (tradeDate.slice(10) || "T12:00")); }} className="w-full" />
+            </Field>
           </div>
 
-          {/* SAĞ SÜTUN: KURULUM + GRAFİK (hızlı kayıtta yok) */}
+          {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
           {!isQuick && (
-            <div className="contents lg:flex lg:flex-col lg:gap-4 lg:min-w-0">
-              <SetupChips
-                className="order-3 shrink-0 lg:flex-1"
-                titles={titles}
-                trendTypes={trendTypes}
-                selectedTrend={selectedTrend}
-                setSelectedTrend={setSelectedTrend}
-                entryClock={entryClock}
-                setEntryClock={setEntryClock}
-                nyClock={nyClock}
-                createdAt={tradeDay}
-                session={session}
-                sessions={sessions}
-                onSessionChange={pickSession}
-                required={shownRequired}
-                flagMissing={flagMissing}
-              />
-              <ChartLinkCard className="order-4" titles={titles} screenshot={screenshot} setScreenshot={setScreenshot} />
+            <div className="grid grid-cols-2 lg:grid-cols-[1.35fr_0.85fr_1.35fr] gap-x-4 gap-y-5">
+              <Field name="trend" label={titles.H("trendTypes", "İşlem tipi")} required={req("trend")} error={failed("trend")} className="col-span-2 lg:col-span-1">
+                <Segmented lang="en" label={titles.H("trendTypes", "İşlem tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
+              </Field>
+              <Field name="entryClock" label={titles.T("entryClock")} required={req("entryClock")} error={failed("entryClock")} hint="Türkiye" className="max-lg:col-span-2 max-lg:sm:col-span-1">
+                <EntryTimePicker value={entryClock} onChange={setEntryClock} nyValue={nyClock} error={failed("entryClock")} />
+              </Field>
+              <Field label={titles.H("sessions", "Session")} className="max-lg:col-span-2 max-lg:sm:col-span-1">
+                {sessionOptions.length ? (
+                  <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={(v) => pickSession(v === session ? "" : v)} className="h-11" itemClassName="h-full px-2" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
+                ) : (
+                  <p className="h-11 flex items-center text-sm text-zinc-500">Tanımlamalar'dan session ekle</p>
+                )}
+              </Field>
             </div>
           )}
 
-          {!isQuick && <NotesCard className="order-5 lg:col-span-2" titles={titles} notes={notes} setNotes={setNotes} />}
+          <div className="tf-result py-6 border-y border-zinc-800">
+            <Field name="rr" label={titles.T("rr")} required error={failed("rr")}>
+              <ResultField value={rrValue} onChange={setRrValue} label={titles.T("rr")} error={failed("rr")} />
+            </Field>
+          </div>
 
+          {!isQuick && (
+            <div className="grid lg:grid-cols-2 gap-x-4 gap-y-5">
+              <Field label={titles.T("chartLink")}>
+                <ChartField value={screenshot} onChange={setScreenshot} label={titles.T("chartLink")} />
+              </Field>
+              <Field label={titles.T("notesCard")}>
+                <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden girdin, plana uydun mu?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
+              </Field>
+            </div>
+          )}
         </div>
 
-        {/* ALT AKSİYON BUTONLARI */}
-        <div className="tf-foot px-4 sm:px-5 py-3 sm:py-3.5 border-t border-zinc-800/80 bg-zinc-950/90 shrink-0 grid [&>*]:[grid-area:1/1]">
-          <AnimatePresence initial={false}>
-              <motion.div key="actions" {...PANE} className="flex items-center justify-between gap-3">
-                {/* Kaydetmeden önce tek bakışta ne kaydedileceği; boşken kısayol ipucu */}
-                {summary ? (
-                  <span className="hidden md:flex items-center gap-2 min-w-0 text-label font-sans text-zinc-400 select-none tabular-nums" aria-live="polite">
-                    {summary.asset && <span className="font-bold text-zinc-100 truncate">{summary.asset}</span>}
-                    {summary.dir && <span className={summary.dir === "LONG" ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>{summary.dir === "LONG" ? "Long" : "Short"}</span>}
-                    {summary.account && (
-                      <span className={`px-1.5 py-px rounded-md border font-bold uppercase ${summary.account === "PROP" ? "border-blue-500/30 text-blue-300" : "border-amber-500/30 text-amber-300"}`}>
-                        {summary.account === "PROP" ? "Prop" : "Hesapsız"}
-                      </span>
-                    )}
-                    {summary.r !== null && (
-                      <span className={`font-bold ${summary.r > 0 ? "text-emerald-400" : summary.r < 0 ? "text-rose-400" : "text-blue-300"}`}>{formatR(summary.r)}</span>
-                    )}
-                    {summary.trail.length > 0 && (
-                      <span className="flex items-center gap-1.5 min-w-0 pl-2 ml-0.5 border-l border-zinc-800 truncate" lang="en">
-                        {summary.trail.map((text, i) => (
-                          <React.Fragment key={i}>
-                            {i > 0 && <span className="text-zinc-600">›</span>}
-                            <span className="whitespace-nowrap text-zinc-400">{text}</span>
-                          </React.Fragment>
-                        ))}
-                      </span>
-                    )}
-                  </span>
-                ) : (
-                <span className="hidden md:flex items-center gap-1.5 text-label font-sans text-zinc-500 select-none">
-                  <kbd className="px-1.5 py-0.5 rounded-md border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Ctrl</kbd>
-                  <span>+</span>
-                  <kbd className="px-1.5 py-0.5 rounded-md border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Enter</kbd>
-                  <span>kaydet</span>
-                  <span className="mx-1 text-zinc-700">·</span>
-                  <kbd className="px-1.5 py-0.5 rounded-md border border-zinc-700 bg-zinc-900 text-zinc-400 font-sans">Esc</kbd>
-                  <span>kapat</span>
-                </span>
-                )}
-                <div className="flex items-center gap-3 w-full md:w-auto justify-end">
-                  <button
-                    type="button"
-                    onClick={requestClose}
-                    className="btn-secondary"
-                  >
-                    İptal
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn-primary max-sm:flex-1"
-                  >
-                    {editingTrade ? "Değişiklikleri Kaydet" : <><Plus size={15} /> İşlemi Ekle</>}
-                  </button>
-                </div>
-              </motion.div>
-          </AnimatePresence>
+        <div className="tf-foot flex max-md:flex-col items-center justify-between gap-x-4 gap-y-3 px-5 sm:px-7 py-4 border-t border-zinc-800 shrink-0">
+          {warning ? (
+            <p role="alert" className="min-w-0 max-md:self-start text-sm text-rose-300">{warning}</p>
+          ) : (
+            <p className="hidden md:flex items-baseline gap-2 min-w-0 text-sm text-zinc-400 truncate">
+              {asset.trim() && (
+                <>
+                  <b className="font-semibold text-zinc-100">{asset.trim()}</b>
+                  {type && <span className={type === "LONG" ? "text-emerald-300" : "text-rose-300"}>{type === "LONG" ? "Long" : "Short"}</span>}
+                  {trail.map((t) => <span key={t} lang="en" className="tabular-nums">{t}</span>)}
+                  {rr !== null && <b className={`font-semibold tabular-nums ${rr > 0 ? "text-emerald-300" : rr < 0 ? "text-rose-300" : "text-zinc-100"}`}>{rr === 0 ? "BE" : formatR(rr)}</b>}
+                </>
+              )}
+            </p>
+          )}
+          <div className="flex items-center gap-3 max-md:w-full justify-end">
+            <button type="button" onClick={requestClose} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
+            <button type="submit" title="Ctrl + Enter" className="btn-primary h-11 px-6 max-md:flex-1">
+              <Check size={18} /> {editingTrade ? "Değişiklikleri kaydet" : "İşlemi kaydet"}
+            </button>
+          </div>
         </div>
       </form>
     </div>

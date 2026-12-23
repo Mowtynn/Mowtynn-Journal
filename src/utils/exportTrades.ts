@@ -1,25 +1,11 @@
 import { Trade, JournalEntry, Note } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
-import { entryNyClock, getNyParts, getSweepSide, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
+import { entryNyClock, getNyParts, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
-import { tradeOfDayBucket } from '../lib/asiaAnalytics';
-import { edgeReportRows } from '../lib/edgeSummary';
 import { breakevenWinRateOf } from '../lib/stats';
+import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { weekLabel } from '../lib/weeklyReview';
-
-/** Kronolojik kümülatif R eğrisinde zirveden en derin düşüş (R, pozitif sayı) */
-export const maxDrawdownR = (sortedTrades: Trade[]): number => {
-  let cum = 0;
-  let peak = 0;
-  let mdd = 0;
-  for (const t of sortedTrades) {
-    cum += typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0;
-    if (cum > peak) peak = cum;
-    if (peak - cum > mdd) mdd = peak - cum;
-  }
-  return mdd;
-};
 
 // Excel kütüphanesi (xlsx, ~400 kB) yalnızca Excel'e aktarırken indirilir; uygulama açılışını yavaşlatmaz.
 // PWA önbelleği ilk ziyaretten sonra dosyayı arka planda saklar, sonraki aktarımlar anında olur.
@@ -168,7 +154,7 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş Saati (NY)', 'Süpürülen Asia Tarafı', 'Hızlı Kayıt', 'Günün İşlemi']);
+  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş saati (NY)', 'Hızlı kayıt']);
   const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
   const T = (key: string, fallback: string) => {
@@ -195,26 +181,19 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('direction', 'Yön')]: t.type || '-',
       // Durum formda seçilmez; R'nin işaretinden gelir (kayıtta tutulur)
       'Durum': t.status || '-',
-      [T('rr', 'Sonuç R')]: Number(t.rr) || 0,
+      [`${T('rr', 'Sonuç')} (R)`]: Number(t.rr) || 0,
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
-      [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
+      [T('trendTypes', 'İşlem tipi')]: t.trend || '-',
       // Türkiye saatiyle girilir; analizlerin kullandığı New York karşılığı yanında
-      [T('entryClock', 'Giriş Saati')]: t.entryClock || '-',
-      'Giriş Saati (NY)': entryNyClock(t) || '-',
+      [T('entryClock', 'Giriş saati')]: t.entryClock || '-',
+      'Giriş saati (NY)': entryNyClock(t) || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      // Analizlerde kullanılan türetilmiş değerler (Excel'de ayrıca süzülüp pivotlanabilsin)
-      'Günün İşlemi': tradeOfDayBucket(t) || '-',
-      // Yalnızca Reversal işlemlerde yönden: short → High, long → Low; Continuation işlemlerde "-"
-      'Süpürülen Asia Tarafı': (() => {
-        const side = getSweepSide(t);
-        return side === 'HIGH' ? 'High' : side === 'LOW' ? 'Low' : '-';
-      })(),
-      'Hızlı Kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
+      'Hızlı kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
       ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
-      [T('notesCard', 'Analiz & Notlar')]: t.notes ? t.notes : '-',
+      [T('notesCard', 'Not')]: t.notes ? t.notes : '-',
       // Kayıtlı / gömülü görsel hücreye sığmaz; bağlantı ise aynen yazılır
-      [T('chartLink', 'Grafik Linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,
+      [T('chartLink', 'Grafik linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,
     };
   });
 };
@@ -223,41 +202,34 @@ export const exportTradesToExcel = async (trades: Trade[], filename: string, opt
   if (!trades || trades.length === 0) throw new Error('Dışa aktarılacak işlem bulunamadı.');
   const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareTradeExportRows(trades, options?.definitionTitles), 10), 'İşlem Geçmişi');
-  XLSX.utils.book_append_sheet(workbook, summarySheet(XLSX, tradeSummaryRows(trades, options?.title)), 'Özet İstatistikler');
-  const edgeRows = edgeReportRows(trades);
-  if (edgeRows.length) XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, edgeRows, 1), 'Edge Raporu');
+  XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareTradeExportRows(trades, options?.definitionTitles), 10), 'İşlemler');
+  XLSX.utils.book_append_sheet(workbook, summarySheet(XLSX, tradeSummaryRows(trades, options?.title)), 'Özet');
   await saveWorkbook(XLSX, workbook, filename);
 };
 
-/** Özet sayfası: projedeki tanımlarla aynı (kazanma oranı = kazanç / tüm işlemler, PF kayıp yoksa ∞) */
+/** Özet sayfası: Performans ekranındaki sayılarla aynı hesap */
 export const tradeSummaryRows = (trades: Trade[], title?: string) => {
-  const r = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-  const n = trades.length;
-  const wins = trades.filter((t) => t.status === 'WIN').length;
-  const losses = trades.filter((t) => t.status === 'LOSS').length;
-  const bes = trades.filter((t) => t.status === 'BREAKEVEN').length;
-  const totalR = trades.reduce((acc, t) => acc + r(t), 0);
-  const rWin = trades.reduce((acc, t) => acc + Math.max(0, r(t)), 0);
-  const rLoss = Math.abs(trades.reduce((acc, t) => acc + Math.min(0, r(t)), 0));
   const sorted = [...trades].sort(byEntryTime);
+  const e = edgeOfTrades(sorted);
+  const be = breakevenWinRateOf(sorted);
+  const round = (v: number, d = 2) => Number(v.toFixed(d));
   const range = sorted.length ? `${formatDateTime(sorted[0].createdAt).date} – ${formatDateTime(sorted[sorted.length - 1].createdAt).date}` : '-';
   return [
-    { Metrik: 'Rapor Başlığı', Değer: title || 'İşlem Geçmişi Raporu' },
-    { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
-    { Metrik: 'İşlem Tarih Aralığı (NY)', Değer: range },
-    { Metrik: 'Toplam İşlem Sayısı', Değer: n },
-    { Metrik: 'Kazanan İşlemler (WIN)', Değer: wins },
-    { Metrik: 'Kaybeden İşlemler (LOSS)', Değer: losses },
-    { Metrik: 'Başa Baş İşlemler (BREAKEVEN)', Değer: bes },
-    { Metrik: 'Kazanma Oranı (%)', Değer: n > 0 ? Number(((wins / n) * 100).toFixed(1)) : 0 },
-    { Metrik: 'Toplam Net R', Değer: Number(totalR.toFixed(2)) },
-    { Metrik: 'Beklenti (R / işlem)', Değer: n > 0 ? Number((totalR / n).toFixed(3)) : 0 },
-    { Metrik: 'Kâr Faktörü (R bazlı)', Değer: rLoss > 0 ? Number((rWin / rLoss).toFixed(2)) : rWin > 0 ? '∞' : 0 },
-    { Metrik: 'Ortalama Kazanç (R)', Değer: wins > 0 ? Number((rWin / wins).toFixed(2)) : 0 },
-    { Metrik: 'Ortalama Kayıp (R)', Değer: losses > 0 ? Number((-rLoss / losses).toFixed(2)) : 0 },
-    { Metrik: 'Başabaş Kazanma Oranı (%)', Değer: (() => { const b = breakevenWinRateOf(trades); return b === null ? '-' : Number(b.toFixed(1)); })() },
-    { Metrik: 'Maks. Düşüş (R)', Değer: Number(maxDrawdownR(sorted).toFixed(2)) },
+    { Metrik: 'Rapor başlığı', Değer: title || 'İşlem geçmişi raporu' },
+    { Metrik: 'Dışa aktarma tarihi', Değer: nowText() },
+    { Metrik: 'İşlem tarih aralığı (NY)', Değer: range },
+    { Metrik: 'İşlem sayısı', Değer: e.n },
+    { Metrik: 'Kazanç', Değer: e.wins },
+    { Metrik: 'Kayıp', Değer: e.losses },
+    { Metrik: 'Başabaş', Değer: e.breakevens },
+    { Metrik: 'Net R', Değer: round(e.netR) },
+    { Metrik: 'İşlem başı R', Değer: round(e.expectancy, 3) },
+    { Metrik: 'Kazanma oranı (%)', Değer: round(e.winRate, 1) },
+    { Metrik: 'Başabaş kazanma oranı (%)', Değer: be === null ? '-' : round(be, 1) },
+    { Metrik: 'Ortalama kazanç (R)', Değer: round(e.avgWin) },
+    { Metrik: 'Ortalama kayıp (R)', Değer: round(e.avgLoss) },
+    { Metrik: 'Kazanç / kayıp (profit factor)', Değer: e.profitFactor === null ? '-' : round(e.profitFactor) },
+    { Metrik: 'En derin düşüş (R)', Değer: e.maxDrawdownR ? -round(e.maxDrawdownR) : 0 },
   ];
 };
 

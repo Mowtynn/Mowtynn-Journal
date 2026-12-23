@@ -7,9 +7,9 @@ import { asksEntryClock } from './tradeModel';
  * Session zorunlu değildir: giriş saatinden otomatik gelir (formda değiştirilebilir).
  */
 export const REQUIRABLE_FIELDS = [
-  { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
+  { id: 'trend', label: 'İşlem tipi', missing: (t: Partial<Trade>) => !t.trend },
   // Giriş saati sorulmadan önceki tarihli işlemler (eski kayıtlar) saatsiz de kaydedilebilir
-  { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
+  { id: 'entryClock', label: 'Giriş saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
 ] as const;
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
@@ -83,9 +83,9 @@ export function saveRequiredFields(list: RequirableField[]): void {
   }
 }
 
-/** Tam kayıtta eksik kalan zorunlu alanların adları */
-export function missingRequired(t: Partial<Trade>, required: RequirableField[] = loadRequiredFields()): string[] {
-  return REQUIRABLE_FIELDS.filter((f) => required.includes(f.id) && f.missing(t)).map((f) => f.label);
+/** Tam kayıtta boş kalan zorunlu alanlar */
+export function missingRequired(t: Partial<Trade>, required: RequirableField[] = loadRequiredFields()): RequirableField[] {
+  return REQUIRABLE_FIELDS.filter((f) => required.includes(f.id) && f.missing(t)).map((f) => f.id);
 }
 
 /** Buluttan gelen ayar: geçerli kimlikler cihaza yazılır (değişiklik olayı tetiklenmez) */

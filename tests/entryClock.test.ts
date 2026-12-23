@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { entryNyClock, nyDateKey, nyHourInTr, nyInputToTs, trAheadOfNy, trClockToNy } from '../src/lib/tradingTime';
-import { hourBucketOrder } from '../src/lib/asiaAnalytics';
+import { hourBucketOrder } from '../src/lib/edgeStats';
 import { sessionForEntry } from '../src/lib/sessions';
 import { asksEntryClock, isValidTrade, normalizeTrade } from '../src/lib/tradeModel';
 import { trade } from './fixtures';

@@ -1,366 +1,259 @@
-
 @import "tailwindcss";
 
-/* Modal açılınca kaydırma çubuğu kaybolsa da sayfa genişliği değişmesin */
-html {
-  scrollbar-gutter: stable;
-}
+/* ==========================================================================
+   TASARIM TEMELİ
+   Yazı kutusundan küçük durur: yazılar bir kademe küçük, kutuların iç boşluğu bir kademe geniş. Büyük harf yok; hiyerarşi
+   boyut, ağırlık ve renkle kurulur. Koyu ve sakin zemin, az sayıda canlı vurgu.
+   ========================================================================== */
+
+/* Pencere açılınca kaydırma çubuğu kaybolsa da sayfa genişliği değişmesin */
+html { scrollbar-gutter: stable; }
 
 @theme {
-  /* Yazı sistemi: tek aile, hiyerarşi boyut + ağırlık + renk ile kurulur.
-     DM Sans: geniş açıklıklı, yumuşak hatlı, optik boyutlu (9–40). Küçük etiketlerde ferah, büyük
-     değerlerde zarif; terminal/kod havası yok. Sayı rozetleri de aynı aileyi (eşit genişlikli rakamlarla) kullanır. */
   --font-sans: "DM Sans Variable", "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-display: "DM Sans Variable", "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  --font-mono: "DM Sans Variable", "DM Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
-  
-  /* Hareket sistemi: tüm Tailwind geçişleri (transition, transition-colors …) varsayılan olarak bunu kullanır */
-  --default-transition-duration: 160ms;
-  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
-  /* `ease-out` sınıfları (projede ~100 yerde) Tailwind'in varsayılan eğrisi yerine aynı eğriyi kullansın */
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --font-mono: var(--font-sans);
 
-  --color-white: #C5CBD6;
-  
-  /* Göz konforu ölçeği. Parlaklık tavanı aynı (en açık yazı 12:1, siyahta parlamaz); alttaki tonlar yükseltildi:
-     okunması gereken HER yazı koyu zeminlerde en az 4,5:1 kontrasta sahip (WCAG AA).
-       50–200  başlık, değer        10–12:1
-       300     gövde, ikincil değer  8:1
-       400     etiket, açıklama      6,4:1
-       500     küçük bilgi           5,3:1  (en soluk okunur yazı)
-       600     yalnızca süs: ayraç, boş hücre, pasif simge */
-  --color-zinc-50: #C5CBD6;
-  --color-zinc-100: #BEC4D0;
-  --color-zinc-200: #B0B7C4;
-  --color-zinc-300: #9DA5B3;
-  --color-zinc-400: #8B93A2;
-  --color-zinc-500: #7D8594;
-  --color-zinc-600: #596273;
-  --color-zinc-700: #272C36;
-  --color-zinc-800: #1B1F27;
-  --color-zinc-900: #11141A;
-  --color-zinc-950: #0A0A0A;
+  --default-transition-duration: 170ms;
+  --default-transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 
-  /* Kazanç: tek yeşil ailesi (açık tonlar da aynı yeşil; eskiden 200–300 turkuaza kaçıyordu) */
-  --color-emerald-50: #DDF1E8;
-  --color-emerald-100: #B9E0CD;
-  --color-emerald-200: #8CCFB2;
-  --color-emerald-300: #58B890;
-  --color-emerald-400: #34A87C;
-  --color-emerald-500: #258F66;
-  --color-emerald-600: #1D7553;
-  --color-emerald-700: #165C41;
-  --color-emerald-800: #0E3A2A;
-  --color-emerald-900: #0B2F22;
-  --color-emerald-950: rgba(52, 168, 124, 0.12);
+  /* Yazı ölçeği (kök 17px). Satır aralığı her boyutta ferah */
+  --text-xs: 0.765rem;    --text-xs--line-height: 1.5;
+  --text-sm: 0.825rem;    --text-sm--line-height: 1.55;
+  --text-base: 0.91rem;   --text-base--line-height: 1.5;
+  --text-lg: 1rem;        --text-lg--line-height: 1.4;
+  --text-xl: 1.12rem;     --text-xl--line-height: 1.35;
+  --text-2xl: 1.4rem;     --text-2xl--line-height: 1.25;
+  --text-3xl: 1.8rem;     --text-3xl--line-height: 1.15;
+  --text-4xl: 2.15rem;    --text-4xl--line-height: 1.1;
 
-  /* Kayıp: doygunluğu düşük kırmızı */
-  --color-rose-50: #F6E4E4;
-  --color-rose-100: #F0CACA;
-  --color-rose-200: #EBB0B0;
-  --color-rose-300: #E28B8B;
-  --color-rose-400: #DA6B6B;
-  --color-rose-500: #C24A4A;
-  --color-rose-600: #A83A3A;
-  --color-rose-700: #8E2E2E;
-  --color-rose-800: #6A2020;
-  --color-rose-900: #461514;
-  --color-rose-950: rgba(218, 107, 107, 0.12);
+  /* Köşeler: küçük kutuda büyük köşe yazıyı sıkıştırır; kutu küçüldükçe köşe de küçülür */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.75rem;
+  --radius-2xl: 1.0625rem;
 
-  /* Marka mavisi: yazı olarak kullanılan 300–400 açıldı (koyu mavi yazı siyahta odaklanması en zor renk);
-     dolgu ve kenarlarda kullanılan 500+ aynı kaldı, görünüm değişmez */
-  --color-blue-50: #eaeff6;
-  --color-blue-100: #c9d8eb;
-  --color-blue-200: #a6c0df;
-  --color-blue-300: #7BA0DE;
-  --color-blue-400: #5B88D6;
-  --color-blue-500: #3361AD;
-  --color-blue-600: #244987;
-  --color-blue-700: #2a4c77;
-  --color-blue-800: #1b314c;
-  --color-blue-900: #14223a;
-  --color-blue-950: rgba(65, 117, 204, 0.12);
+  --color-white: #E6E9EF;
 
-  --color-amber-50: #F6EDDD;
-  --color-amber-100: #F0DDBA;
-  --color-amber-200: #E9C88F;
-  --color-amber-300: #E2B163;
-  --color-amber-400: #D29A45;
-  --color-amber-500: #BF8022;
-  --color-amber-600: #A66C1B;
-  --color-amber-700: #8A5815;
-  --color-amber-800: #6B4410;
-  --color-amber-900: #4d3008;
-  --color-amber-950: rgba(210, 154, 69, 0.12);
+  /* Gri ölçek. Okunan her yazı koyu zeminlerde en az 5:1; en açık ton siyahta parlamayacak kadar kısık.
+       50–200 başlık ve değer · 300 gövde · 400 etiket · 500 küçük bilgi · 600 yalnızca süs */
+  --color-zinc-50: #DEE2E9;
+  --color-zinc-100: #D3D8E1;
+  --color-zinc-200: #C0C6D1;
+  --color-zinc-300: #A9B0BD;
+  --color-zinc-400: #979EAC;
+  --color-zinc-500: #878E9C;
+  --color-zinc-600: #5B6271;
+  --color-zinc-700: #2D313B;
+  --color-zinc-800: #1F222A;
+  --color-zinc-900: #14161C;
+  --color-zinc-950: #0B0C10;
 
-  --color-indigo-400: #6F79D4;
-  --color-indigo-500: #555FB8;
-  --color-indigo-950: rgba(111, 121, 212, 0.12);
+  /* Kazanç */
+  --color-emerald-50: #E1F5EC;
+  --color-emerald-100: #C5EBDA;
+  --color-emerald-200: #9DDCC2;
+  --color-emerald-300: #6FCDA9;
+  --color-emerald-400: #45BA8E;
+  --color-emerald-500: #2B9A72;
+  --color-emerald-600: #227C5C;
+  --color-emerald-700: #1A6048;
+  --color-emerald-800: #123F30;
+  --color-emerald-900: #0D2E24;
+  --color-emerald-950: rgba(69, 186, 142, 0.12);
 
-  --color-purple-400: #8E78D4;
-  --color-purple-500: #745FBA;
-  --color-purple-950: rgba(142, 120, 212, 0.12);
+  /* Kayıp: bağırmayan mercan */
+  --color-rose-50: #FBE9E9;
+  --color-rose-100: #F7D6D6;
+  --color-rose-200: #F1BCBC;
+  --color-rose-300: #EBA1A1;
+  --color-rose-400: #E28080;
+  --color-rose-500: #C95E5E;
+  --color-rose-600: #AA4747;
+  --color-rose-700: #893737;
+  --color-rose-800: #642828;
+  --color-rose-900: #431B1B;
+  --color-rose-950: rgba(226, 128, 128, 0.12);
 
-  /* Centralized Color Tokens (OLED Gentle & Softened) */
-  --color-brand: #5B88D6;
-  --color-brand-hover: #4A78C8;
-  
-  --color-win: #34A87C;
-  --color-win-hover: #278C65;
-  --color-win-bg: rgba(47, 163, 118, 0.10);
-  --color-win-border: rgba(47, 163, 118, 0.24);
-  
-  --color-loss: #DA6B6B;
-  --color-loss-hover: #C04A4A;
-  --color-loss-bg: rgba(214, 90, 90, 0.10);
-  --color-loss-border: rgba(214, 90, 90, 0.24);
-  
-  --color-breakeven: #D29A45;
-  --color-breakeven-bg: rgba(212, 147, 46, 0.10);
-  --color-breakeven-border: rgba(212, 147, 46, 0.24);
+  /* Vurgu mavisi: yazıda açık, dolguda koyu */
+  --color-blue-50: #EDF2FD;
+  --color-blue-100: #D5E1FB;
+  --color-blue-200: #B7CCF7;
+  --color-blue-300: #98B8F3;
+  --color-blue-400: #76A0EE;
+  --color-blue-500: #3B69CF;
+  --color-blue-600: #2E55AD;
+  --color-blue-700: #26468C;
+  --color-blue-800: #1C3262;
+  --color-blue-900: #15233F;
+  --color-blue-950: rgba(118, 160, 238, 0.12);
 
-  /* Backgrounds */
-  --color-bg-base: #0A0A0A;
-  --color-bg-surface: #131720;
-  --color-bg-card: #131720;
-  --color-bg-card-hover: #171B24;
-  --color-bg-modal: #131720;
-  --color-bg-input: #0D0F14;
-  
-  /* Borders */
-  --color-border-subtle: #22262F;
-  --color-border-card: #2A2F3A;
-  --color-border-focus: rgba(65, 117, 204, 0.35);
+  --color-amber-50: #FAF1DF;
+  --color-amber-100: #F4E3C2;
+  --color-amber-200: #EBD09D;
+  --color-amber-300: #E2BB77;
+  --color-amber-400: #D3A254;
+  --color-amber-500: #B8832F;
+  --color-amber-600: #966A24;
+  --color-amber-700: #75521B;
+  --color-amber-800: #543A13;
+  --color-amber-900: #3A280D;
+  --color-amber-950: rgba(211, 162, 84, 0.12);
 
-  /* Text */
-  --color-text-primary: #C5CBD6;
-  --color-text-secondary: #949CAB;
-  --color-text-muted: #7D8594;
-  
-  /* Radii */
-  --radius-sm: 0.5rem; /* 8px */
-  --radius-md: 0.75rem; /* 12px */
-  --radius-lg: 1rem; /* 16px */
-  --radius-xl: 1.25rem; /* 20px */
-  --radius-2xl: 1.5rem; /* 24px */
-  
-  /* Shadows */
-  --shadow-xs: 0 1px 2px rgba(0,0,0,0.3);
-  --shadow-sm: 0 2px 8px rgba(0,0,0,0.4);
-  --shadow-md: 0 4px 16px rgba(0,0,0,0.5);
-  --shadow-lg: 0 8px 24px rgba(0,0,0,0.6);
-  --shadow-xl: 0 16px 32px rgba(0,0,0,0.7);
-  --shadow-2xl: 0 24px 48px rgba(0,0,0,0.8);
-  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.4);
-  --shadow-modal: 0 20px 40px -8px rgba(0, 0, 0, 0.7);
-  --shadow-glow: 0 0 0 1px rgba(65, 117, 204, 0.18);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-sm: 0 2px 10px rgb(0 0 0 / 0.25);
+  --shadow-md: 0 6px 20px rgb(0 0 0 / 0.35);
+  --shadow-lg: 0 12px 32px rgb(0 0 0 / 0.42);
+  --shadow-xl: 0 18px 44px rgb(0 0 0 / 0.5);
+  --shadow-2xl: 0 28px 70px rgb(0 0 0 / 0.55);
 }
 
-/* transition-all'ın yerine: yalnızca compositor/boyama özellikleri geçiş yapar.
-   width/height/margin gibi layout özellikleri canlandırılmaz (akıcılık + düşük CPU). */
+/* Küçük bilgi yazısı: projenin en küçük boyutu */
 @utility text-label {
-  font-size: var(--fs-label);
+  font-size: 0.735rem;
+  line-height: 1.5;
 }
 
+/* Yalnızca çizim özellikleri geçiş yapar: genişlik / yükseklik canlandırılmaz (akıcılık) */
 @utility transition-ui {
   transition-property: color, background-color, border-color, text-decoration-color, fill, stroke, box-shadow, opacity, transform, translate, scale, rotate, filter;
-  /* --tw-ease / --tw-duration: ease-* ve duration-* sınıfları sıralamadan bağımsız olarak bunu ezebilsin */
   transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
 
 @layer components {
-  /* ----- TYPOGRAPHY (3-Level Standard) ----- */
-  /* Level 1: Page / Modal Main Headers */
-  .heading-1 { 
-    @apply text-base font-extrabold text-text-primary uppercase tracking-wider font-sans;
-  }
-  
-  /* Level 2: Card / Section Headers */
-  .heading-2 { 
-    @apply text-xs font-bold text-text-secondary uppercase tracking-widest font-sans flex items-center gap-1.5; 
-  }
-  
-  /* Level 3: Form Labels / Subtext / Counters */
-  .heading-3 { 
-    @apply text-label font-bold text-text-muted uppercase tracking-widest font-sans block; 
-  }
+  /* Başlıklar */
+  .heading-1 { @apply text-base font-semibold text-zinc-100; }
+  .heading-2 { @apply text-sm font-semibold text-zinc-200 flex items-center gap-2; }
+  .heading-3 { @apply text-label font-medium text-zinc-400 block; }
 
-  /* Legacy/Utility Typography Mappings */
-  .page-title { @apply text-base font-extrabold text-text-primary uppercase tracking-wider font-sans; }
+  /* Kart: tek ince kenar, hafif üst ışık. İç içe kart yerine `divide` ve boşluk kullanılır */
+  .card { @apply rounded-2xl border border-zinc-800 bg-zinc-900; background-image: linear-gradient(rgb(255 255 255 / 0.018), transparent 5rem); }
 
-  /* ----- CONTAINERS & CARDS ----- */
-  
-  /* ----- MODALS ----- */
-  .modal-overlay { 
-    @apply fixed inset-0 z-[2500] flex items-center justify-center p-4 sm:p-6 bg-zinc-950/85 overflow-y-auto overscroll-contain font-sans; 
-  }
-  .modal-content { 
-    @apply bg-bg-modal border border-border-card rounded-2xl shadow-modal w-full flex flex-col my-auto relative overflow-hidden font-sans; 
-  }
-  .modal-header {
-    @apply flex items-center justify-between px-5 py-4 border-b border-border-subtle bg-bg-base font-sans;
-  }
-  
-  /* ----- INPUTS & FORMS ----- */
+  /* Sayfa genişliği: geniş ekranda kutular da genişler, yazı aynı kalır */
+  .shell { @apply mx-auto w-full px-4 sm:px-6; max-width: 80rem; }
 
-  /* ----- BUTTONS ----- */
-  /* ----- Onay penceresi (silme vb.): projedeki tüm onaylar aynı iskelet ----- */
-  .confirm-panel { @apply bg-zinc-900 border border-zinc-700/50 rounded-2xl p-5 max-w-sm w-full shadow-2xl overflow-hidden relative select-none; }
-  .confirm-icon { @apply w-11 h-11 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto mb-4; }
-  .confirm-icon-warn { @apply w-11 h-11 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto mb-4; }
-  .confirm-title { @apply text-sm font-bold tracking-wide text-zinc-100 uppercase text-center mb-1.5 font-sans; }
-  .confirm-text { @apply text-zinc-400 text-xs text-center mb-5 leading-relaxed font-sans; }
-  .confirm-actions { @apply flex items-center gap-2.5; }
-  .btn-cancel { @apply flex-1 h-10 px-3 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white font-sans text-xs font-bold uppercase tracking-wider rounded-xl border border-zinc-700/50 transition-colors duration-150 cursor-pointer; }
-  .btn-danger { @apply flex-1 h-10 px-3 bg-rose-500/15 hover:bg-rose-500/25 text-rose-400 border border-rose-500/30 hover:border-rose-500/50 font-sans text-xs font-bold uppercase tracking-wider rounded-xl transition-colors duration-150 cursor-pointer flex items-center justify-center gap-2; }
+  /* Pencereler */
+  .modal-overlay { @apply fixed inset-0 z-[2500] flex items-center justify-center p-4 sm:p-6 overflow-y-auto overscroll-contain; background: rgb(5 6 9 / 0.8); }
+  .modal-content { @apply rounded-2xl border border-zinc-700/70 bg-zinc-900 w-full flex flex-col my-auto relative overflow-hidden shadow-2xl; }
+  .modal-header { @apply flex items-center justify-between px-5 sm:px-6 py-4 border-b border-zinc-800; }
 
-  /* Pencerelerin ana ve ikincil düğmesi: her pencerede aynı renk, yükseklik ve yazı */
-  .btn-primary { @apply inline-flex items-center justify-center gap-1.5 h-10 px-5 rounded-xl border border-blue-500/50 bg-blue-500/25 hover:bg-blue-500/40 hover:border-blue-500/70 text-blue-100 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
-  .btn-secondary { @apply inline-flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl border border-zinc-700/70 bg-zinc-900 hover:bg-zinc-800 hover:border-zinc-600 text-zinc-200 text-xs font-bold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed; }
+  /* Onay penceresi */
+  .confirm-panel { @apply rounded-2xl border border-zinc-700/70 bg-zinc-900 p-6 max-w-sm w-full shadow-2xl relative select-none; }
+  .confirm-icon { @apply w-11 h-11 rounded-full bg-rose-500/15 text-rose-300 flex items-center justify-center mx-auto mb-4; }
+  .confirm-icon-warn { @apply w-11 h-11 rounded-full bg-amber-500/15 text-amber-300 flex items-center justify-center mx-auto mb-4; }
+  .confirm-title { @apply text-base font-semibold text-zinc-100 text-center mb-1.5; }
+  .confirm-text { @apply text-sm text-zinc-400 text-center mb-6; }
+  .confirm-actions { @apply flex items-center gap-3; }
 
-  .btn-icon {
-    @apply flex items-center justify-center w-9 h-9 rounded-xl border border-border-subtle bg-bg-surface hover:bg-bg-card hover:text-white text-text-secondary transition-colors cursor-pointer shrink-0 font-sans;
-  }
+  /* Düğmeler. Ana eylem dolu mavi: ekranda tek bakışta bulunur */
+  .btn-primary { @apply inline-flex items-center justify-center gap-2 h-10 px-5 rounded-xl text-sm font-semibold whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed; color: #F1F5FD; background: linear-gradient(#4675DB, var(--color-blue-500)); box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.14), 0 6px 18px -8px rgb(59 105 207 / 0.75); }
+  .btn-secondary { @apply inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-zinc-700 bg-zinc-800/50 text-zinc-200 text-sm font-medium whitespace-nowrap cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed; }
+  .btn-cancel { @apply flex-1 inline-flex items-center justify-center h-10 px-4 rounded-xl border border-zinc-700 bg-zinc-800/50 text-zinc-200 text-sm font-medium cursor-pointer; }
+  .btn-danger { @apply flex-1 inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl border border-rose-500/40 bg-rose-500/15 text-rose-200 text-sm font-semibold cursor-pointer; }
+  .btn-icon { @apply inline-flex items-center justify-center w-9 h-9 rounded-xl text-zinc-400 cursor-pointer shrink-0 disabled:opacity-35 disabled:cursor-not-allowed; }
 
-  /* ----- TOGGLE GROUPS ----- */
-  /* Status Toggle Items */
-  .toggle-item-brand { @apply bg-brand/10 border-brand/20 text-brand shadow-xs; }
-  .toggle-item-win { @apply bg-win-bg border-win-border text-win shadow-xs; }
-  .toggle-item-loss { @apply bg-loss-bg border-loss-border text-loss shadow-xs; }
+  /* Seçenek çipi (filtre, hızlı değer) */
+  .chip { @apply inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-lg border border-zinc-800 bg-zinc-950/50 text-label font-medium text-zinc-300 whitespace-nowrap cursor-pointer; }
+  .chip[aria-pressed='true'], .chip[aria-checked='true'], .chip[data-on] { @apply border-blue-400/45 bg-blue-500/20 text-blue-100; }
+
+  /* Bölmeli seçim: kayan gösterge ayrı katmanda */
+  .seg { @apply flex items-center gap-1 p-1 rounded-xl border border-zinc-800 bg-zinc-950/60; }
+  .seg-item { @apply relative flex-auto inline-flex items-center justify-center gap-2 h-9 px-3 rounded-lg text-sm font-medium text-zinc-400 whitespace-nowrap cursor-pointer; }
+  .seg-item[aria-pressed='true'], .seg-item[aria-checked='true'], .seg-item[aria-selected='true'] { @apply text-zinc-50; }
+  .seg-mark { @apply absolute inset-0 rounded-lg bg-zinc-700/60; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05); }
+
+  /* Yazı alanı */
+  .field { @apply w-full h-11 px-3.5 rounded-xl border border-zinc-800 bg-zinc-950/60 text-sm text-zinc-100 placeholder-zinc-500; }
+
+  /* Açılır menü */
+  .menu { @apply rounded-xl border border-zinc-700/70 bg-zinc-900 shadow-2xl p-1.5; }
+  .menu-item { @apply flex items-center gap-3 w-full min-h-10 px-3 py-2 rounded-lg text-sm text-zinc-200 text-left cursor-pointer disabled:text-zinc-500 disabled:cursor-default; }
+
+  /* Etiket: kutusuz küçük durum yazısı */
+  .tag { @apply inline-flex items-center h-6 px-2.5 rounded-md bg-zinc-800/70 text-label font-medium text-zinc-400 whitespace-nowrap; }
 }
 
-html,
-body,
-input,
-button,
-select,
-textarea,
-optgroup {
-  font-family: var(--font-sans);
+/* Üzerine gelme: yalnızca renk değişir */
+@media (hover: hover) {
+  .btn-primary:not(:disabled):hover { background: linear-gradient(#5482E6, #4473DA); }
+  .btn-secondary:not(:disabled):hover, .btn-cancel:hover { background-color: var(--color-zinc-800); border-color: var(--color-zinc-600); color: var(--color-zinc-50); }
+  .btn-danger:not(:disabled):hover { background-color: rgb(201 94 94 / 0.28); }
+  .btn-icon:not(:disabled):hover { background-color: var(--color-zinc-800); color: var(--color-zinc-100); }
+  .chip:not([aria-pressed='true']):not([aria-checked='true']):not([data-on]):not(:disabled):hover { border-color: var(--color-zinc-700); color: var(--color-zinc-100); }
+  .seg-item:not([aria-pressed='true']):not([aria-checked='true']):not([aria-selected='true']):hover { color: var(--color-zinc-200); }
+  .menu-item:not(:disabled):hover { background-color: var(--color-zinc-800); color: var(--color-zinc-50); }
+  .field:hover:not(:focus) { border-color: var(--color-zinc-700); }
 }
-pre,
-code,
-kbd {
-  font-family: var(--font-mono);
-}
-
-html {
-  scroll-padding-top: 72px;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-  text-rendering: auto;
-  font-kerning: normal;
-  font-optical-sizing: auto;
-  letter-spacing: normal;
-}
-
-/* Başlıklarda dengeli satır kırılması */
-h1, h2, h3, .heading-1, .page-title { text-wrap: balance; }
-
-body {
-  background-color: var(--color-bg-base);
-  color: var(--color-text-primary);
-  line-height: 1.6;
-  letter-spacing: 0.005em;
-  font-size: var(--fs-body, 14px);
-}
-
-/* Base utility overrides */
-* {
-  -webkit-tap-highlight-color: transparent;
-}
-
-html, body {
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-border-card) var(--color-bg-base);
-}
-
-/* Fast Touch & Click Responsiveness */
-button, a, input, select, textarea, [role="button"] {
-  touch-action: manipulation;
-}
-
-/* Not: kalıcı will-change / translate3d katman zorlaması kaldırıldı (bellek + bulanık yazı + fixed çocuklar için
-   yeni containing block yaratıyordu). Animasyon sırasında motion/tarayıcı katmanı kendisi yükseltir. */
-
-/* `clip` kaydırma kabı oluşturmaz: <html> kilitlendiğinde (pencere açıkken) sticky üst çubuk yerinde kalır.
-   `hidden` yalnızca `clip` desteklemeyen eski tarayıcılar için yedek. */
-body {
-  overflow-x: hidden;
-}
-@supports (overflow: clip) {
-  body { overflow-x: clip; }
-}
-
-/* Sekme panelleri bellekte kalır, yalnızca gizlenir. Gösterilince giriş animasyonu yeniden başlar.
-   `backwards`: animasyon bitince transform kalmaz (fixed çocuklar için yeni containing block oluşmaz). */
-.tab-pane[hidden] { display: none !important; }
-/* Giriş animasyonu yalnızca içerik sarmalayıcısında (.pane-content-in); iç içe ikinci animasyon gereksiz iş yapıyordu */
-@keyframes tabPaneIn {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* Not: `tr` kaldırıldı — tablo satırlarında content-visibility sütun genişliklerini zıplatıyordu */
-/* Ekran dışı içerik atlanmaz (geç render yok): content-visibility kaldırıldı, kaydırma sırasında
-   yükseklik sıçraması ve geç çizim olmaz. Yalnızca düzen izolasyonu kaldı. */
-
-/* Sekme çubuğundaki odak halkası aktif göstergenin içinde kalsın */
-[role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
-
-/* Kartlarda yumuşak, katman zorlamayan vurgu */
-
-svg {
-  shape-rendering: geometricPrecision;
-}
-
-/* Hide default browser spinners for number inputs */
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-input[type="number"] {
-  -moz-appearance: textfield;
-}
-
-/* Mobile Safe-Area & PWA Standalone Enhancements
-   viewport-fit=cover ile içerik çentiğin, durum çubuğunun ve ana ekran çubuğunun altına uzanır.
-   Üst çubuk, sayfa altı, yatay kenarlar ve pencereler (işlem formu, detay, diğer modallar) güvenli alana çekilir:
-   PWA'da (tam ekran) form altındaki Kaydet düğmesi ana ekran çubuğunun altında kalmaz. */
-@supports (padding-top: env(safe-area-inset-top)) {
-  header {
-    padding-top: max(0.5rem, env(safe-area-inset-top));
-  }
-  body {
-    padding-left: env(safe-area-inset-left);
-    padding-right: env(safe-area-inset-right);
-    padding-bottom: env(safe-area-inset-bottom);
-  }
-}
-/* Yalnızca ana ekrana eklenmiş uygulamada (PWA) ve telefonda: tarayıcıda Safari / Chrome çubukları bu alanı zaten korur */
-@media (display-mode: standalone) and (max-width: 639px) {
-  .modal-overlay, .form-modal {
-    padding-top: calc(0.5rem + env(safe-area-inset-top)) !important;
-    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)) !important;
-  }
-  .form-modal-panel { max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)) !important; }
-}
+.field:focus { outline: none; border-color: rgb(118 160 238 / 0.6); box-shadow: 0 0 0 3px rgb(59 105 207 / 0.18); }
 
 /* ==========================================================================
-   MODERN UI LAYER
+   GENEL
    ========================================================================== */
-
 :root {
   color-scheme: dark;
-  --sb-thumb: rgba(147, 155, 170, 0.28);
-  --sb-thumb-hover: rgba(147, 155, 170, 0.5);
-  --ring: rgba(123, 160, 222, 0.7);
-  /* Üst navigasyon çubuğu yüksekliği (App.tsx ölçüp günceller); pencere katmanları bunun altından başlar */
+  --sb-thumb: rgb(151 158 172 / 0.26);
+  --sb-thumb-hover: rgb(151 158 172 / 0.48);
+  --ring: rgb(118 160 238 / 0.75);
+  /* Üst çubuğun yüksekliği (App.tsx ölçüp günceller); pencere katmanları bunun altından başlar */
   --nav-h: 48px;
+  /* Telefonda alt gezinme çubuğunun kapladığı yer (masaüstünde 0) */
+  --dock-h: 0px;
+}
+@media (max-width: 639px) { :root { --dock-h: calc(4rem + env(safe-area-inset-bottom, 0px)); } }
+
+html {
+  font-size: 106.25%;
+  scroll-padding-top: 76px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-optical-sizing: auto;
+}
+body, input, button, select, textarea, optgroup, kbd, code, pre { font-family: var(--font-sans); }
+body {
+  background-color: var(--color-zinc-950);
+  color: var(--color-zinc-200);
+  font-size: 0.85rem;
+  line-height: 1.6;
+  letter-spacing: 0.002em;
+}
+h1, h2, h3, .heading-1 { text-wrap: balance; }
+* { -webkit-tap-highlight-color: transparent; }
+button, a, input, select, textarea, [role="button"] { touch-action: manipulation; }
+
+/* `clip` kaydırma kabı oluşturmaz: <html> kilitlendiğinde (pencere açıkken) sticky üst çubuk yerinde kalır */
+body { overflow-x: hidden; }
+@supports (overflow: clip) { body { overflow-x: clip; } }
+
+/* Ağırlıklar (değişken yazı tipi): kalın yazı kutuyu doldurur, bu yüzden kademeler yumuşak */
+.font-medium { font-weight: 500; }
+.font-semibold { font-weight: 570; }
+.font-bold { font-weight: 600; }
+.text-xl, .text-2xl, .text-3xl, .text-4xl { letter-spacing: -0.018em; }
+.tabular-nums, table { font-variant-numeric: tabular-nums; }
+
+/* Sayı girişlerinde tarayıcı okları yok */
+input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+input[type="number"] { -moz-appearance: textfield; }
+
+::selection { background: rgb(118 160 238 / 0.35); color: var(--color-zinc-50); }
+
+/* `transform` listede yok: motion kare kare kendisi sürer. Basılma için bağımsız `scale` kullanılır. */
+@layer base {
+  button, [role="button"], select, input, textarea {
+    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
+    transition-duration: 170ms;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  button:not(:disabled):active { scale: 0.975; }
+  button:disabled { cursor: not-allowed; }
+}
+
+/* Dokunmatik ekran: yazı alanları parmağa göre */
+@media (pointer: coarse) {
+  select, input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 44px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -370,6 +263,35 @@ input[type="number"] {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Sekme panelleri bellekte kalır, yalnızca gizlenir */
+.tab-pane[hidden] { display: none !important; }
+@keyframes tabPaneIn { from { opacity: 0; } to { opacity: 1; } }
+/* Sayfa içeriği: kısa bir yukarı süzülme. `backwards`: bitince transform kalmaz (sabit konumlu çocuklar etkilenmez) */
+@keyframes paneRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+[role="tab"]:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+
+/* Mobile Safe-Area & PWA Standalone Enhancements
+   viewport-fit=cover ile içerik çentiğin, durum çubuğunun ve ana ekran çubuğunun altına uzanır.
+   Üst çubuk, sayfa altı, yatay kenarlar ve pencereler (işlem formu, detay, diğer modallar) güvenli alana çekilir:
+   PWA'da (tam ekran) form altındaki Kaydet düğmesi ana ekran çubuğunun altında kalmaz. */
+@supports (padding-top: env(safe-area-inset-top)) {
+  .app-header { padding-top: max(0.5rem, env(safe-area-inset-top)); }
+  body {
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+/* Yalnızca ana ekrana eklenmiş uygulamada (PWA) ve telefonda: tarayıcıda Safari / Chrome çubukları bu alanı zaten korur */
+@media (display-mode: standalone) and (max-width: 639px) {
+  .modal-overlay {
+    padding-top: calc(0.5rem + env(safe-area-inset-top)) !important;
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom)) !important;
+  }
+}
+
 
 /* Slim overlay scrollbars: invisible until the area is hovered/scrolled */
 * {
@@ -419,100 +341,23 @@ summary:focus-visible,
 :is(button, a, [role="button"], [tabindex]):focus:not(:focus-visible) { outline: none; box-shadow: none; }
 input:focus-visible, textarea:focus-visible { outline: none; }
 
-/* Comfort: softer selection; no text glare (eşit genişlikli rakamlar yalnızca tablolarda / sayı alanlarında: aşağıdaki yazı hiyerarşisi) */
-::selection { background: rgba(91, 136, 214, 0.35); color: var(--color-zinc-50); }
-
-
-/* Smoother, more modern surfaces.
-   @layer base: Tailwind utility sınıfları (transition-all, duration-300 …) bu varsayılanları ezebilsin.
-   `transform` bilerek listede YOK: motion (framer) transform'u kare kare kendisi sürüyor;
-   CSS transition'ı araya girerse animasyon gecikmeli/yaylanmış hissettirir.
-   Basılma efekti için bağımsız `scale` özelliği kullanılır (transform ile çakışmaz). */
-@layer base {
-  button, [role="button"], select, input, textarea {
-    transition-property: color, background-color, border-color, box-shadow, opacity, scale;
-    transition-duration: 150ms;
-    transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  button:not(:disabled):active { scale: 0.98; }
-  button:disabled { cursor: not-allowed; }
-}
-
-/* Touch devices: larger hit areas for form controls */
-@media (pointer: coarse) {
-  select,
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) { min-height: 40px; }
-}
 
 /* ==========================================================================
-   İŞLEM EKLEME EKRANI: seçme + geçiş animasyonu (tüm butonlar)
-   - Yalnızca renk ve kenar geçer (160 ms); hiçbir düğme yerinden oynamaz, büyümez.
+   İŞLEM TABLOSU: satırlar kutusuz, ince ayraçla; sola yaslı sütunlar
    ========================================================================== */
-.trade-form-root button:not(:disabled) {
-  transition-property: color, background-color, border-color, box-shadow, opacity, scale;
-  transition-duration: 160ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-/* Göz konforu: düğmeler üzerine gelince büyümez, basınca küçülmez; tepki yalnızca renk ve kenarda */
-.trade-form-root button:not(:disabled):active { scale: 1; }
-.trade-form-root button[data-selected="true"] { animation: none; }
+.trade-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 720px; }
+.trade-table th { height: 2.75rem; padding: 0 0.75rem; text-align: left; font-size: 0.735rem; font-weight: 500; color: var(--color-zinc-500); white-space: nowrap; }
+.trade-table td { height: 3.25rem; padding: 0 0.75rem; border-top: 1px solid rgb(45 49 59 / 0.55); white-space: nowrap; transition: background-color 140ms ease-out; }
+.trade-table :is(th, td):first-child { padding-left: 1.5rem; }
+.trade-table :is(th, td):last-child { padding-right: 1.25rem; }
+@media (hover: hover) { .trade-table tbody tr:hover td { background-color: rgb(45 49 59 / 0.32); } }
 
-/* ==========================================================================
-   AÇILIR MENÜLER (Parite, Platform, Tarih, Saat, Dakika, Hesap): tek tip seçim hareketi
-   - Açılış/kapanış: lib/motion.ts POPOVER / POPOVER_UP (aynı eğri ve süreler).
-   - Seçenekler: yumuşak renk geçişi; seçili seçenekteki onay işareti yumuşakça belirir.
-   ========================================================================== */
-.dd-option {
-  transition-property: color, background-color, border-color, box-shadow, scale;
-  transition-duration: 160ms;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-@media (hover: hover) {
-  .dd-option:not([data-selected="true"]):hover { background-color: var(--color-zinc-800); color: var(--color-zinc-50); }
-}
-.dd-option:active { scale: 0.98; }
-.dd-check { animation: ddCheckIn 140ms ease-out both; }
-@keyframes ddCheckIn { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .dd-check { animation: none; }
-}
+/* Yeni kaydedilen işlem: satır bir kez parlar ve söner */
+@keyframes rowFresh { from { background-color: rgb(59 105 207 / 0.34); } to { background-color: transparent; } }
+.trade-table tr[data-fresh] td, .trade-card[data-fresh] { animation: rowFresh 2.2s cubic-bezier(0.3, 0, 0.4, 1) 250ms backwards; }
 
-/* ==========================================================================
-   İŞLEM GEÇMİŞİ TABLOLARI: satır + sütun tam ortalama (masaüstü)
-   Tailwind yardımcı sınıfları katmanlıdır; bu kurallar katmansız olduğundan onları ezer.
-   ========================================================================== */
-@media (min-width: 640px) {
-  .trade-table th,
-  .trade-table td {
-    text-align: center;
-    vertical-align: middle;
-    padding-top: 6px;
-    padding-bottom: 6px;
-    padding-left: 8px;
-    padding-right: 8px;
-  }
-  .trade-table td > div,
-  .trade-table th > div {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-inline: auto;
-    width: 100%;
-    min-height: 20px;
-  }
-  .trade-table td > div > span,
-  .trade-table td > div > div {
-    margin-inline: auto;
-  }
-  .trade-table td { height: 40px; }
-  .trade-table tbody tr { height: 40px; }
-  /* Satır içindeki tüm rozet/yazı/butonlar dikeyde ve yatayda tam ortada */
-  .trade-table tbody td > div > * { flex-shrink: 0; }
-}
-
-/* Sayfa değişiminde liste yumuşakça belirir (AnimatePresence yerine: eski ve yeni gövde üst üste binmesin) */
-.trade-tbody-fade { animation: tradeTbodyIn 140ms var(--ease-out-expo) backwards; }
-@keyframes tradeTbodyIn { from { opacity: 0.6; } to { opacity: 1; } }
+/* Sayfa değişince liste yumuşakça belirir */
+.trade-tbody-fade { animation: tabPaneIn 180ms ease-out backwards; overflow-x: auto; }
 
 /* Listede grafik önizlemesi: satıra bağlı kart. İlk açılışta yerinde belirir (yalnızca saydamlık);
    satırdan satıra geçişte yalnızca kısa bir kayma, yeni grafik eskisinin üzerinde solarak gelir. */
@@ -529,24 +374,12 @@ input:focus-visible, textarea:focus-visible { outline: none; }
 .undo-bar:hover .undo-progress, .undo-bar:focus-within .undo-progress { animation-play-state: paused; }
 @keyframes undoProgress { from { transform: scaleX(1); } to { transform: scaleX(0); } }
 
-/* İşlem listesi: aynı günün satırlarını birleştiren ince çizgi (satırın solundaki boşlukta, satırın dışında) */
-.day-rail { position: absolute; left: -10px; top: 0; bottom: 0; width: 5px; pointer-events: none; }
-.day-rail-line { position: absolute; left: 2px; width: 1px; top: 50%; bottom: 50%; background: var(--color-zinc-600); }
-.day-rail[data-up] .day-rail-line { top: 0; }
-/* alttaki satıra kadar: kendi alt çizgisi + satır arası boşluk (4px) + alttakinin üst çizgisi */
-.day-rail[data-down] .day-rail-line { bottom: -6px; }
-.day-rail-dot { position: absolute; left: 0; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 9999px; background: var(--color-zinc-500); }
-
 @media (prefers-reduced-motion: reduce) {
   .chart-peek[data-ready='1'] { transition: none; }
   .chart-peek-card, .peek-img-in { animation: none; }
   .undo-progress { display: none; }
 }
 
-/* ==========================================================================
-   SERTİFİKALAR: ekleme vurgusu + tıklama dalgası
-   Yalnızca transform/opacity canlandırılır (compositor'da çalışır, ana iş parçacığını yormaz).
-   ========================================================================== */
 
 /* ==========================================================================
    PENCERE KATMANLARI
@@ -562,243 +395,82 @@ input:focus-visible, textarea:focus-visible { outline: none; }
   max-height: calc(100dvh - var(--nav-h, 0px) - 1rem);
 }
 
+
 /* ==========================================================================
-   YÜKLENİYOR İŞARETİ (sekme / bölüm / pencere): koyu kart, ince halka, sabit çubuklar.
-   ~120 ms gecikmeli belirir; anlık yüklemelerde hiç görünmez.
+   YÜKLENİYOR İŞARETİ: ~120 ms gecikmeli belirir; anlık yüklemelerde hiç görünmez
    ========================================================================== */
-.pane-loader {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
-  padding: 28px 20px;
-  border-radius: 1rem;
-  border: 1px solid var(--color-zinc-800);
-  background: rgb(17 20 26 / 0.6);
-  animation: paneLoaderIn 180ms ease-out 120ms both;
-}
-@keyframes paneLoaderIn { from { opacity: 0; } to { opacity: 1; } }
-.pane-loader-badge {
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 7px 14px 7px 9px; border-radius: 999px;
-  border: 1px solid var(--color-zinc-700); background: var(--color-zinc-900);
-}
-.pane-loader-ring {
-  width: 18px; height: 18px; border-radius: 999px;
-  border: 2px solid var(--color-zinc-700); border-top-color: var(--color-blue-400);
-  animation: paneLoaderSpin 0.9s linear infinite;
-}
+.pane-loader { display: flex; align-items: center; justify-content: center; gap: 0.75rem; color: var(--color-zinc-400); font-size: var(--text-sm); animation: tabPaneIn 180ms ease-out 120ms both; }
+.pane-loader-ring { width: 18px; height: 18px; border-radius: 999px; border: 2px solid var(--color-zinc-700); border-top-color: var(--color-blue-400); animation: paneLoaderSpin 0.9s linear infinite; }
 @keyframes paneLoaderSpin { to { transform: rotate(360deg); } }
-.pane-loader-label {
-  font-size: var(--fs-label); font-weight: 600; letter-spacing: 0.02em; color: var(--color-zinc-300);
-}
-.pane-loader-dots i { font-style: normal; opacity: 0.6; }
-.pane-loader-rows { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(420px, 100%); }
-.pane-loader-rows span { display: block; height: 8px; border-radius: 999px; background: var(--color-zinc-800); }
 
 /* Ağır içerik yer tutucunun yerine geçerken yumuşak giriş */
-.pane-content-in { animation: tabPaneIn 160ms ease-out backwards; }
+.pane-content-in { animation: paneRise 260ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 /* İlk yükleme iskeleti: 150 ms'den kısa yüklemede hiç görünmez */
 .pane-skeleton { animation: tabPaneIn 220ms ease-out 150ms backwards; }
 
 @media (prefers-reduced-motion: reduce) {
-  .pane-loader { animation: none; }
   .pane-loader-ring { animation-duration: 1.6s; }
   .pane-content-in, .pane-skeleton { animation: none; }
 }
 
+
 /* ==========================================================================
-   İŞLEM FORMU PENCERESİ: form arka planda hazır (gizli) bekler; açılış yalnızca bu sınıfların geçişidir.
-   Aynı hareket dili: açılış 200 ms, kapanış 130 ms (motion.ts MODAL_PANEL ile aynı).
-   Kapalıyken `visibility: hidden` → çizilmez, tıklanmaz; `inert` ile odak da almaz.
+   İŞLEM FORMU PENCERESİ: form arka planda hazır (gizli) bekler; açılış yalnızca bu sınıfların geçişidir (motion.ts MODAL_PANEL
+   ile aynı süre ve mesafe). Kapalıyken `visibility: hidden` → çizilmez, tıklanmaz; `inert` ile odak da almaz.
    ========================================================================== */
 .form-modal {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition: opacity 130ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 130ms;
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), visibility 0s linear 150ms;
 }
-.form-modal[data-open] {
-  opacity: 1;
-  visibility: visible;
-  pointer-events: auto;
-  transition: opacity 160ms ease-out, visibility 0s;
-}
+.form-modal[data-open] { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity 200ms ease-out, visibility 0s; }
 .form-modal-panel {
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 130ms cubic-bezier(0.4, 0, 1, 1), transform 130ms cubic-bezier(0.4, 0, 1, 1);
+  opacity: 0; transform: translateY(14px);
+  transition: opacity 150ms cubic-bezier(0.4, 0, 1, 1), transform 150ms cubic-bezier(0.4, 0, 1, 1);
 }
-.form-modal[data-open] .form-modal-panel {
-  opacity: 1;
-  transform: none;
-  transition: opacity 200ms ease-out, transform 200ms var(--ease-out-expo);
+.form-modal[data-open] .form-modal-panel { opacity: 1; transform: none; transition: opacity 220ms ease-out, transform 260ms var(--ease-out-expo); }
+
+/* Kısa pencere (tarayıcı çubukları, küçük dizüstü): form kaydırmadan sığsın diye yalnızca boşluklar daralır */
+@media (min-width: 1024px) and (max-height: 780px) {
+  .tf-head { padding-top: 0.9rem; padding-bottom: 0.7rem; }
+  .tf-body { gap: 1.05rem; padding-bottom: 1.05rem; }
+  .tf-result { padding-block: 1.05rem; }
+  .tf-foot { padding-block: 0.75rem; }
+}
+@media (min-width: 1024px) and (max-height: 660px) {
+  .tf-body { gap: 0.8rem; padding-bottom: 0.8rem; }
+  .tf-result { padding-block: 0.8rem; }
+  .tf-head { padding-top: 0.65rem; padding-bottom: 0.45rem; }
+  .tf-foot { padding-block: 0.6rem; }
+}
+/* Telefonda form alttan gelen tam genişlikte bir sayfa: kaydet düğmesi başparmağın altında */
+@media (max-width: 639px) {
+  .form-modal { padding: 0 !important; align-items: flex-end !important; }
+  .form-modal-panel { max-height: calc(100dvh - var(--nav-h, 0px) - 0.5rem) !important; margin: 0 !important; border-radius: 1.25rem 1.25rem 0 0; border-width: 1px 0 0; transform: translateY(40px); }
+  .tf-foot { padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .form-modal, .form-modal-panel, .form-modal[data-open] .form-modal-panel { transition-duration: 0s; transform: none; }
 }
 
-/* Kısa masaüstü ekranlar (1080p tarayıcı penceresi, 1366×768, %125 ölçekli 1080p vb.): form kaydırmadan sığsın diye
-   boşluklar ve kontrol yükseklikleri orantılı küçülür. Yüksek ekranlarda hiçbir şey değişmez. */
-@media (min-width: 1024px) and (max-height: 1080px) {
-  .form-modal { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-  .form-modal-panel { max-height: calc(100dvh - 1rem); }
-  .tf-head, .tf-foot { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-  .tf-body { padding: 0.5rem 1rem; gap: 0.75rem; }
-  .tf-card { padding: 0.75rem 0.875rem; row-gap: 0.625rem; }
-  .tf-card .mb-2 { margin-bottom: 0.375rem; }
-  .tf-card .pb-2\.5 { padding-bottom: 0.375rem; }
-  .tf-card .sm\:h-10 { height: 2.25rem; }
-  .tf-card .gap-y-4 { row-gap: 0.5rem; }
-  .tf-card .py-1\.5 { padding-top: 0.3125rem; padding-bottom: 0.3125rem; }
-}
-@media (min-width: 1024px) and (max-height: 820px) {
-  /* Kısa masaüstü ekranı (ör. 1366×768): form pencereye sığsın ama sıkışık görünmesin. Form kısaldığı için
-     aralıklar bir önceki sürüme göre biraz açıldı (alan yüksekliği 32 → 34px, kart içi ve çip aralıkları). */
-  .tf-card .h-9, .tf-card .sm\:h-9, .tf-card .sm\:h-10 { height: 2.125rem; }
-  .tf-card .h-8 { height: 1.875rem; }
-  .tf-card .h-10 { height: 2.375rem; }
-  .tf-card { padding: 0.625rem 0.875rem; row-gap: 0.5625rem; }
-  .tf-card .gap-y-4 { row-gap: 0.5rem; }
-  .tf-card .mb-2 { margin-bottom: 0.3125rem; }
-  .tf-card .py-1\.5 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-  .tf-card .pt-3 { padding-top: 0.5rem; }
-  .tf-card button.px-3 { padding-left: 0.625rem; padding-right: 0.625rem; }
-  .tf-card .flex-wrap.gap-1\.5 { gap: 0.3125rem; }
-  .tf-head, .tf-foot { padding-top: 0.5rem; padding-bottom: 0.5rem; }
-  .tf-body { padding: 0.5rem 1rem; gap: 0.75rem; }
-  .form-modal { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-  .form-modal-panel { max-height: calc(100dvh - 0.5rem); }
-}
-@media (min-width: 1024px) and (max-height: 760px) {
-  /* Tarayıcı penceresi kısa (1366×768 ekran, %125 ölçekli 1080p): form kaydırmadan sığsın diye not alanı küçülür;
-     uzun not kutunun içinde kayar */
-  .tf-notes { min-height: 3.5rem; }
-}
-@media (min-width: 1024px) and (max-height: 700px) {
-  .tf-notes { min-height: 2.25rem; }
-  .tf-body, .tf-body > div { gap: 0.5rem; }
-  .tf-card { padding: 0.5rem 0.875rem; }
-}
-
+/* Sonuç cetveli: yatay sürükleme cetvelin, dikey kaydırma sayfanın. Sürüklerken düğme parmağı gecikmesiz izler */
+.r-slider { touch-action: pan-y; }
+.r-slider:focus-visible { outline-offset: 5px; }
+.r-knob, .r-fill { transition: left 200ms var(--ease-out-expo), width 200ms var(--ease-out-expo), background-color 160ms, scale 160ms var(--ease-out-expo); }
+.r-slider[data-drag] :is(.r-knob, .r-fill) { transition: background-color 160ms, scale 160ms var(--ease-out-expo); }
+.r-slider[data-drag] .r-knob { scale: 1.16; }
+@media (hover: hover) { .r-slider:hover .r-knob { scale: 1.08; } .r-slider[data-drag]:hover .r-knob { scale: 1.16; } }
 
 /* ==========================================================================
-   YAZI HİYERARŞİSİ — rahat okunan, ferah, terminal havasından uzak
-   Seviyeler (hepsi DM Sans):
-   1. Değer / başlık   text-lg+ · 700 · hafif sıkı aralık      (Net R, bakiye, pencere başlıkları)
-   2. Bölüm başlığı    text-xs/sm · 650 · ölçülü aralık         (kart başlıkları, sekmeler)
-   3. Etiket           12 px büyük harf · 600 · yumuşak aralık  (form etiketleri, rozetler)
-   4. Metin            13–15 px · 400–500 · 1.6 satır aralığı   (açıklamalar, notlar)
-   Katmansız kurallar Tailwind yardımcılarını bilerek ezer: proje genelinde tek seferde uygulanır.
+   TELEFON ALT ÇUBUĞU
    ========================================================================== */
-
-/* Ağırlıklar: her şeyin kalın olduğu "bağıran" görünüm yerine kademeli ağırlık (değişken yazı tipi) */
-.font-medium { font-weight: 500; }
-.font-semibold { font-weight: 580; }
-.font-bold { font-weight: 640; }
-.font-extrabold { font-weight: 700; }
-.font-black { font-weight: 740; }
-
-/* Harf aralığı: büyük harf etiketlerde makine yazısı hissini veren geniş aralık yumuşatıldı */
-.tracking-widest { letter-spacing: 0.07em; }
-.tracking-wider { letter-spacing: 0.045em; }
-.tracking-wide { letter-spacing: 0.025em; }
-.tracking-tight { letter-spacing: -0.01em; }
-
-/* ==========================================================================
-   YAZI ÖLÇEĞİ — proje genelinde tek ölçek (her rol tek boyut, her ekranda aynı):
-     text-label    13px  küçük bilgi (BÜYÜK HARF etiket / rozet 12px: büyük harf aynı boyutta zaten iri görünür)
-     text-xs       13.4px  ikincil metin (büyük harfli başlıkta 12.75px)
-     text-sm       14.9px  gövde metni
-     text-lg / xl  19 / 21px  ikincil değer / kart değeri
-   Elle piksel boyutu (text-[10px] gibi) kullanılmaz: yeni küçük yazılar text-label ile yazılır.
-   ========================================================================== */
-/* Tek okuma boyutu (eski "Rahat"): rem tabanlı yazı ve boşluklar 17px kökle ~%6 büyük.
-   Küçük harfli yazının gövdesi büyük harfinkinden kısadır; aynı punto ikisine yetmez. Küçük bilgi satırları 13px,
-   büyük harf etiketler 12px: ikisi göze aynı irilikte gelir, etiketler genişleyip düzeni bozmaz.
-   zoom kullanılmaz (konum ölçümlerini bozar); düzen aynı oranda genişler. */
-html { font-size: 106.25%; }
-:root { --fs-label: 13px; --fs-label-caps: 12px; --fs-body: 15px; }
-.text-xs { font-size: 0.79rem; line-height: 1.45; }
-.text-xs.uppercase, .heading-2 { font-size: 0.75rem; }
-.text-label.uppercase, .uppercase > .text-label, .heading-3 { font-size: var(--fs-label-caps); }
-/* Tek satırlık sıkı etiketler: harfler üst üste binmesin */
-.leading-none { line-height: 1.1; }
-
-/* 1. seviye: değerler ve başlıklar */
-h1,
-h2,
-.heading-1,
-.page-title,
-.text-lg,
-.text-xl,
-.text-2xl,
-.text-3xl,
-.text-4xl {
-  font-family: var(--font-display);
+.dock {
+  position: fixed; inset: auto 0 0 0; z-index: 45;
+  height: var(--dock-h); padding: 0 0.5rem env(safe-area-inset-bottom, 0px);
+  border-top: 1px solid var(--color-zinc-800);
+  background: rgb(15 17 22 / 0.94); backdrop-filter: blur(14px);
 }
-.text-xl:not(.uppercase),
-.text-2xl:not(.uppercase),
-.text-3xl:not(.uppercase),
-.text-4xl:not(.uppercase) {
-  letter-spacing: -0.02em;
-}
-.heading-1,
-.page-title {
-  font-weight: 700;
-  letter-spacing: 0.02em;
-}
+@media (max-width: 639px) { #root { padding-bottom: var(--dock-h); } }
 
-/* Rakamlar: tablolarda ve sayı rozetlerinde eşit genişlik (hizalı sütunlar), metinde doğal genişlik */
-.font-mono,
-.tabular-nums,
-table {
-  font-variant-numeric: tabular-nums;
-}
-.font-mono {
-  letter-spacing: 0;
-}
-
-/* İşlem formu · hesap şeridi: sığmayan hesaplar yatay kayar, kenarlar yumuşakça solar */
-
-
-/* ==========================================================================
-   BUTON VE PENCERE CİLASI (klasik tasarım korunur; yalnızca durumlar ve derinlik tutarlı)
-   ========================================================================== */
-/* Simge butonları: üzerine gelince kenar belirginleşir, basınca hafif çöker */
-.btn-icon {
-  transition-property: color, background-color, border-color, scale;
-  transition-duration: 160ms;
-}
-@media (hover: hover) {
-  .btn-icon:not(:disabled):hover {
-    border-color: var(--color-zinc-600);
-  }
-}
-.btn-icon:not(:disabled):active { scale: 0.97; }
-
-/* Pencereler: daha yumuşak, derin gölge + ince iç çizgi; kenarlar koyu zeminde net ayrışır */
-.modal-layer > *,
-.modal-overlay > .modal-content {
-  box-shadow:
-    0 30px 80px -24px rgb(0 0 0 / 0.75),
-    0 12px 28px -12px rgb(0 0 0 / 0.5),
-    inset 0 1px 0 rgb(255 255 255 / 0.035);
-}
-/* Pencere başlıkları: hafif üst ışık, başlık ile içerik net ayrışır */
-.modal-header {
-  background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.025), transparent);
-  padding-top: 1rem;
-  padding-bottom: 1rem;
-}
-
-/* Tıklanabilir analiz satırları/kartları klavyeyle de net seçilsin */
-.tab-pane button:focus-visible { outline-offset: 1px; }
-
-/* İşlem detayında işlemler arası geçiş: renk değişimleri (rozet, R tonu, kart zeminleri) ani değil yumuşak.
-   :where ile özgüllük sıfır; kendi geçişi tanımlı öğeler (hover, kayan vurgu) etkilenmez. */
-:where(.detail-soft) :where(*) {
-  transition-property: color, background-color, border-color, fill, stroke;
-  transition-duration: 0.2s;
-  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
-}
-@media (prefers-reduced-motion: reduce) {
-  :where(.detail-soft) :where(*) { transition-duration: 0s; }
-}
+/* Çubuklar bir kez soldan dolar */
+@keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.bar-grow { transform-origin: 0 50%; animation: barGrow 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }

@@ -1,7 +1,6 @@
 import { MODAL_PANEL, EASE } from '../lib/motion';
-import { smartUpper } from '../constants/constants';
 import React, { useState, useEffect } from 'react';
-import { Lock, AlertCircle, Loader2 } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { gateStart, type GateStart } from '../lib/siteToken';
 
@@ -191,7 +190,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
         setError(false);
       } else if (response.status !== 401) {
         // 429 (sunucu limiti), 500 (SITE_PASSWORD tanımsız) vb.: parola yanlış değil, deneme hakkı düşmez
-        setErrorMessage(data.error || 'Sunucu şu an doğrulama yapamıyor. Lütfen tekrar dene.');
+        setErrorMessage(data.error || 'Sunucu yanıt vermiyor, tekrar dene.');
         setError(true);
         setTimeout(() => setError(false), 4000);
       } else {
@@ -242,109 +241,50 @@ export function PasswordGate({ children }: PasswordGateProps) {
         {...MODAL_PANEL}
         className="w-full max-w-sm relative z-10"
       >
-        {/* Brand / Logo */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="h-11 w-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex items-center justify-center font-black text-blue-400 font-sans text-lg select-none mb-4">
-            TJ
+        <h1 className="text-2xl font-semibold text-zinc-100">Trading Journal</h1>
+        <p className="mt-1.5 mb-7 text-sm text-zinc-400">Devam etmek için erişim şifreni gir.</p>
+        {notice && <p role="status" className="mb-5 text-sm text-zinc-400">{notice}</p>}
+        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+          <div>
+            <input
+              type="password"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter her ortamda formu göndersin (bazı sanal klavyeler / otomasyonlar örtük gönderimi tetiklemiyor)
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }
+              }}
+              placeholder={isLockedOut ? `Kilitli (${remainingTime} sn)` : 'Erişim şifresi'}
+              aria-label="Erişim şifresi"
+              autoFocus
+              disabled={isLockedOut || isProcessing}
+              className={`field h-12 disabled:opacity-60 ${error || isLockedOut ? 'border-rose-400/60!' : ''}`}
+            />
+            {/* Hata metni akış içinde: uzun mesaj alttaki düğmelerin üstüne binmez */}
+            <AnimatePresence initial={false}>
+              {error && !isLockedOut && (
+                <motion.p
+                  key="gate-error"
+                  role="alert"
+                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                  animate={{ opacity: 1, height: 'auto', marginTop: 8, transition: { duration: 0.2, ease: EASE } }}
+                  exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.15, ease: EASE } }}
+                  className="overflow-hidden text-sm text-rose-300"
+                >
+                  {errorMessage || `Hatalı şifre. Kalan hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}
+                </motion.p>
+              )}
+            </AnimatePresence>
           </div>
-          <h1 className="text-xl font-bold tracking-wide text-zinc-100">
-            TRADING JOURNAL
-          </h1>
-          <p className="text-xs text-zinc-500 font-sans mt-1 uppercase tracking-widest">
-            {smartUpper("Kısıtlı Erişim")}
-          </p>
-        </div>
-
-        <div className="bg-zinc-900/60 border border-zinc-800/80 rounded-2xl shadow-2xl overflow-hidden relative">
-          <div className="p-5">
-            {notice && (
-              <p role="status" className="mb-4 px-1 text-label leading-snug text-zinc-400 font-sans">
-                {notice}
-              </p>
-            )}
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-4">
-                <div>
-                <div className="relative group">
-                  <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                    {isLockedOut ? (
-                      <AlertCircle className="h-4 w-4 text-rose-500" />
-                    ) : (
-                      <Lock className={`h-4 w-4 transition-colors ${error ? 'text-rose-500' : 'text-zinc-500 group-focus-within:text-blue-400'}`} />
-                    )}
-                  </div>
-                  <input
-                    type="password"
-                    value={input}
-                    onChange={(e) => setInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      // Enter her ortamda formu göndersin (bazı sanal klavyeler / otomasyonlar örtük gönderimi tetiklemiyor)
-                      if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
-                        e.preventDefault();
-                        e.currentTarget.form?.requestSubmit();
-                      }
-                    }}
-                    placeholder={isLockedOut ? `Kilitli (${remainingTime}s)` : "Erişim Şifresi"}
-                    autoFocus
-                    disabled={isLockedOut || isProcessing}
-                    className={`w-full bg-zinc-950/80 border ${error || isLockedOut ? 'border-rose-500/40 focus:border-rose-500/60' : 'border-zinc-800 focus:border-blue-500/30'} rounded-xl py-3 pl-10 pr-4 text-white font-sans text-sm placeholder:font-sans placeholder:text-zinc-500 focus:outline-none focus:ring-1 ${error || isLockedOut ? 'focus:ring-rose-500/20' : 'focus:ring-blue-500/20'} transition-ui disabled:opacity-50 disabled:cursor-not-allowed`}
-                  />
-                </div>
-                {/* Hata metni akış içinde: uzun mesaj alttaki butonların üstüne binmez */}
-                <AnimatePresence initial={false}>
-                  {error && !isLockedOut && (
-                    <motion.p
-                      key="gate-error"
-                      role="alert"
-                      initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                      animate={{ opacity: 1, height: 'auto', marginTop: 8, transition: { duration: 0.2, ease: EASE } }}
-                      exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.15, ease: EASE } }}
-                      className="overflow-hidden px-1 text-label leading-snug text-rose-400 font-medium font-sans"
-                    >
-                      {errorMessage || `Hatalı şifre. Kalan hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}
-                    </motion.p>
-                  )}
-                </AnimatePresence>
-                </div>
-
-                <div className="bg-zinc-950/80 border border-zinc-800/80 rounded-xl p-1 grid grid-cols-2 gap-1">
-                  <button
-                    type="button"
-                    disabled={isLockedOut || isProcessing}
-                    onClick={() => setRememberMe(false)}
-                    className={`py-2 px-3 text-xs font-bold font-sans tracking-wide rounded-lg transition-ui duration-150 cursor-pointer flex items-center justify-center gap-1.5 select-none border ${
-                      !rememberMe
-                        ? "bg-zinc-800 text-blue-200 border-zinc-700/60"
-                        : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/40 border-transparent"
-                    }`}
-                  >
-                    <span>Tek Seferlik Giriş</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isLockedOut || isProcessing}
-                    onClick={() => setRememberMe(true)}
-                    className={`py-2 px-3 text-xs font-bold font-sans tracking-wide rounded-lg transition-ui duration-150 cursor-pointer flex items-center justify-center gap-1.5 select-none border ${
-                      rememberMe
-                        ? "bg-zinc-800 text-blue-200 border-zinc-700/60"
-                        : "text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/40 border-transparent"
-                    }`}
-                  >
-                    <span>Beni Hatırla</span>
-                  </button>
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={isLockedOut || isProcessing || !input}
-                className="btn-primary w-full h-11 mt-2"
-              >
-                {isProcessing ? 'Doğrulanıyor…' : 'Giriş Yap'}
-              </button>
-            </form>
-          </div>
-        </div>
+          <label className="flex items-center gap-3 py-1 text-sm text-zinc-300 cursor-pointer select-none">
+            <input type="checkbox" checked={rememberMe} disabled={isLockedOut || isProcessing} onChange={(e) => setRememberMe(e.target.checked)} className="w-4.5 h-4.5 accent-blue-500 cursor-pointer" />
+            Bu cihazda beni hatırla
+          </label>
+          <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor…' : 'Giriş yap'}</button>
+        </form>
       </motion.div>
     </div>
   );

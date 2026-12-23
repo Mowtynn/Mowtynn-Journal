@@ -66,7 +66,7 @@ test('giriş saati yalnızca sorulmaya başlandığı günden sonra zorunlu: esk
   const yeni = nyInputToTs('2026-12-23T14:00')!;
   const req = mod.loadRequiredFields();
   assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: eski }, req), []);
-  assert.deepEqual(mod.missingRequired({ createdAt: eski }, req), ['İşlem Tipi']);
-  assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni }, req), ['Giriş Saati']);
+  assert.deepEqual(mod.missingRequired({ createdAt: eski }, req), ['trend']);
+  assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni }, req), ['entryClock']);
   assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni, entryClock: '13:20' }, req), []);
 });

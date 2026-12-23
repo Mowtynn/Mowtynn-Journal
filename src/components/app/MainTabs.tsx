@@ -1,7 +1,9 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { BarChart3, FileText, LayoutDashboard, Wallet } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { FileText, LayoutDashboard, LineChart, Plus, Wallet } from 'lucide-react';
 import { SPRING } from '../../lib/motion';
+import { usePhone } from '../../hooks/useMedia';
 
 export type MainTab = 'dashboard' | 'deep-analysis' | 'notes' | 'prop';
 
@@ -10,61 +12,70 @@ export const MAIN_TAB_ORDER: MainTab[] = ['dashboard', 'deep-analysis', 'notes',
 
 /** `short`: telefonda dört sekme birden sığsın diye (eskiden Notlar ve Prop ekran dışında kalıyordu) */
 const TABS: { id: MainTab; label: string; short: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'dashboard', label: 'ANA PANEL', short: 'PANEL', icon: LayoutDashboard },
-  { id: 'deep-analysis', label: 'DETAYLI ANALİZ', short: 'ANALİZ', icon: BarChart3 },
-  { id: 'notes', label: 'NOTLAR', short: 'NOTLAR', icon: FileText },
-  { id: 'prop', label: 'PROP', short: 'PROP', icon: Wallet },
+  { id: 'dashboard', label: 'Ana Panel', short: 'Panel', icon: LayoutDashboard },
+  { id: 'deep-analysis', label: 'Detaylı Analiz', short: 'Analiz', icon: LineChart },
+  { id: 'notes', label: 'Notlar', short: 'Notlar', icon: FileText },
+  { id: 'prop', label: 'Prop', short: 'Prop', icon: Wallet },
 ];
 
-/** Ana bölüm sekmeleri; ← / → / Home / End ile, sayfanın herhangi bir yerinden 1–4 ile gezilir */
-export const MainTabs = React.memo(function MainTabs({ current, onChange, aside }: { current: MainTab; onChange: (tab: MainTab) => void; aside?: React.ReactNode }) {
+const onArrow = (e: React.KeyboardEvent<HTMLElement>) => {
+  if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
+  const tabs = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
+  const idx = tabs.findIndex((el) => el === document.activeElement);
+  if (idx < 0) return;
+  e.preventDefault();
+  const next = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+  tabs[next].focus();
+  tabs[next].click();
+};
+
+/**
+ * Ana bölümler. Masaüstünde sayfanın üstünde sekme; telefonda başparmağın altında duran alt çubuk, ortasında işlem ekleme.
+ * ← / → / Home / End ile, sayfanın herhangi bir yerinden 1–4 ile gezilir.
+ */
+export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd, aside }: { current: MainTab; onChange: (tab: MainTab) => void; onAdd: () => void; aside?: React.ReactNode }) {
+  const phone = usePhone();
+  if (phone) {
+    const item = (tab: (typeof TABS)[number]) => {
+      const on = current === tab.id;
+      const Icon = tab.icon;
+      return (
+        <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`flex flex-col items-center justify-center gap-1 h-full cursor-pointer select-none ${on ? 'text-blue-300' : 'text-zinc-500'}`}>
+          <Icon size={21} strokeWidth={on ? 2.1 : 1.8} />
+          <span className="text-[11.5px] leading-none font-medium">{tab.short}</span>
+        </button>
+      );
+    };
+    return (
+      <>
+        {aside && <div className="shell pt-4">{aside}</div>}
+        {createPortal(
+          <nav id="navigation-tabs" role="tablist" aria-label="Ana bölümler" onKeyDown={onArrow} className="dock grid grid-cols-5">
+            {TABS.slice(0, 2).map(item)}
+            <span className="grid place-items-center">
+              <button type="button" aria-label="İşlem ekle" onClick={onAdd} className="btn-primary w-12 h-12 p-0 rounded-2xl">
+                <Plus size={24} strokeWidth={2.2} />
+              </button>
+            </span>
+            {TABS.slice(2).map(item)}
+          </nav>,
+          document.body,
+        )}
+      </>
+    );
+  }
   return (
-    <div className="max-w-6xl mx-auto px-4 pt-3 mb-1 flex flex-col xl:flex-row xl:items-center gap-x-6 gap-y-2">
-      <div
-        id="navigation-tabs"
-        role="tablist"
-        aria-label="Ana bölümler"
-        className="grid grid-cols-4 sm:flex sm:items-center gap-1 w-full sm:w-fit max-w-full whitespace-nowrap bg-zinc-900/90 border border-zinc-800/80 p-1 rounded-2xl shadow-sm"
-        onKeyDown={(e) => {
-          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft' && e.key !== 'Home' && e.key !== 'End') return;
-          const tabsEls = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'));
-          const idx = tabsEls.findIndex((el) => el === document.activeElement);
-          if (idx < 0) return;
-          e.preventDefault();
-          const next =
-            e.key === 'Home' ? 0 : e.key === 'End' ? tabsEls.length - 1 : (idx + (e.key === 'ArrowRight' ? 1 : -1) + tabsEls.length) % tabsEls.length;
-          tabsEls[next].focus();
-          tabsEls[next].click();
-        }}
-      >
+    <div className="shell pt-5 flex flex-col xl:flex-row xl:items-center gap-x-8 gap-y-3">
+      <div id="navigation-tabs" role="tablist" aria-label="Ana bölümler" onKeyDown={onArrow} className="flex items-center gap-1 w-fit max-w-full">
         {TABS.map((tab, i) => {
           const Icon = tab.icon;
-          const isActive = current === tab.id;
+          const on = current === tab.id;
           return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              tabIndex={isActive ? 0 : -1}
-              aria-label={tab.label}
-              title={`Kısayol: ${i + 1}`}
-              onClick={() => onChange(tab.id)}
-              className={`relative px-1 sm:px-3 h-9 text-xs font-bold tracking-wide rounded-xl transition-ui flex items-center justify-center cursor-pointer select-none min-w-0 ${
-                isActive ? 'text-blue-400' : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/60'
-              }`}
-            >
-              {isActive && (
-                <motion.div
-                  layoutId="activeNavTabIndicator"
-                  className="absolute inset-0 bg-blue-500/15 rounded-xl border border-blue-500/30 shadow-xs"
-                  transition={SPRING.indicator}
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-1.5 sm:gap-2">
-                <Icon size={14} className={`shrink-0 max-[349px]:hidden ${isActive ? 'text-blue-400' : 'text-zinc-500'}`} />
-                <span className="sm:hidden">{tab.short}</span>
-                <span className="hidden sm:inline">{tab.label}</span>
+            <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} title={`Kısayol: ${i + 1}`} onClick={() => onChange(tab.id)} className={`relative h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap cursor-pointer select-none ${on ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
+              {on && <motion.span layoutId="activeNavTabIndicator" className="absolute inset-0 rounded-xl bg-zinc-800/80" transition={SPRING.indicator} aria-hidden />}
+              <span className="relative z-10 flex items-center gap-2.5">
+                <Icon size={17} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />
+                {tab.label}
               </span>
             </button>
           );

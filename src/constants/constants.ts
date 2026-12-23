@@ -63,32 +63,24 @@ export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Re
 };
 export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string =>
   VALUE_RENAMES[kind][v.trim().toLocaleLowerCase("tr")] ?? v;
-/** Büyük harfe çevrilmeyen değer (şu an yok: tüm girdiler büyük harf). Eski kayıt uyumu için tutulur. */
-export const keepCase = (_v?: string | null): boolean => false;
 
 /** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
-export const FORM_LABEL_KEYS = [
-  "basicInfoCard", "financialCard", "setupCard", "notesCard", "direction", "tradeDate",
-  "entryClock", "rr", "chartLink",
-] as const;
+export const FORM_LABEL_KEYS = ["direction", "tradeDate", "entryClock", "rr", "chartLink", "notesCard"] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
   platforms: "Hesap",
   assets: "Parite",
   sessions: "Session",
-  trendTypes: "İşlem Tipi",
+  trendTypes: "İşlem tipi",
   premiumDiscounts: "Confirmations",
   poiTimeframes: "POI Timeframe",
   levels: "Seviye",
-  basicInfoCard: "Temel Bilgiler",
-  financialCard: "Sonuç",
-  setupCard: "Kurulum",
-  notesCard: "Analiz & Notlar",
+  notesCard: "Not",
   direction: "Yön",
   tradeDate: "Tarih",
-  rr: "Sonuç R",
-  chartLink: "Grafik Linki",
-  entryClock: "Giriş Saati",
+  rr: "Sonuç",
+  chartLink: "Grafik linki",
+  entryClock: "Giriş saati",
   // Formdan kalkan alanlar: eski işlemlerin detayında ve dışa aktarımda bu başlıklarla görünür
   asiaRange: "Asia Range",
   sweepTime: "POI Sweep Time",
@@ -186,27 +178,6 @@ export function titleCaseList(list: unknown): string[] {
   });
   return out;
 }
-// Aynı başlıklar her çizimde tekrar dönüştürülmesin: sonuçlar önbellekte (başlık sayısı sınırlı; taşmaya karşı üst sınır)
-const upperCache = new Map<string, string>();
-/** Türkçe / İngilizce karışık metni doğru büyük harfe çevirir: Giriş → GİRİŞ, Timeframe → TIMEFRAME, Strateji → STRATEJİ */
-export function smartUpper(text: string | undefined | null): string {
-  if (!text) return "";
-  const key = String(text);
-  const hit = upperCache.get(key);
-  if (hit !== undefined) return hit;
-  const res = key
-    .split(/(\s+|\/|-|\(|\)|,|&|\.|:)/)
-    .map((w) => {
-      if (!w) return w;
-      if (/[çğıöşüÇĞİÖŞÜ]/.test(w)) return w.toLocaleUpperCase("tr-TR");
-      if (w === w.toUpperCase()) return w; // FVG, NY, A+ …
-      return EN_WORDS.has(w.toLowerCase()) ? w.toUpperCase() : w.toLocaleUpperCase("tr-TR");
-    })
-    .join("");
-  if (upperCache.size > 500) upperCache.clear();
-  upperCache.set(key, res);
-  return res;
-}
 
 export const cleanDefinitionTitleString = (str?: string): string => {
   if (!str) return "";
@@ -266,9 +237,11 @@ export const sanitizeDefinitionTitles = (raw: Partial<DefinitionTitles> = {}): D
   };
 
   (Object.keys(result) as (keyof DefinitionTitles)[]).forEach((key) => {
-    if (result[key]) {
-      result[key] = cleanDefinitionTitleString(result[key]);
-    }
+    if (!result[key]) return;
+    result[key] = cleanDefinitionTitleString(result[key]);
+    // Varsayılanla aynı ad (yalnızca harf büyüklüğü farklı: "İşlem Tipi") varsayılanın yazımını alır; özel ad olduğu gibi kalır
+    const def = DEFAULT_DEFINITION_TITLES[key];
+    if (def && caseInsensitiveEquals(result[key], def)) result[key] = def;
   });
 
   if (!result.assets || /varlık/i.test(result.assets)) {
@@ -291,8 +264,9 @@ export const sanitizeDefinitionTitles = (raw: Partial<DefinitionTitles> = {}): D
   if (!result.platforms || /platform/i.test(result.platforms)) result.platforms = "Hesap";
   // Premium / Discount → Confirmations (özel başlık verildiyse korunur)
   if (!result.premiumDiscounts || /^premium\s*\/?\s*discount$/i.test(result.premiumDiscounts.trim())) result.premiumDiscounts = "Confirmations";
-  if (!result.financialCard || /finansal/i.test(result.financialCard)) result.financialCard = "Sonuç";
-  if (!result.rr || /^r\s*:\s*r( oranı)?$/i.test(result.rr.trim())) result.rr = "Sonuç R";
+  // Eski varsayılan adlar kısaldı (özel ad korunur)
+  if (!result.rr || /^(r\s*:\s*r( oranı)?|sonuç r)$/i.test(result.rr.trim())) result.rr = DEFAULT_DEFINITION_TITLES.rr;
+  if (/^analiz\s*(&|ve)\s*notlar$/i.test((result.notesCard || '').trim())) result.notesCard = DEFAULT_DEFINITION_TITLES.notesCard;
 
   if (!result.sessions || /oturum|seans/i.test(result.sessions)) {
     result.sessions = "Session";
@@ -306,6 +280,10 @@ export const sanitizeDefinitionTitles = (raw: Partial<DefinitionTitles> = {}): D
   delete (result as any).riskPresets;
   // Setup Kalitesi kaldırıldı
   delete (result as any).planFidelities;
+  // Formda kart başlığı kalmadı (Temel Bilgiler, Sonuç, Kurulum)
+  delete (result as any).basicInfoCard;
+  delete (result as any).financialCard;
+  delete (result as any).setupCard;
 
   return result;
 };

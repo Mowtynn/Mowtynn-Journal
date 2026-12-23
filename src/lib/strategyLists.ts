@@ -17,8 +17,7 @@ import {
   LEGACY_POI_TIMEFRAMES,
   LEGACY_PREMIUM_DISCOUNTS,
   VALUE_RENAMES,
-  renameValue,
-} from '../constants/constants';
+  renameValue } from '../constants/constants';
 
 /** 1. adım (yeni varsayılanlar) ve 2. adım (yeniden adlandırma) bayrakları */
 export const STRATEGY_LISTS_FLAG = 'tj_strategy_lists_v1';

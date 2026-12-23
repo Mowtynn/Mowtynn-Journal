@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getTradeAccountKind, getTradeAccountName, smartUpper, sanitizeDefinitionTitles } from '../src/constants/constants';
+import { getTradeAccountKind, getTradeAccountName, sanitizeDefinitionTitles } from '../src/constants/constants';
 
 test('hesap türü: Prop ya da Hesapsız; eski Challenge / Funded / hesap bağı Prop, alan yoksa Hesapsız', () => {
   assert.equal(getTradeAccountKind({ prop: true }), 'PROP');
@@ -13,21 +13,19 @@ test('hesap türü: Prop ya da Hesapsız; eski Challenge / Funded / hesap bağı
   assert.equal(getTradeAccountName({}), 'Hesapsız');
 });
 
-test('büyük harf: Türkçe kelimeler tr kuralıyla, İngilizce terimler standart', () => {
-  assert.equal(smartUpper('Strateji'), 'STRATEJİ');
-  assert.equal(smartUpper('Session'), 'SESSION');
-  assert.equal(smartUpper('İşlem Durumu'), 'İŞLEM DURUMU');
-  assert.equal(smartUpper('Entry Timeframe'), 'ENTRY TIMEFRAME');
-  assert.equal(smartUpper('Strateji'), 'STRATEJİ'); // önbellekten aynı sonuç
-  assert.equal(smartUpper(undefined), '');
+test('eski başlıklar R tabanlı adlara göç eder; PnL başlığı silinir', () => {
+  const t = sanitizeDefinitionTitles({ platforms: 'Platform', rr: 'R:R Oranı', financialCard: 'Finansal Sonuç', setupCard: 'Kurulum', pnl: 'PNL' } as any) as any;
+  assert.equal(t.platforms, 'Hesap');
+  assert.equal(t.rr, 'Sonuç');
+  assert.equal('pnl' in t, false);
+  // Formda kart başlığı kalmadı
+  assert.equal('financialCard' in t || 'setupCard' in t || 'basicInfoCard' in t, false);
 });
 
-test('eski başlıklar R tabanlı adlara göç eder; PnL başlığı silinir', () => {
-  const t = sanitizeDefinitionTitles({ platforms: 'Platform', rr: 'R:R Oranı', financialCard: 'Finansal Sonuç', pnl: 'PNL' } as any) as any;
-  assert.equal(t.platforms, 'Hesap');
-  assert.equal(t.rr, 'Sonuç R');
-  assert.equal(t.financialCard, 'Sonuç');
-  assert.equal('pnl' in t, false);
+test('eski varsayılan adlar yeni yazımı alır, kullanıcının verdiği ad aynen kalır', () => {
+  const t = sanitizeDefinitionTitles({ rr: 'Sonuç R', notesCard: 'Analiz & Notlar', entryClock: 'Giriş Saati', trendTypes: 'İşlem Tipi', chartLink: 'Grafik Linki' });
+  assert.deepEqual([t.rr, t.notesCard, t.entryClock, t.trendTypes, t.chartLink], ['Sonuç', 'Not', 'Giriş saati', 'İşlem tipi', 'Grafik linki']);
+  assert.equal(sanitizeDefinitionTitles({ notesCard: 'Günlüğüm' }).notesCard, 'Günlüğüm');
 });
 
 test('kullanıcının kendi başlıkları korunur', () => {
@@ -45,14 +43,6 @@ test('Premium / Discount başlığı Confirmations olur; özel başlık korunur'
 test('kaldırılan Entry Time başlığı kayıttan düşer', () => {
   const out = sanitizeDefinitionTitles({ entryHours: 'Entry Time' } as any) as any;
   assert.equal('entryHours' in out, false);
-});
-
-test('büyük harf: Türkçe varsayılan, bilinen İngilizce terimler I ile, kısaltmalar olduğu gibi', () => {
-  assert.equal(smartUpper('Timeframe (HTF) x Entry Timeframe Sinerjisi'), 'TIMEFRAME (HTF) X ENTRY TIMEFRAME SİNERJİSİ');
-  assert.equal(smartUpper('Veri Yok'), 'VERİ YOK');
-  assert.equal(smartUpper('Win Rate'), 'WIN RATE');
-  assert.equal(smartUpper('3. Giriş modeli'), '3. GİRİŞ MODELİ');
-  assert.equal(smartUpper('NY AM'), 'NY AM');
 });
 
 test('baş harf büyük: girdiler ve tanımlar her kelimenin ilk harfi büyük, kısaltmalar korunur', async () => {
@@ -113,7 +103,7 @@ test('başlık: eski "Sweep Time" adı POI Sweep Time olur, kullanıcının öze
 
 test('başlık: eski "Trend Yapısı" adı İşlem Tipi olur, özel ad korunur', async () => {
   const { sanitizeDefinitionTitles } = await import('../src/constants/constants');
-  assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Trend Yapısı' } as any).trendTypes, 'İşlem Tipi');
-  assert.equal(sanitizeDefinitionTitles({} as any).trendTypes, 'İşlem Tipi');
+  assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Trend Yapısı' } as any).trendTypes, 'İşlem tipi');
+  assert.equal(sanitizeDefinitionTitles({} as any).trendTypes, 'İşlem tipi');
   assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Yapı' } as any).trendTypes, 'Yapı');
 });

@@ -9,12 +9,11 @@ import {
   markChartNoCors,
   normalizeChartLink,
   isChartShareLink,
-  isHttpLink,
-} from '../../lib/chartLink';
+  isHttpLink } from '../../lib/chartLink';
 import { chartRatio, DEFAULT_CHART_RATIO, rememberChartRatio } from '../../lib/chartRatio';
 import { isImageRef } from '../../lib/imageStore';
+import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
-import { RBadge } from './TradeBadges';
 
 /**
  * İşlem listelerinde grafik önizlemesi (masaüstü, fare). Satırın üzerinde kısa süre durunca grafiğin küçük hali satıra
@@ -34,8 +33,8 @@ const WARM_MS = 500; // kapandıktan hemen sonra başka satıra gelinirse beklem
 const SWAP_WAIT = 140; // yeni grafik bu süre içinde hazır olursa doğrudan o gösterilir (arada "yükleniyor" görünmez)
 const GAP = 8; // satır ile önizleme arası
 const EDGE = 12; // ekran kenarı payı
-const PAD = 6; // çerçevenin iç boşluğu
-const CAPTION_H = 30;
+const PAD = 8; // çerçevenin iç boşluğu
+const CAPTION_H = 34;
 const FRAME = 2; // çerçeve çizgisi (üst + alt)
 const MIN_W = 300;
 const MAX_W = 460;
@@ -58,7 +57,16 @@ const setPeek = (p: Peek | null) => {
 
 let showTimer = 0;
 let hideTimer = 0;
-let pressed: { x: number; y: number } | null = null;
+// Farenin son gerçek yeri ve altına kendiliğinden kaymış satır (kaydetme, silme, pencere kapanması, kaydırma)
+let last: { x: number; y: number } | null = null;
+let waiting: Trade | null = null;
+if (typeof window !== 'undefined') {
+  const mark = (e: PointerEvent) => {
+    last = { x: e.clientX, y: e.clientY };
+  };
+  window.addEventListener('pointermove', mark, { capture: true, passive: true });
+  window.addEventListener('pointerdown', mark, { capture: true, passive: true });
+}
 let warmUntil = 0;
 
 /** Önizlenebilir grafik linki (kayıtlı görsel, data URL, paylaşım linki ya da düz görsel adresi); yoksa boş */
@@ -72,10 +80,12 @@ const chartLinkOf = (t: Trade): string => {
 
 export function peekEnter(trade: Trade, e: React.PointerEvent) {
   if (e.pointerType !== 'mouse') return;
-  // Fare basıldığı yerde duruyorsa satır onun altına kaymıştır (silme, pencere kapanması): önizleme kendiliğinden açılmaz
-  if (pressed && Math.hypot(e.clientX - pressed.x, e.clientY - pressed.y) < 6) return;
-  pressed = null;
-  const anchor = e.currentTarget as HTMLElement;
+  // Fare yerinden oynamadan gelen satır: önizleme kendiliğinden açılmaz, fare o satırda kıpırdayınca açılır (peekMove)
+  waiting = last && last.x === e.clientX && last.y === e.clientY ? trade : null;
+  if (!waiting) schedule(trade, e.currentTarget as HTMLElement);
+}
+
+function schedule(trade: Trade, anchor: HTMLElement) {
   window.clearTimeout(hideTimer);
   window.clearTimeout(showTimer);
   const link = chartLinkOf(trade);
@@ -93,7 +103,15 @@ export function peekEnter(trade: Trade, e: React.PointerEvent) {
   showTimer = window.setTimeout(() => setPeek(next), SHOW_DELAY);
 }
 
+/** Farenin altına kayan satırda ilk gerçek hareket: önizleme artık açılabilir */
+export function peekMove(trade: Trade, e: React.PointerEvent) {
+  if (waiting !== trade) return;
+  waiting = null;
+  schedule(trade, e.currentTarget as HTMLElement);
+}
+
 export function peekLeave() {
+  waiting = null;
   window.clearTimeout(showTimer);
   window.clearTimeout(hideTimer);
   hideTimer = window.setTimeout(() => {
@@ -108,19 +126,6 @@ export function peekHide() {
   warmUntil = 0;
   setPeek(null);
 }
-
-/** Satıra basıldı: önizleme kapanır, basılan yer hatırlanır */
-export function peekPress(e: React.PointerEvent) {
-  pressed = { x: e.clientX, y: e.clientY };
-  peekHide();
-}
-
-/** Satıra bağlanacak olaylar (masaüstü tablo satırı). Tıklama önizlemeyi kapatır, ardından satırın kendi işi çalışır. */
-export const peekRowProps = (trade: Trade) => ({
-  onPointerEnter: (e: React.PointerEvent) => peekEnter(trade, e),
-  onPointerLeave: peekLeave,
-  onPointerDown: peekPress,
-});
 
 /* ---------- Görsel hazırlığı: adres çözülür, indirilir ve çözümlenir (decode); gösterim ancak sonra ---------- */
 
@@ -328,9 +333,9 @@ export function ChartPeekLayer() {
     <div ref={pinRef} aria-hidden="true" className="chart-peek fixed left-0 top-0 z-[2000] pointer-events-none" style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}>
       <div
         ref={cardRef}
-        className="chart-peek-card absolute right-0 rounded-[14px] bg-bg-card-hover p-1.5 ring-1 ring-white/[0.08] shadow-[0_22px_44px_-14px_rgba(0,0,0,0.85),0_6px_16px_-6px_rgba(0,0,0,0.55)]"
+        className="chart-peek-card absolute right-0 rounded-2xl bg-zinc-900 p-2 ring-1 ring-zinc-700/80 shadow-[0_22px_44px_-14px_rgba(0,0,0,0.85),0_6px_16px_-6px_rgba(0,0,0,0.55)]"
       >
-        <div className="relative overflow-hidden rounded-[9px] bg-zinc-950" style={{ aspectRatio: String(cur.aspect), maxHeight: MAX_IMG_H }}>
+        <div className="relative overflow-hidden rounded-lg bg-zinc-950" style={{ aspectRatio: String(cur.aspect), maxHeight: MAX_IMG_H }}>
           {/* Aynı görsel aynı öğede kalır (adrese göre anahtarlı): önceki görsel altta beklerken yeniden yüklenmez */}
           {(cur.state === 'ok' ? (prev ? [prev, cur] : [cur]) : []).map((v) => (
             <PeekImage
@@ -352,15 +357,15 @@ export function ChartPeekLayer() {
             </div>
           )}
           {/* İnce iç kenar: görsel çerçeveye oturur */}
-          <div className="pointer-events-none absolute inset-0 rounded-[9px] ring-1 ring-inset ring-white/[0.05]" />
+          <div className="pointer-events-none absolute inset-0 rounded-lg ring-1 ring-inset ring-white/[0.04]" />
         </div>
-        <div className="flex items-center justify-between gap-3 px-1 pt-1.5" style={{ height: CAPTION_H }}>
+        <div className="flex items-center justify-between gap-3 px-1.5 pt-1" style={{ height: CAPTION_H }}>
           <span className="flex min-w-0 items-baseline gap-2 truncate font-sans text-label">
-            <span className="font-bold uppercase tracking-wide text-zinc-100">{t.asset}</span>
-            <span className={`font-semibold uppercase tracking-wide ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
+            <span className="font-bold text-zinc-100">{t.asset}</span>
+            <span className={`font-semibold ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
             {date && <span className="text-zinc-500">{date}</span>}
           </span>
-          <RBadge rr={t.rr} />
+          <b className={`font-semibold tabular-nums text-label ${t.rr > 0 ? 'text-emerald-400' : t.rr < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>{t.rr === 0 ? 'BE' : formatR(t.rr)}</b>
         </div>
       </div>
     </div>,

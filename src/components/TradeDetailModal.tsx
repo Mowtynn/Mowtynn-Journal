@@ -10,30 +10,18 @@ import { createPortal } from "react-dom";
 import { motion, AnimatePresence, animate } from "motion/react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
-import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, smartUpper, keepCase } from "../constants/constants";
+import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
-import {
-  X, Edit3, Trash2, Calendar, Clock, Maximize2,
-  Compass, Flag, TrendingUp, Globe, Timer, Scale, ArrowUpRight, ArrowDownRight,
-  ExternalLink, Image as ImageIcon, FileText,
-  Activity, Monitor, AlertCircle,
-  Download, Loader2, Crosshair, PenLine,
-  ChevronLeft,
-  ChevronRight,
-  CalendarDays,
-  Target,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
-import { FlowProgress, flowSteps } from "./setupFlow/SetupFlow";
+import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
+import { Direction, rText, rTone } from "./tradeList/TradeTable";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
-import { computeTradeInsight } from "../lib/tradeInsight";
+import { expectancyWithout } from "../lib/tradeInsight";
 import { asksEntryClock, tradeConfirmations } from "../lib/tradeModel";
 import { useAllTrades } from "../lib/allTradesContext";
 import { dayContextOf } from "../lib/dayContext";
-import { usdSideLabel } from "../lib/usdExposure";
 import { formatR } from "../lib/format";
 
 interface TradeDetailModalProps {
@@ -51,16 +39,18 @@ interface TradeDetailModalProps {
  * Notlar kutusunun en küçük yüksekliği: 2-3 cümle (kısa ekranda biraz daha az); pencere ölçümünde bu değer sayılır.
  * Sıkı yerleşimde (dense) daha az: sol sütun hiçbir ekranda kaymasın, uzun not kendi kutusunda kayar.
  */
-const notesBoxMinH = (vh: number, dense = 0) => (dense >= 3 ? 0 : dense === 2 ? 24 : dense === 1 ? 40 : vh < 820 ? 56 : 72);
+const notesBoxMinH = (vh: number, dense = 0) => (dense >= 3 ? 20 : dense === 2 ? 26 : dense === 1 ? 44 : vh < 820 ? 52 : 72);
 /** Sol sütun sıkılığı: 0 normal · 1 sık satırlar · 2 daha sık (cetvel ve eksik listesi gizli) · 3 en sık (çok kısa ekran). Pencere sığmazsa kademeli artar. */
 const DenseCtx = React.createContext(0);
-/** Notlar kartının metin dışındaki yüksekliği: başlık satırı + aradaki boşluk + iç boşluk + çerçeve */
-const notesCardChrome = (dense = 0) => (dense ? 66 : 82);
+/** Not bölümünün metin dışındaki yüksekliği: başlık satırı + aradaki boşluk + üst boşluk */
+const notesCardChrome = (dense = 0) => (dense ? 46 : 52);
 
 /** Sol sütunun en dolu hali (aynı gün kartı, eski kayıtların alanları, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
-const LEFT_FULL = 600;
+const LEFT_FULL = 520;
 /** Çok dar ya da çok geniş görselde kutu bu oranda kalır (görsel içine sığar, kırpılmaz) */
 const clampAspect = (a: number) => Math.min(2.6, Math.max(1.2, a));
+
+const T = (v: string | undefined, fallback: string) => cleanDefinitionTitleString(v) || fallback;
 
 const TradeDetailModal = React.memo(function TradeDetailModal({ 
   trade, 
@@ -95,8 +85,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const currentTrade = trade || displayedTrade;
   // Ortalama R beklentisi için tüm işlemler (App'ten)
   const allTrades = useAllTrades();
-  const insight = React.useMemo(
-    () => (currentTrade && allTrades ? computeTradeInsight(currentTrade, allTrades) : null),
+  const expectancy = React.useMemo(
+    () => (currentTrade && allTrades ? expectancyWithout(currentTrade, allTrades) : null),
     [currentTrade, allTrades],
   );
   // Aynı gün açılan diğer işlemler (NY günü × hesap türü), gün toplamı ve USD yönü
@@ -262,7 +252,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     });
     const BORDER = 2;
     const padX = 40;
-    const fixedR = BORDER + 34 + 40; // grafik kutusunun kenarı + "Grafik" başlığı + panelin iç boşluğu
+    const fixedR = BORDER + 40; // grafik kutusunun kenarı + panelin iç boşluğu
     const frame = chartFrame({
       ratio: frameRatio.current,
       maxW: maxW - leftW - padX - BORDER * 2,
@@ -308,7 +298,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       const node = contentRef.current;
       if (!node) return; // pencere bu arada kapandıysa
       const dataUrl = await withExportSafeText(node, () => htmlToImage.toPng(node, {
-        backgroundColor: "#0A0A0A",
+        backgroundColor: "#14161C",
         pixelRatio: 2,
         // Removed cacheBust: true to prevent TradingView S3 403 Forbidden errors
         imagePlaceholder: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
@@ -324,7 +314,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       await saveBlob(dataUrlToBlob(dataUrl), `${fileSlug(currentTrade?.asset || 'Trade')}_${dateStr}.png`);
     } catch (error) {
       console.error("Görsel oluşturulurken hata:", error);
-      toast.error("Görsel oluşturulamadı. Harici URL'den gelen görseller (CORS) buna sebep olabilir.");
+      toast.error("Görsel oluşturulamadı. Grafik linki açılmıyor olabilir, tekrar dene.");
     } finally {
       setIsExporting(false);
       setIsDownloading(false);
@@ -434,7 +424,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               }}
               onClick={(e) => e.stopPropagation()}
               // İşlem ekleme penceresiyle aynı boyut: aynı genişlik basamakları ve ekranın %96'sına kadar yükseklik
-              className={`w-full modal-content detail-soft relative ${
+              className={`w-full modal-content relative ${
                 isExporting 
                   ? 'max-w-6xl h-auto max-h-none overflow-visible shadow-none rounded-none border-0 m-0 p-0 bg-zinc-950' 
                   // Yükseklik = üst çubuğun altındaki alan − katmanın iç boşluğu (mobil 0.5rem, masaüstü 1rem; üst + alt).
@@ -442,298 +432,117 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   : 'max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[calc(100dvh_-_var(--nav-h,0px)_-_1rem)] sm:h-[calc(100dvh_-_var(--nav-h,0px)_-_2rem)] overflow-hidden'
               }`}
             >
-              {/* Header */}
-              <div ref={headerRef} className="modal-header gap-3 relative">
-                <div ref={headInfoRef} className="flex flex-col xl:flex-row xl:items-center gap-1 xl:gap-5 min-w-0 flex-1">
-                  <div className="flex items-center gap-x-3 min-w-0">
-                    <h2 className="heading-1 flex items-center gap-3 min-w-0">
-                      <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center shrink-0">
-                        <Activity size={16} />
-                      </div>
-                      {currentTrade.asset}
-                    </h2>
-                    <div className="flex gap-2 shrink-0">
-                      <span className={`flex items-center gap-1 text-sm font-bold tracking-wider font-sans ${currentTrade.type === 'LONG' ? 'text-emerald-400' : 'text-rose-400'}`}>
-                        {currentTrade.type === 'LONG' ? <ArrowUpRight size={16} strokeWidth={2.5} /> : <ArrowDownRight size={16} strokeWidth={2.5} />}
-                        {currentTrade.type}
-                      </span>
-                      {/* Durum rozeti yok: sonuç kartı R ile birlikte Kazanç / Kayıp / Breakeven gösteriyor */}
-                    </div>
-                  </div>
-                  <div className="hidden xl:block w-px h-8 bg-zinc-800"></div>
-                  <div className={`flex ${isExporting ? '' : 'flex-wrap'} items-center gap-x-2.5 gap-y-0.5 text-zinc-300 text-xs xl:text-sm font-sans min-w-0`}>
-                    <span className="flex items-center gap-1.5 whitespace-nowrap">
-                      <Calendar size={14} className="text-zinc-500 shrink-0"/>
-                      {formatDate(currentTrade.createdAt)}
-                    </span>
-                    {(currentTrade.entryClock || currentTrade.session) && (
-                      <span className="flex items-center gap-1.5 whitespace-nowrap">
-                        <Clock size={13} className="shrink-0 text-zinc-500" />
-                        {currentTrade.entryClock && <span className="tabular-nums text-zinc-200">{currentTrade.entryClock}</span>}
-                        {currentTrade.session && <span lang="en">{currentTrade.session}</span>}
-                      </span>
-                    )}
-                  </div>
+              {/* Başlık: işlem solda, gezinme ve eylemler sağda */}
+              <div ref={headerRef} className="flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-b border-zinc-800">
+                <div ref={headInfoRef} className={`flex min-w-0 flex-1 gap-x-5 gap-y-0.5 ${isExporting ? 'flex-wrap items-baseline' : 'max-xl:flex-col xl:items-baseline'}`}>
+                  <h2 className="flex items-baseline gap-3 text-lg font-semibold text-zinc-100 whitespace-nowrap">
+                    {currentTrade.asset}
+                    <span className="text-sm font-medium self-center"><Direction type={currentTrade.type} /></span>
+                  </h2>
+                  <p className={`text-sm text-zinc-400 whitespace-nowrap ${isExporting ? '' : 'truncate'}`}>
+                    {formatDate(currentTrade.createdAt)}
+                    {currentTrade.entryClock && <span className="tabular-nums">, {currentTrade.entryClock}</span>}
+                    {currentTrade.session && <span lang="en"> {currentTrade.session}</span>}
+                  </p>
                 </div>
-                
-                <div className="flex items-center gap-2 shrink-0 no-export">
+
+                <div className="flex items-center gap-1 shrink-0 no-export">
                   {canNav && (
-                    <>
-                      <div className="hidden sm:flex items-center gap-1">
-                        <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade}
-                          className="btn-icon disabled:opacity-30 disabled:cursor-not-allowed">
-                          <ChevronLeft size={16} />
-                        </button>
-                        {/* Sayaç oklarla aynı yükseklikte ortalı ve hareketsiz: genişlik toplam sayının hane sayısından kurulur
-                            (rakamlar eşit genişlikli), böylece 9 → 10 → 100'e geçerken oklar yerinden oynamaz */}
-                        <span
-                          aria-live="polite"
-                          className="flex h-9 items-center justify-center whitespace-nowrap text-label font-semibold leading-none tabular-nums text-zinc-500"
-                          style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}
-                        >
-                          {navIndex + 1} / {navList!.length}
-                        </span>
-                        <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade}
-                          className="btn-icon disabled:opacity-30 disabled:cursor-not-allowed">
-                          <ChevronRight size={16} />
-                        </button>
-                      </div>
-                      <div className="w-px h-6 bg-zinc-800 mx-1 hidden sm:block"></div>
-                    </>
+                    <div className="hidden sm:flex items-center mr-2">
+                      <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon"><ChevronLeft size={19} /></button>
+                      {/* Sayacın genişliği toplam sayının hanesinden: 9 → 10 → 100'e geçerken oklar yerinden oynamaz */}
+                      <span aria-live="polite" className="text-center whitespace-nowrap text-label tabular-nums text-zinc-500" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
+                        {navIndex + 1} / {navList!.length}
+                      </span>
+                      <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon"><ChevronRight size={19} /></button>
+                    </div>
                   )}
-                  <button aria-label="Düzenle"
-                    onClick={() => { onEdit(currentTrade); onClose(); }}
-                    className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border-blue-500/20"
-                  >
-                    <Edit3 size={16} />
-                  </button>
+                  <button type="button" aria-label="Düzenle" title="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-icon max-sm:hidden"><Pencil size={16} /></button>
                   {onDelete && (
-                    <button aria-label="Sil"
-                      onClick={() => { onDelete?.(currentTrade.id); onClose(); }}
-                      className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-rose-400 bg-rose-500/10 hover:bg-rose-500/20 border-rose-500/20"
-                    >
-                      <Trash2 size={16} />
-                    </button>
+                    <button type="button" aria-label="Sil" title="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="btn-icon max-sm:hidden hover:text-rose-300!"><Trash2 size={16} /></button>
                   )}
-                  <button
-                    onClick={handleDownload}
-                    aria-label="Görsel olarak indir (PNG)"
-                    disabled={isDownloading}
-                    className="hidden sm:flex items-center justify-center w-9 h-9 rounded-xl border transition-colors cursor-pointer shrink-0 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/20 disabled:opacity-50"
-                  >
+                  <button type="button" onClick={handleDownload} aria-label="Görsel olarak indir (PNG)" title="Görsel olarak indir" disabled={isDownloading} className="btn-icon">
                     {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                   </button>
-                  <div className="w-px h-6 bg-zinc-800 mx-1 hidden sm:block"></div>
-                  <button aria-label="Kapat"
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onClose();
-                    }}
-                    className="btn-icon"
-                  >
-                    <X size={16} />
-                  </button>
+                  <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); onClose(); }} className="btn-icon"><X size={19} /></button>
                 </div>
               </div>
-              {/* Main Content Layout */}
-              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className={`flex flex-col lg:flex-row flex-1 min-h-0 max-lg:p-4 max-lg:bg-zinc-950/40 ${isExporting ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden custom-scrollbar'}`}>
-                
-                {/* Sol sütun. Telefon / tablette sütun kabı kalkar (contents): kartlar tek akışta sonuç → grafik → kurulum → not sırasıyla dizilir */}
-                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`max-lg:contents max-lg:[&>*]:order-3 w-full lg:w-[40%] bg-zinc-950/40 border-r border-zinc-800/60 ${dense >= 3 ? 'p-2.5 space-y-1.5' : dense ? 'p-3 space-y-2' : 'p-4 space-y-3 lg:[@media(max-height:820px)]:space-y-2.5'} shrink-0 flex flex-col ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
+
+              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className={`flex flex-col lg:flex-row flex-1 min-h-0 ${isExporting ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden custom-scrollbar'}`}>
+                {/* Sol sütun: kutusuz, ince ayraçlı. Telefonda sütun kabı kalkar (contents): sonuç, grafik, bilgiler, not sırası */}
+                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`max-lg:contents max-lg:[&>*]:order-3 max-lg:[&>*]:px-5 w-full lg:w-[40%] shrink-0 border-r border-zinc-800 ${dense >= 3 ? 'px-6 py-3' : dense ? 'px-6 py-4' : 'px-6 py-5'} ${isExporting ? 'overflow-visible' : 'flex flex-col lg:overflow-y-auto custom-scrollbar'}`}>
                   <DenseCtx.Provider value={isExporting ? 0 : dense}>
-                  
-                  {/* Hızlı kayıt: ayrıntılar eksik */}
-                  {currentTrade.quickEntry === true && !isExporting && (() => {
-                    const missing = [
-                      !currentTrade.trend && (cleanDefinitionTitleString(definitionTitles.trendTypes) || "İşlem Tipi"),
-                      !currentTrade.entryClock && asksEntryClock(currentTrade) && (cleanDefinitionTitleString(definitionTitles.entryClock) || "Giriş Saati"),
-                    ].filter(Boolean) as string[];
-                    return (
-                      <div className={`max-lg:order-none! flex items-start gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 ${dense ? 'px-3 py-2' : 'p-3'}`}>
-                        <PenLine size={14} className="text-amber-300 shrink-0 mt-0.5" />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-label font-bold text-amber-200">Hızlı kayıt · ayrıntılar tamamlanmadı</p>
-                          {missing.length > 0 && dense < 2 && (
-                            <p className="text-label text-amber-200/70 mt-0.5">Eksik: {missing.join(", ")}</p>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => { onEdit(currentTrade); onClose(); }}
-                          className="shrink-0 px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-label font-bold uppercase text-amber-200 cursor-pointer transition-colors"
-                        >
-                          Tamamla
-                        </button>
+                    {currentTrade.quickEntry === true && !isExporting && (
+                      <div className="max-lg:order-none! max-lg:mt-4 lg:mb-4 flex items-center gap-3 text-sm text-amber-200">
+                        <span className="flex-1 min-w-0">Hızlı kayıt, ayrıntısı eksik.</span>
+                        <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary h-9">Tamamla</button>
                       </div>
-                    );
-                  })()}
+                    )}
 
-                  {/* Sonuç kartı: R, durum, hesap, risk ve hesaba dolar etkisi */}
-                  <ResultPanel dense={isExporting ? 0 : dense} expectancy={insight?.expectancy ?? null} trade={currentTrade} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
+                    <ResultPanel dense={isExporting ? 0 : dense} expectancy={expectancy} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
 
-                  {/* Aynı gün: o günün diğer işlemleri (tıklayınca o işleme geçilir), gün toplamı ve USD yönü. İndirilen görselde yok */}
-                  {dayCtx && !isExporting && (
-                    <section className={`rounded-2xl border border-zinc-800/80 bg-zinc-900/45 flex flex-col ${dense ? 'px-3.5 py-2 gap-1.5' : 'px-4 py-2.5 gap-2'}`}>
-                      <div className="flex items-center gap-2 min-w-0">
-                        <CalendarDays size={14} className="text-zinc-400 shrink-0" />
-                        <span className={`${CARD_TITLE} whitespace-nowrap`}>Aynı gün</span>
-                        {dayCtx.usdAll ? (
-                          <span className="text-label text-zinc-400 truncate">hepsi {usdSideLabel(dayCtx.usdAll)}</span>
-                        ) : dayCtx.usdLong + dayCtx.usdShort > 0 ? (
-                          <span className="text-label text-zinc-500 truncate">
-                            {[dayCtx.usdLong && `${dayCtx.usdLong} USD long`, dayCtx.usdShort && `${dayCtx.usdShort} USD short`, dayCtx.usdOther && `${dayCtx.usdOther} USD dışı`].filter(Boolean).join(' · ')}
+                    {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
+                    <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-5 max-lg:px-0!`}>
+                      <Fact label={T(definitionTitles.trendTypes, "İşlem tipi")}>{currentTrade.trend}</Fact>
+                      {(currentTrade.entryClock || asksEntryClock(currentTrade)) && <Fact label={T(definitionTitles.entryClock, "Giriş saati")}>{currentTrade.entryClock}</Fact>}
+                      <Fact label={T(definitionTitles.sessions, "Session")}>{currentTrade.session}</Fact>
+                      {currentTrade.level && <Fact label={T(definitionTitles.levels, "Seviye")}>{currentTrade.level}</Fact>}
+                      {currentTrade.sweepTime && <Fact label={T(definitionTitles.sweepTime, "POI Sweep Time")}>{currentTrade.sweepTime}</Fact>}
+                      {currentTrade.target && <Fact label={T(definitionTitles.target, "Target")}>{currentTrade.target}</Fact>}
+                      {tradeConfirmations(currentTrade).length > 0 && <Fact label={T(definitionTitles.premiumDiscounts, "Confirmations")}>{tradeConfirmations(currentTrade).join(", ")}</Fact>}
+                      {currentTrade.asiaRange && <Fact label={T(definitionTitles.asiaRange, "Asia Range")}>{currentTrade.asiaRange}</Fact>}
+                      {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
+                      {dayCtx && !isExporting && (
+                        <Fact label="Aynı gün" title={`Gün toplamı ${formatR(dayCtx.netR)}`}>
+                          <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                            {dayCtx.others.slice(0, 3).map((o) => (
+                              <button
+                                key={o.id}
+                                type="button"
+                                disabled={!onNavigate}
+                                title={onNavigate ? `${o.asset} işlemine geç` : undefined}
+                                onClick={() => {
+                                  if (!onNavigate) return;
+                                  navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
+                                  onNavigate(o);
+                                }}
+                                className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
+                              >
+                                {o.asset} <span className={`tabular-nums ${rTone(o.rr)}`}>{rText(typeof o.rr === 'number' ? o.rr : null)}</span>
+                              </button>
+                            ))}
+                            {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}
                           </span>
-                        ) : null}
-                        <span className="ml-auto text-label text-zinc-500 whitespace-nowrap shrink-0">
-                          gün toplamı <b className={`font-bold tabular-nums ${dayCtx.netR > 1e-9 ? 'text-emerald-400' : dayCtx.netR < -1e-9 ? 'text-rose-400' : 'text-zinc-300'}`}>{formatR(dayCtx.netR)}</b>
-                        </span>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {dayCtx.others.map((o) => {
-                          const r = typeof o.rr === "number" && Number.isFinite(o.rr) ? o.rr : null;
-                          return (
-                            <button
-                              key={o.id}
-                              type="button"
-                              disabled={!onNavigate}
-                              onClick={() => {
-                                if (!onNavigate) return;
-                                navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
-                                onNavigate(o);
-                              }}
-                              title={onNavigate ? `${o.asset} işlemine geç` : undefined}
-                              className="inline-flex items-center gap-1.5 h-7 px-2 rounded-lg border border-zinc-800 bg-zinc-950/50 text-label font-sans transition-colors enabled:cursor-pointer enabled:hover:border-zinc-600 enabled:hover:bg-zinc-900"
-                            >
-                              <span className="font-bold uppercase tracking-wide text-zinc-200">{o.asset}</span>
-                              <span className={o.type === 'LONG' ? 'text-emerald-400/80' : 'text-rose-400/80'}>{o.type === 'LONG' ? 'Long' : 'Short'}</span>
-                              <span className={`font-bold tabular-nums ${r === null ? 'text-zinc-500' : r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-blue-300'}`}>
-                                {r === null ? '—' : r === 0 ? 'BE' : formatR(r)}
-                              </span>
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  )}
-
-                  {/* KURULUM: okunaklı bir özet tablosu — her satır bir girdi (simge · başlık solda, değer sağda), formdaki sırayla.
-                      Eksik değer soluk tire; başlıkta kaç girdinin dolu olduğu. */}
-                  {(() => {
-                    const T = (v: string | undefined, fb: string) => smartUpper(cleanDefinitionTitleString(v) || fb);
-                    const conf = tradeConfirmations(currentTrade);
-                    const steps = flowSteps(currentTrade);
-                    return (
-                      <section className={cardCls(dense)}>
-                        <div className={headCls(dense)}>
-                          <Crosshair size={14} className="text-blue-400 shrink-0" />
-                          <span className={CARD_TITLE}>{T(definitionTitles.setupCard, "KURULUM")}</span>
-                          <FlowProgress steps={steps} />
-                        </div>
-                        <dl className="flex flex-col -my-1">
-                          <SpecRow icon={TrendingUp} label={T(definitionTitles.trendTypes, "İŞLEM TİPİ")} empty={!currentTrade.trend}>
-                            <SpecValue>{currentTrade.trend}</SpecValue>
-                          </SpecRow>
-                          {/* Giriş saati sorulmadan önceki işlemlerde (eski kayıtlar) satır yalnızca doluysa görünür */}
-                          {(currentTrade.entryClock || asksEntryClock(currentTrade)) && (
-                            <SpecRow icon={Clock} label={T(definitionTitles.entryClock, "GİRİŞ SAATİ")} empty={!currentTrade.entryClock}>
-                              <span className="text-base font-bold tabular-nums text-zinc-100">{currentTrade.entryClock}</span>
-                            </SpecRow>
-                          )}
-                          <SpecRow icon={Globe} label={T(definitionTitles.sessions, "SESSION")} empty={!currentTrade.session}>
-                            <span lang="en" className="text-sm font-bold uppercase tracking-wide font-sans text-blue-300">{currentTrade.session}</span>
-                          </SpecRow>
-                          {/* Formdan kalkan alanlar (Seviye, POI Sweep Time, Target, Confirmations, Asia Range): yalnızca değeri olan eski işlemlerde görünür */}
-                          {currentTrade.level && (
-                            <SpecRow icon={Target} label={T(definitionTitles.levels, "SEVİYE")} empty={false}>
-                              <SpecValue>{currentTrade.level}</SpecValue>
-                            </SpecRow>
-                          )}
-                          {currentTrade.sweepTime && (
-                            <SpecRow icon={Timer} label={T(definitionTitles.sweepTime, "POI SWEEP TIME")} empty={false}>
-                              <span className="text-base font-bold tabular-nums text-zinc-100">{currentTrade.sweepTime}</span>
-                            </SpecRow>
-                          )}
-                          {currentTrade.target && (
-                            <SpecRow icon={Flag} label={T(definitionTitles.target, "TARGET")} empty={false}>
-                              <SpecValue>{currentTrade.target}</SpecValue>
-                            </SpecRow>
-                          )}
-                          {/* Tek satırda: sığmayanlar "…" ile kısalır, tamamı üzerine gelince görünür; başlıkta adet */}
-                          {conf.length > 0 && (
-                            <SpecRow
-                              icon={Scale}
-                              label={T(definitionTitles.premiumDiscounts, "CONFIRMATIONS")}
-                              empty={false}
-                              aside={conf.length > 1 ? <span className="text-label font-bold tabular-nums text-zinc-500">{conf.length}</span> : undefined}
-                            >
-                              <span lang="en" title={conf.join(", ")} className={`block min-w-0 text-right font-bold uppercase tracking-wide font-sans text-zinc-100 ${isExporting ? 'whitespace-normal' : 'truncate'} ${conf.length > 2 ? 'text-xs' : 'text-[13px]'}`}>
-                                {conf.join(", ")}
-                              </span>
-                            </SpecRow>
-                          )}
-                          {currentTrade.asiaRange && (
-                            <SpecRow icon={Compass} label={T(definitionTitles.asiaRange, "ASIA RANGE")} empty={false}>
-                              <SpecValue>{currentTrade.asiaRange}</SpecValue>
-                            </SpecRow>
-                          )}
-                        </dl>
-                      </section>
-                    );
-                  })()}
-
-
-                  {/* Notlar: kart; en az 2-3 cümlelik alan, sol sütunda yer kalırsa onu doldurur, daha uzun not kendi içinde kayar */}
-                  {/* Kart en az başlık + en küçük not alanı kadar yer kaplar (sütun dolarsa sol sütun kayar; metin kartın dışına taşmaz) */}
-                  {/* İndirilen görselde not yoksa kart hiç çizilmez ("eklemek için dokun" görüntüye girmez) */}
-                  {(currentTrade.notes || !isExporting) && (
-                  <section
-                    data-notes="1"
-                    style={isExporting ? undefined : { minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
-                    className={`${cardCls(isExporting ? 0 : dense)} ${isExporting ? '' : 'lg:flex-1 lg:min-h-0 overflow-hidden'}`}
-                  >
-                    <div className={`${headCls(isExporting ? 0 : dense)} shrink-0`}>
-                      <FileText size={14} className="text-zinc-400 shrink-0" />
-                      <span className={CARD_TITLE}>{smartUpper(cleanDefinitionTitleString(definitionTitles.notesCard) || "Analiz & Notlar")}</span>
-                    </div>
-                    <div className={isExporting ? 'overflow-visible' : 'overflow-x-hidden max-h-[220px] lg:max-h-none flex-1 min-h-0 overflow-y-auto custom-scrollbar'}>
-                      {currentTrade.notes ? (
-                        <p className="text-zinc-200 text-sm leading-6 whitespace-pre-wrap break-words font-sans">
-                          {currentTrade.notes}
-                        </p>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => { onEdit(currentTrade); onClose(); }}
-                          className={`w-full h-full ${dense >= 2 ? 'min-h-[22px] flex-row' : 'min-h-[40px] flex-col'} flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-zinc-800 text-zinc-500 hover:text-zinc-300 hover:border-zinc-700 transition-colors cursor-pointer`}
-                        >
-                          <PenLine size={14} />
-                          <span className="text-xs">Not yok · eklemek için dokun</span>
-                        </button>
+                        </Fact>
                       )}
-                    </div>
-                  </section>
-                  )}
+                    </dl>
+
+                    {/* Not: kalan yeri doldurur, uzunsa kendi içinde kayar. İndirilen görselde not yoksa bölüm çizilmez */}
+                    {(currentTrade.notes || !isExporting) && (
+                      <section
+                        data-notes="1"
+                        style={isExporting ? undefined : { minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
+                        className={`flex flex-col border-t border-zinc-800/80 ${dense ? 'pt-3' : 'pt-4'} max-lg:mx-5 max-lg:px-0! max-lg:pb-6 ${isExporting ? '' : 'lg:flex-1 lg:min-h-0 overflow-hidden'}`}
+                      >
+                        {currentTrade.notes ? (
+                          <>
+                            <h3 className="text-sm text-zinc-400 shrink-0">{T(definitionTitles.notesCard, "Not")}</h3>
+                            <div className={`mt-1.5 ${isExporting ? 'overflow-visible' : 'overflow-x-hidden max-h-[260px] lg:max-h-none flex-1 min-h-0 overflow-y-auto custom-scrollbar'}`}>
+                              <p className="text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{currentTrade.notes}</p>
+                            </div>
+                          </>
+                        ) : (
+                          <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="self-start text-sm text-zinc-500 hover:text-blue-300 cursor-pointer">Not ekle</button>
+                        )}
+                      </section>
+                    )}
                   </DenseCtx.Provider>
                 </div>
 
-                {/* Sağ panel: teknik analiz görseli (masaüstünde tüm yükseklik) */}
-                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`max-lg:order-2 max-lg:mb-3 max-lg:p-0 w-full lg:w-[60%] min-w-0 lg:bg-zinc-950 flex flex-col p-5 space-y-4 shrink-0 lg:shrink lg:min-h-0 ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
-                  
-                  {/* Technical Chart — masaüstünde sağ sütunun tüm yüksekliğini kaplar */}
+                {/* Grafik: görselin kendi oranında, sütunun tamamı */}
+                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`max-lg:order-2 max-lg:p-0 max-lg:my-4 w-full lg:w-[60%] min-w-0 flex flex-col p-5 shrink-0 lg:shrink lg:min-h-0 bg-zinc-950/40 max-lg:bg-transparent ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
                   <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${isExporting || fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
-                    <div className="flex justify-between items-center mb-2">
-                      <h4 className="heading-2">
-                        <ImageIcon size={12}/> GRAFİK
-                      </h4>
-                      {currentTrade.screenshot && !imageError && (
-                        <a href={/^https?:\/\//i.test(currentTrade.screenshot || "") ? currentTrade.screenshot! : undefined} target="_blank" rel="noopener noreferrer" className="no-export text-label text-blue-400 hover:text-blue-300 flex items-center gap-1 font-sans uppercase font-bold bg-blue-500/10 px-2.5 py-1 rounded-md transition-colors">
-                          Tam Boyut <ExternalLink size={10}/>
-                        </a>
-                      )}
-                    </div>
-                    
-                    <div style={fit?.cw && fit.ch ? { height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className={`bg-zinc-900/40 border border-zinc-800/60 rounded-xl overflow-hidden relative group w-full flex items-center justify-center p-2 ${
+                    <div style={fit?.cw && fit.ch ? { height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className={`bg-zinc-950 border border-zinc-800 rounded-xl max-lg:rounded-none max-lg:border-x-0 overflow-hidden relative group w-full flex items-center justify-center p-2 ${
                       isExporting 
                         ? 'h-auto max-h-none' 
                         : currentTrade.screenshot 
@@ -756,11 +565,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
                         {imageError ? (
                           <div className="flex flex-col items-center justify-center p-10 text-center text-rose-400 h-full">
-                            <AlertCircle size={32} className="mb-3 opacity-50" />
-                            <p className="text-sm font-bold font-sans">Görsel yüklenemedi</p>
-                            <p className="text-xs text-zinc-500 mt-2 max-w-sm leading-relaxed font-sans">
-                              URL geçersiz, erişim engellendi veya çapraz köken (CORS) politikası tarafından engellendi.
-                            </p>
+                            <AlertCircle size={24} className="mb-3" />
+                            <p className="text-sm font-medium text-zinc-200">Grafik açılmadı</p>
+                            <p className="text-label text-zinc-400 mt-1.5 max-w-xs">Link silinmiş ya da kapalı olabilir. Düzenleyip linki yeniden yapıştır.</p>
                           </div>
                         ) : resolvedImageUrl ? (
                           <img decoding="async" 
@@ -804,14 +611,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           />
                         ) : null}
                         {resolvedImageUrl && !imageError && !isImageLoading && !isExporting && (
-                          <button
-                            type="button"
-                            aria-label="Grafiği büyüt"
-                            onClick={() => setZoomOpen(true)}
-                            className="no-export absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-zinc-700/70 bg-zinc-950/90 text-label font-bold uppercase text-zinc-300 hover:text-white hover:border-zinc-500 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity cursor-pointer"
-                          >
-                            <Maximize2 size={12} /> Büyüt
-                          </button>
+                          <span className="no-export absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-85 transition-opacity">
+                            {/^https?:\/\//i.test(currentTrade.screenshot) && (
+                              <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği kaynağında aç" title="Kaynağında aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
+                            )}
+                            <button type="button" aria-label="Grafiği büyüt" title="Büyüt" onClick={() => setZoomOpen(true)} className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><Maximize2 size={16} /></button>
+                          </span>
                         )}
                       </>
                     ) : (
@@ -819,7 +624,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       <div className="flex items-center justify-between gap-3 w-full px-2 py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
                         <Monitor size={32} className="hidden lg:block text-zinc-700" />
                         <p className="text-sm font-medium text-zinc-400">Grafik linki yok</p>
-                        <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="h-9 px-4 text-xs font-bold text-blue-300 bg-blue-500/10 border border-blue-500/25 rounded-xl hover:bg-blue-500/20 transition-colors cursor-pointer">
+                        <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary">
                           Link ekle
                         </button>
                       </div>
@@ -830,33 +635,20 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 </div>
               </div>
               
-              {/* Telefon alt çubuğu: gezinme solda (başparmağın altında), işlem düğmeleri sağda */}
-              <div className="sm:hidden flex items-center justify-between gap-2 max-[379px]:gap-1 px-3 max-[379px]:px-2 py-2.5 border-t border-zinc-800/80 bg-zinc-950/80 shrink-0 no-export max-[379px]:[&_button]:w-10">
+              {/* Telefon alt çubuğu: gezinme solda (başparmağın altında), eylemler sağda */}
+              <div className="sm:hidden flex items-center justify-between gap-1 px-3 py-2 border-t border-zinc-800 shrink-0 no-export">
                 {canNav ? (
-                  <div className="flex items-center gap-1">
-                    <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11 disabled:opacity-30">
-                      <ChevronLeft size={18} />
-                    </button>
-                    <span className="text-label font-semibold tabular-nums text-zinc-400 text-center whitespace-nowrap" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
+                  <div className="flex items-center">
+                    <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11"><ChevronLeft size={22} /></button>
+                    <span className="text-label tabular-nums text-zinc-500 text-center whitespace-nowrap max-[349px]:hidden" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
                       {navIndex + 1} / {navList!.length}
                     </span>
-                    <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon w-11 h-11 disabled:opacity-30">
-                      <ChevronRight size={18} />
-                    </button>
+                    <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon w-11 h-11"><ChevronRight size={22} /></button>
                   </div>
                 ) : <span />}
-                <div className="flex items-center gap-2 max-[379px]:gap-1.5">
-                  <button aria-label="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-blue-300 bg-blue-500/10 border-blue-500/25 active:bg-blue-500/20">
-                    <Edit3 size={17} />
-                  </button>
-                  {onDelete && (
-                    <button aria-label="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-rose-300 bg-rose-500/10 border-rose-500/25 active:bg-rose-500/20">
-                      <Trash2 size={17} />
-                    </button>
-                  )}
-                  <button onClick={handleDownload} aria-label="Görsel olarak indir (PNG)" disabled={isDownloading} className="flex items-center justify-center w-11 h-11 rounded-xl border cursor-pointer text-emerald-300 bg-emerald-500/10 border-emerald-500/25 active:bg-emerald-500/20 disabled:opacity-50">
-                    {isDownloading ? <Loader2 size={17} className="animate-spin" /> : <Download size={17} />}
-                  </button>
+                <div className="flex items-center">
+                  {onDelete && <button type="button" aria-label="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="btn-icon w-11 h-11"><Trash2 size={19} /></button>}
+                  <button type="button" aria-label="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary h-11 ml-1"><Pencil size={16} /> Düzenle</button>
                 </div>
               </div>
             </motion.div>
@@ -889,7 +681,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <X size={16} />
             </button>
             <span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-label text-zinc-400 whitespace-nowrap bg-zinc-950/70 border border-zinc-800 rounded-lg px-2.5 py-1 select-none">
-              {currentTrade.asset} · {formatDate(currentTrade.createdAt)}<span className="max-sm:hidden"> · kapatmak için tıkla</span>
+              {currentTrade.asset}, {formatDate(currentTrade.createdAt)}<span className="max-sm:hidden">. Kapatmak için tıkla</span>
             </span>
           </motion.div>
         )}
@@ -900,63 +692,16 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   );
 });
 
-/** Sol sütun kartları: işlem ekleme formundaki kartlarla aynı dil (başlık · çizgi · içerik) */
-const DETAIL_CARD = "rounded-2xl border border-zinc-800/80 bg-zinc-900/45 p-4 flex flex-col gap-3 shadow-sm";
-const CARD_HEAD = "flex items-center gap-2 pb-2.5 border-b border-zinc-800/60";
-/** Sıkı yerleşimde kart iç boşluğu ve başlık alt boşluğu daralır */
-const cardCls = (dense: number) => (dense ? "rounded-2xl border border-zinc-800/80 bg-zinc-900/45 px-3.5 py-3 flex flex-col gap-2 shadow-sm" : DETAIL_CARD);
-const headCls = (dense: number) => (dense ? "flex items-center gap-2 pb-2 border-b border-zinc-800/60" : CARD_HEAD);
-const CARD_TITLE = "text-xs font-bold text-zinc-200 uppercase tracking-wider font-sans";
-
-/* Kurulum tablosu satırı: solda simge + başlık, sağda değer; değer yoksa soluk tire. Çok satırlı değerde başlık üstte hizalanır. */
-function SpecRow({
-  icon: Icon,
-  label,
-  empty,
-  top = false,
-  stacked = false,
-  aside,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  empty: boolean;
-  top?: boolean;
-  /** Uzun değer: başlık üstte, değer altta tam genişlikte */
-  stacked?: boolean;
-  /** Başlık satırının sağında küçük bilgi (ör. adet) */
-  aside?: React.ReactNode;
-  children: React.ReactNode;
-}) {
+/** Girdi satırı: ad solda, değer sağda; boşsa soluk tire */
+function Fact({ label, title, children }: { label: string; title?: string; children?: React.ReactNode }) {
   const dense = React.useContext(DenseCtx);
-  if (stacked && !empty) {
-    return (
-      <div className="py-2.5 border-b border-zinc-800/50 last:border-b-0">
-        <dt className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider font-sans text-zinc-400 mb-1.5">
-          <Icon size={14} className="text-blue-400/80" />
-          {label}
-          {aside && <span className="ml-auto">{aside}</span>}
-        </dt>
-        <dd className="min-w-0">{children}</dd>
-      </div>
-    );
-  }
+  const empty = children === undefined || children === null || children === '';
   return (
-    <div className={`flex ${top ? "items-start" : "items-center"} justify-between gap-4 border-b border-zinc-800/50 last:border-b-0 ${dense >= 3 ? "py-0.5 min-h-[28px]" : dense === 2 ? "py-0.5 min-h-[31px]" : dense ? "py-1 min-h-[34px]" : "py-1.5 min-h-[40px]"}`}>
-      <dt className={`flex items-center gap-2 shrink-0 text-xs font-bold uppercase tracking-wider font-sans ${top ? "pt-0.5" : ""} ${empty ? "text-zinc-500" : "text-zinc-400"}`}>
-        <Icon size={14} className={empty ? "text-zinc-600" : "text-blue-400/80"} />
-        {label}
-        {aside && !empty && aside}
-      </dt>
-      <dd className="min-w-0 flex-1 flex justify-end text-right">
-        {empty ? <span className="text-sm text-zinc-500">—</span> : children}
-      </dd>
+    <div title={title} className={`flex items-center justify-between gap-5 ${dense >= 3 ? 'min-h-[28px]' : dense === 2 ? 'min-h-[33px]' : dense ? 'min-h-[38px] py-1' : 'min-h-[46px] py-1.5'}`}>
+      <dt className="text-sm text-zinc-400 shrink-0">{label}</dt>
+      <dd lang="en" className={`min-w-0 text-sm text-right break-words ${empty ? 'text-zinc-600' : 'font-medium text-zinc-100'}`}>{empty ? '—' : children}</dd>
     </div>
   );
-}
-
-function SpecValue({ children }: { children: React.ReactNode }) {
-  return <span lang="en" className={`text-sm font-bold ${typeof children === "string" && keepCase(children) ? "" : "uppercase"} tracking-wide font-sans text-zinc-100 truncate`}>{children}</span>;
 }
 
 export default TradeDetailModal;

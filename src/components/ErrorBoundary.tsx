@@ -1,5 +1,5 @@
 import { Component, ErrorInfo, ReactNode } from "react";
-import { AlertCircle, RefreshCcw } from "lucide-react";
+import { RefreshCcw } from "lucide-react";
 import { isStaleChunkError, reloadForNewVersion } from "../lib/chunkReload";
 
 interface Props {
@@ -43,17 +43,12 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4 font-sans">
-          <div role="alert" className="bg-zinc-900/60 border border-rose-500/25 p-6 rounded-2xl max-w-md w-full text-center flex flex-col items-center gap-3">
-            <AlertCircle size={28} className="text-rose-400" aria-hidden />
-            <h1 className="text-base font-bold text-zinc-100">Beklenmedik bir hata oluştu</h1>
-            <p className="text-xs text-zinc-400">Kayıtların duruyor. Uygulamayı yeniden başlat.</p>
-            <p className="w-full text-label text-zinc-400 break-words overflow-auto max-h-32 bg-zinc-950 border border-zinc-800/80 p-2.5 rounded-xl">
-              {this.state.errorMsg || "Bilinmeyen bir hata."}
-            </p>
-            <button type="button" onClick={this.handleReset} className="btn-primary w-full">
-              <RefreshCcw size={14} /> Yeniden başlat
-            </button>
+        <div className="min-h-screen bg-zinc-950 flex items-center justify-center p-4">
+          <div role="alert" className="card p-8 max-w-md w-full flex flex-col gap-3">
+            <h1 className="text-xl font-semibold text-zinc-100">Beklenmedik bir hata oluştu</h1>
+            <p className="text-sm text-zinc-400">Kayıtların duruyor. Uygulamayı yeniden başlat.</p>
+            <p className="text-label text-zinc-500 break-words overflow-auto max-h-32">{this.state.errorMsg || "Bilinmeyen bir hata."}</p>
+            <button type="button" onClick={this.handleReset} className="btn-primary mt-3 self-start"><RefreshCcw size={16} /> Yeniden başlat</button>
           </div>
         </div>
       );

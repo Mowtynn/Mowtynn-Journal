@@ -59,7 +59,7 @@ export function NoteBody({
           onEditAt(null);
         }
       }}
-      className="note-body cursor-text rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 text-[15px] leading-7 text-zinc-200 break-words"
+      className="note-body cursor-text rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 text-base leading-7 text-zinc-200 break-words"
     >
       {lines.map((l) => {
         switch (l.kind) {
@@ -67,7 +67,7 @@ export function NoteBody({
             return <div key={l.index} data-line={l.index} className="h-3.5" aria-hidden />;
           case 'heading':
             return (
-              <h4 key={l.index} data-line={l.index} className="text-base font-bold text-zinc-50 tracking-tight mt-2 first:mt-0">
+              <h4 key={l.index} data-line={l.index} className="text-lg font-semibold text-zinc-50 mt-3 first:mt-0">
                 <Inline text={l.text} />
               </h4>
             );
@@ -106,8 +106,8 @@ export function NoteBody({
           case 'dated':
             return (
               // Tarih sütunu sabit genişlikte: günlük satırları alt alta hizalı okunur (uzun tarih yalnızca kendi satırını iter)
-              <div key={l.index} data-line={l.index} className="flex items-baseline gap-3">
-                <span className="min-w-[4.5rem] shrink-0 text-xs font-bold tabular-nums text-blue-300/90 whitespace-nowrap">{l.date}</span>
+              <div key={l.index} data-line={l.index} className="flex items-baseline gap-4 py-0.5">
+                <span className="min-w-[4.5rem] shrink-0 text-sm font-medium tabular-nums text-blue-300 whitespace-nowrap">{l.date}</span>
                 <span className="min-w-0">
                   <Inline text={l.text} />
                 </span>

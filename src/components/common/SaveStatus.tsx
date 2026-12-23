@@ -3,7 +3,7 @@ import type { AutosaveStatus } from '../../hooks/useAutosave';
 
 const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
 
-/** Otomatik kaydın durumu: yazarken "Kaydediliyor…", sonra "Kaydedildi · 10:42"; henüz değişiklik yoksa idle metni */
+/** Otomatik kaydın durumu: yazarken "Kaydediliyor…", sonra "Kaydedildi, 10:42"; henüz değişiklik yoksa idle metni */
 export function SaveStatus({ status, savedAt, idle }: { status: AutosaveStatus; savedAt: number | null; idle?: string }) {
   return (
     <span aria-live="polite" className="inline-flex items-center gap-1.5 text-label text-zinc-500 tabular-nums whitespace-nowrap">
@@ -14,8 +14,8 @@ export function SaveStatus({ status, savedAt, idle }: { status: AutosaveStatus; 
         </>
       ) : status === 'saved' && savedAt ? (
         <>
-          <Check size={12} className="text-emerald-400/80" aria-hidden />
-          Kaydedildi · {timeOf(savedAt)}
+          <Check size={14} className="text-emerald-400/80" aria-hidden />
+          Kaydedildi, {timeOf(savedAt)}
         </>
       ) : (
         idle || null

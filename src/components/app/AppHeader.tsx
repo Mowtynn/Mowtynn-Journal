@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState, type RefObject } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { Check, Cloud, Database, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, User as UserIcon, X } from 'lucide-react';
+import { Check, Cloud, Database, Download, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, User as UserIcon, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AccountCategory } from '../../types';
 import { POPOVER } from '../../lib/motion';
 import { AccountSwitcher } from '../AccountSwitcher';
-import { PWAInstallButton } from '../PWAInstallButton';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { InstallGuide } from './InstallGuide';
 
 /** Açık menü dışına tıklanınca / dokunulunca kapatır */
 function useOutsideClose(open: boolean, ref: RefObject<HTMLElement | null>, close: () => void) {
@@ -24,15 +25,9 @@ function useOutsideClose(open: boolean, ref: RefObject<HTMLElement | null>, clos
   }, [open, ref, close]);
 }
 
-const MENU_PANEL =
-  'origin-top-right absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-24px)] bg-zinc-900 border border-zinc-700/60 rounded-2xl shadow-2xl p-2.5 z-50 flex flex-col gap-1.5 text-xs';
-const MENU_ITEM =
-  'w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left font-medium text-xs cursor-pointer';
-const KBD = 'inline-flex items-center justify-center min-w-4 h-4 px-1 rounded-[4px] border border-zinc-700 bg-zinc-950 text-label font-bold font-sans text-zinc-300 leading-none';
-const iconButton = (open: boolean) =>
-  `relative w-8 h-8 rounded-lg border transition-ui duration-150 flex items-center justify-center cursor-pointer shadow-xs ${
-    open ? 'bg-zinc-800 border-zinc-600 text-blue-400' : 'bg-zinc-900 hover:bg-zinc-800 border-zinc-700/50 hover:border-zinc-600 text-zinc-300'
-  }`;
+const MENU_PANEL = 'menu origin-top-right absolute right-0 top-full mt-2.5 w-72 max-w-[calc(100vw-24px)] z-50';
+const KBD = 'inline-flex items-center justify-center min-w-6 h-6 px-2 rounded-md bg-zinc-800 text-label text-zinc-300 leading-none';
+const iconButton = (open: boolean) => `btn-icon relative ${open ? 'bg-zinc-800 text-zinc-100' : ''}`;
 
 export interface AppHeaderProps {
   onHome: () => void;
@@ -99,6 +94,11 @@ export const AppHeader = React.memo(function AppHeader({
   useOutsideClose(profileOpen, profileRef, closeProfile);
   useEscapeLayer(profileOpen, closeProfile);
 
+  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const [installGuide, setInstallGuide] = useState(false);
+  const closeInstallGuide = React.useCallback(() => setInstallGuide(false), []);
+  useEscapeLayer(installGuide, closeInstallGuide);
+
   const [editingName, setEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
   const submitName = async () => {
@@ -110,248 +110,120 @@ export const AppHeader = React.memo(function AppHeader({
     action();
   };
 
+  const cloudName = displayName || user?.email || 'Bağlı hesap';
   return (
-    <header ref={headerRef} className="border-b border-border-subtle bg-bg-base sticky top-0 z-40">
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 py-1.5 flex flex-row items-center justify-between gap-2 relative">
-        <div className="flex items-center gap-3 z-10">
-          {/* Marka: ana panele döner / sayfanın başına kayar */}
-          <div className="flex items-center gap-2 cursor-pointer group select-none" onClick={onHome}>
-            <div className="h-7 w-7 shrink-0 rounded-lg bg-blue-500/10 border border-blue-500/25 flex items-center justify-center font-bold text-blue-400 text-xs select-none transition-ui duration-200 ease-out group-hover:bg-blue-500/20">
-              TJ
-            </div>
-            <div className="flex items-baseline gap-2">
-              {/* Dar telefonda başlık sığmaz (kesik görünür): yerini TJ rozeti alır, ekran okuyucu için başlık kalır */}
-              <h1 className="page-title !text-sm !tracking-wide !whitespace-nowrap max-sm:sr-only">TRADING JOURNAL</h1>
-              <span className="hidden sm:inline text-label font-medium tracking-normal text-zinc-400 whitespace-nowrap">by Mowtynn</span>
-            </div>
-          </div>
-        </div>
+    <header ref={headerRef} className="app-header sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
+      <div className="shell h-14 sm:h-16 flex items-center justify-between gap-3">
+        {/* Marka: ana panele döner / sayfanın başına kayar */}
+        <button type="button" onClick={onHome} aria-label="Trading Journal, ana panel" className="flex items-center gap-3 min-w-0 cursor-pointer select-none">
+          <span className="grid place-items-center w-9 h-9 shrink-0 rounded-xl text-sm font-semibold" style={{ color: '#F1F5FD', background: 'linear-gradient(145deg, #5482E6, #2E55AD)' }} aria-hidden>
+            TJ
+          </span>
+          <span className="hidden md:flex items-baseline gap-2 whitespace-nowrap">
+            <span className="text-base font-semibold text-zinc-100">Trading Journal</span>
+            <span className="text-sm text-zinc-500">by Mowtynn</span>
+          </span>
+        </button>
 
-        <div className="flex items-center justify-end min-w-0 select-none gap-1.5 ml-auto z-10">
-          <PWAInstallButton className="hidden sm:flex" />
-
-          {/* Hesap türü (PROP / HESAPSIZ) */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           <AccountSwitcher activeCategory={activeAccountCategory} onSelect={onAccountScopeChange} counts={accountCategoryCounts} />
 
-          {/* Ayarlar menüsü */}
           <div ref={settingsRef} className="relative">
-            <button
-              type="button"
-              id="header-settings-button"
-              aria-label="Ayarlar"
-              aria-expanded={settingsOpen}
-              onClick={() => onSettingsOpenChange(!settingsOpen)}
-              className={iconButton(settingsOpen)}
-            >
-              <Settings size={15} className={`transition-transform duration-200 ${settingsOpen ? 'rotate-45 text-blue-400' : ''}`} />
-              {activeFilterCount > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[14px] h-[14px] px-1 rounded-full text-label font-sans font-black bg-blue-500 text-black shadow-xs flex items-center justify-center leading-none">
-                  {activeFilterCount}
-                </span>
-              )}
+            <button type="button" id="header-settings-button" aria-label="Ayarlar" aria-expanded={settingsOpen} onClick={() => onSettingsOpenChange(!settingsOpen)} className={iconButton(settingsOpen)}>
+              <Settings size={18} />
+              {activeFilterCount > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 ring-2 ring-zinc-950" aria-label={`${activeFilterCount} filtre açık`} />}
             </button>
-
             <AnimatePresence>
               {settingsOpen && (
                 <motion.div key="settings-dropdown-panel" {...POPOVER} className={MENU_PANEL}>
-                  <button
-                    type="button"
-                    onClick={settingsItem(onOpenFilters)}
-                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left group cursor-pointer"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                        <Filter size={13} />
-                      </div>
-                      <span className="font-medium text-xs">Filtreleme Menüsü</span>
-                    </div>
-                    {activeFilterCount > 0 ? (
-                      <span className="px-1.5 py-0.5 rounded-full text-label font-sans font-bold bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                        {activeFilterCount} aktif
-                      </span>
-                    ) : (
-                      <span className="text-label text-zinc-500 font-sans">Tümü</span>
-                    )}
+                  <button type="button" onClick={settingsItem(onOpenFilters)} className="menu-item">
+                    <Filter size={17} className="text-zinc-400 shrink-0" />
+                    <span className="flex-1">Filtreler</span>
+                    {activeFilterCount > 0 && <span className="text-label text-amber-300">{activeFilterCount} açık</span>}
                   </button>
-
-                  <button type="button" onClick={settingsItem(onOpenData)} className={MENU_ITEM}>
-                    <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                      <Database size={13} />
-                    </div>
-                    <span>Veri & Yedekleme</span>
+                  <button type="button" onClick={settingsItem(onOpenData)} className="menu-item">
+                    <Database size={17} className="text-zinc-400 shrink-0" />
+                    Veri ve yedekleme
                   </button>
-
-                  <button type="button" onClick={settingsItem(onOpenDefinitions)} className={MENU_ITEM}>
-                    <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                      <SlidersHorizontal size={13} />
-                    </div>
-                    <span>Tanımlamaları Yönet</span>
+                  <button type="button" onClick={settingsItem(onOpenDefinitions)} className="menu-item">
+                    <SlidersHorizontal size={17} className="text-zinc-400 shrink-0" />
+                    Tanımlamalar
                   </button>
-
-                  <p className="hidden sm:flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pb-1 text-label text-zinc-500">
-                    <span>Kısayollar:</span>
-                    <span><kbd className={KBD}>N</kbd> yeni işlem</span>
-                    <span><kbd className={KBD}>/</kbd> ara</span>
-                    <span><kbd className={KBD}>1</kbd>–<kbd className={KBD}>4</kbd> sekme</span>
-                  </p>
-
-                  {/* Kurulum düğmesi yalnızca kurulabilir tarayıcıda çizilir; boşken ayraç da görünmez */}
-                  <div className="pt-2 mt-0.5 border-t border-zinc-800/80 empty:hidden">
-                    <PWAInstallButton variant="full" className="w-full justify-center h-9" />
+                  {/* Yalnızca yüklenebilir tarayıcıda; yüklüyse görünmez */}
+                  {!isInstalled && (isInstallable || isIOS) && (
+                    <button type="button" onClick={settingsItem(isInstallable ? install : () => setInstallGuide(true))} className="menu-item">
+                      <Download size={17} className="text-zinc-400 shrink-0" />
+                      Uygulama olarak yükle
+                    </button>
+                  )}
+                  <div className="hidden sm:flex items-center gap-4 mt-1.5 px-3 pt-3 pb-2 border-t border-zinc-800 text-label text-zinc-500">
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>N</kbd> yeni işlem</span>
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>/</kbd> ara</span>
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>1–4</kbd> sekme</span>
                   </div>
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Profil menüsü */}
           <div ref={profileRef} className="relative">
-            <button
-              type="button"
-              aria-label="Hesap"
-              aria-expanded={profileOpen}
-              onClick={() => setProfileOpen((o) => !o)}
-              className={`${iconButton(profileOpen)} overflow-hidden shrink-0`}
-            >
+            <button type="button" aria-label="Hesap" aria-expanded={profileOpen} onClick={() => setProfileOpen((o) => !o)} className={`${iconButton(profileOpen)} overflow-hidden rounded-full`}>
               {user ? (
                 user.photoURL ? (
                   <img decoding="async" src={user.photoURL} alt="Profil" referrerPolicy="no-referrer" className="w-full h-full object-cover select-none" />
                 ) : (
-                  <div className="w-full h-full flex items-center justify-center bg-zinc-800 text-zinc-300 font-bold text-label select-none uppercase">
-                    {displayName ? displayName.slice(0, 2) : user.email ? user.email.slice(0, 2) : 'U'}
-                  </div>
+                  <span className="w-full h-full grid place-items-center bg-zinc-800 text-label font-medium text-zinc-200">{cloudName.slice(0, 2)}</span>
                 )
               ) : (
-                <UserIcon size={15} className="text-zinc-400" />
+                <UserIcon size={18} />
               )}
             </button>
-
             <AnimatePresence>
               {profileOpen && (
                 <motion.div key="profile-dropdown-panel" {...POPOVER} className={MENU_PANEL}>
-                  {/* Bulut veritabanı ve hesap durumu */}
-                  {user ? (
-                    editingName ? (
-                      <div className="w-full px-3 py-2.5 rounded-xl bg-zinc-950/40 border border-zinc-800/80 text-zinc-200">
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="p-1 rounded bg-emerald-500/10 text-emerald-400">
-                            <Cloud size={12} />
-                          </div>
-                          <span className="font-semibold text-xs text-zinc-200">Kullanıcı Adı Düzenle</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
+                  {!user ? (
+                    <>
+                      <p className="px-3 pt-2 pb-3 text-sm text-zinc-400">Kayıtların yalnızca bu cihazda. Giriş yapınca buluta eşitlenir.</p>
+                      <button type="button" onClick={() => { setProfileOpen(false); onLogin(); }} className="menu-item">
+                        <LogIn size={17} className="text-blue-300 shrink-0" /> Giriş yap ya da kaydol
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {editingName ? (
+                        <div className="flex items-center gap-1.5 p-1.5">
                           <input
                             type="text"
                             value={tempName}
                             onChange={(e) => setTempName(e.target.value)}
-                            placeholder="Kullanıcı adı..."
-                            className="w-full bg-zinc-900 border border-zinc-700 rounded-lg px-2 py-1 text-xs text-white focus:outline-hidden focus:ring-1 focus:ring-emerald-500/50"
+                            placeholder="Kullanıcı adı"
+                            aria-label="Kullanıcı adı"
+                            className="field h-10"
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') void submitName();
                               else if (e.key === 'Escape') setEditingName(false);
                             }}
                             autoFocus
                           />
-                          <button
-                            aria-label="Onayla"
-                            onClick={() => void submitName()}
-                            className="p-1 rounded-md bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition border border-emerald-500/20 cursor-pointer"
-                          >
-                            <Check size={12} />
-                          </button>
-                          <button
-                            aria-label="Vazgeç"
-                            onClick={() => setEditingName(false)}
-                            className="p-1 rounded-md bg-zinc-800 text-zinc-400 hover:bg-zinc-700 transition border border-zinc-700 cursor-pointer"
-                          >
-                            <X size={12} />
-                          </button>
+                          <button type="button" aria-label="Onayla" onClick={() => void submitName()} className="btn-icon text-emerald-300"><Check size={17} /></button>
+                          <button type="button" aria-label="Vazgeç" onClick={() => setEditingName(false)} className="btn-icon"><X size={17} /></button>
                         </div>
-                      </div>
-                    ) : (
-                      <div className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-zinc-950/40 border border-zinc-800/80 text-zinc-200">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="p-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                            <Cloud size={13} />
-                          </div>
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-semibold text-xs text-zinc-200">Bulut Veritabanı</span>
-                            <div className="flex items-center gap-1.5 min-w-0">
-                              <span className="text-label text-zinc-400 font-sans truncate max-w-[110px]">{displayName || user.email || 'Bağlı Hesap'}</span>
-                              <button
-                                aria-label="Düzenle"
-                                type="button"
-                                onClick={() => {
-                                  setTempName(displayName || '');
-                                  setEditingName(true);
-                                }}
-                                className="p-0.5 rounded text-zinc-500 hover:text-zinc-200 hover:bg-zinc-800 shrink-0 transition cursor-pointer"
-                              >
-                                <Pencil size={10} />
-                              </button>
-                            </div>
-                          </div>
+                      ) : (
+                        <div className="flex items-center gap-3 px-3 py-2.5">
+                          <Cloud size={18} className="text-emerald-400 shrink-0" />
+                          <span className="flex-1 min-w-0">
+                            <span className="block text-sm text-zinc-100 truncate">{cloudName}</span>
+                            <span className="block text-label text-zinc-500">Bulutla eşit</span>
+                          </span>
+                          <button aria-label="Düzenle" title="Adı düzenle" type="button" onClick={() => { setTempName(displayName || ''); setEditingName(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
                         </div>
-                        <span className="flex items-center gap-1 text-label font-sans font-bold px-2 py-0.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 shrink-0">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                          Aktif
-                        </span>
+                      )}
+                      <div className="mt-1 pt-1 border-t border-zinc-800">
+                        <button type="button" onClick={() => { setProfileOpen(false); onLogout(); }} className="menu-item text-rose-300">
+                          <LogOut size={17} className="shrink-0" /> Oturumu kapat
+                        </button>
                       </div>
-                    )
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onLogin();
-                      }}
-                      className="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-zinc-800/80 text-zinc-200 transition-colors duration-150 text-left group cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className="p-1 rounded-lg bg-zinc-800 text-zinc-400 border border-zinc-700/50 shrink-0 group-hover:border-zinc-600 transition-colors">
-                          <Cloud size={13} />
-                        </div>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-medium text-xs text-zinc-200">Bulut Veritabanı</span>
-                          <span className="text-label text-zinc-400 font-sans truncate">Çevrimdışı (Yerel Mod)</span>
-                        </div>
-                      </div>
-                      <span className="text-label font-sans font-medium px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-400 border border-zinc-700/50 shrink-0 group-hover:border-zinc-600 transition-colors">
-                        Giriş Yap
-                      </span>
-                    </button>
-                  )}
-
-                  <div className="h-px bg-zinc-700/40 my-0.5" />
-
-                  {user ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onLogout();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-rose-500/10 text-rose-400 hover:text-rose-300 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                    >
-                      <div className="p-1 rounded-lg bg-rose-500/10 text-rose-400">
-                        <LogOut size={13} />
-                      </div>
-                      <span>Oturumu Kapat</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setProfileOpen(false);
-                        onLogin();
-                      }}
-                      className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl hover:bg-blue-600/20 text-blue-400 hover:text-blue-300 transition-colors duration-150 text-left font-medium text-xs cursor-pointer"
-                    >
-                      <div className="p-1 rounded-lg bg-blue-500/10 text-blue-400">
-                        <LogIn size={13} />
-                      </div>
-                      <span>Giriş Yap / Kaydol</span>
-                    </button>
+                    </>
                   )}
                 </motion.div>
               )}
@@ -359,6 +231,7 @@ export const AppHeader = React.memo(function AppHeader({
           </div>
         </div>
       </div>
+      <InstallGuide open={installGuide} onClose={closeInstallGuide} />
     </header>
   );
 });

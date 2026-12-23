@@ -20,8 +20,7 @@ import {
   DEFAULT_TARGETS,
   DEFAULT_TREND_TYPES,
   sanitizeDefinitionTitles,
-  titleCaseList,
-} from '../constants/constants';
+  titleCaseList } from '../constants/constants';
 import { canonicalAsset, canonicalAssetList } from '../lib/tradeModel';
 import { loadPayouts, mergePayouts, payoutsFromLegacyAccounts, sanitizePayouts, PAYOUTS_KEY } from '../lib/payouts';
 import { applyRequiredFieldsFromCloud, loadRequiredFields, REQUIRED_FIELDS_EVENT } from '../lib/requiredFields';
@@ -33,8 +32,7 @@ import {
   onlyStrings,
   readStoredArray,
   type DefinitionListName,
-  type ImportedSettings,
-} from '../lib/appStorage';
+  type ImportedSettings } from '../lib/appStorage';
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
 import { migrateStrategyList, pendingListMigration, splitSharedLevels, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';

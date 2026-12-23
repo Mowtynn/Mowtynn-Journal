@@ -6,8 +6,8 @@ export function missingFields(t: Trade): string[] {
   const out: string[] = [];
   // Hesap türü zorunlu: Prop ya da açıkça "Hesapsız" (DEMO); eski kayıtlarda Challenge / Funded ya da hesap bağı
   if (t.prop !== true && !t.accountId && !t.accountCategory) out.push('Hesap');
-  if (!t.trend) out.push('İşlem Tipi');
-  if (!t.entryClock && asksEntryClock(t)) out.push('Giriş Saati');
+  if (!t.trend) out.push('İşlem tipi');
+  if (!t.entryClock && asksEntryClock(t)) out.push('Giriş saati');
   return out;
 }
 
