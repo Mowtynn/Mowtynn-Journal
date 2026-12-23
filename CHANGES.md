@@ -1240,3 +1240,8 @@ Kutu içindeki yazılar kutusuna göre büyüktü. Yazı bir kademe küçüldü,
 - **Verimlilik:** kaynak yaklaşık 8.900 satır kısaldı (testlerle 10.500). İlk indirme 2.339 → 2.058 KB. İşlemci 4 kat yavaşken açılış 1,69 → 1,30 sn (telefon, 12 işlem), 1,62 → 1,26 sn (masaüstü, 51 işlem), 1,76 → 1,66 sn (telefon, 1.500 işlem).
 - Veri biçimi değişmedi; eski kayıtlar, yedekler ve kayıtlı ayarlar aynen okunur. Eski varsayılan form başlıkları yeni yazıma kendiliğinden geçer, elle verilen adlar kalır.
 - Doğrulama: 194 testin hepsi geçti (kaldırılan özelliklerin testleri de kalktı); TypeScript ve derleme temiz. Tarayıcıda (Firebase taklidiyle) 49 masaüstü ve 44 telefon adımı; işlem detayı 8 pencere boyunda; indirilen görseller, PDF, boş ekranlar, şifre kapısı ve hata ekranları.
+
+## Bulut bağlantısı ilk açılışta reddedilirse kendini toparlar (23 Aralık 2026)
+- **Hata:** site uzun aradan sonra ilk kez açılınca sunucu dört bulut dinleyicisini de reddetti (canlıda bir kez görüldü, sayfa yenilenince düzeldi; büyük olasılıkla oturum tazelenmeden kuruldukları için). Ekranda "Bulut erişimi reddedildi" uyarısı çıkıyor ve sayfa yenilenene kadar başka cihazda eklenen işlemler gelmiyordu (kayıt kaybı yok).
+- Artık oturum tazelenir ve dinleyici 0,8 / 3 / 10 saniye sonra yeniden kurulur; uyarı yalnızca hepsi reddedilirse çıkar (`src/lib/cloudWatch.ts`, testli). Başka türden hatalar eskisi gibi hemen bildirilir.
+- Doğrulama: 200 testin hepsi geçti. Oturum açık test kurulumunda (bellekte sahte bulut) ilk dört dinleyici reddedilince önceki sürüm başka cihazdaki işlemi hiç göstermedi, yeni sürüm 1 saniye içinde uyarısız gösterdi.

@@ -3,7 +3,7 @@ import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTrans
 import { createPortal, flushSync } from "react-dom";
 import { CalendarRange } from "lucide-react";
 import { toast } from "react-hot-toast";
-import { collection, query, where, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, waitForPendingWrites } from "firebase/firestore";
+import { collection, query, where, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
 import { Trade, Note, JournalEntry, AccountCategory } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
@@ -13,9 +13,10 @@ import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilt
 import { getTradeAccountKind } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
 import { normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
-import { auth, db, logout } from "./lib/firebase";
+import { auth, db, logout, refreshSession } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
+import { watchCloud } from "./lib/cloudWatch";
 import { weeklyReviewDue, currentWeekStart, focusForWeek } from "./lib/weeklyReview";
 import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
@@ -414,8 +415,8 @@ export default function App() {
       // server. After that the cloud is the source of truth; otherwise a stale device re-uploads trades that were
       // deleted elsewhere and they "come back from the dead".
       let tradesInitialSyncDone = false;
-      unsubscribeTrades = onSnapshot(
-        qTrades,
+      unsubscribeTrades = watchCloud<QuerySnapshot>(
+        (next, fail) => onSnapshot(qTrades, next, fail),
         (querySnapshot) => {
           const fromCache = querySnapshot.metadata.fromCache;
           const cloudTrades: Trade[] = [];
@@ -461,7 +462,8 @@ export default function App() {
         (err) => {
           reportCloudError("işlemleri okuma", err, "İşlemler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
           setIsLoading(false);
-        }
+        },
+        refreshSession,
       );
 
       // --- NOTLAR / HAFTALIK DEĞERLENDİRMELER ---
@@ -473,11 +475,10 @@ export default function App() {
         setLocal: Dispatch<SetStateAction<T[]>>,
         sortFn: (a: T, b: T) => number,
         revive: (raw: unknown) => T | null,
-        onError?: () => void,
       ) => {
         let initialSyncDone = false;
-        return onSnapshot(
-          query(collection(db, colName), where("userId", "==", user.uid)),
+        return watchCloud<QuerySnapshot>(
+          (next, fail) => onSnapshot(query(collection(db, colName), where("userId", "==", user.uid)), next, fail),
           (snap) => {
             const cloud: T[] = [];
             // Buluttaki bozuk / eksik alanlı kayıt ekranı çökertmez: onarılır ya da atlanır
@@ -500,10 +501,8 @@ export default function App() {
             // Güncel durumdan birleştirilir: aynı anda yapılan iyimser ekleme / silme kaybolmaz
             setLocal((prev) => mergeCloudSnapshot(cloud, prev, opts).list);
           },
-          (err) => {
-            reportCloudError(`${colName} okuma`, err, "Notlar / haftalık değerlendirmeler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
-            onError?.();
-          },
+          (err) => reportCloudError(`${colName} okuma`, err, "Notlar / haftalık değerlendirmeler buluttan okunamadı; cihazdaki kopya gösteriliyor."),
+          refreshSession,
         );
       };
       unsubscribeNotes = watchCollection<Note>("notes", () => notesRef.current, setNotes, byUpdatedDesc, normalizeNote);

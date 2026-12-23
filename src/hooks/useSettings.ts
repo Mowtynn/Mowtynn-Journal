@@ -7,7 +7,7 @@
  * ref'ten okunur. Aynı değer yeniden gelince (kendi yazımımızın bulut yankısı) durum değişmez, ekran yeniden çizilmez.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onSnapshot } from 'firebase/firestore';
+import { onSnapshot, type DocumentSnapshot } from 'firebase/firestore';
 import type { User } from 'firebase/auth';
 import type { DefinitionTitles, Payout } from '../types';
 import {
@@ -36,6 +36,8 @@ import {
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
 import { migrateStrategyList, pendingListMigration, splitSharedLevels, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
+import { watchCloud } from '../lib/cloudWatch';
+import { refreshSession } from '../lib/firebase';
 
 type Lists = Record<DefinitionListName, string[]>;
 
@@ -351,8 +353,8 @@ export function useSettings(user: User | null) {
     if (!user) return;
     const uid = user.uid;
     let initialSyncDone = false;
-    return onSnapshot(
-      settingsDoc(uid),
+    return watchCloud<DocumentSnapshot>(
+      (next, fail) => onSnapshot(settingsDoc(uid), next, fail),
       (snap) => {
         const raw: Record<string, any> | undefined = snap.exists() ? snap.data() : undefined;
         // Seviye / Target ayrımı (bulut): belgede ortak Seviye listesi var, Target listesi yoksa ikiye ayrılır ve
@@ -432,6 +434,7 @@ export function useSettings(user: User | null) {
         if (typeof data.displayName === 'string' && data.displayName.trim()) setCloudName({ uid, name: data.displayName });
       },
       (err) => reportCloudError('ayarları okuma', err, 'Ayarlar buluttan okunamadı; cihazdaki kopya kullanılıyor.'),
+      refreshSession,
     );
   }, [user, persistList, persistDefinitionTitles, persistPayouts]);
 

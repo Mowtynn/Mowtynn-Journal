@@ -23,6 +23,15 @@ auth.languageCode = 'tr';
 // Ensure persistence is explicitly local
 setPersistence(auth, browserLocalPersistence).catch(console.error);
 
+/** Oturum anahtarını tazeler; aynı anda gelen istekler tek çağrıyı paylaşır */
+let refreshing: Promise<unknown> | null = null;
+export const refreshSession = (): Promise<unknown> => {
+  refreshing ??= Promise.resolve(auth.currentUser?.getIdToken(true)).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+};
+
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({
   prompt: 'select_account'
