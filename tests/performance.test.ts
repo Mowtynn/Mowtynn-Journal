@@ -33,12 +33,11 @@ test('pariteler tek biçimde gruplanır, sıralama net R azalan (eşitse ada gö
   assert.equal(avgROf(b.rows[0]), 1.5);
 });
 
-test('boş alan satır açmaz, sayısı ayrı tutulur; giriş saati işlem günü akışıyla New York saatinde', () => {
-  // NOW = 22 Ekim (yaz saati: Türkiye 7 saat ileride)
+test('boş alan satır açmaz, sayısı ayrı tutulur; giriş saati işlem gününün akışıyla dizilir', () => {
   const b = computeBreakdowns([
-    t(2, NOW, { session: 'NY', trend: 'Reversal', entryClock: '14:30' }),
-    t(-1, NOW, { entryClock: '02:15' }),
-    t(1, NOW, { session: 'NY', entryClock: '14:05', type: 'SHORT' }),
+    t(2, NOW, { session: 'NY', trend: 'Reversal', entryNy: '07:30' }),
+    t(-1, NOW, { entryNy: '19:15' }),
+    t(1, NOW, { session: 'NY', entryNy: '07:05', type: 'SHORT' }),
     t(4, NOW, { session: 'NY', sweepTime: '05:10' }), // eski kayıt: giriş saati yok
   ]);
   assert.deepEqual(b.session.rows.map((r) => [r.label, r.n, r.netR]), [['NY', 3, 7]]);
@@ -54,7 +53,7 @@ test('her kırılım bütünü böler: satırlar + boşlar = tüm işlemler, R t
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const pick = <T,>(a: T[]): T => a[Math.floor(rnd() * a.length)];
   const list = Array.from({ length: 180 }, (_, i) =>
-    t(Math.round((rnd() * 5 - 1.5) * 10) / 10, NOW - i * DAY, { asset: pick(['EURUSD', 'XAUUSD', 'eur/usd']), type: pick(['LONG', 'SHORT']), session: pick(['LON', 'NY', undefined as never]), trend: pick(['Reversal', 'Continuation', '']), entryClock: pick(['13:20', '02:05', undefined as never]) }));
+    t(Math.round((rnd() * 5 - 1.5) * 10) / 10, NOW - i * DAY, { asset: pick(['EURUSD', 'XAUUSD', 'eur/usd']), type: pick(['LONG', 'SHORT']), session: pick(['LON', 'NY', undefined as never]), trend: pick(['Reversal', 'Continuation', '']), entryNy: pick(['05:20', '19:05', undefined as never]) }));
   const total = list.reduce((s, x) => s + x.rr, 0);
   const b = computeBreakdowns(list);
   for (const k of BREAKDOWN_KEYS) {

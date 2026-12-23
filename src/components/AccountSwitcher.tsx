@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { AccountCategory } from '../types';
 import { SPRING } from '../lib/motion';
 
-/** Üst çubuktaki hesap kapsamı: Prop · Hesapsız. İşlem listesini, analizi ve haftalık değerlendirmeyi birlikte kapsar. */
+/** Üst çubuktaki hesap kapsamı: Prop · Demo. İşlem listesini, analizi ve haftalık değerlendirmeyi birlikte kapsar. */
 interface AccountSwitcherProps {
   activeCategory: AccountCategory;
   onSelect: (category: AccountCategory) => void;
@@ -12,7 +12,7 @@ interface AccountSwitcherProps {
 
 const OPTIONS: { id: AccountCategory; label: string; on: string; count: string }[] = [
   { id: 'PROP', label: 'Prop', on: 'text-zinc-50', count: 'text-blue-300' },
-  { id: 'DEMO', label: 'Hesapsız', on: 'text-zinc-50', count: 'text-amber-300' },
+  { id: 'DEMO', label: 'Demo', on: 'text-zinc-50', count: 'text-amber-300' },
 ];
 
 export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ activeCategory, onSelect, counts }) => (

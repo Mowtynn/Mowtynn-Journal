@@ -4,7 +4,7 @@ import type { EdgeStats } from '../lib/edgeStats';
 import { EDGE_PROOF_MIN } from '../lib/sampleSize';
 import { breakevenWinRateOf, recentR } from '../lib/stats';
 import { equityCurve } from '../lib/performance';
-import { formatR, rnum } from '../lib/format';
+import { formatR } from '../lib/format';
 import { AnimatedNumber } from './ui/AnimatedNumber';
 import { EquityLine } from './charts/EquityLine';
 
@@ -30,7 +30,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
   if (!n) return null;
   const be = breakevenWinRateOf(trades);
   const proven = n >= EDGE_PROOF_MIN;
-  const verdict = !proven ? `Kanıt için ${EDGE_PROOF_MIN - n} işlem daha` : edge.expLo > 0 ? 'Kanıtlandı: %95 güvenle artıda' : edge.expHi < 0 ? '%95 güvenle ekside' : 'Henüz belirsiz';
+  const verdict = !proven ? `Kanıt İçin ${EDGE_PROOF_MIN - n} İşlem Daha` : edge.expLo > 0 ? 'Kanıtlandı: %95 Güvenle Artıda' : edge.expHi < 0 ? '%95 Güvenle Ekside' : 'Henüz Belirsiz';
 
   return (
     <section aria-label="Özet" className="card grid lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] overflow-hidden">
@@ -62,7 +62,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
             {be !== null && <span className="absolute -inset-y-1 w-0.5 rounded-full bg-zinc-300" style={{ left: `${be}%` }} />}
           </div>
           <p className="mt-2.5 text-label text-zinc-400">
-            {edge.wins} Kazanç, {edge.losses} Kayıp{edge.breakevens ? `, ${edge.breakevens} BE` : ''}
+            {edge.wins}&nbsp;Kazanç, {edge.losses}&nbsp;Kayıp{edge.breakevens ? `, ${edge.breakevens}\u00a0BE` : ''}
             {be !== null && <span className="max-sm:hidden">, Başabaş %{be.toFixed(0)}</span>}
           </p>
         </div>
@@ -74,9 +74,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
           <div className="relative mt-3 h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>
             <span className="bar-grow absolute inset-y-0 left-0 rounded-full bg-blue-400/80" style={{ width: `${Math.min(100, (n / EDGE_PROOF_MIN) * 100)}%` }} />
           </div>
-          <p className="mt-2.5 text-label text-zinc-400" title={n > 1 ? `Gerçek ortalama %95 olasılıkla ${rnum(edge.expLo)}R ile ${rnum(edge.expHi)}R arasında` : undefined}>
-            {verdict}
-          </p>
+          <p className="mt-2.5 text-label text-zinc-400">{verdict}</p>
         </div>
       </div>
     </section>

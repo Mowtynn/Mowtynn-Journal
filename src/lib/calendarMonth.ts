@@ -1,0 +1,94 @@
+import type { Trade } from '../types';
+import { nyDateKey } from './tradingTime';
+
+/** Takvimin bir ayı: haftalar, günler ve toplamlar. Ekrandaki takvim ile indirilen görsel aynı hesabı kullanır. Saf fonksiyon. */
+
+export const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+export const DAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+
+export interface CalendarDay {
+  day: number;
+  /** YYYY-MM-DD */
+  key: string;
+  trades: Trade[];
+  netR: number;
+}
+
+export interface CalendarWeek {
+  /** Pazartesi–Pazar; ay dışındaki günler null */
+  days: (CalendarDay | null)[];
+  /** Haftanın bu aya düşen günleri: "7–11 Aralık" */
+  label: string;
+  trades: Trade[];
+  netR: number;
+}
+
+export interface CalendarMonth {
+  /** YYYY-MM */
+  key: string;
+  year: number;
+  /** 0 = Ocak */
+  month: number;
+  title: string;
+  weeks: CalendarWeek[];
+  netR: number;
+  tradingDays: number;
+  /** Gün sütunu sayısı: hafta sonu işlemi yoksa 5 (forex haftası), varsa 7 */
+  columns: 5 | 7;
+  /** Ayın mutlak değerce en büyük günü (en az 1): günlerin zemin koyuluğu buna göre */
+  peak: number;
+}
+
+const pad = (n: number) => String(n).padStart(2, '0');
+const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
+/** Toplam; kayan nokta artığı ve eksi sıfır olmadan */
+const sum = (list: readonly Trade[]) => Math.round(list.reduce((s, t) => s + rOf(t), 0) * 1e6) / 1e6 || 0;
+
+export function calendarMonth(trades: readonly Trade[], year: number, month: number): CalendarMonth {
+  const monthKey = `${year}-${pad(month + 1)}`;
+  const byDay = new Map<string, Trade[]>();
+  for (const t of trades) {
+    const key = nyDateKey(t.createdAt);
+    if (key.slice(0, 7) !== monthKey) continue;
+    const list = byDay.get(key);
+    if (list) list.push(t);
+    else byDay.set(key, [t]);
+  }
+  const total = new Date(year, month + 1, 0).getDate();
+  const lead = (new Date(year, month, 1).getDay() + 6) % 7;
+  const cells: (CalendarDay | null)[] = Array.from({ length: lead }, () => null);
+  for (let day = 1; day <= total; day++) {
+    const key = `${monthKey}-${pad(day)}`;
+    const list = byDay.get(key) ?? [];
+    cells.push({ day, key, trades: list, netR: sum(list) });
+  }
+  while (cells.length % 7) cells.push(null);
+
+  const weeks: CalendarWeek[] = [];
+  for (let i = 0; i < cells.length; i += 7) {
+    const days = cells.slice(i, i + 7);
+    const inMonth = days.filter((d): d is CalendarDay => d !== null);
+    const list = inMonth.flatMap((d) => d.trades);
+    const [from, to] = [inMonth[0].day, inMonth[inMonth.length - 1].day];
+    weeks.push({ days, label: `${from === to ? from : `${from}–${to}`} ${MONTH_NAMES[month]}`, trades: list, netR: sum(list) });
+  }
+  const traded = [...byDay.values()];
+  return {
+    key: monthKey,
+    year,
+    month,
+    title: `${MONTH_NAMES[month]} ${year}`,
+    weeks,
+    netR: sum(traded.flat()),
+    tradingDays: traded.length,
+    columns: weeks.some((w) => w.days.slice(5).some((d) => d?.trades.length)) ? 7 : 5,
+    peak: Math.max(1, ...traded.map((list) => Math.abs(sum(list)))),
+  };
+}
+
+/** Günün zemini: rengi sonucun işaretinden, koyuluğu ayın en büyük gününe göre */
+export function dayTint(netR: number, peak: number): string {
+  if (!netR) return 'rgb(45 49 59 / 0.55)';
+  const alpha = Math.round((0.09 + 0.17 * Math.min(1, Math.abs(netR) / peak)) * 100) / 100;
+  return netR > 0 ? `rgb(69 186 142 / ${alpha})` : `rgb(226 128 128 / ${alpha})`;
+}

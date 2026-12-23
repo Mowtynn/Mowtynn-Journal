@@ -1,7 +1,7 @@
 import { DefinitionTitles, AccountCategory, PlatformCategory } from "../types";
 
 /**
- * İşlemin hesap türü: Prop ya da Hesapsız. Yeni kayıtlarda `prop: true` / `accountCategory: 'DEMO'`;
+ * İşlemin hesap türü: Prop ya da Demo. Yeni kayıtlarda `prop: true` / `accountCategory: 'DEMO'`;
  * eski kayıtlarda Challenge / Funded (ya da bir prop hesabına bağlı) olanlar Prop sayılır.
  */
 export function getTradeAccountKind(trade: { prop?: boolean; accountCategory?: PlatformCategory; accountId?: string }): AccountCategory {
@@ -13,15 +13,14 @@ export function getTradeAccountKind(trade: { prop?: boolean; accountCategory?: P
 /** Hesap türü etiketleri (üst seçici, işlem listesi) */
 export const ACCOUNT_KIND_LABELS: Record<AccountCategory, string> = {
   PROP: 'Prop',
-  DEMO: 'Hesapsız',
+  DEMO: 'Demo',
 };
 
-/** İşlemin hesap etiketi: "Prop" ya da "Hesapsız" */
+/** İşlemin hesap etiketi: "Prop" ya da "Demo" */
 export function getTradeAccountName(trade: { prop?: boolean; accountCategory?: PlatformCategory; accountId?: string }): string {
   return ACCOUNT_KIND_LABELS[getTradeAccountKind(trade)];
 }
 
-export const DEFAULT_SESSIONS = ["London", "NY AM"];
 export const DEFAULT_ASSETS = ["EURUSD", "GBPUSD", "XAUUSD", "NQ100", "BTCUSDT"];
 export const DEFAULT_TREND_TYPES = [
   "Continuation",
@@ -64,8 +63,8 @@ export const VALUE_RENAMES: Record<"poiTimeframe" | "level" | "confirmation", Re
 export const renameValue = (kind: keyof typeof VALUE_RENAMES, v: string): string =>
   VALUE_RENAMES[kind][v.trim().toLocaleLowerCase("tr")] ?? v;
 
-/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Form Başlıkları'ndan değiştirilir. */
-export const FORM_LABEL_KEYS = ["direction", "tradeDate", "entryClock", "rr", "chartLink", "notesCard"] as const;
+/** Listesi olmayan form alanlarının başlıkları: Tanımlamalar > Alan Adları'ndan değiştirilir (session'lar sabittir: sessions.ts) */
+export const FORM_LABEL_KEYS = ["direction", "tradeDate", "entryClock", "sessions", "rr", "chartLink", "notesCard"] as const;
 
 export const DEFAULT_DEFINITION_TITLES: DefinitionTitles = {
   platforms: "Hesap",

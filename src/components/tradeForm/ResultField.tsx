@@ -86,7 +86,7 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
         className={`flex items-center h-16 rounded-2xl border bg-zinc-950/60 pl-2 pr-4 cursor-text transition-colors ${error ? 'border-rose-400/70' : 'border-zinc-800 hover:border-zinc-700 focus-within:border-blue-400/60!'}`}
         onClick={() => inputRef.current?.focus()}
       >
-        <button type="button" onClick={(e) => { e.stopPropagation(); flip(); }} aria-label={neg ? 'Kayıp, kazanca çevir' : 'Kazanç, kayba çevir'} title="İşareti Çevir" className={`w-10 h-11 shrink-0 rounded-xl text-2xl font-semibold leading-none cursor-pointer hover:bg-zinc-800 ${TEXT[tone]}`}>
+        <button type="button" onClick={(e) => { e.stopPropagation(); flip(); }} aria-label={neg ? 'Kazanca Çevir' : 'Kayba Çevir'} className={`w-10 h-11 shrink-0 rounded-xl text-2xl font-semibold leading-none cursor-pointer hover:bg-zinc-800 ${TEXT[tone]}`}>
           {neg ? '−' : '+'}
         </button>
         <input
@@ -112,7 +112,7 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
           ref={track}
           role="slider"
           tabIndex={0}
-          aria-label={`${label} cetveli`}
+          aria-label={`${label} Cetveli`}
           aria-valuemin={R_LO}
           aria-valuemax={R_HI}
           aria-valuenow={rounded ?? 0}

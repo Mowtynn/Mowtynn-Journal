@@ -12,12 +12,12 @@ export function ExportMenu({
   onPdf,
   disabled = false,
 }: {
-  /** Düğmenin erişilebilir adı (ör. "Notları dışa aktar") */
+  /** Düğmenin erişilebilir adı (ör. "Notları Dışa Aktar") */
   label: string;
-  /** Menünün üstündeki kısa bilgi (ör. "3 not") */
+  /** Menünün üstündeki kısa bilgi (ör. "3 Not") */
   summary: string;
   onExport: (kind: 'excel' | 'csv') => void;
-  /** Verilirse menüye "PDF raporu" eklenir */
+  /** Verilirse menüye "PDF Raporu" eklenir */
   onPdf?: () => void;
   disabled?: boolean;
 }) {
@@ -42,7 +42,7 @@ export function ExportMenu({
   };
   return (
     <div className="relative shrink-0" ref={ref}>
-      <button type="button" aria-label={label} title={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+      <button type="button" aria-label={label} aria-expanded={open} disabled={disabled} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
         <Download size={17} />
       </button>
       <AnimatePresence>

@@ -9,7 +9,7 @@ export interface Expectancy {
 /** Kıyas için en az bu kadar başka işlem gerekir */
 const EXPECTANCY_MIN_N = 3;
 
-/** Bu işlem hariç ortalama R; yeterli işlem yoksa null. Hesapsız işlem yalnızca hesapsızlarla, prop yalnızca prop'larla kıyaslanır */
+/** Bu işlem hariç ortalama R; yeterli işlem yoksa null. Demo işlem yalnızca demolarla, prop yalnızca prop'larla kıyaslanır */
 export function expectancyWithout(trade: Trade, all: readonly Trade[]): Expectancy | null {
   const kind = getTradeAccountKind(trade);
   let sum = 0;

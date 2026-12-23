@@ -7,17 +7,19 @@ import { TurkishDatePicker } from './TurkishDatePicker';
 import { TradeTable } from './tradeList/TradeTable';
 import { TradeExportMenu } from './tradeList/TradeExportMenu';
 import { EmptyState } from './ui/EmptyState';
-import { nyDateKey } from '../lib/tradingTime';
+import { entryRank, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { tradeConfirmations } from '../lib/tradeModel';
 import { summarizeDays } from '../lib/dayContext';
 
 const TR_COLLATOR = new Intl.Collator('tr', { sensitivity: 'base' });
-/** Giriş saati sıralaması (Türkiye saati "HH:mm"); saati girilmemiş işlem her iki yönde de en sonda */
-const MISSING = Number.MAX_SAFE_INTEGER;
-const clockRank = (v?: string) => (v && /^\d{2}:\d{2}$/.test(v) ? Number(v.slice(0, 2)) * 60 + Number(v.slice(3)) : MISSING);
-const byRank = (ra: number, rb: number, asc: boolean) =>
-  ra === rb ? 0 : ra === MISSING ? 1 : rb === MISSING ? -1 : asc ? ra - rb : rb - ra;
+/** Giriş saatine göre sıra, piyasa gününün akışıyla (ASIA → LON → NY); saati girilmemiş işlem her iki yönde de en sonda */
+const byEntryClock = (a: Trade, b: Trade, asc: boolean) => {
+  const ra = entryRank(a.entryNy);
+  const rb = entryRank(b.entryNy);
+  if (ra === null || rb === null) return ra === rb ? 0 : ra === null ? 1 : -1;
+  return asc ? ra - rb : rb - ra;
+};
 
 /** Panelde görünen sıralamalar; geniş ekranda sütun başlıkları da sıralar */
 const SORTS: { id: TradeFilter['sortBy']; label: string }[] = [
@@ -85,7 +87,7 @@ const TradeList = React.memo(function TradeList({
 
   // Arama, tarih aralığı ve sıralama
   const filteredTrades = useMemo(() => {
-    // Tarih aralığı NY takvim gününe göre (YYYY-MM-DD karşılaştırması; yaz/kış saatinden etkilenmez)
+    // Tarih aralığı işlem gününe göre (YYYY-MM-DD karşılaştırması)
     const startKey = filter.startDate ? String(filter.startDate).slice(0, 10) : null;
     const endKey = filter.endDate ? String(filter.endDate).slice(0, 10) : null;
 
@@ -102,7 +104,7 @@ const TradeList = React.memo(function TradeList({
           caseInsensitiveMatch(trade.notes, filter.search) ||
           caseInsensitiveMatch(trade.session, filter.search) ||
           caseInsensitiveMatch(getTradeAccountName(trade), filter.search) ||
-          caseInsensitiveMatch(trade.entryClock, filter.search) ||
+          caseInsensitiveMatch(trade.entryNy, filter.search) ||
           caseInsensitiveMatch(trade.trend, filter.search) ||
           // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
           caseInsensitiveMatch(trade.asiaRange, filter.search) ||
@@ -135,7 +137,7 @@ const TradeList = React.memo(function TradeList({
           // Giriş saati: boşlar en sonda, eşitlikte yeni işlem önce
           case 'timeAsc':
           case 'timeDes':
-            return byRank(clockRank(a.entryClock), clockRank(b.entryClock), filter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
+            return byEntryClock(a, b, filter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
           default:
             return b.createdAt - a.createdAt;
         }
@@ -220,8 +222,7 @@ const TradeList = React.memo(function TradeList({
                 id="trade-search"
                 type="text"
                 placeholder="Parite ya da Not Ara"
-                aria-label="İşlem ara (kısayol: /)"
-                title="Kısayol: /"
+                aria-label="İşlem Ara"
                 value={filter.search}
                 onChange={(e) => handleFilterChange({ ...filter, search: e.target.value })}
                 className="field h-10 pl-10"
@@ -230,7 +231,7 @@ const TradeList = React.memo(function TradeList({
           )}
           <div className="flex items-center gap-1">
             {onOpenFilters && !blank && (
-              <button type="button" onClick={onOpenFilters} aria-label="Filtrele" title="Filtrele" className={`btn-icon w-10 h-10 relative ${filterCount ? 'text-amber-300' : ''}`}>
+              <button type="button" onClick={onOpenFilters} aria-label="Filtrele" className={`btn-icon w-10 h-10 relative ${filterCount ? 'text-amber-300' : ''}`}>
                 <Filter size={17} />
                 {filterCount > 0 && <span className="absolute top-2 right-2 w-1.5 h-1.5 rounded-full bg-amber-300" />}
               </button>
@@ -239,7 +240,6 @@ const TradeList = React.memo(function TradeList({
               <button
                 type="button"
                 aria-label="Sıralama ve Tarih Aralığı"
-                title="Sıralama ve Tarih Aralığı"
                 aria-expanded={sortOpen}
                 onClick={() => setSortOpen((o) => !o)}
                 className={`btn-icon w-10 h-10 relative ${sortOpen || sortActive ? 'text-blue-300' : ''}`}
@@ -260,7 +260,7 @@ const TradeList = React.memo(function TradeList({
             )}
           </div>
           {onAdd && !blank && (
-            <button type="button" onClick={onAdd} title="Kısayol: N" aria-keyshortcuts="N" className="btn-primary max-sm:hidden ml-2">
+            <button type="button" onClick={onAdd} aria-keyshortcuts="N" className="btn-primary max-sm:hidden ml-2">
               <Plus size={17} />
               İşlem Ekle
             </button>
@@ -333,7 +333,7 @@ const TradeList = React.memo(function TradeList({
           {filteredTrades.length > itemsPerPage && (
             <div className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 sm:px-6 py-4">
               <span className="text-label text-zinc-500">
-                {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} işlem
+                {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} İşlem
               </span>
               <div className="flex gap-2">
                 <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary">

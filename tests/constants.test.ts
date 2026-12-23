@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { getTradeAccountKind, getTradeAccountName, sanitizeDefinitionTitles } from '../src/constants/constants';
 
-test('hesap türü: Prop ya da Hesapsız; eski Challenge / Funded / hesap bağı Prop, alan yoksa Hesapsız', () => {
+test('hesap türü: Prop ya da Demo; eski Challenge / Funded / hesap bağı Prop, alan yoksa Demo', () => {
   assert.equal(getTradeAccountKind({ prop: true }), 'PROP');
   assert.equal(getTradeAccountKind({ accountCategory: 'FUNDED' }), 'PROP');
   assert.equal(getTradeAccountKind({ accountCategory: 'CHALLENGE' }), 'PROP');
@@ -10,7 +10,7 @@ test('hesap türü: Prop ya da Hesapsız; eski Challenge / Funded / hesap bağı
   assert.equal(getTradeAccountKind({ accountCategory: 'DEMO', accountId: 'a' }), 'DEMO');
   assert.equal(getTradeAccountKind({}), 'DEMO');
   assert.equal(getTradeAccountName({ prop: true }), 'Prop');
-  assert.equal(getTradeAccountName({}), 'Hesapsız');
+  assert.equal(getTradeAccountName({}), 'Demo');
 });
 
 test('eski başlıklar R tabanlı adlara göç eder; PnL başlığı silinir', () => {
@@ -61,7 +61,7 @@ test('baş harf büyük: girdiler ve tanımlar her kelimenin ilk harfi büyük, 
 test('baş harf büyük: işlem alanları okunurken düzelir', async () => {
   const { normalizeTrade } = await import('../src/lib/tradeModel');
   const t = normalizeTrade({ id: 'a', asset: 'eurusd', type: 'LONG', status: 'WIN', rr: 1, createdAt: 1, notes: '', screenshot: null, session: 'london kz', strategy: 'asia range', entryModels: ['breaker', 'inverse fvg'] } as any);
-  assert.equal(t.session, 'London KZ');
+  assert.equal(t.session, 'LON');
   assert.equal(t.strategy, 'Asia Range');
   assert.deepEqual(t.entryModels, ['Breaker', 'Inverse FVG']);
 });

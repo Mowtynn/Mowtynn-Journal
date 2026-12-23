@@ -88,7 +88,7 @@ export const PairField = React.memo(function PairField({
         {open && (
           <motion.div key="pairs" {...POPOVER} className="menu origin-top absolute z-30 w-full min-w-40 mt-1.5 max-h-60 overflow-y-auto custom-scrollbar" role="listbox" aria-label={label}>
             {matches.length === 0 ? (
-              <p className="px-3 py-2.5 text-sm text-zinc-500">Yeni parite olarak kaydedilir</p>
+              <p className="px-3 py-2.5 text-sm text-zinc-500">Yeni Parite Olarak Kaydedilir</p>
             ) : (
               matches.map((a, i) => {
                 const sel = canonicalAsset(a) === canonicalAsset(value);

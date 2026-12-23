@@ -162,7 +162,7 @@ export interface YearRhythm {
 /**
  * Gelir düzeni: bir yılın payout'ları çeyreklere bölünür ve yıllık / çeyreklik toplam geçen aylara yayılır.
  * "Düzenli gelir" tek tek ayların değil, toplamın aylara bölünmüş halinin düzenidir.
- * today: "YYYY-MM-DD" (Türkiye takvim günü).
+ * today: bugünün günü, "YYYY-MM-DD".
  */
 export function yearRhythm(list: Payout[], year: string, today: string): YearRhythm {
   const curY = today.slice(0, 4);

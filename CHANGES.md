@@ -1259,3 +1259,17 @@ Kutu içindeki yazılar kutusuna göre büyüktü. Yazı bir kademe küçüldü,
 - **Hafta:** "Bu Hafta" Türkiye'de Pazartesi 00:00'da değişir (önceden New York saatiyle sabah 08:00'de). Dışa aktarmada not ve dosya saatleri Türkiye saatiyle.
 - **Küçükler:** tanım adı değişince açık filtre de yeni adla sürer; tanımları sürükleyerek sıralarken her adım değil, bırakınca bir kez kaydedilir; bozuk filtre kaydı açılışı etkilemez; rapor aralığı Türkçe tarihle yazar; kullanılmayan hata süzgeci kaldırıldı.
 - Veri biçimi değişmedi; eski kayıtlar ve yedekler aynen okunur.
+
+## Giriş saati New York, üç session, Demo, indirilen görseller (23 Aralık 2026)
+- **Giriş Saati:** New York saatiyle girilir (grafikteki saat), yaz / kış ayarı gerekmez. Türkiye saati ve "NY" yazısı kalktı. Yeni alan `entryNy`; Türkiye saatiyle yazılmış kayıtlar (`entryClock`) o günün New York saatine kendiliğinden çevrilir, buluttaki belge bir kez yeni biçimiyle yazılır. Eski yedekler de çevrilir.
+- **Session sabit:** ASIA (17:00–01:00), LON (01:00–06:00), NY (06:00–17:00). Saat seçilince session kendiliğinden gelir; ara saatler en yakın session'a yazılır. Kullanıcı başkasına dokunursa o kalır, saat değişince yeniden otomatiğe döner. Eski adlar (London, NY AM, Asia …) kayıtlarda, filtrede ve yedekte çevrilir. Tanımlamalar'daki Session listesi kalktı; alanın adı "Alan Adları"nda.
+- **İşlem günü piyasa günüdür:** New York 17:00'de değişir. "Bugün", bu hafta ve bu ay buna göre; aynı günün işlemleri ASIA → LON → NY sırasıyla dizilir. Hafta sonu girilen yeni işlem Cuma gününden başlar.
+- **Saat ile session ayrı:** listede ve raporda iki ayrı sütun, detay başlığında yalnızca tarih ve saat. Raporda Giriş Saati sütunu yalnızca saati olan işlem varsa görünür.
+- **Hesapsız → Demo.** Seçenekler Prop ve Demo; veri biçimi aynı.
+- **Araç ipuçları kaldırıldı** (fareyle beklenince çıkan gri kutular). Düğmelerin ekran okuyucu adları, eğrideki nokta kartı ve satırdaki grafik önizlemesi duruyor.
+- **Yazım:** tek cümlelik kısa yazılar, sayılar ve bildirimler de her kelimesi büyük harfle ("Aynı Gün 2 İşlem, Toplam +7R", "Takvim İndirildi"). İki ve daha çok cümleli açıklamalar normal yazılır.
+- **İndirilen görseller:** takvim ve işlem detayı görseli ekrandaki pencereden alınıyordu; başlık ve toplam kayıyor, telefondan dar ve düşük çözünürlüklü iniyordu. Artık ekran dışında, sabit genişlikte kendi sayfasından alınır (`src/lib/sheetImage.tsx`): telefon ve bilgisayardan aynı görsel iner, indirirken pencere kıpırdamaz. Grafik görsele gömülür; kendi adresinden alınamazsa sunucumuzdan geçer, o da olmazsa grafiksiz iner ve söyler. Boş ayda takvim indirme kapalı.
+- **Takvim:** ekran ve görsel aynı hesabı kullanır (`src/lib/calendarMonth.ts`); açık gün ya da hafta listesi düzenleme ve silmeyle birlikte güncellenir, oradan işlem silinebilir.
+- **Telefon:** Tanımlamalar'ın dört sekmesi yan yana sığar; haftalık özette ve raporda bölünen satırlar düzeldi.
+- `firestore.rules`: `entryNy` biçim denetimi. Yayındaki kurallar yeni alanı zaten kabul ettiği için kural yayını gerekmez.
+- Doğrulama: 220 testin hepsi geçti; TypeScript ve derleme temiz. Tarayıcıda (Firebase taklidiyle) 68 masaüstü ve 51 telefon adımı; bütün indirme düğmeleri iki boyutta, detay görselinin 7 hali; eski kayıtların cihazda ve sahte bulutta dönüşümü (ikinci açılışta yazım yok); bulut yazımının reddi, yedek al / geri yükle, iki sekme, 20 rastgele kullanım turu.

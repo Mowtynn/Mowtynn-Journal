@@ -1,29 +1,25 @@
-import { saveBlob, dataUrlToBlob, waitForPaint, withExportSafeText } from "../lib/download";
-import { fileSlug } from "../utils/exportTrades";
-import { EASE } from '../lib/motion';
-import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
-
-/** İşlemler arası geçiş eğrisi: expo'dan daha yumuşak başlayan, uzun süzülen bir yavaşlama */
-
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence, animate } from "motion/react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString } from "../constants/constants";
+import { EASE, MODAL_BACKDROP, MODAL_PANEL } from "../lib/motion";
+import { fileSlug } from "../utils/exportTrades";
+import { saveSheet } from "../lib/sheetImage";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
 import { useEscapeLayer } from "../hooks/useEscapeLayer";
-import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
+import { chartAsData, isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
 import { Direction, rText, rTone } from "./tradeList/TradeTable";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
+import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
+import { tradeFacts } from "../lib/tradeFacts";
 import { expectancyWithout } from "../lib/tradeInsight";
-import { asksEntryClock, tradeConfirmations } from "../lib/tradeModel";
 import { useAllTrades } from "../lib/allTradesContext";
 import { dayContextOf } from "../lib/dayContext";
-import { formatR } from "../lib/format";
 
 interface TradeDetailModalProps {
   trade: Trade | null;
@@ -67,9 +63,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const [imageError, setImageError] = useState(false);
   const [isImageLoading, setIsImageLoading] = useState(true);
   const [isDownloading, setIsDownloading] = useState(false);
-  const [isExporting, setIsExporting] = useState(false);
   const [resolvedImageUrl, setResolvedImageUrl] = useState<string | null>(null);
-  // Görsel sunucusu CORS başlığı göndermiyorsa (ör. OpenMarket) crossOrigin olmadan yeniden denenir; görsel görünür, indirilen PNG'de boş kalabilir
+  // Görsel sunucusu CORS başlığı göndermiyorsa (ör. OpenMarket) crossOrigin olmadan yeniden denenir
   const [noCors, setNoCors] = useState(false);
 
   // Preserve displayedTrade so that content remains intact during exit animation when trade prop is cleared
@@ -93,7 +88,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     () => (currentTrade && allTrades ? expectancyWithout(currentTrade, allTrades) : null),
     [currentTrade, allTrades],
   );
-  // Aynı gün açılan diğer işlemler (NY günü × hesap türü), gün toplamı ve USD yönü
+  // Aynı gün açılan diğer işlemler (aynı hesap türünde)
   const dayCtx = React.useMemo(() => (currentTrade ? dayContextOf(currentTrade, allTrades) : null), [currentTrade, allTrades]);
   // İşlemler arası geçiş: liste ekrandaki sırayı izler (← önceki, → sonraki)
   const navIndex = React.useMemo(
@@ -203,7 +198,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       cancelAnimationFrame(raf);
       ro.disconnect();
     };
-  }, [currentTrade?.id, isExporting]);
+  }, [currentTrade?.id]);
   const [fit, setFit] = useState<{ w?: number; h: number; top?: number; leftW?: number; cw?: number; ch?: number } | null>(null);
   const [dense, setDense] = useState(0);
   const denseKeyRef = useRef('');
@@ -211,11 +206,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const shotKey = currentTrade?.screenshot || '';
   const hasChart = !!(shotKey && !imageError);
   // Telefon / tablet: görsel kutunun tam genişliğinde, kutu görselin yüksekliği kadar (üst / alt boşluk yok)
-  const phoneChart = hasChart && !isExporting && viewport.w < 1024;
+  const phoneChart = hasChart && viewport.w < 1024;
   useLayoutEffect(() => {
     const left = leftColRef.current;
     const header = headerRef.current;
-    if (!currentTrade || isExporting || !left || !header || viewport.w < 1024) {
+    if (!currentTrade || !left || !header || viewport.w < 1024) {
       setFit(null);
       if (dense) setDense(0);
       return;
@@ -286,41 +281,22 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     const top = Math.max(0, Math.min(frame.top, maxH - h));
     setFit(hasChart ? { w, h, top, leftW, cw, ch } : { w, h, top, leftW });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrade?.id, hasChart, viewport.w, viewport.h, isExporting, measureTick, imgAspect, dense]);
+  }, [currentTrade?.id, hasChart, viewport.w, viewport.h, measureTick, imgAspect, dense]);
 
+  // Görsel, pencereden değil kendi sayfasından alınır (TradeSheet): indirirken pencere kıpırdamaz, her cihazda aynı görsel iner
   const handleDownload = async () => {
-    if (!contentRef.current) return;
+    if (!currentTrade || isDownloading) return;
+    const t = currentTrade;
+    setIsDownloading(true);
     try {
-      setIsDownloading(true);
-      setIsExporting(true); // Triggers layout changes
-      
-      // Wait a moment for DOM to update with isExporting classes and base64 image
-      // Ultimate Optimization: Use double requestAnimationFrame to wait for the exact moment the browser paints the new layout, 0ms idle time.
-      await waitForPaint();
-      // Görsel kütüphanesi yalnızca indirme anında yüklenir (açılış paketinde yok)
-      const htmlToImage = await import("html-to-image");
-      const node = contentRef.current;
-      if (!node) return; // pencere bu arada kapandıysa
-      const dataUrl = await withExportSafeText(node, () => htmlToImage.toPng(node, {
-        backgroundColor: "#14161C",
-        pixelRatio: 2,
-        // Removed cacheBust: true to prevent TradingView S3 403 Forbidden errors
-        imagePlaceholder: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=",
-        filter: (node: HTMLElement) => {
-          if (node.classList && node.classList.contains('no-export')) {
-            return false;
-          }
-          return true;
-        }
-      }));
-      
-      const dateStr = currentTrade?.createdAt ? nyDateKey(currentTrade.createdAt) : 'export';
-      await saveBlob(dataUrlToBlob(dataUrl), `${fileSlug(currentTrade?.asset || 'Trade')}_${dateStr}.png`);
+      const chart = t.screenshot ? await chartAsData(t.screenshot) : null;
+      await saveSheet(<TradeSheet trade={t} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
+      if (t.screenshot && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
+      else toast.success("Görsel İndirildi");
     } catch (error) {
       console.error("Görsel oluşturulurken hata:", error);
-      toast.error("Görsel oluşturulamadı. Grafik linki açılmıyor olabilir, tekrar dene.");
+      toast.error("Görsel Oluşturulamadı, Tekrar Dene");
     } finally {
-      setIsExporting(false);
       setIsDownloading(false);
     }
   };
@@ -391,8 +367,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
   if (!currentTrade) return null;
 
-
-  // Tarih New York gününe göre gösterilir (saat tutulmuyor)
   const formatDate = (timestamp: number) => {
     return nyWallDate(timestamp).toLocaleDateString('tr-TR', {
       weekday: 'short',
@@ -420,36 +394,24 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               key="trade-detail-content"
               ref={contentRef}
               {...MODAL_PANEL}
-              style={{ 
-                // Dışa aktarırken pencere ekran yüksekliğiyle sınırlanmaz (.modal-layer > * kuralı): uzun notlar PNG'de kesilmesin
-                ...(isExporting ? { margin: 0, padding: 0, boxShadow: 'none', borderRadius: 0, border: 'none', transform: 'none', maxHeight: 'none' } : {}),
-                ...(fit && !isExporting ? { height: fit.h, ...(fit.w ? { width: fit.w, maxWidth: 'none', marginTop: fit.top, marginBottom: 'auto' } : { maxWidth: 1080 }) } : {}),
-              }}
+              style={fit ? { height: fit.h, ...(fit.w ? { width: fit.w, maxWidth: 'none', marginTop: fit.top, marginBottom: 'auto' } : { maxWidth: 1080 }) } : undefined}
               onClick={(e) => e.stopPropagation()}
-              // İşlem ekleme penceresiyle aynı boyut: aynı genişlik basamakları ve ekranın %96'sına kadar yükseklik
-              className={`w-full modal-content relative ${
-                isExporting 
-                  ? 'max-w-6xl h-auto max-h-none overflow-visible shadow-none rounded-none border-0 m-0 p-0 bg-zinc-950' 
-                  // Yükseklik = üst çubuğun altındaki alan − katmanın iç boşluğu (mobil 0.5rem, masaüstü 1rem; üst + alt).
-                  // Eskiden 96vh / genel sınır yalnızca 1rem düşüyordu: masaüstünde pencere 16px taşıp katmanı kaydırıyordu.
-                  : 'max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[calc(100dvh_-_var(--nav-h,0px)_-_1rem)] sm:h-[calc(100dvh_-_var(--nav-h,0px)_-_2rem)] overflow-hidden'
-              }`}
+              // Yükseklik = üst çubuğun altındaki alan − katmanın iç boşluğu (mobil 0.5rem, masaüstü 1rem; üst + alt)
+              className="w-full modal-content relative max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[calc(100dvh_-_var(--nav-h,0px)_-_1rem)] sm:h-[calc(100dvh_-_var(--nav-h,0px)_-_2rem)] overflow-hidden"
             >
               {/* Başlık: işlem solda, gezinme ve eylemler sağda */}
               <div ref={headerRef} className="flex items-center justify-between gap-3 px-5 sm:px-6 py-3.5 border-b border-zinc-800">
-                <div ref={headInfoRef} className={`flex min-w-0 flex-1 gap-x-5 gap-y-0.5 ${isExporting ? 'flex-wrap items-baseline' : 'max-xl:flex-col xl:items-baseline'}`}>
+                <div ref={headInfoRef} className="flex min-w-0 flex-1 gap-x-5 gap-y-0.5 max-xl:flex-col xl:items-baseline">
                   <h2 className="flex items-baseline gap-3 text-lg font-semibold text-zinc-100 whitespace-nowrap">
                     {currentTrade.asset}
                     <span className="text-sm font-medium self-center"><Direction type={currentTrade.type} /></span>
                   </h2>
-                  <p className={`text-sm text-zinc-400 whitespace-nowrap ${isExporting ? '' : 'truncate'}`}>
-                    {formatDate(currentTrade.createdAt)}
-                    {currentTrade.entryClock && <span>, {currentTrade.entryClock}</span>}
-                    {currentTrade.session && <span lang="en"> {currentTrade.session}</span>}
+                  <p className="text-sm text-zinc-400 truncate">
+                    {[formatDate(currentTrade.createdAt), currentTrade.entryNy].filter(Boolean).join(' ')}
                   </p>
                 </div>
 
-                <div className="flex items-center gap-1 shrink-0 no-export">
+                <div className="flex items-center gap-1 shrink-0">
                   {canNav && (
                     <div className="hidden sm:flex items-center mr-2">
                       <button type="button" aria-label="Önceki İşlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon"><ChevronLeft size={19} /></button>
@@ -460,50 +422,42 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       <button type="button" aria-label="Sonraki İşlem" onClick={goNext} disabled={!nextTrade} className="btn-icon"><ChevronRight size={19} /></button>
                     </div>
                   )}
-                  <button type="button" aria-label="Düzenle" title="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-icon max-sm:hidden"><Pencil size={16} /></button>
+                  <button type="button" aria-label="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-icon max-sm:hidden"><Pencil size={16} /></button>
                   {onDelete && (
-                    <button type="button" aria-label="Sil" title="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="btn-icon max-sm:hidden hover:text-rose-300!"><Trash2 size={16} /></button>
+                    <button type="button" aria-label="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="btn-icon max-sm:hidden hover:text-rose-300!"><Trash2 size={16} /></button>
                   )}
-                  <button type="button" onClick={handleDownload} aria-label="Görsel Olarak İndir (PNG)" title="Görsel Olarak İndir" disabled={isDownloading} className="btn-icon">
+                  <button type="button" onClick={() => void handleDownload()} aria-label="Görsel Olarak İndir" disabled={isDownloading} className="btn-icon">
                     {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                   </button>
                   <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); onClose(); }} className="btn-icon"><X size={19} /></button>
                 </div>
               </div>
 
-              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className={`flex flex-col lg:flex-row flex-1 min-h-0 ${isExporting ? 'overflow-hidden' : 'overflow-y-auto lg:overflow-hidden custom-scrollbar'}`}>
+              <div ref={bodyRef} onTouchStart={onSwipeStart} onTouchEnd={onSwipeEnd} className="flex flex-col lg:flex-row flex-1 min-h-0 overflow-y-auto lg:overflow-hidden custom-scrollbar">
                 {/* Sol sütun: kutusuz, ince ayraçlı. Telefonda sütun kabı kalkar (contents): sonuç, grafik, bilgiler, not sırası */}
-                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`max-lg:contents max-lg:[&>*]:order-3 max-lg:[&>*]:px-5 w-full lg:w-[40%] shrink-0 border-r border-zinc-800 ${dense >= 3 ? 'px-6 py-3' : dense ? 'px-6 py-4' : 'px-6 py-5'} ${isExporting ? 'overflow-visible' : 'flex flex-col lg:overflow-y-auto custom-scrollbar'}`}>
-                  <DenseCtx.Provider value={isExporting ? 0 : dense}>
-                    {currentTrade.quickEntry === true && !isExporting && (
+                <div ref={leftColRef} style={fit?.leftW ? { width: fit.leftW } : undefined} className={`max-lg:contents max-lg:[&>*]:order-3 max-lg:[&>*]:px-5 w-full lg:w-[40%] shrink-0 border-r border-zinc-800 ${dense >= 3 ? 'px-6 py-3' : dense ? 'px-6 py-4' : 'px-6 py-5'} flex flex-col lg:overflow-y-auto custom-scrollbar`}>
+                  <DenseCtx.Provider value={dense}>
+                    {currentTrade.quickEntry === true && (
                       <div className="max-lg:order-none! max-lg:mt-4 lg:mb-4 flex items-center gap-3 text-sm text-amber-200">
-                        <span className="flex-1 min-w-0">Hızlı kayıt, ayrıntısı eksik.</span>
+                        <span className="flex-1 min-w-0">Hızlı Kayıt, Ayrıntısı Eksik</span>
                         <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary h-9">Tamamla</button>
                       </div>
                     )}
 
-                    <ResultPanel dense={isExporting ? 0 : dense} expectancy={expectancy} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
+                    <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
 
                     {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
                     <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-5 max-lg:px-0!`}>
-                      <Fact label={T(definitionTitles.trendTypes, "İşlem Tipi")}>{currentTrade.trend}</Fact>
-                      {(currentTrade.entryClock || asksEntryClock(currentTrade)) && <Fact label={T(definitionTitles.entryClock, "Giriş Saati")}>{currentTrade.entryClock}</Fact>}
-                      <Fact label={T(definitionTitles.sessions, "Session")}>{currentTrade.session}</Fact>
-                      {currentTrade.level && <Fact label={T(definitionTitles.levels, "Seviye")}>{currentTrade.level}</Fact>}
-                      {currentTrade.sweepTime && <Fact label={T(definitionTitles.sweepTime, "POI Sweep Time")}>{currentTrade.sweepTime}</Fact>}
-                      {currentTrade.target && <Fact label={T(definitionTitles.target, "Target")}>{currentTrade.target}</Fact>}
-                      {tradeConfirmations(currentTrade).length > 0 && <Fact label={T(definitionTitles.premiumDiscounts, "Confirmations")}>{tradeConfirmations(currentTrade).join(", ")}</Fact>}
-                      {currentTrade.asiaRange && <Fact label={T(definitionTitles.asiaRange, "Asia Range")}>{currentTrade.asiaRange}</Fact>}
+                      {tradeFacts(currentTrade, definitionTitles).map((f) => <Fact key={f.key} label={f.label}>{f.value}</Fact>)}
                       {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
-                      {dayCtx && !isExporting && (
-                        <Fact label="Aynı Gün" title={`Gün toplamı ${formatR(dayCtx.netR)}`}>
+                      {dayCtx && (
+                        <Fact label="Aynı Gün">
                           <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
                             {dayCtx.others.slice(0, 3).map((o) => (
                               <button
                                 key={o.id}
                                 type="button"
                                 disabled={!onNavigate}
-                                title={onNavigate ? `${o.asset} işlemine geç` : undefined}
                                 onClick={() => {
                                   if (!onNavigate) return;
                                   navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
@@ -520,37 +474,33 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       )}
                     </dl>
 
-                    {/* Not: kalan yeri doldurur, uzunsa kendi içinde kayar. İndirilen görselde not yoksa bölüm çizilmez */}
-                    {(currentTrade.notes || !isExporting) && (
-                      <section
-                        data-notes="1"
-                        style={isExporting ? undefined : { minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
-                        className={`flex flex-col border-t border-zinc-800/80 ${dense ? 'pt-3' : 'pt-4'} max-lg:mx-5 max-lg:px-0! max-lg:pb-6 ${isExporting ? '' : 'lg:flex-1 lg:min-h-0 overflow-hidden'}`}
-                      >
-                        {currentTrade.notes ? (
-                          <>
-                            <h3 className="text-sm text-zinc-400 shrink-0">{T(definitionTitles.notesCard, "Not")}</h3>
-                            <div className={`mt-1.5 ${isExporting ? 'overflow-visible' : 'overflow-x-hidden max-h-[260px] lg:max-h-none flex-1 min-h-0 overflow-y-auto custom-scrollbar'}`}>
-                              <p className="text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{currentTrade.notes}</p>
-                            </div>
-                          </>
-                        ) : (
-                          <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="self-start text-sm text-zinc-500 hover:text-blue-300 cursor-pointer">Not Ekle</button>
-                        )}
-                      </section>
-                    )}
+                    {/* Not: kalan yeri doldurur, uzunsa kendi içinde kayar */}
+                    <section
+                      data-notes="1"
+                      style={{ minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
+                      className={`flex flex-col border-t border-zinc-800/80 ${dense ? 'pt-3' : 'pt-4'} max-lg:mx-5 max-lg:px-0! max-lg:pb-6 lg:flex-1 lg:min-h-0 overflow-hidden`}
+                    >
+                      {currentTrade.notes ? (
+                        <>
+                          <h3 className="text-sm text-zinc-400 shrink-0">{T(definitionTitles.notesCard, "Not")}</h3>
+                          <div className="mt-1.5 overflow-x-hidden max-h-[260px] lg:max-h-none flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                            <p className="text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{currentTrade.notes}</p>
+                          </div>
+                        </>
+                      ) : (
+                        <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="self-start text-sm text-zinc-500 hover:text-blue-300 cursor-pointer">Not Ekle</button>
+                      )}
+                    </section>
                   </DenseCtx.Provider>
                 </div>
 
                 {/* Grafik: görselin kendi oranında, sütunun tamamı */}
-                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className={`max-lg:order-2 max-lg:p-0 max-lg:my-4 w-full lg:w-[60%] min-w-0 flex flex-col p-5 shrink-0 lg:shrink lg:min-h-0 bg-zinc-950/40 max-lg:bg-transparent ${isExporting ? 'overflow-visible' : 'lg:overflow-y-auto custom-scrollbar'}`}>
-                  <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${isExporting || fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
+                <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className="max-lg:order-2 max-lg:p-0 max-lg:my-4 w-full lg:w-[60%] min-w-0 flex flex-col p-5 shrink-0 lg:shrink lg:min-h-0 bg-zinc-950/40 max-lg:bg-transparent lg:overflow-y-auto custom-scrollbar">
+                  <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
                     <div style={fit?.cw && fit.ch ? { height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className={`bg-zinc-950 border border-zinc-800 rounded-xl max-lg:rounded-none max-lg:border-x-0 overflow-hidden relative group w-full flex items-center justify-center p-2 ${
-                      isExporting 
-                        ? 'h-auto max-h-none' 
-                        : currentTrade.screenshot 
-                          ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]' 
-                          : 'lg:flex-1 lg:min-h-[180px]'
+                      currentTrade.screenshot
+                        ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]'
+                        : 'lg:flex-1 lg:min-h-[180px]'
                     }`}>
                     {currentTrade.screenshot ? (
                       <>
@@ -559,9 +509,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-zinc-400 bg-zinc-950/60 z-10">
                             <div className="w-8 h-8 border-2 border-zinc-700 border-t-blue-400 rounded-full animate-spin mb-3"></div>
                             <p className="text-xs text-zinc-400 font-sans">
-                              {isChartShareLink(currentTrade.screenshot) && !resolvedImageUrl
-                                ? 'Görsel çözümleniyor...'
-                                : 'Görsel yükleniyor...'}
+                              {isChartShareLink(currentTrade.screenshot) && !resolvedImageUrl ? 'Grafik Aranıyor' : 'Grafik Yükleniyor'}
                             </p>
                           </div>
                         )}
@@ -579,9 +527,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             key={noCors ? 'plain' : 'cors'}
                             src={resolvedImageUrl} 
                             alt="Trading chart" 
-                            onClick={() => { if (!isExporting && !isImageLoading) setZoomOpen(true); }}
+                            onClick={() => { if (!isImageLoading) setZoomOpen(true); }}
                             style={fit?.cw ? { padding: 0 } : phoneChart ? { position: 'absolute', inset: 0, width: '100%', height: '100%', maxHeight: 'none', borderRadius: 0 } : undefined}
-                            className={`object-contain rounded-lg transition-opacity duration-200 ${isExporting ? '' : 'cursor-zoom-in'} ${isExporting ? 'w-auto h-auto max-w-full' : 'w-auto h-auto max-w-full max-h-[min(420px,43vh)] lg:absolute lg:inset-0 lg:m-auto lg:w-full lg:h-full lg:max-h-none lg:p-2'} ${isImageLoading ? 'opacity-0' : 'opacity-100'}`}
+                            className={`object-contain rounded-lg transition-opacity duration-200 cursor-zoom-in w-auto h-auto max-w-full max-h-[min(420px,43vh)] lg:absolute lg:inset-0 lg:m-auto lg:w-full lg:h-full lg:max-h-none lg:p-2 ${isImageLoading ? 'opacity-0' : 'opacity-100'}`}
                             crossOrigin={noCors ? undefined : "anonymous"}
                             referrerPolicy="no-referrer"
                             onLoad={(e) => {
@@ -613,12 +561,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             }}
                           />
                         ) : null}
-                        {resolvedImageUrl && !imageError && !isImageLoading && !isExporting && (
-                          <span className="no-export absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-85 transition-opacity">
+                        {resolvedImageUrl && !imageError && !isImageLoading && (
+                          <span className="absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-85 transition-opacity">
                             {/^https?:\/\//i.test(currentTrade.screenshot) && (
-                              <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" title="Kaynağında Aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
+                              <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
                             )}
-                            <button type="button" aria-label="Grafiği Büyüt" title="Büyüt" onClick={() => setZoomOpen(true)} className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><Maximize2 size={16} /></button>
+                            <button type="button" aria-label="Grafiği Büyüt" onClick={() => setZoomOpen(true)} className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><Maximize2 size={16} /></button>
                           </span>
                         )}
                       </>
@@ -639,7 +587,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               </div>
               
               {/* Telefon alt çubuğu: gezinme solda (başparmağın altında), eylemler sağda */}
-              <div className="sm:hidden flex items-center justify-between gap-1 px-3 py-2 border-t border-zinc-800 shrink-0 no-export">
+              <div className="sm:hidden flex items-center justify-between gap-1 px-3 py-2 border-t border-zinc-800 shrink-0">
                 {canNav ? (
                   <div className="flex items-center">
                     <button type="button" aria-label="Önceki İşlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11"><ChevronLeft size={22} /></button>
@@ -684,7 +632,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <X size={16} />
             </button>
             <span className="absolute bottom-4 left-1/2 -translate-x-1/2 text-label text-zinc-400 whitespace-nowrap bg-zinc-950/70 border border-zinc-800 rounded-lg px-2.5 py-1 select-none">
-              {currentTrade.asset}, {formatDate(currentTrade.createdAt)}<span className="max-sm:hidden">. Kapatmak için tıkla</span>
+              {currentTrade.asset}, {formatDate(currentTrade.createdAt)}<span className="max-sm:hidden">, Kapatmak İçin Tıkla</span>
             </span>
           </motion.div>
         )}
@@ -696,11 +644,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 });
 
 /** Girdi satırı: ad solda, değer sağda; boşsa soluk tire */
-function Fact({ label, title, children }: { label: string; title?: string; children?: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children?: React.ReactNode }) {
   const dense = React.useContext(DenseCtx);
   const empty = children === undefined || children === null || children === '';
   return (
-    <div title={title} className={`flex items-center justify-between gap-5 ${dense >= 3 ? 'min-h-[28px]' : dense === 2 ? 'min-h-[33px]' : dense ? 'min-h-[38px] py-1' : 'min-h-[46px] py-1.5'}`}>
+    <div className={`flex items-center justify-between gap-5 ${dense >= 3 ? 'min-h-[28px]' : dense === 2 ? 'min-h-[33px]' : dense ? 'min-h-[38px] py-1' : 'min-h-[46px] py-1.5'}`}>
       <dt className="text-sm text-zinc-400 shrink-0">{label}</dt>
       <dd lang="en" className={`min-w-0 text-sm text-right break-words ${empty ? 'text-zinc-600' : 'font-medium text-zinc-100'}`}>{empty ? '—' : children}</dd>
     </div>

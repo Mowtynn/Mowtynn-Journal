@@ -7,12 +7,11 @@ import { formatClockTyping, parseClockTyping } from "../../lib/clockTyping";
 import { useAnchoredPopup } from "../../hooks/useAnchoredPopup";
 
 /**
- * Giriş saati: Türkiye saatiyle "HH:mm" alanı. İki yol var:
+ * Giriş saati: New York saatiyle "HH:mm" alanı (grafikteki saat; yaz / kış ayarı gerekmez). İki yol var:
  * - Klavye: rakamlar doğrudan yazılır, iki nokta kendiliğinden gelir (1320 → 13:20). Yalnızca fare / klavye cihazlarında;
  *   telefonda alan salt okunur kalır ki ekran klavyesi ızgaranın üstünü kapatmasın.
- * - Izgara: tıklayınca saat (00–23) ve dakika (5'er) açılır; dakika ±1 ile ince ayarlanır. Saat seçmek dakikayı kendiliğinden seçmez: değer ancak dakika da seçilince kaydedilir
- * (saat değiştirilirse dakika yeniden seçilir). Değer boşsa "Saat Seç" görünür, çarpı ile temizlenir.
- * Pencerede seçilen saatin New York karşılığı da yazar (grafikteki saatle karşılaştırmak için).
+ * - Izgara: tıklayınca saat (00–23) ve dakika (5'er) açılır; dakika ±1 ile ince ayarlanır. Saat seçmek dakikayı kendiliğinden
+ *   seçmez: değer ancak dakika da seçilince kaydedilir (saat değiştirilirse dakika yeniden seçilir). Çarpı ile temizlenir.
  */
 const pad = (n: number) => String(n).padStart(2, "0");
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
@@ -26,13 +25,13 @@ function parse(v: string): { h: number; m: number } | null {
 export const EntryTimePicker = React.memo(function EntryTimePicker({
   value,
   onChange,
-  nyValue = null,
+  label,
   error = false,
 }: {
   value: string;
   onChange: (v: string) => void;
-  /** Seçili saatin New York karşılığı (işlemin tarihine göre) */
-  nyValue?: string | null;
+  /** Alanın adı (Tanımlamalar'dan değişebilir) */
+  label: string;
   error?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -100,13 +99,12 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
           type="text"
           inputMode="numeric"
           autoComplete="off"
-          aria-label="Giriş Saati"
+          aria-label={label}
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-invalid={badTyping || undefined}
           readOnly={!canType}
           placeholder="--:--"
-          title={canType ? "Yazabilirsin: 1320 → 13:20" : undefined}
           value={typing ?? value}
           onClick={(e) => {
             setOpen(true);
@@ -134,7 +132,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
             type="button"
             tabIndex={-1}
             onClick={() => { setTyping(null); onChange(""); }}
-            aria-label="Giriş Saatini Temizle"
+            aria-label="Saati Temizle"
             className="btn-icon w-7 h-8 rounded-lg"
           >
             <X size={15} />
@@ -162,7 +160,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 role="dialog"
-                aria-label="Giriş Saati Seç"
+                aria-label={`${label} Seç`}
                 style={{ position: "fixed", ...pos, zIndex: 99999 }}
                 className="menu rounded-2xl p-4 space-y-4"
               >
@@ -172,11 +170,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                     <span className="text-2xl font-semibold text-zinc-100">
                       {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
                     </span>
-                    {waitingMinute ? (
-                      <span className="text-label text-zinc-500">Dakikayı seç</span>
-                    ) : cur && nyValue ? (
-                      <span className="text-label text-zinc-500">NY {nyValue}</span>
-                    ) : null}
+                    {waitingMinute && <span className="text-label text-zinc-500">Dakikayı Seç</span>}
                   </div>
                   <div className="flex items-center gap-1">
                     <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 Dakika Geri" className="btn-icon">
@@ -185,7 +179,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                     <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 Dakika İleri" className="btn-icon">
                       <Plus size={14} />
                     </button>
-                    <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" title="Tamam" className="btn-primary w-10 h-9 p-0">
+                    <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" className="btn-primary w-10 h-9 p-0">
                       <Check size={15} strokeWidth={2.5} />
                     </button>
                   </div>
@@ -203,7 +197,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                 </div>
 
                 <div>
-                  <div className={`text-label mb-1 ${waitingMinute ? "text-blue-300" : "text-zinc-500"}`}>Dakika{draft.h === null && ", önce saati seç"}</div>
+                  <div className={`text-label mb-1 ${waitingMinute ? "text-blue-300" : "text-zinc-500"}`}>Dakika{draft.h === null && ", Önce Saati Seç"}</div>
                   <div className={`grid grid-cols-6 gap-1 transition-opacity duration-200 ${draft.h === null ? "opacity-40 pointer-events-none" : ""}`}>
                     {MINUTES.map((m) => (
                       <button key={m} type="button" data-selected={draft.m === m} disabled={draft.h === null} onClick={() => pickMinute(m)} className={cell(draft.m === m)}>

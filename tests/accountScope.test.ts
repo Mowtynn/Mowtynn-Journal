@@ -14,14 +14,14 @@ const trades = [
   // Yeni kayıtlar
   trade({ id: 'p', status: 'WIN', rr: 1, prop: true }),
   trade({ id: 'd', status: 'WIN', rr: 3, accountCategory: 'DEMO' }),
-  trade({ id: 'e', status: 'LOSS', rr: -1 }), // eski hesapsız işlem (alan yok) → Hesapsız
+  trade({ id: 'e', status: 'LOSS', rr: -1 }), // hesap alanı olmayan eski işlem → Demo
 ];
 const ids = (list: { id: string }[]) => list.map((t) => t.id).sort().join(',');
 
-test('kapsam: Prop ve Hesapsız birbirine karışmaz; eski Challenge / Funded kayıtları Prop', () => {
+test('kapsam: Prop ve Demo birbirine karışmaz; eski Challenge / Funded kayıtları Prop', () => {
   assert.equal(ids(scopeTrades(trades, 'PROP')), 'a,b,c,p');
   assert.equal(ids(scopeTrades(trades, 'DEMO')), 'd,e');
-  // Hesapsız işaretli kayıt başka alanlarla Prop'a kaymaz
+  // Demo işaretli kayıt başka alanlarla Prop'a kaymaz
   assert.equal(ids(scopeTrades([trade({ id: 'x', status: 'WIN', rr: 1, accountCategory: 'DEMO', accountId: 'eski' })], 'DEMO')), 'x');
 });
 
@@ -44,21 +44,21 @@ test('kapsam anahtarı ve adı', () => {
   assert.equal(scopeKey('PROP'), '');
   assert.equal(scopeKey('DEMO'), 'demo');
   assert.equal(scopeLabel('PROP'), 'Prop');
-  assert.equal(scopeLabel('DEMO'), 'Hesapsız');
+  assert.equal(scopeLabel('DEMO'), 'Demo');
 });
 
 test('haftalık değerlendirme kapsam başına ayrı: kimlik, okuma ve hatırlatma', () => {
   assert.equal(weeklyEntryId('2026-10-19'), 'weekly-2026-10-19'); // Prop (eski "tüm prop" kayıtlarıyla uyumlu)
   assert.equal(weeklyEntryId('2026-10-19', 'demo'), 'weekly-2026-10-19--demo');
-  const demo = buildWeeklyEntry('2026-10-19', { good: 'x', avoid: '', focus: '' }, undefined, 'demo', 'Hesapsız');
+  const demo = buildWeeklyEntry('2026-10-19', { good: 'x', avoid: '', focus: '' }, undefined, 'demo', 'Demo');
   assert.equal(weeklyEntryScope(demo), 'demo');
-  assert.match(demo.title, /Hesapsız/);
+  assert.match(demo.title, /Demo/);
   assert.equal(weeklyEntryScope(buildWeeklyEntry('2026-10-19', { good: 'x', avoid: '', focus: '' })), '');
   assert.equal(findWeeklyEntry([demo], '2026-10-19'), undefined);
   assert.equal(findWeeklyEntry([demo], '2026-10-19', 'demo')?.id, demo.id);
 
   const sat = nyInputToTs('2026-10-24T12:00')!;
   const wk = [trade({ id: 'w', status: 'WIN', rr: 1, createdAt: nyInputToTs('2026-10-20T09:30')! })];
-  assert.equal(weeklyReviewDue(wk, [demo], sat, 'demo'), null); // Hesapsız yazıldı
+  assert.equal(weeklyReviewDue(wk, [demo], sat, 'demo'), null); // Demo yazıldı
   assert.equal(weeklyReviewDue(wk, [demo], sat, ''), '2026-10-19'); // Prop hâlâ bekliyor
 });

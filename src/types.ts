@@ -1,6 +1,6 @@
-/** İşlemin kayıtlı hesap tipi (eski kayıtlarda Challenge / Funded; yenilerde yalnızca DEMO = hesapsız) */
+/** İşlemin kayıtlı hesap tipi (eski kayıtlarda Challenge / Funded; yenilerde yalnızca DEMO) */
 export type PlatformCategory = 'FUNDED' | 'CHALLENGE' | 'DEMO';
-/** Hesap türü: Prop ya da Hesapsız (demo / backtest). Üst çubuktaki kapsam seçici de bu ikisidir. */
+/** Hesap türü: Prop ya da Demo. Üst çubuktaki kapsam seçici de bu ikisidir. */
 export type AccountCategory = 'PROP' | 'DEMO';
 
 export const ASIA_RANGE_TYPES = ['Range', 'Trend', 'Swept'] as const;
@@ -15,15 +15,14 @@ export interface Trade {
   notes: string;            // Analysis notes, setup descriptions
   screenshot: string | null; // Base64 data URI of compressed screenshot
   createdAt: number;        // Timestamp of entry
-  /** Prop hesabında alınan işlem (yeni kayıtlar). Hesapsızda accountCategory = 'DEMO'. Okumak için getTradeAccountKind. */
+  /** Prop hesabında alınan işlem (yeni kayıtlar). Demoda accountCategory = 'DEMO'. Okumak için getTradeAccountKind. */
   prop?: boolean;
-  accountCategory?: PlatformCategory; // DEMO = hesapsız; eski kayıtlarda Challenge / Funded
-  session?: string;         // Session: giriş saatinden otomatik (Asia, London, NY AM …); formda değiştirilebilir
+  accountCategory?: PlatformCategory; // DEMO = Demo; eski kayıtlarda Challenge / Funded
+  session?: string;         // Session: ASIA, LON ya da NY; giriş saatinden otomatik, formda değiştirilebilir
   trend?: string;           // İşlem Tipi (eski adı Trend Yapısı): Continuation / Reversal
-  /**
-   * Giriş saati, Türkiye saatiyle "HH:mm" (23 Aralık 2026'dan beri; POI Sweep Time'ın yerine). Session ve saat analizleri
-   * New York karşılığını kullanır: `entryNyClock()`.
-   */
+  /** Giriş saati, New York saatiyle "HH:mm" (23 Aralık 2026'dan beri; POI Sweep Time'ın yerine) */
+  entryNy?: string;
+  /** Eski biçim: Türkiye saatiyle giriş. Okunurken `entryNy`'ye çevrilir ve silinir (normalizeTrade) */
   entryClock?: string;
   /**
    * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde

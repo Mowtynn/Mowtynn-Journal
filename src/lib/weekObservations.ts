@@ -3,9 +3,10 @@ import { nyDateKey, normalizePair } from './tradingTime';
 import { formatR, trPossessive } from './format';
 import { byEntryTime } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
+import { titleCase } from '../constants/constants';
 
 /**
- * Haftalık değerlendirmenin otomatik gözlemleri: en çok iki kısa, olgusal cümle. Tavsiye ya da kural yazılmaz.
+ * Haftalık değerlendirmenin otomatik gözlemleri: en çok iki kısa, olgusal satır. Tavsiye ya da kural yazılmaz.
  *  1. Gün yoğunluğu: aynı gün açılan işlemler (gün toplamıyla)
  *  2. Sonuçlar: kayıpların hangi paritede olduğu ve en büyük katkı
  * İkiden az işlemli haftada gözlem yok (özet kutuları zaten yeterli). Saf fonksiyon.
@@ -38,10 +39,10 @@ function daySentence(list: Trade[]): string | null {
   const multi = [...days.values()].filter((d) => d.n >= 2).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (!multi.length) return null;
   const name = (d: { key: string }) => DAY_FULL[weekdayIndex(d.key)];
-  if (days.size === 1) return `${list.length} işlem tek günde: ${name(multi[0])}, toplam ${formatR(round(multi[0].r))}.`;
-  if (multi.length === 1) return `${multi[0].n} işlem aynı günde: ${name(multi[0])}, gün toplamı ${formatR(round(multi[0].r))}.`;
+  if (days.size === 1) return `${list.length} işlem tek günde: ${name(multi[0])}, toplam ${formatR(round(multi[0].r))}`;
+  if (multi.length === 1) return `${multi[0].n} işlem aynı günde: ${name(multi[0])}, gün toplamı ${formatR(round(multi[0].r))}`;
   const total = multi.reduce((s, d) => s + d.n, 0);
-  return `${total} işlem ${countWord(multi.length)} günde: ${multi.map((d) => `${name(d)} ${d.n} (${formatR(round(d.r))})`).join(', ')}.`;
+  return `${total} işlem ${countWord(multi.length)} günde: ${multi.map((d) => `${name(d)} ${d.n} (${formatR(round(d.r))})`).join(', ')}`;
 }
 
 function resultSentence(list: Trade[]): string | null {
@@ -87,11 +88,11 @@ function resultSentence(list: Trade[]): string | null {
     }
   }
   const contrib = bestPair ? `en büyük katkı ${bestPair} ${formatR(round(bestR))}` : '';
-  return `${[loss, contrib].filter(Boolean).join('; ')}.`;
+  return [loss, contrib].filter(Boolean).join(', ');
 }
 
 export function weekObservations(trades: Trade[]): string[] {
   const list = trades.filter((t) => Number.isFinite(t.createdAt)).sort(byEntryTime);
   if (list.length < 2) return [];
-  return [daySentence(list), resultSentence(list)].filter((s): s is string => !!s);
+  return [daySentence(list), resultSentence(list)].filter((s): s is string => !!s).map(titleCase);
 }

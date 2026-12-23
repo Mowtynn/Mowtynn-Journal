@@ -18,7 +18,7 @@ import { SaveStatus } from "../common/SaveStatus";
 import { Segmented } from "../ui/Segmented";
 
 /**
- * Haftalık değerlendirme (Notlar › Haftalık Değerlendirme). Üstte işlemlerden hesaplanan özet (NY haftası), altta
+ * Haftalık değerlendirme (Notlar › Haftalık Değerlendirme). Üstte işlemlerden hesaplanan özet, altta
  * üç kısa soru. Cevaplar yazarken kendiliğinden kaydedilir (hafta / sekme değişince yazılan kaybolmaz). Kayıt sabit
  * kimliklidir (weekly-<pazartesi>); istatistik saklanmaz. Bileşen haftaya göre anahtarlanır: her hafta kendi taslağıdır.
  */
@@ -40,9 +40,9 @@ const dayTitle = (key: string, index: number) => {
 const sameAnswers = (a: WeeklyAnswers, b: WeeklyAnswers) => a.good === b.good && a.avoid === b.avoid && a.focus === b.focus;
 
 const QUESTIONS: { key: keyof WeeklyAnswers; label: string; placeholder: string }[] = [
-  { key: "good", label: "Bu Hafta Neyi İyi Yaptım?", placeholder: "Plana sadık kaldığım, iyi yönettiğim işlemler…" },
-  { key: "avoid", label: "Neyi Tekrar Etmemeliyim?", placeholder: "Erken çıkışlar, plansız işlemler, FOMO…" },
-  { key: "focus", label: "Gelecek Haftanın Tek Odağı", placeholder: "Tek, ölçülebilir bir hedef (ör. günde en fazla 2 işlem)" },
+  { key: "good", label: "Bu Hafta Neyi İyi Yaptım?", placeholder: "Plana Sadık Kaldığım, İyi Yönettiğim İşlemler" },
+  { key: "avoid", label: "Neyi Tekrar Etmemeliyim?", placeholder: "Erken Çıkışlar, Plansız İşlemler, FOMO" },
+  { key: "focus", label: "Gelecek Haftanın Tek Odağı", placeholder: "Tek, Ölçülebilir Bir Hedef (Günde En Fazla 2 İşlem)" },
 ];
 
 const KEPT: { value: FocusKept; label: string; tone?: "win" | "loss" }[] = [
@@ -156,21 +156,21 @@ export const WeeklyReview = React.memo(function WeeklyReview({
         {/* Haftanın sonucu: işlem sayısına ve günlere tıklayınca o işlemler açılır */}
         {t.n === 0 ? (
           <p className="text-sm text-zinc-400">
-            {isFuture ? "Bu hafta henüz başlamadı." : `${weekStart === thisWeek ? "Bu hafta henüz işlem yok" : "Bu hafta işlem yok"}. Yine de haftayı değerlendirebilirsin.`}
-            {p.n > 0 && <span className="text-zinc-500"> Önceki hafta {p.n} işlem, <span className={tone(p.netR)}>{fmtR(p.netR)}</span>.</span>}
+            {isFuture ? "Bu Hafta Henüz Başlamadı" : weekStart === thisWeek ? "Bu Hafta Henüz İşlem Yok" : "Bu Hafta İşlem Yok"}
+            {p.n > 0 && <span className="block mt-1 text-label text-zinc-500">Önceki Hafta {p.n} İşlem, <span className={tone(p.netR)}>{fmtR(p.netR)}</span></span>}
           </p>
         ) : (
           <section aria-label="Haftanın Sonucu" className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-x-10 gap-y-6 items-center">
             <div className="flex items-end justify-between gap-6">
               <div>
                 <p className={`text-3xl font-semibold ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
-                <p className="mt-1 text-label text-zinc-500">{p.n > 0 ? <>Önceki Hafta {fmtR(p.netR)}</> : "Önceki Hafta İşlem Yok"}</p>
+                <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">{p.n > 0 ? <>Önceki Hafta {fmtR(p.netR)}</> : "Önceki Hafta İşlem Yok"}</p>
               </div>
               <div className="text-right">
-                <button type="button" onClick={() => openList(review.label, review.trades)} aria-label={`Haftanın ${t.n} işlemini listele`} className="text-base font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400 cursor-pointer">
-                  {t.n} işlem
+                <button type="button" onClick={() => openList(review.label, review.trades)} aria-label={`Haftanın ${t.n} İşlemini Listele`} className="text-base font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400 cursor-pointer">
+                  {t.n} İşlem
                 </button>
-                <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">%{t.winRate.toFixed(0)} Kazanma, İşlem Başı {fmtR(t.expectancy)}</p>
+                <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">%{t.winRate.toFixed(0)} Kazanma<span className="max-sm:hidden">, </span><span className="max-sm:block">İşlem Başı {fmtR(t.expectancy)}</span></p>
               </div>
             </div>
             <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
@@ -180,7 +180,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                   type="button"
                   disabled={!d.n}
                   onClick={() => openList(dayTitle(d.key, d.index), review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
-                  aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} işlem, ${fmtR(d.netR)}. İşlemleri listele` : `${DAY_FULL[d.index]}: işlem yok`}
+                  aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} İşlem, ${fmtR(d.netR)}` : `${DAY_FULL[d.index]}: İşlem Yok`}
                   className="rounded-xl px-1 py-2 min-w-0 text-center enabled:cursor-pointer enabled:hover:bg-zinc-800/60 disabled:cursor-default"
                 >
                   {/* Sıfır çizgisi ortada: kazanç yukarı, kayıp aşağı */}
@@ -244,8 +244,8 @@ export const WeeklyReview = React.memo(function WeeklyReview({
             ))}
           </div>
           <div className="flex items-center justify-between gap-4 min-h-5">
-            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle="Yazdıkların kendiliğinden kaydedilir" />
-            <span className="text-label text-zinc-500 max-sm:hidden">Odak, gelecek hafta Ana Panel'de durur</span>
+            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle="Yazdıkların Kendiliğinden Kaydedilir" />
+            <span className="text-label text-zinc-500 max-sm:hidden">Odak, Gelecek Hafta Ana Panel'de Durur</span>
           </div>
         </section>
       </div>

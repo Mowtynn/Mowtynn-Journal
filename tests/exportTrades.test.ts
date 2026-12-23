@@ -11,30 +11,28 @@ test('dışa aktarım: formdaki her girdi bir sütunda, değerler eksiksiz', () 
     platform: 'FTMO 10K · Phase 1', accountId: 'acc1', accountCategory: 'CHALLENGE', accountStage: 1,
     riskPct: 0.5, riskAmount: 50, stopPips: 10, tpPips: 30, asiaRangePips: 18,
     asiaRange: 'Trend', sweepTime: '02:15', planFidelity: 'A+', trend: 'Continuation', newsDay: false, asiaRangeFvg: 'Var',
-    session: 'London', entryClock: '16:30', level: 'PDH/PDL', htfTimeframe: '15M', timeframe: '5M', confirmations: ['FVG', 'OB'], entryModels: ['Breaker'],
+    session: 'LON', entryNy: '09:30', level: 'PDH/PDL', htfTimeframe: '15M', timeframe: '5M', confirmations: ['FVG', 'OB'], entryModels: ['Breaker'],
     tpTargets: ['PDH / PDL'], target: 'CRT', confirmationTags: ['Discount'], quickEntry: true,
     notes: 'satır 1\nsatır 2', screenshot: 'https://www.tradingview.com/x/abc/',
   });
   const row = prepareTradeExportRows([t])[0] as Record<string, unknown>;
   const values = Object.values(row).map(String);
   for (const expected of ['XAUUSD', 'SHORT', 'WIN', '2.5', 'Prop',
-    'Trend', '02:15', 'Continuation', 'London', 'Discount', 'CRT', 'PDH/PDL', '16:30',
+    'Trend', '02:15', 'Continuation', 'LON', 'Discount', 'CRT', 'PDH/PDL', '09:30',
     'satır 1\nsatır 2', 'https://www.tradingview.com/x/abc/', '19.10.2026']) {
     assert.ok(values.includes(expected), `eksik: ${expected}`);
   }
   // kaldırılan girdiler (saat, çıkış, süre, timeframe'ler, PD Array, stop / TP pip, işlem yönetimi) sütun değildir
-  for (const gone of ['Saat', 'Çıkış', 'Süre', 'Giriş Saati (saatlik)', 'Timeframe', 'Entry Timeframe', 'PD Array', 'Stop Pip', 'TP Pip', 'İşlem Yönetimi', 'Planlanan R:R', 'Kaçırılan R', 'Asia Range Pip', "Çıkış Sonrası TP'ye Ulaştı", 'İşlem Durumu', 'News Day', 'Entry Model', 'Asia Range FVG (1H)', 'Hesap ID', 'Hesap Türü', 'Aşama', 'Risk (%)', 'Risk ($)', 'Setup Kalitesi']) {
+  for (const gone of ['Saat', 'Çıkış', 'Süre', 'Giriş Saati (saatlik)', 'Timeframe', 'Entry Timeframe', 'PD Array', 'Stop Pip', 'TP Pip', 'İşlem Yönetimi', 'Planlanan R:R', 'Kaçırılan R', 'Asia Range Pip', "Çıkış Sonrası TP'ye Ulaştı", 'İşlem Durumu', 'News Day', 'Entry Model', 'Asia Range FVG (1H)', 'Giriş Saati (NY)', 'Hesap ID', 'Hesap Türü', 'Aşama', 'Risk (%)', 'Risk ($)', 'Setup Kalitesi']) {
     assert.ok(!(gone in row), `sütun kaldırılmalıydı: ${gone}`);
   }
-  // Giriş saati Türkiye saatiyle; New York karşılığı ayrı sütunda (Ekim: 7 saat geri)
-  assert.equal(row['Giriş Saati'], '16:30');
-  assert.equal(row['Giriş Saati (NY)'], '09:30');
+  assert.equal(row['Giriş Saati'], '09:30');
   assert.ok(!values.includes('FVG, OB') && !values.includes('15M') && !values.includes('5M'));
   assert.ok(!values.includes('Breaker') && !values.includes('PDH / PDL') && !values.includes('Var') && !values.includes('A+'));
   assert.match(String(row['Hızlı Kayıt']), /Evet/);
   // kullanıcının başlıkları sütun adı olur
   const titled = prepareTradeExportRows([t], { sessions: 'Seans' })[0] as Record<string, unknown>;
-  assert.equal(titled['Seans'], 'London');
+  assert.equal(titled['Seans'], 'LON');
 });
 
 test('Excel hücre sınırı: çok uzun metin kısaltılır', () => {
@@ -43,10 +41,10 @@ test('Excel hücre sınırı: çok uzun metin kısaltılır', () => {
 });
 
 test('dışa aktarım: aynı başlık verilen iki alan birbirini ezmez', () => {
-  const t = trade({ id: 'x', status: 'WIN', rr: 1, session: 'London', trend: 'Reversal' });
+  const t = trade({ id: 'x', status: 'WIN', rr: 1, session: 'LON', trend: 'Reversal' });
   const row = prepareTradeExportRows([t], { sessions: 'Bağlam', trendTypes: 'Bağlam' })[0] as Record<string, unknown>;
   const vals = Object.values(row);
-  assert.ok(vals.includes('London') && vals.includes('Reversal'), 'iki alan da var');
+  assert.ok(vals.includes('LON') && vals.includes('Reversal'), 'iki alan da var');
   const clash = prepareTradeExportRows([t], { assets: 'Gün' })[0] as Record<string, unknown>;
   assert.ok(Object.values(clash).includes(t.asset) && typeof clash['Gün'] === 'string' && clash['Gün'] !== t.asset);
 });
@@ -87,20 +85,19 @@ test('haftalık değerlendirme dışa aktarımı: en yeni hafta üstte, boş cev
 
 test('dışa aktarım: formdan kalkan alanların sütunu yalnızca eski işlemlerde değer varsa yazılır', () => {
   const eski = trade({ id: 'e', status: 'BREAKEVEN', rr: 0, asiaRange: 'Trend', sweepTime: '02:40', target: 'CRT', trend: 'Reversal' });
-  const yeni = trade({ id: 'y', status: 'WIN', rr: 2, trend: 'Reversal', session: 'London', entryClock: '13:20', createdAt: nyInputToTs('2026-12-29T13:20')! });
+  const yeni = trade({ id: 'y', status: 'WIN', rr: 2, trend: 'Reversal', session: 'LON', entryNy: '05:20', createdAt: nyInputToTs('2026-12-29T12:20')! });
   const removed = ['Seviye', 'POI Sweep Time', 'Target', 'Confirmations', 'Asia Range'];
   // Yalnızca yeni işlemler: kaldırılan sütunların hiçbiri yok
   const only = prepareTradeExportRows([yeni])[0] as Record<string, unknown>;
   for (const k of [...removed, 'POI Bölgesi', 'POI Sweep Saati (30 dk)', 'POI Timeframe']) assert.equal(k in only, false, k);
-  for (const k of ['İşlem Tipi', 'Giriş Saati', 'Giriş Saati (NY)', 'Session', 'Sonuç (R)', 'Durum']) assert.ok(k in only, `sütun yok: ${k}`);
-  assert.equal(only['Giriş Saati (NY)'], '05:20');
+  for (const k of ['İşlem Tipi', 'Giriş Saati', 'Session', 'Sonuç (R)', 'Durum']) assert.ok(k in only, `sütun yok: ${k}`);
+  assert.equal(only['Giriş Saati'], '05:20');
   // Eski işlem varsa: değeri olan alanların sütunu her satırda aynı yerde
   const rows = prepareTradeExportRows([yeni, eski]) as Record<string, unknown>[];
   assert.deepEqual(Object.keys(rows[0]), Object.keys(rows[1]));
   assert.deepEqual(removed.filter((k) => k in rows[0]), ['POI Sweep Time', 'Target', 'Asia Range']);
   assert.deepEqual([rows[0]['POI Sweep Time'], rows[1]['POI Sweep Time'], rows[1]['Target'], rows[1]['Asia Range']], ['-', '02:40', 'CRT', 'Trend']);
   assert.equal(rows[1]['Giriş Saati'], '-');
-  assert.equal(rows[1]['Giriş Saati (NY)'], '-');
 });
 
 test('CSV: boş alan "-" ve düz sayı metni tırnaklanmaz; formül yine tırnaklanır', () => {

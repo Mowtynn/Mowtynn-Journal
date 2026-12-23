@@ -9,7 +9,7 @@ import { asksEntryClock } from './tradeModel';
 export const REQUIRABLE_FIELDS = [
   { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
   // Giriş saati sorulmadan önceki tarihli işlemler (eski kayıtlar) saatsiz de kaydedilebilir
-  { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
+  { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryNy && asksEntryClock(t) },
 ] as const;
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];

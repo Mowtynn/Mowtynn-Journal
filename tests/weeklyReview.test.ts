@@ -103,8 +103,9 @@ test('hafta toplamları ve haftanın odağı (bir önceki haftanın kaydından)'
   assert.equal(focusForWeek([prev], '2026-12-07'), '');
 });
 
-test('bu hafta Türkiye takvimiyle değişir: Pazartesi 00:00 TSİ (New York\'ta hâlâ Pazar)', () => {
-  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 20, 59)), '2026-12-14'); // Pazar 23:59 TSİ
-  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 21, 0)), '2026-12-21'); // Pazartesi 00:00 TSİ
-  assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 21, 30)), '2026-07-06'); // yaz saatinde de aynı
+test('bu hafta piyasanın açılışıyla değişir: Pazar New York 17:00', () => {
+  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 21, 59)), '2026-12-14'); // 16:59 NY
+  assert.equal(currentWeekStart(Date.UTC(2026, 11, 20, 22, 0)), '2026-12-21'); // 17:00 NY (Pazartesi 01:00 TSİ)
+  assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 20, 59)), '2026-06-29');
+  assert.equal(currentWeekStart(Date.UTC(2026, 6, 5, 21, 0)), '2026-07-06'); // yazın Pazartesi 00:00 TSİ
 });

@@ -5,6 +5,7 @@ import { X } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { caseInsensitiveEquals, DEFAULT_DEFINITION_TITLES, DEFAULT_TREND_TYPES } from '../constants/constants';
 import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
+import { SESSIONS } from '../lib/sessions';
 import { countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, type ExtraTradeFilters } from '../lib/tradeFilters';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
 import { useEscapeLayer } from '../hooks/useEscapeLayer';
@@ -21,7 +22,6 @@ interface GlobalFilterModalProps {
   trades?: Trade[];
   /** Açık filtrelerle eşleşen işlem sayısı */
   matchCount?: number;
-  sessions: string[];
   assets: string[];
   trendTypes?: string[];
   definitionTitles?: DefinitionTitles;
@@ -77,7 +77,6 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   onClose,
   trades = [],
   matchCount,
-  sessions,
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
@@ -107,11 +106,11 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
     };
     return {
       assets: merge(assets || [], (t) => t.asset),
-      sessions: merge(sessions || [], (t) => t.session),
+      sessions: merge([...SESSIONS], (t) => t.session),
       trends: merge(trendTypes || [], (t) => t.trend),
       incomplete: isOpen ? trades.filter((t) => t.quickEntry === true).length : 0,
     };
-  }, [isOpen, trades, assets, sessions, trendTypes]);
+  }, [isOpen, trades, assets, trendTypes]);
 
   const reset = () => {
     setGlobalSelectedAssets([]);
@@ -155,7 +154,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
               )}
             </div>
             <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-zinc-800">
-              <span className="text-sm text-zinc-400">{active ? `${matchCount ?? 0} / ${trades.length} işlem` : `${trades.length} işlem`}</span>
+              <span className="text-sm text-zinc-400">{active ? `${matchCount ?? 0} / ${trades.length} İşlem` : `${trades.length} İşlem`}</span>
               <div className="flex gap-2.5">
                 {active && <button type="button" onClick={reset} className="btn-secondary">Temizle</button>}
                 <button type="button" onClick={onClose} className="btn-primary">Tamam</button>

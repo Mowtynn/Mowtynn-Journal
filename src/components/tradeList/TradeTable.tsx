@@ -1,8 +1,9 @@
 import React, { useMemo } from 'react';
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Pencil, Trash2 } from 'lucide-react';
-import { Trade, TradeFilter } from '../../types';
+import type { DefinitionTitles, Trade, TradeFilter } from '../../types';
 import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
+import { asksEntryClock } from '../../lib/tradeModel';
 import { prefetchChart } from '../../lib/chartLink';
 import { dayClusterKey } from '../../lib/edgeStats';
 import type { DaySummary } from '../../lib/dayContext';
@@ -77,34 +78,36 @@ export interface TradeTableProps {
   days?: Map<string, DaySummary> | null;
   /** Az önce kaydedilen işlem: satırı kısa süre vurgulanır */
   freshId?: string | null;
-  titles?: { assets?: string; trendTypes?: string };
+  titles?: Partial<DefinitionTitles>;
 }
 
-const COLS: { key: string; label: string; width: string; sort?: [SortBy, SortBy] }[] = [
-  { key: 'date', label: 'Tarih', width: '20%', sort: ['dateDes', 'dateAsc'] },
-  { key: 'asset', label: 'Parite', width: '12%', sort: ['assetAsc', 'assetDes'] },
-  { key: 'type', label: 'Yön', width: '11%', sort: ['typeAsc', 'typeDes'] },
-  { key: 'r', label: 'Sonuç', width: '23%', sort: ['rrDes', 'rrAsc'] },
-  { key: 'trend', label: 'İşlem Tipi', width: '15%' },
-  { key: 'entry', label: 'Giriş', width: '19%', sort: ['timeAsc', 'timeDes'] },
+/** Sütun adları formdaki alan adlarıdır (Tanımlamalar'dan değişebilir) */
+const COLS: { key: keyof DefinitionTitles; label: string; width: string; sort?: [SortBy, SortBy] }[] = [
+  { key: 'tradeDate', label: 'Tarih', width: '20%', sort: ['dateDes', 'dateAsc'] },
+  { key: 'assets', label: 'Parite', width: '11%', sort: ['assetAsc', 'assetDes'] },
+  { key: 'direction', label: 'Yön', width: '10%', sort: ['typeAsc', 'typeDes'] },
+  { key: 'rr', label: 'Sonuç', width: '21%', sort: ['rrDes', 'rrAsc'] },
+  { key: 'trendTypes', label: 'İşlem Tipi', width: '15%' },
+  { key: 'entryClock', label: 'Giriş Saati', width: '13%', sort: ['timeAsc', 'timeDes'] },
+  { key: 'sessions', label: 'Session', width: '10%' },
 ];
 
 const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => void; onDelete?: (t: Trade) => void }) => (
   <span className="flex justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity [@media(hover:none)]:opacity-100" onClick={(e) => e.stopPropagation()}>
     {onEdit && (
-      <button type="button" aria-label="Düzenle" title="Düzenle" onClick={() => onEdit(t)} className="btn-icon w-8 h-8 rounded-lg">
+      <button type="button" aria-label="Düzenle" onClick={() => onEdit(t)} className="btn-icon w-8 h-8 rounded-lg">
         <Pencil size={14} />
       </button>
     )}
     {onDelete && (
-      <button type="button" aria-label="Sil" title="Sil" onClick={() => onDelete(t)} className="btn-icon w-8 h-8 rounded-lg hover:text-rose-300!">
+      <button type="button" aria-label="Sil" onClick={() => onDelete(t)} className="btn-icon w-8 h-8 rounded-lg hover:text-rose-300!">
         <Trash2 size={14} />
       </button>
     )}
   </span>
 );
 
-const Quick = () => <span className="text-label font-medium text-amber-300" title="Hızlı kayıt: ayrıntısı tamamlanmamış">Hızlı</span>;
+const Quick = () => <span className="text-label font-medium text-amber-300">Hızlı</span>;
 
 const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpen, onEdit, onDelete }: { row: RowInfo; max: number; fresh: boolean; /** Listede yıllı tarih var: tarih alanı bütün satırlarda geniş */ longDate: boolean } & Pick<TradeTableProps, 'onOpen' | 'onEdit' | 'onDelete'>) {
   const t = row.trade;
@@ -124,7 +127,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
       onPointerDown={peekHide}
       className="group cursor-pointer select-none"
     >
-      <td title={row.day ? `Aynı gün ${row.day.n} işlem, toplam ${formatR(row.day.netR)}` : undefined}>
+      <td>
         <span className="flex items-baseline gap-2">
           {/* Tarih ve gün adı sabit genişlikte: gün adları ve gün toplamları alt alta aynı hizada */}
           <span className={`shrink-0 whitespace-nowrap ${longDate ? 'w-[5.6rem]' : 'w-[2.9rem]'} ${row.first ? 'text-zinc-200' : 'text-zinc-500'}`}>{date}</span>
@@ -153,10 +156,10 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
         <span lang="en" className={t.trend ? 'text-zinc-300' : 'text-zinc-600'}>{t.trend || '—'}</span>
       </td>
       <td>
-        <span lang="en" className="flex items-baseline gap-2">
-          {t.entryClock && <span className="tabular-nums text-zinc-200">{t.entryClock}</span>}
-          <span className="text-zinc-400">{t.session || (t.entryClock ? '' : '—')}</span>
-        </span>
+        <span className={t.entryNy ? 'text-zinc-300' : 'text-zinc-600'}>{t.entryNy || (asksEntryClock(t) ? '—' : '')}</span>
+      </td>
+      <td>
+        <span lang="en" className={t.session ? 'text-zinc-300' : 'text-zinc-600'}>{t.session || '—'}</span>
       </td>
       {(onEdit || onDelete) && (
         <td>
@@ -171,7 +174,6 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
   const r = rOf(t);
-  const entry = [t.entryClock, t.session].filter(Boolean).join(' ');
   return (
     <li>
       <button
@@ -189,16 +191,16 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
         </span>
         <b className={`text-lg font-semibold leading-none self-center text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
-          <span className="text-zinc-300">{date} {weekday}</span>
-          {entry && <span lang="en">{entry}</span>}
+          <span className="text-zinc-300">{[date, weekday, t.entryNy].filter(Boolean).join(' ')}</span>
           {t.trend && <span lang="en">{t.trend}</span>}
+          {t.session && <span lang="en">{t.session}</span>}
         </span>
         <span className="self-center w-16">
           <RBar r={r} max={max} />
         </span>
         {row.day && (
           <span className="col-span-2 text-label text-zinc-500">
-            Aynı gün {row.day.n} işlem, toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
+            Aynı Gün {row.day.n} İşlem, Toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
           </span>
         )}
       </button>
@@ -252,7 +254,7 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       <thead>
         <tr>
           {COLS.map((c) => (
-            <SortHead key={c.key} col={c} label={(c.key === 'asset' && titles?.assets) || (c.key === 'trend' && titles?.trendTypes) || c.label} sortBy={sortBy} onSort={onSort} />
+            <SortHead key={c.key} col={c} label={titles?.[c.key] || c.label} sortBy={sortBy} onSort={onSort} />
           ))}
           {(onEdit || onDelete) && <th className="w-[84px]" aria-label="Eylemler" />}
         </tr>

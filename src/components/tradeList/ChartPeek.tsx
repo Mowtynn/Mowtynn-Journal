@@ -353,7 +353,7 @@ export function ChartPeekLayer() {
           {cur.state === 'error' && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1.5 text-zinc-500">
               <ImageOff size={18} strokeWidth={1.75} />
-              <span className="text-label font-sans">Grafik yüklenemedi</span>
+              <span className="text-label font-sans">Grafik Yüklenemedi</span>
             </div>
           )}
           {/* İnce iç kenar: görsel çerçeveye oturur */}

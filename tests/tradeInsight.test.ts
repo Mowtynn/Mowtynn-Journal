@@ -9,7 +9,7 @@ test('işlem detayındaki ortalama: bu işlem hariç, aynı hesap türünden, en
   const all = [t('a', 4), t('b', 2), t('c', -1), t('d', 2), t('h', 9, { prop: undefined, accountCategory: 'DEMO' })];
   assert.deepEqual(expectancyWithout(all[0], all), { avgR: 1, n: 3 });
   assert.deepEqual(expectancyWithout(all[1], all), { avgR: 1.67, n: 3 });
-  // Hesapsız işlem prop'larla kıyaslanmaz; yeterli işlem yoksa gösterilmez
+  // Demo işlem prop'larla kıyaslanmaz; yeterli işlem yoksa gösterilmez
   assert.equal(expectancyWithout(all[4], all), null);
   assert.equal(expectancyWithout(all[0], all.slice(0, 3)), null);
   assert.equal(expectancyWithout(all[0], []), null);

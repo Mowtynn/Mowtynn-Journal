@@ -1,5 +1,5 @@
 /**
- * Ayarlar: tanım listeleri (Session, Parite, İşlem Tipi, Seviye, Target, Confirmations; eski POI Timeframe yedek uyumu için), form başlıkları,
+ * Ayarlar: tanım listeleri (Parite, İşlem Tipi; Seviye, Target, Confirmations ve POI Timeframe yedek uyumu için), form başlıkları,
  * zorunlu alanlar, payout'lar ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
  * belgesinde (settings/{uid}) tutulur; belge canlı dinlenir, diğer sekmedeki değişiklikler de eşitlenir.
  *
@@ -16,7 +16,6 @@ import {
   DEFAULT_LEVELS,
   DEFAULT_POI_TIMEFRAMES,
   DEFAULT_PREMIUM_DISCOUNTS,
-  DEFAULT_SESSIONS,
   DEFAULT_TARGETS,
   DEFAULT_TREND_TYPES,
   sanitizeDefinitionTitles,
@@ -42,7 +41,6 @@ import { refreshSession } from '../lib/firebase';
 type Lists = Record<DefinitionListName, string[]>;
 
 const LIST_DEFAULTS: Lists = {
-  sessions: DEFAULT_SESSIONS,
   assets: DEFAULT_ASSETS,
   trendTypes: DEFAULT_TREND_TYPES,
   poiTimeframes: DEFAULT_POI_TIMEFRAMES,
@@ -93,10 +91,10 @@ function migrateLegacyKeys() {
       'ai_copilot_persona', 'ai_copilot_messages', 'ai_copilot_last_cleared', 'ai_copilot_last_trades_count',
       'ai_copilot_last_journals_count', 'ai_copilot_saved_notes',
       'trading_journal_certificates',
-      // R tabanlı model: platform listesi / kategorileri kalktı (hesap seçimi Prop / Hesapsız)
+      // R tabanlı model: platform listesi / kategorileri kalktı (hesap seçimi Prop / Demo)
       'trading_platforms_list', 'tj_platform_categories', 'last_used_trade_platform', 'tj_ui_theme',
-      // Entry Time tanım listesi kaldırıldı
-      'trading_entry_hours_list',
+      // Entry Time tanım listesi kaldırıldı; session'lar sabit (ASIA, LON, NY)
+      'trading_entry_hours_list', 'trading_sessions_list',
       // Eski sürümlerin kalıcı hesap kapsamı kaydı (uygulama her açılışta PROP ile başlar)
       'tj_active_account_category', 'tj_active_account_id',
     ].forEach((k) => localStorage.removeItem(k));
@@ -156,7 +154,6 @@ export function useSettings(user: User | null) {
       persistList(name, incoming, syncCloud);
     };
     return {
-      persistSessions: make('sessions'),
       persistAssets: make('assets'),
       persistTrendTypes: make('trendTypes'),
       persistPoiTimeframes: make('poiTimeframes'),
@@ -202,22 +199,18 @@ export function useSettings(user: User | null) {
   }, [persistList, user]);
 
   /**
-   * İşlemde kullanılan yeni parite / session / işlem tipi tanım listelerine eklenir (formdan kalkan alanların listeleri
-   * değişmez). Değişen listeler tek bulut yazımıyla gider.
+   * İşlemde kullanılan yeni parite / işlem tipi tanım listelerine eklenir (formdan kalkan alanların listeleri değişmez).
+   * Değişen listeler tek bulut yazımıyla gider.
    */
   const learnFromTrade = useCallback(
-    (t: { asset?: string; session?: string; trend?: string }) => {
+    (t: { asset?: string; trend?: string }) => {
       const patch: Partial<Lists> = {};
       const asset = canonicalAsset(t.asset);
       if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
         patch.assets = persistList('assets', [...listsRef.current.assets, asset], false);
       }
-      const add = (name: 'sessions' | 'trendTypes', value?: string) => {
-        const cur = patch[name] ?? listsRef.current[name];
-        if (value && !cur.includes(value)) patch[name] = persistList(name, [...cur, value], false);
-      };
-      add('sessions', t.session);
-      add('trendTypes', t.trend);
+      const types = listsRef.current.trendTypes;
+      if (t.trend && !types.includes(t.trend)) patch.trendTypes = persistList('trendTypes', [...types, t.trend], false);
       const u = userRef.current;
       if (u && Object.keys(patch).length) {
         saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');

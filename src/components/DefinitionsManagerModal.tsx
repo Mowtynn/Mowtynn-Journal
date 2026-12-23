@@ -9,7 +9,6 @@ import { Trade, DefinitionTitles } from '../types';
 import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, toCurrentFields, type RequirableField } from '../lib/requiredFields';
 import { splitSharedLevels } from '../lib/strategyLists';
 import {
-  DEFAULT_SESSIONS,
   DEFAULT_ASSETS,
   DEFAULT_TREND_TYPES,
   DEFAULT_PREMIUM_DISCOUNTS,
@@ -29,7 +28,6 @@ interface DefinitionsManagerModalProps {
   isOpen: boolean;
   onClose: () => void;
   trades?: Trade[];
-  sessions: string[];
   assets: string[];
   trendTypes?: string[];
   premiumDiscounts?: string[];
@@ -37,7 +35,6 @@ interface DefinitionsManagerModalProps {
   levels?: string[];
   targets?: string[];
   definitionTitles?: DefinitionTitles;
-  persistSessions: (list: string[]) => void;
   persistAssets: (list: string[]) => void;
   persistTrendTypes?: (list: string[]) => void;
   persistPremiumDiscounts?: (list: string[]) => void;
@@ -49,22 +46,24 @@ interface DefinitionsManagerModalProps {
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }
 
-// Formdan kalkan alanların (Seviye, Target, Confirmations, POI Timeframe) sekmesi yok; listeleri yedek / içe aktarma için tutulur
+// Session'lar sabittir (ASIA, LON, NY). Formdan kalkan alanların (Seviye, Target, Confirmations, POI Timeframe) sekmesi yok;
+// listeleri yedek / içe aktarma için tutulur
 /** Bu sayıdan uzun listelerde arama kutusu görünür */
 const SEARCH_MIN = 8;
 
-type TabType = 'assets' | 'sessions' | 'trendTypes' | 'formLabels' | 'requiredFields';
+type TabType = 'assets' | 'trendTypes' | 'formLabels' | 'requiredFields';
 
 /** Sekme kimliği → DefinitionTitles anahtarı (yalnızca listesi olan sekmelerde kullanılır) */
 const titleKeyFor = (tab: TabType) => tab as keyof DefinitionTitles;
 
 const FORM_LABEL_HINTS: Record<string, string> = {
-  direction: 'Long / Short seçimi',
-  tradeDate: 'Tarih seçici',
-  entryClock: 'Türkiye saatiyle giriş',
-  rr: 'R olarak sonuç',
-  chartLink: 'Grafik bağlantısı',
-  notesCard: 'Not alanı',
+  direction: 'Long, Short',
+  tradeDate: 'Tarih Seçici',
+  entryClock: 'Saat Seçici',
+  sessions: 'ASIA, LON, NY',
+  rr: 'R Olarak Sonuç',
+  chartLink: 'Grafik Bağlantısı',
+  notesCard: 'Not Alanı',
 };
 
 /** Zorunlu alanlar: tam kayıtta boş bırakılamayacak alanlar (Hızlı kayıt muaf) */
@@ -112,7 +111,7 @@ const FormLabelsPanel: React.FC<{
     const val = draft.trim() || (DEFAULT_DEFINITION_TITLES as any)[key];
     if (val !== current(key) && persistDefinitionTitles) {
       persistDefinitionTitles({ ...DEFAULT_DEFINITION_TITLES, ...definitionTitles, [key]: val });
-      toast.success('Başlık güncellendi.');
+      toast.success('Başlık Güncellendi');
     }
     setDrafts((d) => {
       const { [key]: _omit, ...rest } = d;
@@ -126,7 +125,7 @@ const FormLabelsPanel: React.FC<{
     FORM_LABEL_KEYS.forEach((k) => { next[k] = (DEFAULT_DEFINITION_TITLES as any)[k]; });
     persistDefinitionTitles(next);
     setDrafts({});
-    toast.success('Form başlıkları varsayılana döndü.');
+    toast.success('Form Başlıkları Varsayılana Döndü');
   };
 
   return (
@@ -161,7 +160,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   isOpen,
   onClose,
   trades = [],
-  sessions,
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
   premiumDiscounts = DEFAULT_PREMIUM_DISCOUNTS,
@@ -169,7 +167,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   levels = DEFAULT_LEVELS,
   targets = DEFAULT_TARGETS,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
-  persistSessions,
   persistAssets,
   persistTrendTypes = () => {},
   persistPremiumDiscounts = () => {},
@@ -213,19 +210,17 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
     trades.forEach(t => {
       if (t.asset) counts[`assets:${t.asset}`] = (counts[`assets:${t.asset}`] || 0) + 1;
-      if (t.session) counts[`sessions:${t.session}`] = (counts[`sessions:${t.session}`] || 0) + 1;
       if (t.trend) counts[`trendTypes:${t.trend}`] = (counts[`trendTypes:${t.trend}`] || 0) + 1;
     });
     return counts;
   }, [trades, ready]);
 
-  const tabs: { id: TabType; label: string; list: string[]; persist: (list: string[]) => void; defaultList: string[]; special?: boolean }[] = [
+  const tabs: { id: TabType; label: string; /** Telefonda, dört sekme yan yana sığsın diye */ short?: string; list: string[]; persist: (list: string[]) => void; defaultList: string[]; special?: boolean }[] = [
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
     { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || 'İşlem Tipi', list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
-    { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     // Listesi olmayan form alanlarının başlıkları
     { id: 'formLabels', label: 'Alan Adları', list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
-    { id: 'requiredFields', label: 'Zorunlu Alanlar', list: [], persist: () => {}, defaultList: [], special: true },
+    { id: 'requiredFields', label: 'Zorunlu Alanlar', short: 'Zorunlu', list: [], persist: () => {}, defaultList: [], special: true },
   ];
 
   const currentTabObj = tabs.find(t => t.id === activeTab) || tabs[0];
@@ -248,7 +243,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         [titleKeyFor(activeTab)]: trimmed,
       };
       persistDefinitionTitles(updatedTitles);
-      toast.success('Başlık güncellendi.');
+      toast.success('Başlık Güncellendi');
     }
     setIsEditingTitle(false);
   };
@@ -263,12 +258,12 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     const val = newItemText.trim();
     if (!val) return;
     if (activeList.some(i => caseInsensitiveEquals(i, val))) {
-      toast.error(`"${val}" zaten listede.`);
+      toast.error(`"${val}" Zaten Listede`);
       return;
     }
     currentPersist([...activeList, val]);
     setNewItemText('');
-    toast.success(`${val} eklendi.`);
+    toast.success(`${val} Eklendi`);
   };
 
   const handleSaveEdit = (originalIndex: number) => {
@@ -280,7 +275,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       return;
     }
     if (activeList.some((i, idx) => idx !== originalIndex && caseInsensitiveEquals(i, val))) {
-      toast.error(`"${val}" zaten listede.`);
+      toast.error(`"${val}" Zaten Listede`);
       return;
     }
     const updated = [...activeList];
@@ -288,7 +283,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
     currentPersist(updated);
     const migrated = onRenameDefinition ? onRenameDefinition(activeTab, previous, val) : 0;
-    toast.success(migrated > 0 ? `Tanım güncellendi, ${migrated} işlemde de yeni ad kullanılıyor.` : 'Tanım güncellendi.');
+    toast.success(migrated > 0 ? `Tanım Güncellendi, ${migrated} İşlemde de Yeni Ad Kullanılıyor` : 'Tanım Güncellendi');
     setEditingIndex(null);
     setEditingText('');
   };
@@ -310,7 +305,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       persistDefinitionTitles(updatedTitles);
     }
     setShowResetConfirm(false);
-    toast.success(`${currentTabObj.label} varsayılana döndü.`);
+    toast.success(`${currentTabObj.label} Varsayılana Döndü`);
   };
 
   const [draggedItemIndex, setDraggedItemIndex] = useState<number | null>(null);
@@ -345,7 +340,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   const handleExportJSON = () => {
     const data = {
       definitionTitles: definitionTitles || DEFAULT_DEFINITION_TITLES,
-      sessions,
       assets,
       trendTypes,
       premiumDiscounts,
@@ -357,7 +351,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     void saveBlob(blob, `Trading_Journal_Definitions_${localDateKey()}.json`);
-    toast.success('Tanımlar indirildi.');
+    toast.success('Tanımlar İndirildi');
   };
 
   // Import JSON definitions
@@ -388,7 +382,6 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
           persistDefinitionTitles({ ...DEFAULT_DEFINITION_TITLES, ...data.definitionTitles });
           applied++;
         }
-        apply(data.sessions, persistSessions);
         apply(data.assets, persistAssets);
         apply(data.trendTypes, persistTrendTypes);
         apply(data.premiumDiscounts, persistPremiumDiscounts);
@@ -402,9 +395,9 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
           applied++;
         }
         if (applied === 0) {
-          toast.error('Bu dosyada tanım yok.');
+          toast.error('Bu Dosyada Tanım Yok');
         } else {
-          toast.success('Tanımlar yüklendi.');
+          toast.success('Tanımlar Yüklendi');
         }
       } catch (err) {
         toast.error('Dosya okunamadı. Daha önce buradan indirdiğin tanım dosyasını seç.');
@@ -433,8 +426,8 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
             <div className="modal-header">
               <h2 className="text-lg font-semibold text-zinc-100">Tanımlamalar</h2>
               <div className="flex items-center gap-1 shrink-0 -mr-2">
-                <button type="button" aria-label="Tanımları İndir" title="Tanımları Dosyaya İndir" onClick={handleExportJSON} className="btn-icon"><Download size={16} /></button>
-                <label className="btn-icon" title="Tanımları Dosyadan Yükle">
+                <button type="button" aria-label="Tanımları İndir" onClick={handleExportJSON} className="btn-icon"><Download size={16} /></button>
+                <label className="btn-icon">
                   <Upload size={16} />
                   <input aria-label="Tanımları Dosyadan Yükle" type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
                 </label>
@@ -448,10 +441,10 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                   const isActive = activeTab === tab.id;
                   return (
                     <button
-                      lang="en"
                       key={tab.id}
                       type="button"
                       aria-pressed={isActive}
+                      aria-label={tab.label}
                       onClick={() => {
                         setActiveTab(tab.id);
                         setSearchQuery('');
@@ -459,10 +452,13 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                         setEditingIndex(null);
                         setIsEditingTitle(false);
                       }}
-                      className={`relative h-10 px-4 text-sm font-medium rounded-xl flex items-center justify-between gap-4 cursor-pointer shrink-0 whitespace-nowrap ${isActive ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}
+                      className={`relative h-10 px-4 max-md:px-2.5 max-[379px]:px-2 max-md:grow text-sm font-medium rounded-xl flex items-center justify-between max-md:justify-center gap-4 cursor-pointer shrink-0 whitespace-nowrap ${isActive ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}
                     >
                       {isActive && <motion.span layoutId="activeDefTabIndicator" className="seg-mark rounded-xl" transition={SPRING.indicator} aria-hidden />}
-                      <span className="relative z-10">{tab.label}</span>
+                      <span className="relative z-10">
+                        <span className={tab.short ? 'max-sm:hidden' : ''}>{tab.label}</span>
+                        {tab.short && <span className="sm:hidden">{tab.short}</span>}
+                      </span>
                       <span className="relative z-10 text-label text-zinc-500 max-md:hidden">{tab.id === 'requiredFields' ? requiredCount : tab.list.length}</span>
                     </button>
                   );
@@ -496,7 +492,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                       ) : (
                         <h3 className="flex items-center gap-1 min-w-0 text-base font-semibold text-zinc-100">
                           <span className="truncate">{currentTabObj.label}</span>
-                          <button type="button" aria-label="Liste Adını Değiştir" title="Adı Değiştir" onClick={() => { setCustomTitleInput(currentTabObj.label); setIsEditingTitle(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
+                          <button type="button" aria-label="Liste Adını Değiştir" onClick={() => { setCustomTitleInput(currentTabObj.label); setIsEditingTitle(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
                         </h3>
                       )}
                       {!isEditingTitle && (
@@ -530,7 +526,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
                     <div className="flex-1 overflow-y-auto divide-y divide-zinc-800 -mr-2 pr-2 custom-scrollbar min-h-0">
                       {filteredList.length === 0 ? (
-                        <p className="py-8 text-sm text-zinc-500">{searchQuery.trim() ? 'Aramayla eşleşen tanım yok.' : 'Liste boş. Yukarıdan ekleyebilirsin.'}</p>
+                        <p className="py-8 text-sm text-zinc-500">{searchQuery.trim() ? 'Aramayla Eşleşen Tanım Yok' : 'Liste boş. Yukarıdan ekleyebilirsin.'}</p>
                       ) : (
                         filteredList.map((item) => {
                           const originalIndex = activeList.indexOf(item);
@@ -566,7 +562,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                                 <>
                                   <GripVertical size={16} className="text-zinc-700 group-hover:text-zinc-500 cursor-grab shrink-0" aria-hidden />
                                   <span lang="en" className="flex-1 min-w-0 text-sm font-medium text-zinc-100 truncate">{item}</span>
-                                  <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{count > 0 ? `${count} işlem` : ''}</span>
+                                  <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{count > 0 ? `${count} İşlem` : ''}</span>
                                   <span className="flex items-center shrink-0">
                                     <button type="button" aria-label="Düzenle" onClick={() => { setEditingIndex(originalIndex); setEditingText(item); }} className="btn-icon"><Pencil size={15} /></button>
                                     <button type="button" aria-label="Sil" onClick={() => handleDeleteItem(item)} className="btn-icon"><Trash2 size={15} /></button>
@@ -629,7 +625,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                           onClick={() => {
                             const updated = activeList.filter(item => item !== deleteConfirmItem.item);
                             currentPersist(updated);
-                            toast.success(`"${deleteConfirmItem.item}" silindi.`);
+                            toast.success(`"${deleteConfirmItem.item}" Silindi`);
                             setDeleteConfirmItem(null);
                           }}
                           className="btn-danger"

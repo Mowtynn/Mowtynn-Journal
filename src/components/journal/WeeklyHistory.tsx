@@ -39,7 +39,7 @@ export function WeeklyHistory({
   if (rows.length === 0) {
     return (
       <EmptyState icon={<CalendarRange size={22} />} title="Henüz Yazılmış Hafta Yok" className="card">
-        Cuma NY kapanışından sonra Ana Panel'de hatırlatılır. Yazdığın haftalar sonuçlarıyla burada alt alta durur.
+        Cuma kapanışından sonra Ana Panel'de hatırlatılır. Yazdığın haftalar sonuçlarıyla burada alt alta durur.
       </EmptyState>
     );
   }
@@ -59,7 +59,7 @@ export function WeeklyHistory({
               <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
                 <span className="text-base font-semibold text-zinc-100">{weekLabel(e.date)}</span>
                 {t.n > 0 && <span className={`text-base font-semibold ${tone(t.netR)}`}>{formatR(t.netR, 2)}</span>}
-                <span className="text-label text-zinc-500">{t.n ? `${t.n} işlem, %${t.winRate.toFixed(0)} Kazanma` : 'İşlem Yok'}</span>
+                <span className="text-label text-zinc-500">{t.n ? `${t.n} İşlem, %${t.winRate.toFixed(0)} Kazanma` : 'İşlem Yok'}</span>
               </span>
               {(focus || kept) && (
                 <span className="mt-1.5 block text-sm text-zinc-400 break-words">

@@ -148,7 +148,7 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
   };
 }
 
-/** Bağımsız karar birimi: NY takvim günü × hesap türü (aynı gün Prop ve Hesapsız işlemleri ayrı kararlar) */
+/** Bağımsız karar birimi: NY takvim günü × hesap türü (aynı gün Prop ve Demo işlemleri ayrı kararlar) */
 const dayKeyCache = new WeakMap<Trade, string>();
 export function dayClusterKey(t: Trade): string {
   let k = dayKeyCache.get(t);
@@ -165,7 +165,7 @@ export function edgeOfTrades(list: Trade[]): EdgeStats {
   return edgeFromR(list.map(rValue), list.map((t) => t.status), list.map(dayClusterKey));
 }
 
-/** Saat "HH:mm" (NY) 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */
+/** Giriş saati "HH:mm" 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */
 export function hourBucket1h(v?: string | null): string | null {
   const m = typeof v === 'string' ? v.match(/^(\d{2}):(\d{2})$/) : null;
   if (!m) return null;

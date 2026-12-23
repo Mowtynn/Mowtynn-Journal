@@ -49,7 +49,7 @@ export interface AppHeaderProps {
   onLogout: () => void;
 }
 
-/** Üst çubuk: marka, hesap kapsamı (PROP / HESAPSIZ), ayarlar ve profil menüleri */
+/** Üst çubuk: marka, hesap kapsamı (Prop / Demo), ayarlar ve profil menüleri */
 export const AppHeader = React.memo(function AppHeader({
   onHome,
   activeAccountCategory,
@@ -137,7 +137,7 @@ export const AppHeader = React.memo(function AppHeader({
           <div ref={settingsRef} className="relative">
             <button type="button" id="header-settings-button" aria-label="Ayarlar" aria-expanded={settingsOpen} onClick={() => onSettingsOpenChange(!settingsOpen)} className={iconButton(settingsOpen)}>
               <Settings size={18} />
-              {activeFilterCount > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 ring-2 ring-zinc-950" aria-label={`${activeFilterCount} filtre açık`} />}
+              {activeFilterCount > 0 && <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-300 ring-2 ring-zinc-950" aria-label={`${activeFilterCount} Filtre Açık`} />}
             </button>
             <AnimatePresence>
               {settingsOpen && (
@@ -145,7 +145,7 @@ export const AppHeader = React.memo(function AppHeader({
                   <button type="button" onClick={settingsItem(onOpenFilters)} className="menu-item">
                     <Filter size={17} className="text-zinc-400 shrink-0" />
                     <span className="flex-1">Filtreler</span>
-                    {activeFilterCount > 0 && <span className="text-label text-amber-300">{activeFilterCount} açık</span>}
+                    {activeFilterCount > 0 && <span className="text-label text-amber-300">{activeFilterCount} Açık</span>}
                   </button>
                   <button type="button" onClick={settingsItem(onOpenData)} className="menu-item">
                     <Database size={17} className="text-zinc-400 shrink-0" />
@@ -218,9 +218,9 @@ export const AppHeader = React.memo(function AppHeader({
                           <Cloud size={18} className="text-emerald-400 shrink-0" />
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm text-zinc-100 truncate">{cloudName}</span>
-                            <span className="block text-label text-zinc-500">Bulutla eşit</span>
+                            <span className="block text-label text-zinc-500">Bulutla Eşit</span>
                           </span>
-                          <button aria-label="Düzenle" title="Adı Düzenle" type="button" onClick={() => { setTempName(displayName || ''); setEditingName(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
+                          <button aria-label="Adı Düzenle" type="button" onClick={() => { setTempName(displayName || ''); setEditingName(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
                         </div>
                       )}
                       <div className="mt-1 pt-1 border-t border-zinc-800">

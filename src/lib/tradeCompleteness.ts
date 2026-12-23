@@ -19,7 +19,7 @@ export interface SetupField {
 
 export const SETUP_FIELDS: readonly SetupField[] = [
   { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
-  { field: 'entryClock', label: 'Giriş Saati', titleKey: 'entryClock', filled: (t) => !!t.entryClock, asked: asksEntryClock },
+  { field: 'entryClock', label: 'Giriş Saati', titleKey: 'entryClock', filled: (t) => !!t.entryNy, asked: asksEntryClock },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
 ];
 

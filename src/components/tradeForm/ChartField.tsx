@@ -58,7 +58,7 @@ export const ChartField = React.memo(function ChartField({ value, onChange, labe
           <button type="button" onClick={() => onChange(null)} aria-label="Grafik Linkini Sil" className="btn-icon w-8 h-8 rounded-lg"><X size={15} /></button>
         )}
       </div>
-      {link && !valid && <p className="mt-1.5 text-label text-amber-300">Geçerli bir bağlantı değil, https:// ile başlamalı.</p>}
+      {link && !valid && <p className="mt-1.5 text-label text-amber-300">Geçerli Bir Bağlantı Değil, https:// ile Başlamalı</p>}
     </div>
   );
 });

@@ -1,6 +1,6 @@
 import { Trade, JournalEntry, Note } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
-import { entryNyClock, getNyParts, istanbulWallDate, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
+import { getNyParts, istanbulWallDate, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
 import { breakevenWinRateOf } from '../lib/stats';
 import { edgeOfTrades } from '../lib/edgeStats';
@@ -147,7 +147,7 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş Saati (NY)', 'Hızlı Kayıt']);
+  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Hızlı Kayıt']);
   const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
   const T = (key: string, fallback: string) => {
@@ -177,21 +177,19 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
       [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
-      // Türkiye saatiyle girilir; analizlerin kullandığı New York karşılığı yanında
-      [T('entryClock', 'Giriş Saati')]: t.entryClock || '-',
-      'Giriş Saati (NY)': entryNyClock(t) || '-',
+      [T('entryClock', 'Giriş Saati')]: t.entryNy || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      'Hızlı Kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
+      'Hızlı Kayıt': t.quickEntry ? 'Evet (Eksik Alan Olabilir)' : 'Hayır',
       ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
       [T('notesCard', 'Not')]: t.notes ? t.notes : '-',
       // Kayıtlı / gömülü görsel hücreye sığmaz; bağlantı ise aynen yazılır
-      [T('chartLink', 'Grafik Linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,
+      [T('chartLink', 'Grafik Linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı Görsel (Uygulamada Görüntülenir)' : shot,
     };
   });
 };
 
 export const exportTradesToExcel = async (trades: Trade[], filename: string, options?: ExportOptions): Promise<void> => {
-  if (!trades || trades.length === 0) throw new Error('Dışa aktarılacak işlem bulunamadı.');
+  if (!trades || trades.length === 0) throw new Error('Dışa Aktarılacak İşlem Bulunamadı');
   const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareTradeExportRows(trades, options?.definitionTitles), 10), 'İşlemler');
@@ -226,7 +224,7 @@ export const tradeSummaryRows = (trades: Trade[], title?: string) => {
 };
 
 export const exportTradesToCSV = (trades: Trade[], filename: string, options?: ExportOptions) => {
-  if (!trades || trades.length === 0) throw new Error('Dışa aktarılacak işlem bulunamadı.');
+  if (!trades || trades.length === 0) throw new Error('Dışa Aktarılacak İşlem Bulunamadı');
   // CSV'de metin bölünmez (notlardaki satır sonları tırnak içinde korunur)
   downloadCsv(prepareTradeExportRows(trades, options?.definitionTitles), filename);
 };
@@ -253,7 +251,7 @@ export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
     }));
 
 export const exportWeeklyToExcel = async (entries: JournalEntry[], filename: string): Promise<void> => {
-  if (!entries || entries.length === 0) throw new Error('Dışa aktarılacak haftalık değerlendirme bulunamadı.');
+  if (!entries || entries.length === 0) throw new Error('Dışa Aktarılacak Haftalık Değerlendirme Bulunamadı');
   const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareWeeklyExportRows(entries), 12), 'Haftalık Değerlendirmeler');
@@ -261,7 +259,7 @@ export const exportWeeklyToExcel = async (entries: JournalEntry[], filename: str
 };
 
 export const exportWeeklyToCSV = (entries: JournalEntry[], filename: string) => {
-  if (!entries || entries.length === 0) throw new Error('Dışa aktarılacak haftalık değerlendirme bulunamadı.');
+  if (!entries || entries.length === 0) throw new Error('Dışa Aktarılacak Haftalık Değerlendirme Bulunamadı');
   downloadCsv(prepareWeeklyExportRows(entries), filename);
 };
 
@@ -288,7 +286,7 @@ const prepareNoteExportRows = (notes: Note[]) => {
 };
 
 export const exportNotesToExcel = async (notes: Note[], filename: string): Promise<void> => {
-  if (!notes || notes.length === 0) throw new Error('Dışa aktarılacak not bulunamadı.');
+  if (!notes || notes.length === 0) throw new Error('Dışa Aktarılacak Not Bulunamadı');
   const XLSX = await loadXlsx();
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(workbook, sheetFromRows(XLSX, prepareNoteExportRows(notes), 12), 'Notlarım');
@@ -306,6 +304,6 @@ export const exportNotesToExcel = async (notes: Note[], filename: string): Promi
 };
 
 export const exportNotesToCSV = (notes: Note[], filename: string) => {
-  if (!notes || notes.length === 0) throw new Error('Dışa aktarılacak not bulunamadı.');
+  if (!notes || notes.length === 0) throw new Error('Dışa Aktarılacak Not Bulunamadı');
   downloadCsv(prepareNoteExportRows(notes), filename);
 };

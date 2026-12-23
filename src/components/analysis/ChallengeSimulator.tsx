@@ -38,9 +38,9 @@ const pctTxt = (v: number) => `%${(v * 100).toFixed(v > 0 && v < 0.01 ? 1 : 0)}`
 /** Ondalık ayırıcı uygulamanın kalanıyla aynı: nokta (%0.25, +2.1R) */
 const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
 
-function Field({ label, value, onChange, placeholder, suffix, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; suffix?: string; hint?: string }) {
+function Field({ label, value, onChange, placeholder, suffix }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; suffix?: string }) {
   return (
-    <label className="min-w-0" title={hint}>
+    <label className="min-w-0">
       <span className="block mb-2 text-label text-zinc-400 truncate">{label}</span>
       <span className="relative block">
         <input type="text" inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))} className={`field ${suffix ? 'pr-8' : ''}`} />
@@ -51,9 +51,9 @@ function Field({ label, value, onChange, placeholder, suffix, hint }: { label: s
 }
 
 /** Sayı ve altında açıklaması */
-function Fact({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
+function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div title={title} className="min-w-0">
+    <div className="min-w-0">
       <dd className="text-lg font-semibold text-zinc-100">{children}</dd>
       <dt className="text-label text-zinc-500">{label}</dt>
     </div>
@@ -119,10 +119,10 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-5">
         <Field label="İşlem Başı Risk" value={form.risk} onChange={(v) => setForm({ risk: v })} suffix="%" />
         <Field label="1. Aşama Hedefi" value={form.target1} onChange={(v) => setForm({ target1: v })} suffix="%" />
-        <Field label="2. Aşama Hedefi" value={form.target2} onChange={(v) => setForm({ target2: v })} placeholder="Yok" suffix={form.target2 ? '%' : undefined} hint="Boş bırakılırsa tek aşamalı" />
+        <Field label="2. Aşama Hedefi" value={form.target2} onChange={(v) => setForm({ target2: v })} placeholder="Yok" suffix={form.target2 ? '%' : undefined} />
         <Field label="Azami Düşüş" value={form.maxDd} onChange={(v) => setForm({ maxDd: v })} suffix="%" />
-        <Field label="Günlük Sınır" value={form.dailyDd} onChange={(v) => setForm({ dailyDd: v })} placeholder="Yok" suffix={form.dailyDd ? '%' : undefined} hint="Gün başı bakiyesine göre; boşsa sınır yok" />
-        <Field label="İşlem Günü Sınırı" value={form.maxDays} onChange={(v) => setForm({ maxDays: v.replace(/[.,]/g, '') })} placeholder="Yok" hint="İşlem açılan gün sayısı; boşsa sınırsız" />
+        <Field label="Günlük Sınır" value={form.dailyDd} onChange={(v) => setForm({ dailyDd: v })} placeholder="Yok" suffix={form.dailyDd ? '%' : undefined} />
+        <Field label="İşlem Günü Sınırı" value={form.maxDays} onChange={(v) => setForm({ maxDays: v.replace(/[.,]/g, '') })} placeholder="Yok" />
       </div>
       <Segmented<'static' | 'trailing'>
         label="Düşüş Türü"
@@ -131,15 +131,15 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
         className="sm:w-fit"
         itemClassName="sm:px-5"
         options={[
-          { value: 'static', label: 'Sabit Düşüş', title: 'Sınır başlangıç bakiyesinden ölçülür' },
-          { value: 'trailing', label: 'Takipli Düşüş', title: 'Sınır en yüksek bakiyeyi izler, başlangıç bakiyesinde durur' },
+          { value: 'static', label: 'Sabit Düşüş' },
+          { value: 'trailing', label: 'Takipli Düşüş' },
         ]}
       />
 
       {!days.length ? (
-        <p className="text-sm text-zinc-500">Simülasyon için bu kapsamda işlem yok.</p>
+        <p className="text-sm text-zinc-500">Bu Kapsamda İşlem Yok</p>
       ) : !plan || !res ? (
-        <p className="text-sm text-zinc-500">Risk, hedef ve azami düşüşü sıfırdan büyük gir.</p>
+        <p className="text-sm text-zinc-500">Risk, Hedef ve Azami Düşüşü Sıfırdan Büyük Gir</p>
       ) : (
         <>
           <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-12 gap-y-6 pt-6 border-t border-zinc-800">
@@ -160,9 +160,9 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
               )}
             </div>
             <dl className="grid grid-cols-3 gap-5 content-center [&>div]:flex [&>div]:flex-col">
-              <Fact label="İşlem Günü" title={res.p25Days !== null && res.p75Days !== null ? `Geçen denemelerin yarısı ${res.p25Days}–${res.p75Days} gün sürdü` : undefined}>{res.medianDays ?? '—'}</Fact>
-              <Fact label="İşlem" title="Geçen denemelerde ortadaki değer">{res.medianTrades ?? '—'}</Fact>
-              <Fact label="En Derin Düşüş" title="Denemelerin %95'inde zirveden düşüş bundan az kaldı">%{fmtNum(res.ddP95)}</Fact>
+              <Fact label="İşlem Günü">{res.medianDays ?? '—'}</Fact>
+              <Fact label="İşlem">{res.medianTrades ?? '—'}</Fact>
+              <Fact label="En Derin Düşüş">%{fmtNum(res.ddP95)}</Fact>
             </dl>
           </div>
 

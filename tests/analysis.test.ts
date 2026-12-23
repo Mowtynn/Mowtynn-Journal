@@ -40,7 +40,7 @@ function raw(i: number, weird: boolean): Record<string, unknown> {
     createdAt: NOW - Math.floor(rnd() * 200) * DAY - Math.floor(rnd() * 1440) * 60_000 + (weird && rnd() < 0.05 ? NaN : 0),
     session: maybe(pick(['ASIA', 'LON', 'NY', '']), 0.8),
     trend: maybe(pick(['Reversal', 'Continuation'])),
-    entryClock: maybe(pick(['13:20', '02:05', '00:00', '23:59', weird ? '99:99' : '15:45']), 0.6),
+    entryNy: maybe(pick(['13:20', '02:05', '00:00', '23:59', weird ? '99:99' : '15:45']), 0.6),
     level: maybe(pick(['PDH/PDL', 'CRT']), 0.3),
     sweepTime: maybe(pick(['21:30', '02:15', weird ? '99:99' : '03:00']), 0.3),
     prop: maybe(true, 0.7),

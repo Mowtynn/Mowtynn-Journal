@@ -8,7 +8,6 @@ export interface SegmentOption<T extends string> {
   icon?: React.ReactNode;
   /** Seçiliyken yazı ve zemin rengi (yön ve sonuç gibi anlamı olan seçimler) */
   tone?: 'win' | 'loss';
-  title?: string;
 }
 
 const MARK: Record<string, string> = {
@@ -41,7 +40,7 @@ export function Segmented<T extends string>({
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" lang={lang} title={o.title} aria-pressed={on} onClick={() => onChange(o.value)} className={`seg-item min-w-0 ${itemClassName}`}>
+          <button key={o.value} type="button" lang={lang} aria-pressed={on} onClick={() => onChange(o.value)} className={`seg-item min-w-0 ${itemClassName}`}>
             {on && <motion.span layoutId={id} transition={SPRING.indicator} className={`absolute inset-0 rounded-lg ${o.tone ? MARK[o.tone] : 'seg-mark'}`} aria-hidden />}
             <span className={`relative z-10 inline-flex items-center gap-1.5 min-w-0 ${on && o.tone ? TEXT[o.tone] : ''}`}>
               {o.icon}

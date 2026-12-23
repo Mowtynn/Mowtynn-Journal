@@ -11,8 +11,8 @@ import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../l
 import { ArrowDownRight, ArrowUpRight, Check, Copy, X, Zap } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
 import { asksEntryClock, roundR } from '../lib/tradeModel';
-import { sessionForEntry } from '../lib/sessions';
-import { nyInputToTs, newTradeDateInput, trClockToNy } from '../lib/tradingTime';
+import { SESSIONS, sessionForEntry } from '../lib/sessions';
+import { entryTimestamp, newTradeInput, nyInputToTs } from '../lib/tradingTime';
 import { PairField } from './tradeForm/PairField';
 import { ResultField } from './tradeForm/ResultField';
 import { EntryTimePicker } from './tradeForm/EntryTimePicker';
@@ -22,13 +22,12 @@ import { TurkishDatePicker } from './TurkishDatePicker';
 import { normalizeChartLink, isHttpLink } from '../lib/chartUrls';
 
 /** Alan: ad (zorunluysa nokta), altında giriş */
-function Field({ label, required, error, hint, name, className = "", children }: { label: string; required?: boolean; error?: boolean; hint?: string; name?: string; className?: string; children: React.ReactNode }) {
+function Field({ label, required, error, name, className = "", children }: { label: string; required?: boolean; error?: boolean; name?: string; className?: string; children: React.ReactNode }) {
   return (
     <div data-field={name} className={`min-w-0 ${className}`}>
       <span className={`flex items-center gap-1.5 mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>
         {label}
-        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} title="Zorunlu Alan" aria-label="Zorunlu" />}
-        {hint && <span className="text-label text-zinc-500">{hint}</span>}
+        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} aria-label="Zorunlu" />}
       </span>
       {children}
     </div>
@@ -44,7 +43,6 @@ interface AddTradeFormProps {
   ) => void;
   editingTrade: Trade | null;
   onCancelEdit: () => void;
-  sessions: string[];
   assets: string[];
   trendTypes?: string[];
   definitionTitles?: DefinitionTitles;
@@ -60,7 +58,7 @@ interface AddTradeFormProps {
    * Kapalıyken: kaydırma kilidi, odak ve kapatma koruması devre dışı.
    */
   active?: boolean;
-  /** Yeni işlemde önceden seçili hesap türü: üst çubukta Hesapsız seçiliyse o, değilse son işleminki */
+  /** Yeni işlemde önceden seçili hesap türü: üst çubukta Demo seçiliyse o, değilse son işleminki */
   defaultAccountKind?: AccountCategory | null;
   /** Ana panelde yapıştırılan grafik linki: form açılınca grafik alanına yerleşir */
   pendingChart?: string | null;
@@ -71,7 +69,6 @@ const AddTradeForm = React.memo(function AddTradeForm({
   onSave,
   editingTrade,
   onCancelEdit,
-  sessions,
   assets,
   trendTypes = DEFAULT_TREND_TYPES,
   definitionTitles = DEFAULT_DEFINITION_TITLES,
@@ -98,25 +95,25 @@ const AddTradeForm = React.memo(function AddTradeForm({
   });
   const [asset, setAsset] = useState(init.asset);
   const [type, setType] = useState<Direction>(init.type);
-  // Hesap türü: Prop ya da Hesapsız (demo / backtest). Seçilmeden kayıt yapılmaz.
+  // Hesap türü: Prop ya da Demo. Seçilmeden kayıt yapılmaz.
   const [accountKind, setAccountKind] = useState<AccountCategory | null>(init.accountKind);
 
   const [tradeDate, setTradeDate] = useState(init.tradeDate);
   const [selectedTrend, setSelectedTrend] = useState(init.trend);
-  // Giriş saati Türkiye saatiyle girilir ve boş başlar: işlem çoğunlukla kapandıktan sonra girildiği için "şimdi" yanlış saat
-  // yazardı. Session ve saat analizleri New York karşılığını kullanır (işlemin tarihine göre 7 ya da 8 saat geri).
+  // Giriş saati New York saatidir ve boş başlar: işlem çoğunlukla kapandıktan sonra girildiği için "şimdi" yanlış saat yazardı
   const [entryClock, setEntryClock] = useState(init.entryClock);
-  const nyClock = entryClock ? trClockToNy(tradeDate.slice(0, 10), entryClock) : null;
   const tradeDay = nyInputToTs(tradeDate) ?? undefined;
-  // Session giriş saatinden otomatik gelir; kullanıcı tıklayıp başka bir session seçebilir.
-  // Seçim o saate bağlıdır: saat değişince yeniden otomatiğe döner. Düzenlemede kayıttaki session, saat aynı kaldıkça korunur.
-  const autoSession = sessionForEntry(nyClock, sessions);
-  const [sessionPick, setSessionPick] = useState<{ t: string; v: string } | null>(() =>
-    editingTrade?.session ? { t: editingTrade.entryClock || "", v: editingTrade.session } : null,
-  );
-  const session = sessionPick && sessionPick.t === entryClock ? sessionPick.v : autoSession;
-  // Otomatik olan seçilirse otomatiğe döner; başka bir session ya da boş (seçimi kaldırma) o saate bağlı elle seçim olur
-  const pickSession = (v: string) => setSessionPick(v === autoSession ? null : { t: entryClock, v });
+  // Session giriş saatinden otomatik gelir. Kullanıcı başka birine dokunursa (ya da düzenlemede kayıttaki session) o geçerli olur;
+  // saat değişince yeniden otomatiğe döner.
+  const autoSession = sessionForEntry(entryClock);
+  const [sessionPick, setSessionPick] = useState<string | null>(editingTrade?.session || null);
+  const session = sessionPick ?? autoSession;
+  // Seçili olana yeniden dokununca otomatik olana dönülür (saat yoksa seçim kalkar)
+  const pickSession = (v: string) => setSessionPick(v === session ? null : v);
+  const changeClock = (v: string) => {
+    if (v !== entryClock) setSessionPick(null);
+    setEntryClock(v);
+  };
 
   const [rrValue, setRrValue] = useState<Num>(init.rrValue);
 
@@ -135,7 +132,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       if (!link || !isHttpLink(link)) return;
       e.preventDefault();
       setScreenshot(link);
-      toast.success("Grafik linki eklendi.", { id: "chart-paste" });
+      toast.success("Grafik Linki Eklendi", { id: "chart-paste" });
     };
     document.addEventListener("paste", onPaste);
     return () => document.removeEventListener("paste", onPaste);
@@ -145,7 +142,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     if (!active || !pendingChart) return;
     if (!editingId) {
       setScreenshot(pendingChart);
-      toast.success("Grafik linki eklendi.", { id: "chart-paste" });
+      toast.success("Grafik Linki Eklendi", { id: "chart-paste" });
     }
     onPendingChartUsed?.();
   }, [active, pendingChart, editingId, onPendingChartUsed]);
@@ -170,7 +167,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   // Kaydı engelleyen boş alanlar, formdaki sırayla. Kaydetme denenince hepsi birden gösterilir, doldukça kalkar.
   const rr = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
-  const setupBlanks = isQuick ? [] : missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryClock }, requiredFields);
+  const setupBlanks = isQuick ? [] : missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryNy: entryClock }, requiredFields);
   const blanks = [
     { name: "asset", label: titles.H("assets", "Parite"), blank: !asset.trim() },
     { name: "direction", label: titles.T("direction"), blank: !type },
@@ -182,7 +179,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const rrOutOfRange = rr !== null && (rr > 100 || rr < -20);
   const [tried, setTried] = useState(false);
   const failed = (name: string) => tried && (blanks.some((x) => x.name === name) || (name === "rr" && rrOutOfRange));
-  const warning = !tried ? null : blanks.length ? `Eksik: ${blanks.map((x) => x.label).join(", ")}` : rrOutOfRange ? "Sonuç −20R ile +100R arasında olmalı" : null;
+  const warning = !tried ? null : blanks.length ? `Eksik: ${blanks.map((x) => x.label).join(", ")}` : rrOutOfRange ? "Sonuç −20R ile +100R Arasında Olmalı" : null;
   const goTo = (name: string) => {
     const field = formRef.current?.querySelector<HTMLElement>(`[data-field="${name}"]`);
     field?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -190,8 +187,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
     if (window.matchMedia?.("(pointer: fine)").matches) field?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
   };
 
-  // Alt satır: kaydedilecek işlemin tek satırlık özeti (parite, yön, işlem tipi, giriş saati ve session, sonuç)
-  const trail = [selectedTrend, [entryClock, session].filter(Boolean).join(" ")].filter(Boolean);
+  // Alt satır: kaydedilecek işlemin tek satırlık özeti (parite, yön, session, işlem tipi, giriş saati, sonuç)
+  const trail = [session, selectedTrend, entryClock].filter(Boolean);
 
   // Çift tıklama / Enter tekrarı aynı işlemi iki kez kaydetmesin
   const submitLockRef = useRef(false);
@@ -207,9 +204,9 @@ const AddTradeForm = React.memo(function AddTradeForm({
     const typed = asset.trim();
     const finalAsset = assets.find((a) => a.toLowerCase() === typed.toLowerCase()) || typed.toUpperCase();
 
-    // Seçilen gün (Türkiye takvimi) işlemin günüdür ve kayıt aynı tarihli NY gününe düşer: her yerde seçilen tarihte görünür.
-    // Saat kısmı aynı günün işlemlerini dizer: giriş saati, girilmediyse kaydın girildiği an (ikisi de Türkiye saati).
-    const parsedTime = tradeDate ? nyInputToTs(entryClock ? `${tradeDate.slice(0, 10)}T${entryClock}` : tradeDate) : null;
+    // İşlem her yerde seçilen günde görünür. Damganın saat kısmı yalnızca aynı günün işlemlerini dizer: giriş saati,
+    // girilmediyse kaydın girildiği an.
+    const parsedTime = entryClock ? entryTimestamp(tradeDate.slice(0, 10), entryClock) : nyInputToTs(tradeDate);
     const safeCreatedAt = parsedTime !== null && parsedTime > 0 ? parsedTime : Date.now();
 
     // Yalnızca formdaki alanlar gönderilir: düzenlemede kaydın geri kalanı (formdan kalkmış Seviye, POI Sweep Time, Target,
@@ -223,11 +220,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
       status: statusOfR(rr),
       rr,
       trend: selectedTrend || undefined,
-      entryClock: entryClock || undefined,
+      entryNy: entryClock || undefined,
       session: session || undefined,
       notes: notes.trim() || undefined,
       screenshot: screenshot || undefined,
-      // Hesap türü: Prop ya da Hesapsız
+      // Hesap türü: Prop ya da Demo
       prop: accountKind === "PROP" ? true : undefined,
       accountCategory: accountKind === "DEMO" ? "DEMO" : undefined,
       // Hızlı kayıt işareti; tam formla kaydedilince kalkar. Hızlı kayıtta girilmeyen alanlar düzenlemede korunur.
@@ -274,7 +271,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   // Arka planda hazır tutulan yeni işlem formu açıldığında: dokunulmamışsa tarih/saat açılış anına güncellenir
   useEffect(() => {
     if (!active || editingTrade || guardStateRef.current.isDirty) return;
-    const now = newTradeDateInput(Date.now());
+    const now = newTradeInput(Date.now());
     if (now !== tradeDate) {
       rebaseRef.current = true;
       setTradeDate(now);
@@ -312,7 +309,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   const req = (id: "trend" | "entryClock") => shownRequired.includes(id);
   const trendOptions = withSelected(trendTypes.length ? trendTypes : DEFAULT_TREND_TYPES, selectedTrend ? [selectedTrend] : []);
-  const sessionOptions = withSelected(sessions, session ? [session] : []);
+  const sessionOptions = withSelected([...SESSIONS], session ? [session] : []);
 
   return (
     <div
@@ -330,12 +327,12 @@ const AddTradeForm = React.memo(function AddTradeForm({
         <h2 className="text-lg font-semibold text-zinc-100">{editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"}</h2>
         <div className="flex items-center gap-1 shrink-0 -mr-2">
           {!editingTrade && lastTrade && (
-            <button type="button" onClick={applyLastSetup} title="Parite, yön, hesap ve işlem tipini son işlemden al" className="btn-icon w-auto px-3 gap-2 text-sm">
+            <button type="button" onClick={applyLastSetup} className="btn-icon w-auto px-3 gap-2 text-sm">
               <Copy size={15} /> <span className="max-sm:hidden">Son Kurulumu Kopyala</span>
             </button>
           )}
           {!editingTrade && onQuickModeChange && (
-            <button type="button" onClick={() => onQuickModeChange(!quickMode)} aria-pressed={quickMode} title="Yalnızca parite, yön ve sonuç; ayrıntısını sonra tamamla" className={`btn-icon w-auto px-3 gap-2 text-sm ${quickMode ? "text-blue-300" : ""}`}>
+            <button type="button" onClick={() => onQuickModeChange(!quickMode)} aria-pressed={quickMode} className={`btn-icon w-auto px-3 gap-2 text-sm ${quickMode ? "text-blue-300" : ""}`}>
               <Zap size={15} /> <span className="max-[359px]:hidden">Hızlı</span>
             </button>
           )}
@@ -379,7 +376,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 onChange={setAccountKind}
                 className={`h-11 ${failed("account") ? "border-rose-400/70!" : ""}`}
                 itemClassName="h-full max-sm:px-1.5"
-                options={[{ value: "PROP", label: "Prop" }, { value: "DEMO", label: "Hesapsız" }]}
+                options={[{ value: "PROP", label: "Prop" }, { value: "DEMO", label: "Demo" }]}
               />
             </Field>
             <Field label={titles.T("tradeDate")}>
@@ -393,15 +390,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
               <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} required={req("trend")} error={failed("trend")} className="col-span-2 lg:col-span-1">
                 <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
-              <Field name="entryClock" label={titles.T("entryClock")} required={req("entryClock")} error={failed("entryClock")} hint="Türkiye" className="max-lg:col-span-2 max-lg:sm:col-span-1">
-                <EntryTimePicker value={entryClock} onChange={setEntryClock} nyValue={nyClock} error={failed("entryClock")} />
+              <Field name="entryClock" label={titles.T("entryClock")} required={req("entryClock")} error={failed("entryClock")} className="max-lg:col-span-2 max-lg:sm:col-span-1">
+                <EntryTimePicker value={entryClock} onChange={changeClock} label={titles.T("entryClock")} error={failed("entryClock")} />
               </Field>
               <Field label={titles.H("sessions", "Session")} className="max-lg:col-span-2 max-lg:sm:col-span-1">
-                {sessionOptions.length ? (
-                  <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={(v) => pickSession(v === session ? "" : v)} className="h-11" itemClassName="h-full px-2" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
-                ) : (
-                  <p className="h-11 flex items-center text-sm text-zinc-500">Tanımlamalar'dan Session ekle</p>
-                )}
+                <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={pickSession} className="h-11" itemClassName="h-full px-2" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
             </div>
           )}
@@ -418,7 +411,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 <ChartField value={screenshot} onChange={setScreenshot} label={titles.T("chartLink")} />
               </Field>
               <Field label={titles.T("notesCard")}>
-                <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden girdin, plana uydun mu?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
+                <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden Girdin, Plana Uydun mu?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
               </Field>
             </div>
           )}
@@ -441,7 +434,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
           )}
           <div className="flex items-center gap-3 max-md:w-full justify-end">
             <button type="button" onClick={requestClose} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
-            <button type="submit" title="Ctrl + Enter" className="btn-primary h-11 px-6 max-md:flex-1">
+            <button type="submit" className="btn-primary h-11 px-6 max-md:flex-1">
               <Check size={18} /> {editingTrade ? "Değişiklikleri Kaydet" : "İşlemi Kaydet"}
             </button>
           </div>

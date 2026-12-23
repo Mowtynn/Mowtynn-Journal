@@ -28,8 +28,8 @@ test('PROP eski Challenge / Funded kayıtlarını ve yeni prop işlemlerini kaps
   assert.deepEqual(ids(applyGlobalFilters([fresh, demo], none, NOW)), ids([fresh]));
 });
 
-test('Hesap Türü: Prop / Hesapsız', () => {
-  // hesap bilgisi olmayan eski kayıt Hesapsız sayılır
+test('Hesap Türü: Prop / Demo', () => {
+  // hesap bilgisi olmayan eski kayıt Demo sayılır
   assert.deepEqual(ids(applyGlobalFilters(all, f({ activeAccountCategory: 'DEMO' }), NOW)), ids([demo, legacy]));
 });
 
@@ -52,7 +52,7 @@ test('seans filtresi metin normalizasyonuyla eşleşir', () => {
 });
 
 test('eksik hızlı kayıt filtresi; kaldırılan filtrelerin kayıtlı seçimleri listeyi gizlice daraltmaz', () => {
-  const a = trade({ id: 'fa', status: 'WIN', rr: 2, asiaRange: 'Swept', entryClock: '09:10' });
+  const a = trade({ id: 'fa', status: 'WIN', rr: 2, asiaRange: 'Swept', entryNy: '09:10' });
   const b = trade({ id: 'fb', status: 'LOSS', rr: -1, quickEntry: true });
   const run = (globalExtra: GlobalTradeFilters['globalExtra']) => ids(applyGlobalFilters([a, b], f({ activeAccountCategory: 'DEMO', globalExtra }), NOW));
   assert.deepEqual(run(EMPTY_EXTRA_FILTERS), ['fa', 'fb']);

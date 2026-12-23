@@ -5,7 +5,7 @@ import toast from 'react-hot-toast';
 import { Check, Pencil, Plus, Trash2, Wallet } from 'lucide-react';
 import type { Payout, Trade } from '../types';
 import { ChallengeSimulator } from './analysis/ChallengeSimulator';
-import { trNow, newTradeDateInput } from '../lib/tradingTime';
+import { marketInput } from '../lib/tradingTime';
 import { formatMoney } from '../lib/format';
 import { newPayoutId, summarizePayouts, sortPayouts, yearRhythm, type YearRhythm, type QuarterRow, type PayoutGroup } from '../lib/payouts';
 import { titleCase } from '../constants/constants';
@@ -28,10 +28,7 @@ interface PropViewProps {
 const money = (v: number) => formatMoney(v);
 /** Silinen satırın kapanışı: önce solar, yükseklik yumuşak (ease-in-out) kapanır; komşular kaymadan yukarı gelir */
 const COLLAPSE: Transition = { opacity: { duration: 0.16, ease: 'easeOut' }, height: { duration: 0.28, ease: [0.4, 0, 0.2, 1] } };
-const todayInput = () => {
-  const d = trNow();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-};
+const todayInput = () => marketInput(Date.now()).slice(0, 10);
 const fmtDate = (ymd: string) => {
   const [y, m, d] = ymd.split('-').map(Number);
   return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -73,7 +70,7 @@ function PayoutForm({
         </label>
         <label className="max-lg:col-span-2">
           <span className={label}>Firma</span>
-          <input className="field" list="payout-firms" placeholder="ör. FTMO" value={draft.firm} onChange={(e) => setDraft({ firm: e.target.value })} />
+          <input className="field" list="payout-firms" placeholder="Ör. FTMO" value={draft.firm} onChange={(e) => setDraft({ firm: e.target.value })} />
           <datalist id="payout-firms">
             {firms.map((f) => (
               <option key={f} value={f} />
@@ -115,7 +112,7 @@ const QUARTER_MONTHS = ['Oca–Mar', 'Nis–Haz', 'Tem–Eyl', 'Eki–Ara'];
 
 function PayoutSummary({ payouts, total, count, years, defaultYear }: { payouts: Payout[]; total: number; count: number; years: string[]; defaultYear: string }) {
   const [year, setYear] = useState(defaultYear);
-  const today = newTradeDateInput(Date.now()).slice(0, 10);
+  const today = todayInput();
   const r: YearRhythm = useMemo(() => yearRhythm(payouts, year, today), [payouts, year, today]);
   const max = Math.max(...r.quarters.map((q: QuarterRow) => q.total), 0);
   return (
@@ -123,19 +120,19 @@ function PayoutSummary({ payouts, total, count, years, defaultYear }: { payouts:
       <div className="p-5 sm:p-7">
         <p className="text-sm text-zinc-400">Toplam Payout</p>
         <p className="mt-0.5 text-4xl font-semibold text-emerald-400"><AnimatedNumber value={total} format={money} /></p>
-        <p className="mt-3 text-label text-zinc-500">{count} payout, Ortalama {money(total / count)}</p>
+        <p className="mt-3 text-label text-zinc-500">{count} Payout, Ortalama {money(total / count)}</p>
       </div>
       <div className="p-5 sm:p-7 border-t lg:border-t-0 lg:border-l border-zinc-800 flex flex-col gap-5">
         <div className="flex items-start justify-between gap-4 min-h-9">
           <p className="text-sm text-zinc-400">
             {year}: <b className="font-semibold text-zinc-100">{money(r.total)}</b>
-            {r.monthlyAvg !== null && <span className="block text-label text-zinc-500" title="Yılın toplamı ÷ geçen ay sayısı">Ayda Ortalama {money(r.monthlyAvg)}</span>}
+            {r.monthlyAvg !== null && <span className="block text-label text-zinc-500">Ayda Ortalama {money(r.monthlyAvg)}</span>}
           </p>
           {years.length > 1 && <Segmented label="Yıl" value={year} onChange={setYear} options={years.map((y) => ({ value: y, label: y }))} itemClassName="h-8" />}
         </div>
         <div className="grid grid-cols-4 gap-3 sm:gap-5">
           {r.quarters.map((q: QuarterRow) => (
-            <div key={q.q} title={q.months ? `${q.count} payout, ayda ${money(q.monthlyAvg || 0)}` : 'Henüz gelmedi'} className="min-w-0">
+            <div key={q.q} className="min-w-0">
               <span className="block h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>
                 <span className="bar-grow block h-full rounded-full bg-emerald-400/80" style={{ width: `${max > 0 ? (q.total / max) * 100 : 0}%` }} />
               </span>
@@ -162,7 +159,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
   const sorted = useMemo(() => sortPayouts(payouts), [payouts]);
   const summary = useMemo(() => summarizePayouts(payouts), [payouts]);
   const firms = useMemo(() => summary.byFirm.map((g) => g.key), [summary]);
-  const thisYear = String(trNow().getFullYear());
+  const thisYear = todayInput().slice(0, 4);
   const byYear = useMemo(() => {
     const m = new Map<string, Payout[]>();
     sorted.forEach((p) => {
@@ -179,9 +176,9 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
     if (!draft) return;
     const amount = Number(draft.amount);
     const firm = titleCase(draft.firm.trim());
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return toast.error('Tarih seç.');
-    if (!(amount > 0)) return toast.error('Eline geçen tutarı gir.');
-    if (!firm) return toast.error('Firmayı yaz.');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return toast.error('Tarih Seç');
+    if (!(amount > 0)) return toast.error('Eline Geçen Tutarı Gir');
+    if (!firm) return toast.error('Firmayı Yaz');
     const prev = draft.id ? payouts.find((p) => p.id === draft.id) : undefined;
     const record: Payout = {
       id: draft.id || newPayoutId(),
@@ -192,7 +189,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
       createdAt: prev?.createdAt || Date.now(),
     };
     onChange(prev ? payouts.map((p) => (p.id === prev.id ? record : p)) : [record, ...payouts]);
-    toast.success(prev ? 'Payout güncellendi.' : `${firm} ${money(amount)} kaydedildi.`);
+    toast.success(prev ? 'Payout Güncellendi' : `${firm} ${money(amount)} Kaydedildi`);
     setDraft(null);
   };
 
@@ -205,7 +202,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
     }
     setConfirmDelete(null);
     onChange(payouts.filter((p) => p.id !== id));
-    toast.success('Payout silindi.');
+    toast.success('Payout Silindi');
   };
 
   return (
@@ -249,7 +246,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                 {byYear.length > 1 && (
                   <p className="flex items-baseline justify-between px-5 sm:px-7 pt-5 pb-2 text-label text-zinc-500">
                     <span>{year}</span>
-                    <span>{g?.count || 0} payout, {money(g?.total || 0)}</span>
+                    <span>{g?.count || 0} Payout, {money(g?.total || 0)}</span>
                   </p>
                 )}
                 <ul className="divide-y divide-zinc-800/80">

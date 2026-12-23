@@ -11,7 +11,6 @@ const tone = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400
 
 /* ---------------- Sonuç ---------------- */
 const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Başabaş');
-const signedR = (v: number) => (Math.abs(v) < 0.005 ? '0R' : `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}R`);
 
 /**
  * R cetveli: sonucun, hesabın ortalama R beklentisine göre yeri.
@@ -51,7 +50,7 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
             className={`absolute top-0 text-label leading-none ${v === 0 ? 'text-zinc-300' : 'text-zinc-500'} ${v === lo ? '' : v === hi ? '-translate-x-full' : '-translate-x-1/2'}`}
             style={{ left: `${pos(v)}%` }}
           >
-            {v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}R`}
+            {v === 0 ? '0' : formatR(v)}
           </span>
         ))}
       </div>
@@ -63,19 +62,19 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
  * Sonuç: R büyük ve önde, altında R cetveli ve hesabın ortalamasıyla kıyası.
  * dense: sol sütun sıkışınca cetvel (2), sonra kıyas satırı da (3) gizlenir.
  */
-export function ResultPanel({ realizedR, expectancy = null, dense = 0 }: { realizedR: number; expectancy?: Expectancy | null; dense?: number }) {
+export function ResultPanel({ realizedR, expectancy = null, dense = 0, className }: { realizedR: number; expectancy?: Expectancy | null; dense?: number; className?: string }) {
   const avg = expectancy ? expectancy.avgR : null;
   const diff = avg === null ? 0 : Math.round((realizedR - avg) * 100) / 100;
   return (
-    <section className="max-lg:order-1! max-lg:pt-5">
+    <section className={className}>
       <div className="flex items-baseline justify-between gap-4">
         <p className="flex items-baseline gap-3">
           <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold ${tone(realizedR)}`}>{formatR(realizedR)}</span>
           <span className="text-sm text-zinc-400">{RESULT_WORD(realizedR)}</span>
         </p>
         {avg !== null && dense < 3 && (
-          <span className="text-label text-zinc-500 text-right" title={`Diğer ${expectancy!.n} işlemin ortalaması ${signedR(avg)}`}>
-            {Math.abs(diff) < 0.005 ? 'Ortalamada' : <>Ortalamanın <span className="text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'üstünde' : 'altında'}</>}
+          <span className="text-label text-zinc-500 text-right">
+            {Math.abs(diff) < 0.005 ? 'Ortalamada' : <>Ortalamanın <span className="text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'Üstünde' : 'Altında'}</>}
           </span>
         )}
       </div>

@@ -1,6 +1,6 @@
 import type { FocusKept, JournalEntry, Trade, WeeklyAnswers } from '../types';
 import { byEntryTime } from './tradeModel';
-import { nyDateKey, getNyParts, newTradeDateInput } from './tradingTime';
+import { nyDateKey, getNyParts, marketInput } from './tradingTime';
 
 /**
  * Haftalık değerlendirme — saf hesaplar (arayüzden bağımsız, test edilebilir).
@@ -12,7 +12,7 @@ import { nyDateKey, getNyParts, newTradeDateInput } from './tradingTime';
 const WEEKLY_TAG = 'haftalik';
 /**
  * Kayıt kimliği: weekly-<pazartesi>[--<kapsam>]. Prop kapsamı ekisizdir (eski "tüm prop hesapları" kayıtlarıyla uyumlu);
- * Prop ve Hesapsız kendi değerlendirmesini ayrı tutar.
+ * Prop ve Demo kendi değerlendirmesini ayrı tutar.
  */
 export const weeklyEntryId = (weekStart: string, scope = '') => `weekly-${weekStart}${scope ? `--${scope}` : ''}`;
 
@@ -40,8 +40,8 @@ export function weekStartOf(dateKey: string): string {
   return addDays(dateKey, dow === 0 ? -6 : 1 - dow);
 }
 
-/** İçinde bulunulan haftanın Pazartesi'si. İşlem günü Türkiye takvimiyle seçildiği için hafta da Türkiye'de Pazartesi 00:00'da değişir */
-export const currentWeekStart = (now = Date.now()) => weekStartOf(newTradeDateInput(now).slice(0, 10));
+/** İçinde bulunulan haftanın Pazartesi'si: hafta piyasanın açılışıyla (Pazar New York 17:00) değişir */
+export const currentWeekStart = (now = Date.now()) => weekStartOf(marketInput(now).slice(0, 10));
 
 /** Haftanın 7 günü (Pzt…Paz) */
 export const weekDays = (weekStart: string) => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));

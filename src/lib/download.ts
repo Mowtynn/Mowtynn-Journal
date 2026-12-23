@@ -1,5 +1,5 @@
 /**
- * Tüm dışa aktarımlar (CSV, Excel, PNG) için tek kaydetme yolu.
+ * Tüm dışa aktarımlar (CSV, Excel, PNG, yedek) için tek kaydetme yolu.
  * - Masaüstü / Android: Blob adresiyle indirme (adres indirme başladıktan sonra serbest bırakılır).
  * - iPhone / iPad (özellikle ana ekrana eklenmiş PWA): <a download> güvenilir değil; veri adresine gitmek uygulamayı
  *   geri dönülemeyen bir sayfaya götürür. Bunun yerine paylaş menüsü açılır ("Dosyalara Kaydet", AirDrop, Mail…).
@@ -42,21 +42,6 @@ export async function saveBlob(blob: Blob, filename: string): Promise<void> {
     }
   }
   anchorDownload(blob, filename);
-}
-
-/** data:...;base64 adresini Blob'a çevirir (fetch'e gerek duymadan; CSP / çevrimdışı durumda da çalışır) */
-export function dataUrlToBlob(dataUrl: string): Blob {
-  const comma = dataUrl.indexOf(',');
-  const meta = dataUrl.slice(0, comma);
-  const body = dataUrl.slice(comma + 1);
-  const mime = /data:([^;]+)/.exec(meta)?.[1] || 'application/octet-stream';
-  if (/;base64/.test(meta)) {
-    const bin = atob(body);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return new Blob([bytes], { type: mime });
-  }
-  return new Blob([decodeURIComponent(body)], { type: mime });
 }
 
 /** Görsel yakalamadan önce: yazı tipleri yüklenmiş ve düzen boyanmış olsun (yedek yazı tipiyle ölçülen metin taşmasın) */

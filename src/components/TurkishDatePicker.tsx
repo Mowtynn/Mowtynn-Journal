@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
 import { POPOVER } from '../lib/motion';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-react';
-import { trNow } from '../lib/tradingTime';
+import { marketNow } from '../lib/tradingTime';
 import { useAnchoredPopup } from '../hooks/useAnchoredPopup';
 
 const TURKISH_MONTHS = [
@@ -35,11 +35,11 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   // Parse current value
   const parsedDate = React.useMemo(() => {
     if (!value) {
-      return trNow();
+      return marketNow();
     }
     const [year, month, day] = value.split('-').map(Number);
     const d = new Date(year, (month || 1) - 1, day || 1);
-    return isNaN(d.getTime()) ? trNow() : d;
+    return isNaN(d.getTime()) ? marketNow() : d;
   }, [value]);
 
   const [viewYear, setViewYear] = useState(parsedDate.getFullYear());
@@ -92,7 +92,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   };
 
   const handleSetToday = () => {
-    const now = trNow();
+    const now = marketNow();
     const formatted = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     onChange(formatted);
     setViewYear(now.getFullYear());
@@ -101,7 +101,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   };
 
   const handleSetYesterday = () => {
-    const yesterday = trNow();
+    const yesterday = marketNow();
     yesterday.setDate(yesterday.getDate() - 1);
     const formatted = `${yesterday.getFullYear()}-${pad(yesterday.getMonth() + 1)}-${pad(yesterday.getDate())}`;
     onChange(formatted);
@@ -153,7 +153,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   }, [viewYear, viewMonth]);
 
   const isToday = (date: Date) => {
-    const now = trNow();
+    const now = marketNow();
     return (
       date.getDate() === now.getDate() &&
       date.getMonth() === now.getMonth() &&

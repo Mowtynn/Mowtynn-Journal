@@ -3,7 +3,7 @@ import type { DefinitionTitles, Trade } from '../../types';
 import { avgROf, computeBreakdowns, winRateOf, type Breakdown, type BreakdownKey, type BreakdownRow } from '../../lib/performance';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { formatR } from '../../lib/format';
-import { nyHourInTr, shortHour } from '../../lib/tradingTime';
+import { shortHour } from '../../lib/tradingTime';
 import { RBar, rTone } from '../tradeList/TradeTable';
 
 /**
@@ -15,19 +15,15 @@ const GRID = 'grid items-center gap-x-4 grid-cols-[minmax(0,1fr)_auto] sm:grid-c
 
 function Row({ row, lo, hi, hour, onOpen }: { row: BreakdownRow; lo: number; hi: number; hour: boolean; onOpen: (row: BreakdownRow, name: string) => void }) {
   const avg = avgROf(row);
-  const few = row.n < MIN_SAMPLE;
-  const soft = few ? 'text-zinc-500' : 'text-zinc-200';
-  // Saat Türkiye saatiyle okunur (formda da öyle girilir); gruplar New York saatine göre, yanında yazar
-  const tr = hour ? nyHourInTr(row.label).replace('TSİ ', '') : '';
-  const name = tr || row.label;
+  const soft = row.n < MIN_SAMPLE ? 'text-zinc-500' : 'text-zinc-200';
+  const name = hour ? shortHour(row.label) : row.label;
   return (
     <li>
-      <button type="button" onClick={() => onOpen(row, name)} title={few ? `${MIN_SAMPLE} işlemden az: yön gösterir, karar verdirmez` : undefined} className={`${GRID} w-full min-h-12 py-2 px-3 text-left text-sm rounded-lg cursor-pointer hover:bg-zinc-800/50`}>
+      <button type="button" onClick={() => onOpen(row, name)} className={`${GRID} w-full min-h-12 py-2 px-3 text-left text-sm rounded-lg cursor-pointer hover:bg-zinc-800/50`}>
         <span className="min-w-0 truncate" lang={hour ? undefined : 'en'}>
           <span className="font-medium text-zinc-100 tabular-nums">{name}</span>
-          {hour && <span className="ml-2 text-label text-zinc-500 tabular-nums">NY {shortHour(row.label)}</span>}
           <span className="sm:hidden block mt-0.5 text-label text-zinc-500">
-            {row.n} işlem, %{winRateOf(row).toFixed(0)} Kazanma, Ort. {formatR(avg)}
+            {row.n} İşlem, %{winRateOf(row).toFixed(0)} Kazanma, Ort. {formatR(avg)}
           </span>
         </span>
         <span className="max-sm:order-last max-sm:col-span-2 max-sm:mt-2">
@@ -60,7 +56,7 @@ function Panel({ title, data, onOpen, className = '' }: { title: string; data: B
           <Row key={row.label} row={row} lo={lo} hi={hi} hour={data.key === 'hour'} onOpen={(r, name) => onOpen(`${title}: ${name}`, r.trades)} />
         ))}
       </ul>
-      {data.missing > 0 && <p className="px-3 mt-2 text-label text-zinc-500">{data.missing} işlemde girilmemiş.</p>}
+      {data.missing > 0 && <p className="px-3 mt-2 text-label text-zinc-500">{data.missing} İşlemde Girilmemiş</p>}
     </section>
   );
 }

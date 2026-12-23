@@ -23,7 +23,8 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
  */
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-import { canonicalAsset, nyDateKey } from './tradingTime';
+import { canonicalAsset, nyDateKey, trClockToNy } from './tradingTime';
+import { canonicalSession } from './sessions';
 import { titleCase, renameValue } from '../constants/constants';
 
 /**
@@ -31,7 +32,7 @@ import { titleCase, renameValue } from '../constants/constants';
  * okunurken temizlenir; Entry Model her zaman `entryModels` dizisinde tutulur. Yerel depo, bulut snapshot'ı,
  * yedekten yükleme ve kayıt aynı fonksiyondan geçer: istatistikler iki farklı veri biçimini karıştırmaz.
  */
-// entryTime: eski sürümün giriş saati etiketi (kaldırıldı). Bugünkü giriş saati ayrı alandadır: entryClock
+// entryTime: eski sürümün giriş saati etiketi (kaldırıldı). Bugünkü giriş saati ayrı alandadır: entryNy
 const LEGACY_KEYS = ['entry', 'liquiditySweep', 'liquiditySweeps', 'concept', 'htfBias', 'spreadPips', 'exitReason', 'entryDate', 'entryTime', 'maePips', 'mfePips'];
 
 const splitList = (v: unknown): string[] =>
@@ -193,9 +194,15 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
     else delete t.management;
   }
   if (t.afterExitTp !== undefined && typeof t.afterExitTp !== 'boolean') delete t.afterExitTp;
-  for (const k of ['sweepTime', 'entryClock']) {
-    if (t[k] !== undefined) t[k] = normalizeClock(t[k]);
-    if (t[k] === undefined) delete t[k];
+  // Giriş saati New York saatidir. Türkiye saatiyle yazılmış kayıt (entryClock; önceki sürüm) o günün New York saatine çevrilir:
+  // bu alan yalnızca eski sürümün son yazdığı kayıtta bulunur, bu yüzden varsa o geçerlidir
+  const trClock = normalizeClock(t.entryClock);
+  if (trClock && typeof t.createdAt === 'number' && Number.isFinite(t.createdAt)) t.entryNy = trClockToNy(nyDateKey(t.createdAt), trClock);
+  delete t.entryClock;
+  for (const k of ['sweepTime', 'entryNy']) {
+    const v = normalizeClock(t[k]);
+    if (v) t[k] = v;
+    else delete t[k];
   }
   // Çıkış anı: sonlu ve girişten önce olmayan bir zaman damgası; değilse düşer
   if (typeof t.exitAt !== 'number' || !Number.isFinite(t.exitAt) || (typeof t.createdAt === 'number' && t.exitAt < t.createdAt)) delete t.exitAt;
@@ -210,6 +217,8 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
       if (!t[k]) delete t[k];
     }
   }
+  // Session yalnızca ASIA, LON, NY: eski adlar (London, NY AM …) bugünkü adına çevrilir
+  if (typeof t.session === 'string') t.session = canonicalSession(t.session, t.entryNy);
   for (const k of OPTIONAL_NUMBER_KEYS) {
     if (t[k] === undefined) continue;
     const n = typeof t[k] === 'number' ? t[k] : t[k] === null || t[k] === '' ? NaN : Number(t[k]);
@@ -261,7 +270,7 @@ export function isValidTrade(t: unknown): t is Trade {
     (x.management === undefined || x.management === null || (Array.isArray(x.management) && x.management.every((v: unknown) => (MANAGEMENT_TYPES as readonly unknown[]).includes(v)))) &&
     (x.afterExitTp === undefined || x.afterExitTp === null || typeof x.afterExitTp === 'boolean') &&
     (x.prop === undefined || x.prop === null || typeof x.prop === 'boolean') &&
-    ['sweepTime', 'entryClock'].every((k) => x[k] === undefined || x[k] === null || (typeof x[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x[k])))
+    ['sweepTime', 'entryNy', 'entryClock'].every((k) => x[k] === undefined || x[k] === null || (typeof x[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x[k])))
   );
 }
 
@@ -269,10 +278,12 @@ export const normalizeTrades = (list: unknown): Trade[] =>
   Array.isArray(list) ? list.filter((x) => x && typeof x === 'object').map((x) => normalizeTrade(x as any)) : [];
 
 /**
- * Bulut belgesinde yeniden adlandırılmış eski bir değer var mı (POI Timeframe, Seviye, Target, Confirmations)?
- * Varsa belge bir kez yeni adla yeniden yazılır; uygulama zaten okurken çevirir, bu yalnızca bulutu da eşitler.
+ * Bulut belgesinde eski biçimde bir değer var mı (Türkiye saatli giriş, eski session / Seviye / Target adları …)?
+ * Varsa belge bir kez yeni biçimiyle yazılır; uygulama zaten okurken çevirir, bu yalnızca bulutu da eşitler.
  */
 export function hasRenamedValues(raw: Record<string, unknown>, normalized: Trade): boolean {
+  if (raw.entryClock !== undefined) return true;
+  if (typeof raw.session === 'string' && raw.session !== normalized.session) return true;
   if (typeof raw.poiTimeframe === 'string' && raw.poiTimeframe !== normalized.poiTimeframe) return true;
   if (typeof raw.level === 'string' && raw.level !== normalized.level) return true;
   if (typeof raw.target === 'string' && raw.target !== normalized.target) return true;

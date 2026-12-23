@@ -59,7 +59,7 @@ export function describeFilters(f: Omit<GlobalTradeFilters, 'activeAccountCatego
 }
 
 export interface GlobalTradeFilters {
-  /** Üst seçici: Prop ya da Hesapsız */
+  /** Üst seçici: Prop ya da Demo */
   activeAccountCategory: AccountCategory;
   globalDateLimit: string;
   globalSelectedAssets: string[];
@@ -106,7 +106,7 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
 
   return timed.filter((t: Trade) => {
     if (minTime > 0 && t.createdAt < minTime) return false;
-    // Kapsam her zaman uygulanır: Prop ve Hesapsız işlemler birbirine karışmaz
+    // Kapsam her zaman uygulanır: Prop ve Demo işlemler birbirine karışmaz
     if (!inScope(t, activeAccountCategory)) return false;
     if (statusSet && !statusSet.has(normalizeSearchString(t.status))) return false;
     if (typeSet && !typeSet.has(normalizeSearchString(t.type))) return false;

@@ -68,5 +68,5 @@ test('giriş saati yalnızca sorulmaya başlandığı günden sonra zorunlu: esk
   assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: eski }, req), []);
   assert.deepEqual(mod.missingRequired({ createdAt: eski }, req), ['trend']);
   assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni }, req), ['entryClock']);
-  assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni, entryClock: '13:20' }, req), []);
+  assert.deepEqual(mod.missingRequired({ trend: 'Reversal', createdAt: yeni, entryNy: '05:20' }, req), []);
 });

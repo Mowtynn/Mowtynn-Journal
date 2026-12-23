@@ -14,7 +14,6 @@ function Inline({ text }: { text: string }) {
             href={p.href}
             target="_blank"
             rel="noopener noreferrer"
-            title={p.href}
             onClick={(e) => e.stopPropagation()}
             className="inline-flex items-baseline gap-1 text-blue-300 hover:text-blue-200 underline decoration-blue-500/40 underline-offset-2 hover:decoration-blue-300 break-all"
           >

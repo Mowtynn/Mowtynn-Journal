@@ -78,17 +78,17 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
     const opts = { title: `${activeTitle} İşlem Geçmişi`, definitionTitles: definitionTitles as unknown as Record<string, string> };
     if (kind === 'excel') {
       void toast.promise(exportTradesToExcel(sortedTrades, name, opts), {
-        loading: 'Excel hazırlanıyor…',
-        success: `Excel tablosu (.xlsx) indirildi (${sortedTrades.length} işlem).`,
-        error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+        loading: 'Excel Hazırlanıyor',
+        success: `Excel Dosyası İndirildi (${sortedTrades.length} İşlem)`,
+        error: (e) => e?.message || 'Excel Dosyası Oluşturulamadı',
       });
       return;
     }
     try {
       exportTradesToCSV(sortedTrades, name, opts);
-      toast.success(`CSV dosyası indirildi (${sortedTrades.length} işlem).`);
+      toast.success(`CSV Dosyası İndirildi (${sortedTrades.length} İşlem)`);
     } catch (e: any) {
-      toast.error(e?.message || 'CSV dosyası oluşturulamadı.');
+      toast.error(e?.message || 'CSV Dosyası Oluşturulamadı');
     }
   };
 
@@ -120,7 +120,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                 <div className="min-w-0">
                   <h2 className="heading-1">{activeTitle || 'İşlemler'}</h2>
                   <p className="mt-1 text-sm text-zinc-400">
-                    {totalCount} işlem
+                    {totalCount} İşlem
                     {totalCount > 0 && (
                       <>
                         , %{((wins / totalCount) * 100).toFixed(0)} Kazanma
@@ -131,7 +131,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1.5">
-                  <ExportMenu label="Bu Listeyi İndir" summary={`${totalCount} işlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
+                  <ExportMenu label="Bu Listeyi İndir" summary={`${totalCount} İşlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
                   <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon w-10 h-10">
                     <X size={18} />
                   </button>
@@ -140,7 +140,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
 
               <div className="overflow-y-auto custom-scrollbar flex-1 min-h-0 border-t border-zinc-800">
                 {sortedTrades.length === 0 ? (
-                  <p className="py-12 text-center text-sm text-zinc-500">Bu dönemde işlem yok.</p>
+                  <p className="py-12 text-center text-sm text-zinc-500">Bu Dönemde İşlem Yok</p>
                 ) : (
                   <TradeTable trades={sortedTrades.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} titles={definitionTitles} />
                 )}

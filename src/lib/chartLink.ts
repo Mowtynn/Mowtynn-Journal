@@ -93,14 +93,16 @@ const resolveViaPage = (url: string): Promise<string> =>
       return image;
     });
 
+const imageBlob = async (res: Response): Promise<Blob> => {
+  if (!res.ok) throw new Error('chart-image ' + res.status);
+  const blob = await res.blob();
+  if (!/^image\//i.test(blob.type)) throw new Error('chart-image tür');
+  return blob;
+};
+
 /** Görseli sunucudan (/api/chart-image) alıp aynı kökenli blob adresine çevirir (hata olursa fırlatır) */
 const fetchViaProxy = (url: string): Promise<string> =>
-  authFetch(`/api/chart-image?url=${encodeURIComponent(url)}`).then(async (res) => {
-    if (!res.ok) throw new Error('chart-image ' + res.status);
-    const blob = await res.blob();
-    if (!/^image\//i.test(blob.type)) throw new Error('chart-image tür');
-    return URL.createObjectURL(blob);
-  });
+  authFetch(`/api/chart-image?url=${encodeURIComponent(url)}`).then(imageBlob).then((blob) => URL.createObjectURL(blob));
 
 /** Önizlenecek görsel adresi (TradingView / OpenMarket linki çözülür; OpenMarket görseli sunucudan blob olarak alınır; sonuç bellekte tutulur, hata olursa link aynen döner) */
 export function resolveChartImage(url: string): Promise<string> {
@@ -144,6 +146,32 @@ export function recoverChartImage(link: string, failedSrc: string): Promise<stri
     .catch(() => null);
   cache.set(link, p.then((v) => v || failedSrc));
   return p;
+}
+
+/**
+ * Grafiğin kendisi, data adresi olarak: indirilen görsele gömülür. Önce görselin adresinden alınır; o sunucu izin vermiyorsa
+ * (CORS) paylaşım linki kendi sunucumuzdan geçirilir. Hiçbiri olmazsa null.
+ */
+export async function chartAsData(link: string): Promise<string | null> {
+  const src = await resolveChartImage(link).catch(() => '');
+  if (!src || /^data:/i.test(src)) return src || null;
+  const read = (blob: Blob) =>
+    new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  try {
+    return await read(await imageBlob(await fetch(src, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) })));
+  } catch {
+    if (!isChartShareLink(link)) return null;
+  }
+  try {
+    return await read(await imageBlob(await authFetch(`/api/chart-image?url=${encodeURIComponent(link)}`, { signal: AbortSignal.timeout(30_000) })));
+  } catch {
+    return null;
+  }
 }
 
 /* ---- Ön yükleme: açılması muhtemel grafikler (listede üzerine gelinen, detayda önceki / sonraki işlem) arka planda indirilir ---- */

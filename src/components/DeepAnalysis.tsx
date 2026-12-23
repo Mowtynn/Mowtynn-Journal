@@ -104,13 +104,13 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
                 <b className={`text-xl font-semibold ${tone(edge.netR)}`}>{formatR(edge.netR)}</b>
               </div>
               {curve.length < 2 ? (
-                <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri ikinci işlemle birlikte çizilir.</p>
+                <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri İkinci İşlemle Birlikte Çizilir</p>
               ) : (
                 <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px]" />
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 px-5 sm:px-7 py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
-              <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= 5 ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R arası` : undefined} />
+              <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= 5 ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
               <Metric label="Kazanma Oranı" value={`%${edge.winRate.toFixed(1)}`} note={be !== null ? `Başabaş %${be.toFixed(0)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
@@ -124,7 +124,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
 
       {visited.has('calendar') && (
         <div id="deep-view-calendar" role="tabpanel" hidden={view !== 'calendar'} className="pane-content-in [&[hidden]]:hidden">
-          <CalendarView trades={trades} onEdit={onEdit} definitionTitles={definitionTitles} />
+          <CalendarView trades={trades} onEdit={onEdit} onDelete={onDelete} definitionTitles={definitionTitles} />
         </div>
       )}
 

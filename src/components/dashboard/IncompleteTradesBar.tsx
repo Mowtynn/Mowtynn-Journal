@@ -78,7 +78,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
         <div className="card flex items-center gap-3.5 pl-5 pr-2.5 py-2.5 min-h-14">
           <ClipboardList size={18} className="text-amber-300 shrink-0" aria-hidden />
           <button type="button" onClick={openList} className="flex-1 min-w-0 text-left cursor-pointer">
-            <span className="block text-sm text-zinc-100">{count} işlemde kurulum alanı boş</span>
+            <span className="block text-sm text-zinc-100">{count} İşlemde Kurulum Alanı Boş</span>
             <span className="block text-label text-zinc-500">
               {summary.byField.map((x, i) => (
                 <React.Fragment key={x.field.field}>
@@ -91,7 +91,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
             </span>
           </button>
           <button type="button" onClick={openList} className="btn-secondary h-9">Tamamla</button>
-          <button type="button" onClick={dismiss} aria-label="Bu İşlemler İçin Gizle" title="Bu işlemler için gizle; yeni eksik işlem olursa yeniden görünür" className="btn-icon">
+          <button type="button" onClick={dismiss} aria-label="Bu İşlemler İçin Gizle" className="btn-icon">
             <X size={16} />
           </button>
         </div>

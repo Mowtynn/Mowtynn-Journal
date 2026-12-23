@@ -2,9 +2,9 @@ import type { AccountCategory, Trade } from '../types';
 import { getTradeAccountKind, ACCOUNT_KIND_LABELS } from '../constants/constants';
 
 /**
- * Hesap kapsamı — üst çubuktaki seçici: PROP ya da HESAPSIZ.
+ * Hesap kapsamı — üst çubuktaki seçici: PROP ya da DEMO.
  * Tek kaynak: işlem listesi, analiz, günlük ve haftalık değerlendirme aynı kapsamı kullanır.
- * Hesapsız (demo / backtest) işlemler Prop istatistiklerine karışmaz.
+ * Demo işlemler Prop istatistiklerine karışmaz.
  */
 
 export function inScope(t: Trade, category: AccountCategory): boolean {

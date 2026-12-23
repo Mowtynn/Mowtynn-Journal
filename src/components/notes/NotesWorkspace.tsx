@@ -104,16 +104,16 @@ export function NotesWorkspace({
     try {
       if (kind === 'excel') {
         void toast.promise(exportNotesToExcel(list, name), {
-          loading: 'Excel hazırlanıyor…',
-          success: `Excel dosyası indirildi (${list.length} not).`,
-          error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+          loading: 'Excel Hazırlanıyor',
+          success: `Excel Dosyası İndirildi (${list.length} Not)`,
+          error: (e) => e?.message || 'Excel Dosyası Oluşturulamadı',
         });
       } else {
         exportNotesToCSV(list, name);
-        toast.success(`CSV dosyası indirildi (${list.length} not).`);
+        toast.success(`CSV Dosyası İndirildi (${list.length} Not)`);
       }
     } catch (e: any) {
-      toast.error(e?.message || 'Dosya oluşturulamadı.');
+      toast.error(e?.message || 'Dosya Oluşturulamadı');
     }
   };
 
@@ -147,7 +147,7 @@ export function NotesWorkspace({
           {n.isPinned && <Pin size={12} className="self-center text-blue-300 fill-current shrink-0" aria-label="Sabitli" />}
           {!isDraft && <span className="ml-auto pl-2 text-label text-zinc-500 tabular-nums shrink-0">{noteStamp(n.updatedAt)}</span>}
         </span>
-        <span className="block mt-0.5 text-label text-zinc-500 truncate">{isDraft ? 'Yazmaya başla' : notePreview(n.content) || 'Boş Not'}</span>
+        <span className="block mt-0.5 text-label text-zinc-500 truncate">{isDraft ? 'Yazmaya Başla' : notePreview(n.content) || 'Boş Not'}</span>
       </button>
     );
   };
@@ -169,16 +169,16 @@ export function NotesWorkspace({
           </div>
           <ExportMenu
             label="Notları Dışa Aktar"
-            summary={query.trim() ? `Aramaya uyan ${filtered.length} not` : `${filtered.length} not`}
+            summary={query.trim() ? `Aramaya Uyan ${filtered.length} Not` : `${filtered.length} Not`}
             onExport={exportList}
             disabled={!filtered.length}
           />
-          <button type="button" onClick={create} aria-label="Yeni Not" title="Yeni Not" className="btn-primary w-10 px-0 shrink-0"><Plus size={18} /></button>
+          <button type="button" onClick={create} aria-label="Yeni Not" className="btn-primary w-10 px-0 shrink-0"><Plus size={18} /></button>
         </div>
         <div className="flex-1 overflow-y-auto custom-scrollbar p-2">
           {draftLive && item(draftLive, true)}
           {filtered.length === 0 ? (
-            <p className="px-4 py-6 text-sm text-zinc-500">“{query.trim()}” ile eşleşen not yok.</p>
+            <p className="px-4 py-6 text-sm text-zinc-500">“{query.trim()}” ile Eşleşen Not Yok</p>
           ) : (
             groups.map((g) => (
               <div key={g.label || 'all'} className="space-y-0.5">
@@ -213,7 +213,7 @@ export function NotesWorkspace({
 function NoteUndoBar({ note, onUndo, onClose }: { note: Note | null; onUndo: () => void; onClose: () => void }) {
   return (
     <UndoBar open={!!note} token={note?.id} onUndo={onUndo} onClose={onClose}>
-      <span className="font-semibold text-zinc-100">{note?.title || 'Not'}</span> silindi
+      <span className="font-semibold text-zinc-100">{note?.title || 'Not'}</span> Silindi
     </UndoBar>
   );
 }

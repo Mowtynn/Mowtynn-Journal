@@ -67,11 +67,11 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd,
   return (
     <div className="shell pt-5 flex flex-col xl:flex-row xl:items-center gap-x-8 gap-y-3">
       <div id="navigation-tabs" role="tablist" aria-label="Ana Bölümler" onKeyDown={onArrow} className="flex items-center gap-1 w-fit max-w-full">
-        {TABS.map((tab, i) => {
+        {TABS.map((tab) => {
           const Icon = tab.icon;
           const on = current === tab.id;
           return (
-            <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} title={`Kısayol: ${i + 1}`} onClick={() => onChange(tab.id)} className={`relative h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap cursor-pointer select-none ${on ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
+            <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`relative h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap cursor-pointer select-none ${on ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
               {on && <motion.span layoutId="activeNavTabIndicator" className="absolute inset-0 rounded-xl bg-zinc-800/80" transition={SPRING.indicator} aria-hidden />}
               <span className="relative z-10 flex items-center gap-2.5">
                 <Icon size={17} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />

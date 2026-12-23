@@ -20,7 +20,6 @@ export const DATA_OWNER_KEY = 'tj_data_owner';
 
 /** Tanım listeleri: ayar belgesindeki alan ↔ cihazdaki anahtar */
 export const DEFINITION_LIST_KEYS = {
-  sessions: 'trading_sessions_list',
   assets: 'trading_assets_list',
   trendTypes: 'trading_trend_types_list',
   poiTimeframes: 'trading_poi_timeframes_list',
@@ -75,7 +74,6 @@ export const cleanForFirestore = <T extends Record<string, any>>(obj: T): T => {
 };
 
 export interface ImportedSettings {
-  sessions?: string[];
   assets?: string[];
   trendTypes?: string[];
   premiumDiscounts?: string[];

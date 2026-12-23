@@ -15,7 +15,7 @@ import type { Trade } from '../src/types';
 
 const old = (p: Partial<Trade> = {}): Trade =>
   normalizeTrade(trade({
-    id: 'eski', status: 'WIN', rr: 2, prop: true, createdAt: NOW - 3 * DAY, trend: 'Reversal', session: 'London',
+    id: 'eski', status: 'WIN', rr: 2, prop: true, createdAt: NOW - 3 * DAY, trend: 'Reversal', session: 'LON',
     level: 'PDH/PDL', sweepTime: '02:05', target: 'Asia H/L', confirmationTags: ['SMT', 'cTrend'], poiTimeframe: '4H', asiaRange: 'Range',
     entryModels: ['Breaker'], tpTargets: ['PDH / PDL'], planFidelity: 'A+', accountId: 'acc1', accountStage: 1, riskPct: 0.5,
     ...p,
@@ -38,7 +38,7 @@ test('düzenleyip kaydetme: form yalnızca kendi alanlarını yazar, eski değer
   // Formun gönderdiği kayıt (AddTradeForm): R ve not değişti
   const saved = normalizeTrade(prepareTradeSave([before], {
     id: 'eski', createdAt: before.createdAt, asset: 'EURUSD', type: 'LONG', status: 'WIN', rr: 3,
-    trend: 'Reversal', entryClock: undefined, session: 'London', notes: 'not', screenshot: undefined, prop: true, accountCategory: undefined, quickEntry: undefined,
+    trend: 'Reversal', entryNy: undefined, session: 'LON', notes: 'not', screenshot: undefined, prop: true, accountCategory: undefined, quickEntry: undefined,
   }, 0, () => 'x').trade);
   const { rr, notes, ...rest } = saved;
   const { rr: rr0, notes: notes0, ...rest0 } = before;
@@ -46,7 +46,7 @@ test('düzenleyip kaydetme: form yalnızca kendi alanlarını yazar, eski değer
   assert.equal(notes, 'not');
   assert.deepEqual([rr0, notes0], [2, '']);
   assert.deepEqual(rest, rest0);
-  assert.equal('entryClock' in saved, false);
+  assert.equal('entryNy' in saved, false);
   assert.ok(isValidTrade(saved));
 });
 

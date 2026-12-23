@@ -190,7 +190,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
         setError(false);
       } else if (response.status !== 401) {
         // 429 (sunucu limiti), 500 (SITE_PASSWORD tanımsız) vb.: parola yanlış değil, deneme hakkı düşmez
-        setErrorMessage(data.error || 'Sunucu yanıt vermiyor, tekrar dene.');
+        setErrorMessage(data.error || 'Sunucu Yanıt Vermiyor, Tekrar Dene');
         setError(true);
         setTimeout(() => setError(false), 4000);
       } else {
@@ -224,7 +224,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
     return (
       <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center">
         <Loader2 className="w-6 h-6 text-zinc-500 animate-spin mb-3" />
-        <span className="text-zinc-500 text-sm">Giriş doğrulanıyor…</span>
+        <span className="text-zinc-500 text-sm">Giriş Doğrulanıyor</span>
       </div>
     );
   }
@@ -242,7 +242,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
         className="w-full max-w-sm relative z-10"
       >
         <h1 className="text-2xl font-semibold text-zinc-100">Trading Journal</h1>
-        <p className="mt-1.5 mb-7 text-sm text-zinc-400">Devam etmek için erişim şifreni gir.</p>
+        <p className="mt-1.5 mb-7 text-sm text-zinc-400">Devam Etmek İçin Erişim Şifreni Gir</p>
         {notice && <p role="status" className="mb-5 text-sm text-zinc-400">{notice}</p>}
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
@@ -257,7 +257,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                   e.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder={isLockedOut ? `Kilitli (${remainingTime} sn)` : 'Erişim Şifresi'}
+              placeholder={isLockedOut ? `Kilitli (${remainingTime} Sn)` : 'Erişim Şifresi'}
               aria-label="Erişim Şifresi"
               autoFocus
               disabled={isLockedOut || isProcessing}
@@ -274,7 +274,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
                   exit={{ opacity: 0, height: 0, marginTop: 0, transition: { duration: 0.15, ease: EASE } }}
                   className="overflow-hidden text-sm text-rose-300"
                 >
-                  {errorMessage || `Hatalı şifre. Kalan hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}
+                  {errorMessage || `Hatalı Şifre, Kalan Hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}
                 </motion.p>
               )}
             </AnimatePresence>
@@ -283,7 +283,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
             <input type="checkbox" checked={rememberMe} disabled={isLockedOut || isProcessing} onChange={(e) => setRememberMe(e.target.checked)} className="w-4.5 h-4.5 accent-blue-500 cursor-pointer" />
             Bu Cihazda Beni Hatırla
           </label>
-          <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor…' : 'Giriş Yap'}</button>
+          <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor' : 'Giriş Yap'}</button>
         </form>
       </motion.div>
     </div>

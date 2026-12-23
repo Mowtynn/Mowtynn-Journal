@@ -72,7 +72,7 @@ const NotesView = memo(function NotesView({
       /* depolama kapalı olabilir */
     }
   };
-  // Haftalık bölümde açık hafta (NY Pazartesi'si) ve görünüm (değerlendirme / geçmiş)
+  // Haftalık bölümde açık hafta (Pazartesi'si) ve görünüm (değerlendirme / geçmiş)
   const [weeklyWeek, setWeeklyWeek] = useState<string>(() => currentWeekStart());
   const [weeklyView, setWeeklyView] = useState<WeeklyView>('review');
   React.useEffect(() => {
@@ -90,7 +90,7 @@ const NotesView = memo(function NotesView({
   return (
     <div className="w-full flex flex-col gap-4 sm:gap-5">
       <SubTabs
-        items={NOTE_SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Bu haftanın değerlendirmesi bekliyor' } : x))}
+        items={NOTE_SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Bu Haftanın Değerlendirmesi Bekliyor' } : x))}
         active={section}
         onChange={setSection}
         label="Notlar Bölümleri"
@@ -161,16 +161,16 @@ const WeeklySection = memo(function WeeklySection({
     try {
       if (kind === 'excel') {
         void toast.promise(exportWeeklyToExcel(written, name), {
-          loading: 'Excel hazırlanıyor…',
-          success: `Excel dosyası indirildi (${written.length} hafta).`,
-          error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+          loading: 'Excel Hazırlanıyor',
+          success: `Excel Dosyası İndirildi (${written.length} Hafta)`,
+          error: (e) => e?.message || 'Excel Dosyası Oluşturulamadı',
         });
       } else {
         exportWeeklyToCSV(written, name);
-        toast.success(`CSV dosyası indirildi (${written.length} hafta).`);
+        toast.success(`CSV Dosyası İndirildi (${written.length} Hafta)`);
       }
     } catch (e: any) {
-      toast.error(e?.message || 'Dosya oluşturulamadı.');
+      toast.error(e?.message || 'Dosya Oluşturulamadı');
     }
   };
   return (
@@ -186,7 +186,7 @@ const WeeklySection = memo(function WeeklySection({
             { value: 'history', label: written.length ? `Geçmiş Haftalar (${written.length})` : 'Geçmiş Haftalar' },
           ]}
         />
-        <ExportMenu label="Haftalık Değerlendirmeleri Dışa Aktar" summary={`${written.length} hafta`} onExport={exportWeeks} disabled={!written.length} />
+        <ExportMenu label="Haftalık Değerlendirmeleri Dışa Aktar" summary={`${written.length} Hafta`} onExport={exportWeeks} disabled={!written.length} />
       </div>
       {view === 'history' ? (
         <WeeklyHistory

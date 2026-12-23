@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { DEFAULT_DEFINITION_TITLES, titleCase } from '../src/constants/constants';
 import { REQUIRABLE_FIELDS } from '../src/lib/requiredFields';
 import { prepareTradeExportRows, prepareWeeklyExportRows, tradeSummaryRows } from '../src/utils/exportTrades';
+import { weekObservations } from '../src/lib/weekObservations';
+import { entryTimestamp } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
 /** Başlık, alan adı ve sütun adlarında her kelime büyük harfle başlar (bağlaçlar küçük): kural titleCase ile aynı */
@@ -18,4 +20,16 @@ test('alan adları ve dışa aktarma sütunları baş harfleri büyük', () => {
   baslik('işlem sütunları', Object.keys(prepareTradeExportRows([t])[0]));
   baslik('özet satırları', tradeSummaryRows([t]).map((r) => r.Metrik));
   baslik('haftalık sütunlar', Object.keys(prepareWeeklyExportRows([{ id: 'weekly-2026-12-14', date: '2026-12-14', title: '', content: '', createdAt: 1, updatedAt: 1 }])[0]));
+});
+
+test('haftanın gözlemleri kısa bilgi satırıdır: her kelime büyük, sonunda nokta yok', () => {
+  const at = (id: string, day: string, asset: string, rr: number) => trade({ id, asset, rr, status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', createdAt: entryTimestamp(day, '05:20')! });
+  assert.deepEqual(weekObservations([at('a', '2026-12-10', 'EURUSD', 4), at('b', '2026-12-10', 'XAUUSD', 3), at('c', '2026-12-11', 'EURUSD', -1)]), [
+    '2 İşlem Aynı Günde: Perşembe, Gün Toplamı +7R',
+    'Tek Kayıp EURUSD İşleminde (-1R), En Büyük Katkı EURUSD +3R',
+  ]);
+  assert.deepEqual(weekObservations([at('a', '2026-12-10', 'EURUSD', -1), at('b', '2026-12-10', 'EURUSD', -1), at('c', '2026-12-11', 'XAUUSD', -1), at('d', '2026-12-11', 'XAUUSD', 2)]), [
+    '4 İşlem İki Günde: Perşembe 2 (-2R), Cuma 2 (+1R)',
+    "3 Kaybın 2'si EURUSD İşlemlerinde, En Büyük Katkı XAUUSD +1R",
+  ]);
 });

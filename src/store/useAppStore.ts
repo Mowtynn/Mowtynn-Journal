@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { onlyStrings } from '../lib/appStorage';
+import { canonicalSession } from '../lib/sessions';
 import { DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, sanitizeExtraFilters, type ExtraTradeFilters } from '../lib/tradeFilters';
 
 /** Filtre penceresindeki seçim listeleri (tarayıcıda saklanır) */
@@ -23,7 +24,10 @@ interface AppState extends Lists {
 /** Kayıttan yalnızca bilinen listeler alınır: kaldırılmış filtreler gizlice açık kalmaz, bozuk kayıt ekranı çökertmez */
 const storedLists = (raw: unknown): Lists => {
   const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return Object.fromEntries(LISTS.map((k) => [k, Array.isArray(v[k]) ? onlyStrings(v[k]) : []])) as Lists;
+  const lists = Object.fromEntries(LISTS.map((k) => [k, Array.isArray(v[k]) ? onlyStrings(v[k]) : []])) as Lists;
+  // Eski session adları (London, NY AM …) işlemlerdeki gibi bugünkü adına çevrilir
+  lists.globalSelectedSessions = [...new Set(lists.globalSelectedSessions.map((s) => canonicalSession(s)).filter(Boolean))];
+  return lists;
 };
 
 export const useAppStore = create<AppState>()(

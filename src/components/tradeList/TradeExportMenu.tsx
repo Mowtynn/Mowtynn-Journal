@@ -4,7 +4,7 @@ import { Download, FileSpreadsheet, FileText, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { DefinitionTitles, Trade } from '../../types';
 import { POPOVER } from '../../lib/motion';
-import { nyInputToTs, trNow } from '../../lib/tradingTime';
+import { marketNow, nyInputToTs } from '../../lib/tradingTime';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { Segmented } from '../ui/Segmented';
 import { exportTradesToCSV, exportTradesToExcel } from '../../utils/exportTrades';
@@ -34,15 +34,15 @@ const nyStart = (y: number, m: number, d: number) => {
   const pad = (n: number) => String(n).padStart(2, '0');
   return nyInputToTs(`${wall.getFullYear()}-${pad(wall.getMonth() + 1)}-${pad(wall.getDate())}T00:00`) ?? 0;
 };
-/** Hangi hafta / ay: Türkiye bugünü; sınırlar işlem günleriyle (New York günü) aynı. Üst sınır: ileri tarihli kayıt girmesin */
+/** Bu hafta / bu ay: şu anki piyasa gününe göre. Üst sınır: ileri tarihli kayıt girmesin */
 const between = (trades: Trade[], from: number, to: number) => trades.filter((t) => t.createdAt >= from && t.createdAt < to).sort(byEntryTimeDesc);
 const thisWeek = (trades: Trade[]) => {
-  const n = trNow();
+  const n = marketNow();
   const monday = n.getDate() - (n.getDay() === 0 ? 6 : n.getDay() - 1);
   return between(trades, nyStart(n.getFullYear(), n.getMonth(), monday), nyStart(n.getFullYear(), n.getMonth(), monday + 7));
 };
 const thisMonth = (trades: Trade[]) => {
-  const n = trNow();
+  const n = marketNow();
   return between(trades, nyStart(n.getFullYear(), n.getMonth(), 1), nyStart(n.getFullYear(), n.getMonth() + 1, 1));
 };
 
@@ -110,7 +110,7 @@ export function TradeExportMenu({
 
   const run = (s: Omit<Scope, 'id' | 'label'>) => {
     if (!s.trades.length) {
-      toast.error('Dışa aktarılacak işlem yok.');
+      toast.error('Dışa Aktarılacak İşlem Yok');
       return;
     }
     setOpen(false);
@@ -123,17 +123,17 @@ export function TradeExportMenu({
     const options = { title: `İşlem Geçmişi (${s.file.replace(/_/g, ' ')})`, definitionTitles: definitionTitles as unknown as Record<string, string> };
     if (format === 'excel') {
       void toast.promise(exportTradesToExcel(s.trades, filename, options), {
-        loading: 'Excel hazırlanıyor…',
-        success: `Excel dosyası indirildi (${n} işlem).`,
-        error: (e) => e?.message || 'Excel dosyası oluşturulamadı.',
+        loading: 'Excel Hazırlanıyor',
+        success: `Excel Dosyası İndirildi (${n} İşlem)`,
+        error: (e) => e?.message || 'Excel Dosyası Oluşturulamadı',
       });
       return;
     }
     try {
       exportTradesToCSV(s.trades, filename, options);
-      toast.success(`CSV dosyası indirildi (${n} işlem).`);
+      toast.success(`CSV Dosyası İndirildi (${n} İşlem)`);
     } catch (e: unknown) {
-      toast.error((e as Error)?.message || 'CSV dosyası oluşturulamadı.');
+      toast.error((e as Error)?.message || 'CSV Dosyası Oluşturulamadı');
     }
   };
 
@@ -145,7 +145,7 @@ export function TradeExportMenu({
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" aria-label="İndir" title="Excel, CSV ya da PDF İndir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+      <button type="button" aria-label="İndir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
         <Download size={17} />
       </button>
       <AnimatePresence>
@@ -155,7 +155,7 @@ export function TradeExportMenu({
             {scopes.map((s) => (
               <button key={s.id} type="button" disabled={!s.trades.length} onClick={() => run(s)} className="menu-item justify-between">
                 {s.label}
-                <span className="text-label text-zinc-500 tabular-nums shrink-0">{s.trades.length} işlem</span>
+                <span className="text-label text-zinc-500 tabular-nums shrink-0">{s.trades.length} İşlem</span>
               </button>
             ))}
             <div className="mt-1.5 pt-3 px-3 pb-1.5 border-t border-zinc-800 flex items-center gap-2.5 text-sm text-zinc-200">

@@ -1,6 +1,6 @@
 import type { Trade } from '../types';
 import { byEntryTime } from './tradeModel';
-import { entryNyClock, normalizePair } from './tradingTime';
+import { normalizePair } from './tradingTime';
 import { hourBucket1h, hourBucketOrder } from './edgeStats';
 
 /**
@@ -53,7 +53,7 @@ const VALUE: Record<BreakdownKey, (t: Trade) => string | null | undefined> = {
   direction: (t) => (t.type === 'LONG' ? 'Long' : t.type === 'SHORT' ? 'Short' : null),
   session: (t) => t.session,
   asset: (t) => normalizePair(t.asset),
-  hour: (t) => hourBucket1h(entryNyClock(t)),
+  hour: (t) => hourBucket1h(t.entryNy),
 };
 export const BREAKDOWN_KEYS = Object.keys(VALUE) as BreakdownKey[];
 

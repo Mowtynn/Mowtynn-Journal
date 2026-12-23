@@ -10,7 +10,7 @@ import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { edgeOfTrades } from "./lib/edgeStats";
 import { formatR } from "./lib/format";
 import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
-import { getTradeAccountKind, titleCase } from "./constants/constants";
+import { getTradeAccountKind, getTradeAccountName, titleCase } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
 import { canonicalAsset, normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
 import { auth, db, logout, refreshSession } from "./lib/firebase";
@@ -108,7 +108,6 @@ export default function App() {
 
   // Ayarlar: tanım listeleri, form başlıkları, payout'lar, profil adı (cihaz + bulut ayar belgesi)
   const {
-    sessions,
     assets,
     trendTypes,
     poiTimeframes,
@@ -117,7 +116,6 @@ export default function App() {
     targets,
     definitionTitles,
     payouts,
-    persistSessions,
     persistAssets,
     persistTrendTypes,
     persistPoiTimeframes,
@@ -149,14 +147,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, []);
 
-  // Hesap kapsamı (üst çubuk): PROP ya da HESAPSIZ. Uygulama her açılışta PROP ile başlar; seçim oturum içinde tutulur.
+  // Hesap kapsamı (üst çubuk): PROP ya da DEMO. Uygulama her açılışta PROP ile başlar; seçim oturum içinde tutulur.
   const [activeAccountCategory, setActiveAccountCategory] = useState<AccountCategory>("PROP");
 
   const handleAccountScopeChange = useCallback((category: AccountCategory) => {
     setActiveAccountCategory(category);
   }, []);
 
-  // Prop ↔ Hesapsız geçişinde açık sekmenin içeriği yeni veriyle yumuşakça gelir (sekme geçişiyle aynı hareket).
+  // Prop ↔ Demo geçişinde açık sekmenin içeriği yeni veriyle yumuşakça gelir (sekme geçişiyle aynı hareket).
   // İçerik yeniden kurulmaz (kaydırma / açık durumlar korunur); yer değiştirmez, yalnızca belirir.
   const scopeAnimRef = useRef<HTMLDivElement>(null);
   const scopeAnimFirst = useRef(true);
@@ -353,7 +351,7 @@ export default function App() {
     }
   }
   const formSlot = formSlotRef.current;
-  // Yeni işlem formunun hesap türü: üst çubukta HESAPSIZ seçiliyse Hesapsız; değilse son işlemin türü (ilk işlemde Prop)
+  // Yeni işlem formunun hesap türü: üst çubukta Demo seçiliyse Demo; değilse son işlemin türü (ilk işlemde Prop)
   const defaultAccountKind: AccountCategory =
     activeAccountCategory === "DEMO" ? "DEMO" : latestTrade ? getTradeAccountKind(latestTrade) : "PROP";
   const formKey = formSlot.editing ? `edit-${formSlot.editing.id}-${formSlot.seq}` : `new-${formSlot.seq}-${defaultAccountKind}`;
@@ -437,7 +435,7 @@ export default function App() {
         (querySnapshot) => {
           const fromCache = querySnapshot.metadata.fromCache;
           const cloudTrades: Trade[] = [];
-          // Eski adlı değer taşıyan belgeler (CRT 01:00, Gap Yok, 2. Giriş …): ilk sunucu görüntüsünde bir kez yeni adla yazılır
+          // Eski biçimde değer taşıyan belgeler (Türkiye saatli giriş, London, CRT 01:00 …): ilk sunucu görüntüsünde bir kez yeni biçimiyle yazılır
           const renamed: Trade[] = [];
           querySnapshot.forEach((docSnap) => {
             const data = docSnap.data();
@@ -587,18 +585,18 @@ export default function App() {
     if (!user) return false;
     const trimmed = newUsername.trim();
     if (!trimmed) {
-      toast.error("Kullanıcı adı boş olamaz.");
+      toast.error("Kullanıcı Adı Boş Olamaz");
       return false;
     }
     try {
       await updateProfile(user, { displayName: trimmed });
       setProfileName(trimmed);
       await writeSettings(user.uid, { displayName: trimmed });
-      toast.success("Kullanıcı adı güncellendi.");
+      toast.success("Kullanıcı Adı Güncellendi");
       return true;
     } catch (err) {
       console.error("Kullanıcı adı güncellenirken hata oluştu:", err);
-      toast.error("Kullanıcı adı güncellenemedi, tekrar dene.");
+      toast.error("Kullanıcı Adı Güncellenemedi, Tekrar Dene");
       return false;
     }
   }, [user, setProfileName]);
@@ -642,14 +640,13 @@ export default function App() {
         });
       }
 
-      // Yeni girilen parite, session ve işlem tipi tanım listelerine eklenir
+      // Yeni girilen parite ve işlem tipi tanım listelerine eklenir
       learnFromTrade(tradeData);
 
       if (!inScope(initialTrade, scopeRef.current)) {
-        const where = getTradeAccountKind(initialTrade) === "DEMO" ? "Hesapsız" : "Prop";
-        toast.success(`${isNew ? "İşlem kaydedildi" : "İşlem güncellendi"}. Seçili hesap görünümünde değil; görmek için üstten ${where} seç.`, { duration: 5000 });
+        toast.success(`İşlem ${isNew ? "kaydedildi" : "güncellendi"}. Görmek için üstten ${getTradeAccountName(initialTrade)} seç.`, { duration: 5000 });
       } else {
-        toast.success(opts?.successMessage || `${initialTrade.asset} ${initialTrade.rr === 0 ? "BE" : formatR(initialTrade.rr)} ${isNew ? "kaydedildi" : "güncellendi"}`);
+        toast.success(opts?.successMessage || `${initialTrade.asset} ${initialTrade.rr === 0 ? "BE" : formatR(initialTrade.rr)} ${isNew ? "Kaydedildi" : "Güncellendi"}`);
         if (isNew) {
           // Yeni satır kısa süre vurgulanır, toplam ve eğri büyüyerek yeni değere geçer: sayfanın başı görünsün
           setFreshId(finalTradeId);
@@ -784,7 +781,7 @@ export default function App() {
         e.preventDefault();
         const t = detailedTrade;
         const had = !!t.screenshot;
-        void handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik linki değiştirildi." : "Grafik linki işleme eklendi." });
+        void handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik Linki Değiştirildi" : "Grafik Linki İşleme Eklendi" });
         setDetailedTrade((cur: Trade | null) => (cur && cur.id === t.id ? { ...cur, screenshot: link } : cur));
         return;
       }
@@ -864,7 +861,6 @@ export default function App() {
       const patchFor = (t: Trade): Partial<Trade> | null => {
         switch (category) {
           case "assets": return same(t.asset) ? { asset: to } : null;
-          case "sessions": return same(t.session) ? { session: to } : null;
           case "trendTypes": return same(t.trend) ? { trend: to } : null;
           default: return null;
         }
@@ -874,7 +870,6 @@ export default function App() {
       const renamed = (list: string[]) => (list.some(same) ? [...new Set(list.map((v) => (same(v) ? to : v)))] : list);
       const store = useAppStore.getState();
       if (category === "assets") store.setGlobalSelectedAssets(renamed(store.globalSelectedAssets));
-      if (category === "sessions") store.setGlobalSelectedSessions(renamed(store.globalSelectedSessions));
       if (category === "trendTypes") store.setGlobalSelectedTrendTypes(renamed(store.globalSelectedTrendTypes));
 
       const changed: Trade[] = [];
@@ -920,7 +915,7 @@ export default function App() {
         });
       }
       if (!options?.silent) {
-        toast.success(isNew ? "Not kaydedildi." : "Not güncellendi.");
+        toast.success(isNew ? "Not Kaydedildi" : "Not Güncellendi");
       }
     },
     [user]
@@ -936,7 +931,7 @@ export default function App() {
           setNotes((current) => restoreDeleted(current, deletedNote, byUpdatedDesc));
         });
       }
-      if (!options?.silent) toast.success("Not silindi.");
+      if (!options?.silent) toast.success("Not Silindi");
     },
     [user],
   );
@@ -966,7 +961,7 @@ export default function App() {
         });
       }
       if (!options?.silent) {
-        toast.success(isNew ? "Haftalık değerlendirme kaydedildi." : "Haftalık değerlendirme güncellendi.");
+        toast.success(isNew ? "Haftalık Değerlendirme Kaydedildi" : "Haftalık Değerlendirme Güncellendi");
       }
     },
     [user],
@@ -987,7 +982,7 @@ export default function App() {
         const skippedTrades = importedTrades.filter((t) => !isValidTrade(t)).length;
         if (skippedTrades > 0) {
           importedTrades = importedTrades.filter((t) => isValidTrade(t));
-          toast.error(`${skippedTrades} işlem atlandı: parite, yön, sonuç ya da tarih eksik.`);
+          toast.error(`${skippedTrades} İşlem Atlandı: Parite, Yön, Sonuç ya da Tarih Eksik`);
         }
         const importedSettings = sanitizeImportedSettings(rawImportedSettings);
         // Not / haftalık değerlendirme: kimliği olmayan bozuk öğeler atlanır (bulut yazımı ve liste çökmesin)
@@ -1056,7 +1051,7 @@ export default function App() {
         if (importedSettings) applyImported(importedSettings, !!user);
 
         toast.success(
-          `Yedek yüklendi: ${importedTrades.length} işlem, ${importedNotes.length} not, ${importedJournals.length} haftalık değerlendirme${importedSettings ? " ve tanımlamalar" : ""}.`
+          `Yedek Yüklendi: ${importedTrades.length} İşlem, ${importedNotes.length} Not, ${importedJournals.length} Haftalık Değerlendirme${importedSettings ? " ve Tanımlamalar" : ""}`
         );
         return true;
       } catch (err: any) {
@@ -1176,11 +1171,11 @@ export default function App() {
       // 4. Dispatch global wipe event
       window.dispatchEvent(new CustomEvent("trading-journal-wipe-all"));
 
-      toast.success("Bütün veriler ve ayarlar silindi.");
+      toast.success("Bütün Veriler ve Ayarlar Silindi");
       return true;
     } catch (err) {
       console.error("Sıfırlama hatası:", err);
-      toast.error("Veriler silinemedi, tekrar dene.");
+      toast.error("Veriler Silinemedi, Tekrar Dene");
       return false;
     } finally {
       isClearingRef.current = false;
@@ -1269,7 +1264,6 @@ export default function App() {
   }, [setGlobalSelectedAssets, setGlobalSelectedSessions, setGlobalSelectedStatuses, setGlobalSelectedTypes, setGlobalSelectedTrendTypes, setGlobalDateLimit, setGlobalExtra]);
 
   const backupSettings = useMemo(() => ({
-    sessions,
     assets,
     trendTypes,
     premiumDiscounts,
@@ -1279,7 +1273,6 @@ export default function App() {
     definitionTitles,
     payouts,
   }), [
-    sessions,
     assets,
     trendTypes,
     premiumDiscounts,
@@ -1326,7 +1319,6 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => openWeeklyReview(weeklyDue)}
-                          title="Haftanın istatistikleri hazır; üç kısa soruyu yanıtla, gelecek haftanın odağını belirle"
                           className="card px-5 py-3.5 flex items-center gap-3 text-left text-sm cursor-pointer hover:border-zinc-700"
                         >
                           <CalendarRange size={17} className="text-blue-300 shrink-0" aria-hidden />
@@ -1402,7 +1394,7 @@ export default function App() {
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
-  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, hourTick, overallEdge, freshId, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, poiTimeframes, sessions, setDetailedTrade, openNewTrade, trades, trendTypes ]);
+  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, weeklyDue, weeklyFocus, thisWeekStart, weeklyRequest, openWeeklyReview, scopedTrades, activeScopeKey, activeScopeName, hourTick, overallEdge, freshId, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveJournal, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, setDetailedTrade, openNewTrade, trades, trendTypes ]);
 
   return (
     <AllTradesContext.Provider value={trades}>
@@ -1411,11 +1403,11 @@ export default function App() {
       <UndoBar open={undoTrades.length > 0} token={undoToken} onUndo={handleUndoDelete} onClose={closeUndoDelete} layer="z-[5000]">
         {undoTrades.length === 1 ? (
           <>
-            <span className="font-semibold text-zinc-100">{undoTrades[0].asset || "İşlem"}</span> {undoTrades[0].type === "LONG" ? "long" : undoTrades[0].type === "SHORT" ? "short" : ""} silindi
+            <span className="font-semibold text-zinc-100">{undoTrades[0].asset || "İşlem"}</span> {undoTrades[0].type === "LONG" ? "Long" : undoTrades[0].type === "SHORT" ? "Short" : ""} Silindi
           </>
         ) : (
           <>
-            <span className="font-semibold text-zinc-100">{undoTrades.length} işlem</span> silindi
+            <span className="font-semibold text-zinc-100">{undoTrades.length} İşlem</span> Silindi
           </>
         )}
       </UndoBar>
@@ -1455,7 +1447,6 @@ export default function App() {
             <GlobalFilterModal
               isOpen={isGlobalFilterModalOpen}
               onClose={closeGlobalFilter}
-              sessions={sessions}
               assets={assets}
               trendTypes={trendTypes}
               definitionTitles={definitionTitles}
@@ -1503,7 +1494,6 @@ export default function App() {
           isOpen={isPlatformMenuOpen}
           onClose={closePlatformMenu}
           trades={trades}
-          sessions={sessions}
           assets={assets}
           trendTypes={trendTypes}
           premiumDiscounts={premiumDiscounts}
@@ -1511,7 +1501,6 @@ export default function App() {
           levels={levels}
           targets={targets}
           definitionTitles={definitionTitles}
-          persistSessions={persistSessions}
           persistAssets={persistAssets}
           persistTrendTypes={persistTrendTypes}
           persistPremiumDiscounts={persistPremiumDiscounts}
@@ -1545,13 +1534,12 @@ export default function App() {
                 className="form-modal-panel w-full max-w-4xl h-auto max-h-[96vh] overflow-hidden bg-zinc-900 border border-zinc-700/70 rounded-2xl relative shadow-2xl flex flex-col cursor-default my-auto"
               >
                 <SectionErrorBoundary sectionName="İşlem Formu">
-                <Suspense fallback={<div className="p-4"><PaneLoader minHeight={360} label="Form hazırlanıyor" /></div>}>
+                <Suspense fallback={<div className="p-4"><PaneLoader minHeight={360} label="Form Hazırlanıyor" /></div>}>
                   <AddTradeForm
                     key={formKey}
                     onSave={handleSaveTradeAndClose}
                     editingTrade={formSlot.editing}
                     onCancelEdit={handleCancelEdit}
-                    sessions={sessions}
                     assets={assets}
                     trendTypes={trendTypes}
                     definitionTitles={definitionTitles}

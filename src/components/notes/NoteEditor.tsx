@@ -149,7 +149,7 @@ export function NoteEditor({
             className="w-full bg-transparent text-xl font-semibold text-zinc-50 outline-none placeholder:text-zinc-600 min-h-0!"
           />
           <div className="mt-0.5 h-5">
-            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle={saved ? `Son Düzenleme ${noteStamp(note.updatedAt)}` : 'Yazdıkların kendiliğinden kaydedilir'} />
+            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle={saved ? `Son Düzenleme ${noteStamp(note.updatedAt)}` : 'Yazdıkların Kendiliğinden Kaydedilir'} />
           </div>
         </div>
         <div className="flex items-center shrink-0 -mr-2">
@@ -157,7 +157,6 @@ export function NoteEditor({
             type="button"
             aria-pressed={pinned}
             aria-label={pinned ? 'Sabitlemeyi Kaldır' : 'Başa Sabitle'}
-            title={pinned ? 'Sabitlemeyi Kaldır' : 'Başa Sabitle'}
             disabled={!saved && !title.trim() && !content.trim()}
             onClick={() => saveNow({}, { isPinned: pinned ? undefined : true })}
             className={`btn-icon ${pinned ? 'text-blue-300!' : ''}`}
@@ -167,7 +166,6 @@ export function NoteEditor({
           <button
             type="button"
             aria-label="Notu Sil"
-            title="Notu Sil"
             onClick={() => {
               autosave.cancel();
               onDelete({ ...noteRef.current, title: latest.current.title.trim() || UNTITLED, content: latest.current.content }, savedRef.current);
@@ -205,12 +203,12 @@ export function NoteEditor({
                   }
                 }}
                 rows={6}
-                placeholder={'Yazmaya başla…\n\n- madde   [ ] işaret kutusu   # başlık   linkler tıklanabilir olur'}
+                placeholder={'Yazmaya Başla\n\n- Madde   [ ] İşaret Kutusu   # Başlık   Linkler Tıklanabilir Olur'}
                 aria-label="Not İçeriği"
                 className="w-full resize-none overflow-hidden bg-transparent text-base leading-7 text-zinc-100 placeholder:text-zinc-500 outline-none min-h-[10rem]"
               />
               {editing && content.trim() && (
-                <p className="mt-1 text-label text-zinc-500 hidden sm:block">Esc ile bitir. Madde için -, işaret kutusu için [ ], başlık için #</p>
+                <p className="mt-1 text-label text-zinc-500 hidden sm:block">Esc ile Bitir, - Madde, [ ] İşaret Kutusu, # Başlık</p>
               )}
             </>
           ) : (
@@ -230,7 +228,7 @@ export function NoteEditor({
               value={line}
               onChange={(e) => setLine(e.target.value)}
               placeholder="Bugüne Satır Ekle"
-              aria-label={`${today} tarihli satır ekle`}
+              aria-label={`${today} Tarihli Satır Ekle`}
               enterKeyHint="done"
               maxLength={2000}
               className="flex-1 min-w-0 h-9 bg-transparent text-sm text-zinc-100 placeholder:text-zinc-500 outline-none"
@@ -238,7 +236,6 @@ export function NoteEditor({
             <button
               type="submit"
               aria-label="Satırı Ekle"
-              title="Ekle (Enter)"
               disabled={!line.trim()}
               className="btn-icon"
             >

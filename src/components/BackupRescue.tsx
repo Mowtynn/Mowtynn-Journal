@@ -49,7 +49,6 @@ interface BackupRescueProps {
   notes?: Note[];
   journals?: any[];
   settings?: {
-    sessions: string[];
     assets: string[];
     planFidelities?: string[];
     trendTypes?: string[];
@@ -99,7 +98,7 @@ const BackupRescue = React.memo(function BackupRescue({
   );
 
   const handleExport = async () => {
-    const toastId = toast.loading('Yedek hazırlanıyor…');
+    const toastId = toast.loading('Yedek Hazırlanıyor');
     try {
       const exportSettings = { ...settings, requiredFields: loadRequiredFields() };
       let missingImages = 0;
@@ -140,11 +139,11 @@ const BackupRescue = React.memo(function BackupRescue({
           { id: toastId, duration: 9000 },
         );
       } else {
-        toast.success(`Yedek indirildi: ${trades.length} işlem, ${notes.length} not, ${journals.length} haftalık değerlendirme, payout'lar ve tanımlar.`, { id: toastId });
+        toast.success(`Yedek İndirildi: ${trades.length} İşlem, ${notes.length} Not, ${journals.length} Haftalık Değerlendirme, Payout'lar ve Tanımlar`, { id: toastId });
       }
     } catch (err) {
       console.error('Export error:', err);
-      toast.error('Yedek indirilemedi, tekrar dene.', { id: toastId });
+      toast.error('Yedek İndirilemedi, Tekrar Dene', { id: toastId });
     }
   };
 
@@ -166,7 +165,7 @@ const BackupRescue = React.memo(function BackupRescue({
     const reader = new FileReader();
 
     reader.onerror = () => {
-      toast.error('Dosya okunamadı, tekrar dene.');
+      toast.error('Dosya Okunamadı, Tekrar Dene');
       input.value = '';
     };
 
@@ -256,6 +255,8 @@ const BackupRescue = React.memo(function BackupRescue({
             strategy: typeof item.strategy === 'string' && item.strategy.trim() ? item.strategy.trim() : undefined,
             asiaRange: typeof item.asiaRange === 'string' ? item.asiaRange : undefined,
             sweepTime: typeof item.sweepTime === 'string' ? item.sweepTime : undefined,
+            entryNy: typeof item.entryNy === 'string' ? item.entryNy : undefined,
+            // Önceki sürümün yedeği: Türkiye saatli giriş (App içe alırken New York saatine çevirir)
             entryClock: typeof item.entryClock === 'string' ? item.entryClock : undefined,
             poiTimeframe: typeof item.poiTimeframe === 'string' ? item.poiTimeframe : undefined,
             level: typeof item.level === 'string' && item.level.trim() ? item.level.trim() : undefined,
@@ -311,12 +312,12 @@ const BackupRescue = React.memo(function BackupRescue({
           validatedTrades.length + validatedNotes.length + validatedJournals.length === 0 &&
           !importedSettings
         ) {
-          toast.error('Yedek dosyası boş.');
+          toast.error('Yedek Dosyası Boş');
           return;
         }
 
         // Başarı / hata bildirimini App (handleImportTrades) verir; buluta yazım sürerken bekleme bildirimi görünür
-        const loading = toast.loading('Yedek yükleniyor…');
+        const loading = toast.loading('Yedek Yükleniyor');
         try {
           await onImportTrades(validatedTrades, validatedNotes, validatedJournals, importedSettings);
         } finally {
@@ -345,12 +346,12 @@ const BackupRescue = React.memo(function BackupRescue({
           setConfirmInput('');
         }
       } catch (e) {
-        toast.error('Veriler silinemedi, tekrar dene.');
+        toast.error('Veriler Silinemedi, Tekrar Dene');
       } finally {
         setIsWiping(false);
       }
     } else {
-      toast.error('Onaylamak için SIFIRLA yaz.');
+      toast.error('Onaylamak İçin SIFIRLA Yaz');
     }
   };
 
@@ -380,7 +381,7 @@ const BackupRescue = React.memo(function BackupRescue({
           <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger flex-none self-start px-5">Verileri Sıfırla</button>
         ) : (
           <div className="flex flex-col gap-2">
-            <label htmlFor="wipe-confirm" className="text-sm text-zinc-300">Onaylamak için <b>SIFIRLA</b> yaz</label>
+            <label htmlFor="wipe-confirm" className="text-sm text-zinc-300">Onaylamak İçin <b>SIFIRLA</b> Yaz</label>
             <div className="flex gap-3">
               <input
                 id="wipe-confirm"
@@ -392,7 +393,7 @@ const BackupRescue = React.memo(function BackupRescue({
                 onChange={(e) => setConfirmInput(e.target.value)}
                 className="field flex-1 min-w-0 sm:max-w-60 border-rose-400/40!"
               />
-              <button type="button" disabled={isWiping} onClick={executeWipe} className="btn-danger h-11 flex-none px-5 disabled:opacity-50">{isWiping ? 'Siliniyor…' : 'Sil'}</button>
+              <button type="button" disabled={isWiping} onClick={executeWipe} className="btn-danger h-11 flex-none px-5 disabled:opacity-50">{isWiping ? 'Siliniyor' : 'Sil'}</button>
               <button
                 aria-label="Vazgeç"
                 type="button"
@@ -435,7 +436,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
     return (
       <section className="py-7 flex items-center gap-3 text-sm text-zinc-300">
         <Check size={18} className="text-emerald-400 shrink-0" />
-        {trades.length === 0 ? 'Henüz kayıt yok.' : `${trades.length} işlemin tamamı eksiksiz ve tutarlı.`}
+        {trades.length === 0 ? 'Henüz Kayıt Yok' : `${trades.length} İşlemin Tamamı Eksiksiz ve Tutarlı`}
       </section>
     );
   }
@@ -443,9 +444,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
     <section className="py-7">
       <h3 className="heading-1">Kontrol Edilecek Kayıtlar</h3>
       <p className="mt-1 text-sm text-zinc-400">
-        {problemCount > 0 && <>{problemCount} kayıt hatalı (istatistiği bozar){incompleteCount > 0 ? ', ' : '. '}</>}
-        {incompleteCount > 0 && <>{incompleteCount} kayıt eksik. </>}
-        Bütün hesaplar dahildir.
+        {[problemCount && `${problemCount} Kayıt Hatalı (İstatistiği Bozar)`, incompleteCount && `${incompleteCount} Kayıt Eksik`, 'Bütün Hesaplar Dahil'].filter(Boolean).join(', ')}
       </p>
       <ul className={`mt-4 divide-y divide-zinc-800 border-y border-zinc-800 ${expanded ? 'max-h-[45vh] overflow-y-auto custom-scrollbar' : ''}`}>
         {visible.map(({ t, problem, missing }) => (
@@ -455,7 +454,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
                 {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', Hızlı Kayıt' : ''}</span>
               </p>
               <p className="text-label text-zinc-400">
-                {problem && <span className="text-rose-300">{problem}{missing.length ? '. ' : ''}</span>}
+                {problem && <span className="text-rose-300">{problem}{missing.length ? ', ' : ''}</span>}
                 {missing.length > 0 && <>Eksik: {missing.join(', ')}</>}
               </p>
             </div>

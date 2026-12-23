@@ -15,7 +15,7 @@ test('tam kayıtta eksik yok', () => {
   assert.deepEqual(missingFields(trade({ status: 'WIN', rr: 2, accountCategory: 'DEMO', ...complete })), []);
 });
 
-test('hesap türü zorunlu: ne Prop ne Hesapsız seçilmişse "Hesap" eksik; risk artık sorulmaz', () => {
+test('hesap türü zorunlu: ne Prop ne Demo seçilmişse "Hesap" eksik; risk artık sorulmaz', () => {
   assert.ok(missingFields(trade({ status: 'WIN', rr: 2, ...complete })).includes('Hesap'));
   assert.ok(!missingFields(trade({ status: 'WIN', rr: 2, accountCategory: 'FUNDED', ...complete })).includes('Hesap'));
   assert.ok(!missingFields(trade({ status: 'WIN', rr: 2, prop: true, ...complete })).includes('Risk %'));
@@ -27,15 +27,15 @@ test('analiz alanları eksikse listelenir', () => {
   // Giriş saati sorulmadan önceki işlemde eksik sayılmaz, sonrakinde sayılır
   assert.ok(!m.includes('Giriş Saati'));
   assert.ok(missingFields(trade({ status: 'WIN', rr: 2, prop: true, trend: 'Reversal', createdAt: nyInputToTs('2026-12-29T14:00')! })).includes('Giriş Saati'));
-  assert.deepEqual(missingFields(trade({ status: 'WIN', rr: 2, prop: true, trend: 'Reversal', entryClock: '13:20', createdAt: nyInputToTs('2026-12-29T14:00')! })), []);
+  assert.deepEqual(missingFields(trade({ status: 'WIN', rr: 2, prop: true, trend: 'Reversal', entryNy: '05:20', createdAt: nyInputToTs('2026-12-29T14:00')! })), []);
   for (const k of ['Asia Range', 'News Day', 'Entry Model', 'Target', 'Session']) assert.ok(!m.includes(k), `${k} formdan kaldırıldı / otomatik`);
   for (const k of ['Stop Pip', 'TP Pip', 'Asia Range Pip']) assert.ok(!m.includes(k), `${k} artık istenmez`);
 });
 
 test('mantık hataları: durum ile R işareti çelişirse', () => {
-  assert.equal(logicProblem(trade({ status: 'WIN', rr: -1 })), 'WIN işlemde R negatif');
-  assert.equal(logicProblem(trade({ status: 'LOSS', rr: 1 })), 'LOSS işlemde R pozitif');
-  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: 0.5 })), 'BE işlemde R sıfır değil');
+  assert.equal(logicProblem(trade({ status: 'WIN', rr: -1 })), 'Kazançta R Negatif');
+  assert.equal(logicProblem(trade({ status: 'LOSS', rr: 1 })), 'Kayıpta R Pozitif');
+  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: 0.5 })), 'Başabaşta R Sıfır Değil');
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2 })), null);
-  assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, asset: '' })), 'Parite veya durum eksik');
+  assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, asset: '' })), 'Parite veya Durum Eksik');
 });

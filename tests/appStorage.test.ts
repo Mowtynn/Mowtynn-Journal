@@ -25,7 +25,8 @@ test('yedekten gelen ayarlar: yalnızca bilinen alanlar; listeler kırpılır, h
   assert.equal(sanitizeImportedSettings('çöp'), null);
   assert.equal(sanitizeImportedSettings({ yabanci: [1, 2] }), null, 'tanınan alan yoksa hiçbir şey yazılmaz');
   const s = sanitizeImportedSettings({
-    sessions: [' London ', 'london', 'NY', 3, '', null],
+    premiumDiscounts: [' SMT ', 'smt', 'LRLR', 3, '', null],
+    sessions: ['London', 'NY AM'],
     assets: 'EURUSD',
     trendTypes: [],
     definitionTitles: { sessions: 'Kill Zone', bilinmeyen: 'x' },
@@ -33,7 +34,8 @@ test('yedekten gelen ayarlar: yalnızca bilinen alanlar; listeler kırpılır, h
   });
   assert.ok(s);
   if (!s) return;
-  assert.deepEqual(s.sessions, ['London', 'NY']);
+  assert.deepEqual(s.premiumDiscounts, ['SMT', 'LRLR']);
+  assert.equal('sessions' in s, false, "session'lar sabittir: eski yedekteki liste alınmaz");
   assert.equal(s.assets, undefined, 'dizi olmayan liste alınmaz');
   assert.deepEqual(s.trendTypes, [], 'boş liste geçerlidir (kullanıcı listeyi boşaltmış olabilir)');
   assert.equal(s.definitionTitles?.sessions, 'Kill Zone');
@@ -45,7 +47,7 @@ test('yedekten gelen ayarlar: yalnızca bilinen alanlar; listeler kırpılır, h
 test('yedekten gelen ayarlar: zorunlu alanlar taşınır, tanınmayan düşer, eski yedekte dokunulmaz', () => {
   assert.deepEqual(sanitizeImportedSettings({ requiredFields: ['trend', 'level', 5] })?.requiredFields, ['trend']);
   assert.deepEqual(sanitizeImportedSettings({ requiredFields: [] })?.requiredFields, [], 'hiçbiri zorunlu değil de geçerli bir seçimdir');
-  assert.equal(sanitizeImportedSettings({ sessions: ['NY'] })?.requiredFields, undefined);
+  assert.equal(sanitizeImportedSettings({ trendTypes: ['Reversal'] })?.requiredFields, undefined);
 });
 
 test("yedekten gelen ayarlar: eski yedekteki prop hesaplarının payout'ları taşınır", () => {
@@ -77,7 +79,6 @@ test('cihaz kaydı okuma: yok, bozuk ya da dizi değilse null; dizi ise olduğu 
 
 test('ayar listesi anahtarları: tanım listeleri ve zorunlu alanlar, cihazdaki eski anahtar adlarıyla', () => {
   assert.deepEqual(SETTINGS_LIST_KEYS, [
-    ['sessions', 'trading_sessions_list'],
     ['assets', 'trading_assets_list'],
     ['trendTypes', 'trading_trend_types_list'],
     ['poiTimeframes', 'trading_poi_timeframes_list'],
