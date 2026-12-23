@@ -6,7 +6,7 @@ import type { Expectancy } from '../../lib/tradeInsight';
  * İşlem detayı · sonuç kartı (R ve hesabın ortalama beklentisiyle kıyası).
  */
 
-const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Başabaş');
+const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Breakeven');
 
 /**
  * R cetveli: sonucun, hesabın ortalama R beklentisine göre yeri.

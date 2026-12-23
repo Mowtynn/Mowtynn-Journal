@@ -1,7 +1,7 @@
-import { AllTradesContext } from "./lib/allTradesContext";
-import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTransition, type Dispatch, type SetStateAction } from "react";
+import { AllTradesContext, StatsStartContext, type StatsStart } from "./lib/allTradesContext";
+import { useState, useEffect, useDeferredValue, useMemo, useCallback, useRef, Suspense, startTransition, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { toast } from "react-hot-toast";
-import { collection, query, where, onSnapshot, doc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
+import { collection, query, where, onSnapshot, doc, deleteDoc, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
 import { Trade, Note, JournalEntry, AccountCategory } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
@@ -20,10 +20,11 @@ import { watchCloud } from "./lib/cloudWatch";
 import { planQuestion } from "./lib/weeklyReview";
 import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
 import { watchLaunch } from "./lib/launch";
-import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
+import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
+import { sinceStart, STATS_START_KEY } from "./lib/statsStart";
 import { useSettings } from "./hooks/useSettings";
 import { useExitMount } from "./hooks/useExitMount";
 import { hasLayer } from "./lib/layers";
@@ -65,6 +66,16 @@ const AuthModal = lazyWithPreload(() => named(import("./components/AuthModal"), 
 const DefinitionsManagerModal = lazyWithPreload(() => import("./components/DefinitionsManagerModal"));
 const TradeDetailModal = lazyWithPreload(() => import("./components/TradeDetailModal"));
 
+/** Hesaba ait cihaz kayıtları: çıkışta ve başka hesapla girişte silinir */
+const ACCOUNT_KEYS = [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, STATS_START_KEY];
+
+/** İşlemler ve istatistik başlangıcı (lib/allTradesContext) */
+const SharedData = ({ trades, start, children }: { trades: Trade[]; start: StatsStart; children: ReactNode }) => (
+  <AllTradesContext.Provider value={trades}>
+    <StatsStartContext.Provider value={start}>{children}</StatsStartContext.Provider>
+  </AllTradesContext.Provider>
+);
+
 /** Sunucunun onayladığı kayıtlar: yazımı hâlâ bekleyenler (bu cihazdan, henüz gitmemiş) sayılmaz */
 const confirmedIds = (snap: QuerySnapshot): string[] => snap.docs.filter((d) => !d.metadata?.hasPendingWrites).map((d) => d.id);
 
@@ -95,9 +106,9 @@ const IDLE_PRELOAD = [
 export default function App() {
   const isClearingRef = useRef(false);
   // Kayıtlar: işlemler, notlar, haftalık değerlendirmeler (cihazda; oturum açıksa bulutla eşitlenir)
-  const [trades, setTrades] = useLocalStorageState<Trade[]>(TRADES_KEY, [], 300, false, null, normalizeTrades);
-  const [notes, setNotes] = useLocalStorageState<Note[]>(NOTES_KEY, [], 300, false, null, normalizeNotes);
-  const [journals, setJournals] = useLocalStorageState<JournalEntry[]>(JOURNALS_KEY, [], 300, false, null, normalizeJournals);
+  const [trades, setTrades] = useLocalStorageState<Trade[]>(TRADES_KEY, [], normalizeTrades);
+  const [notes, setNotes] = useLocalStorageState<Note[]>(NOTES_KEY, [], normalizeNotes);
+  const [journals, setJournals] = useLocalStorageState<JournalEntry[]>(JOURNALS_KEY, [], normalizeJournals);
 
   // Callback'ler listeye bağımlı olmasın: her zaman güncel listeyi ref'ten okurlar. Böylece kaydet/sil
   // fonksiyonlarının kimliği veri değişince değişmez ve alt ekranlar gereksiz yere yeniden çizilmez.
@@ -127,7 +138,9 @@ export default function App() {
     persistTargets,
     persistDefinitionTitles,
     persistPayouts,
-    setPayouts,
+    statsStart,
+    persistStatsStart,
+    forgetAccount,
     learnFromTrade,
     applyImported,
     resetAll: resetSettings,
@@ -341,18 +354,8 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [isFormOpen]);
 
-  // Oturum: cihazdaki kayıtlar hemen yüklenir (Firebase beklenmez); oturum açılınca bulut dinleyicileri kurulur
+  // Oturum: cihazdaki kayıtlar ilk çizimde ekrandadır (Firebase beklenmez); oturum açılınca bulut dinleyicileri kurulur
   useEffect(() => {
-    // Okunan her yolda aynı model onarımı (parite tek biçim, eski alanlar, bozuk R) uygulanır.
-    // Anahtarlar ayrı okunur: bozuk bir not kaydı işlemlerin yüklenmesini engellemez.
-    const storedTrades = readStoredArray(TRADES_KEY);
-    setTrades(storedTrades ? normalizeTrades(storedTrades) : []);
-    const storedNotes = readStoredArray(NOTES_KEY);
-    setNotes(storedNotes ? normalizeNotes(storedNotes) : []);
-    const storedJournals = readStoredArray(JOURNALS_KEY);
-    setJournals(storedJournals ? normalizeJournals(storedJournals) : []);
-    setIsLoading(false);
-
     return onAuthStateChanged(auth, (currentUser) => {
       if (currentUser) {
         // Cihazda BAŞKA bir hesabın verisi kaldıysa (çıkış yapılmadan hesap değişti) yeni hesaba aktarılmaz.
@@ -363,7 +366,7 @@ export default function App() {
         } catch (e) {}
         if (owner && owner !== currentUser.uid) {
           try {
-            [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY].forEach((k) => localStorage.removeItem(k));
+            ACCOUNT_KEYS.forEach((k) => localStorage.removeItem(k));
           } catch (e) {}
           tradesRef.current = [];
           notesRef.current = [];
@@ -371,7 +374,7 @@ export default function App() {
           setTrades([]);
           setNotes([]);
           setJournals([]);
-          setPayouts([]);
+          forgetAccount();
         }
         try {
           localStorage.setItem(DATA_OWNER_KEY, currentUser.uid);
@@ -537,16 +540,16 @@ export default function App() {
       else if (!flushed) toast("Bazı değişiklikler henüz buluta ulaşmadı. Aynı hesapla tekrar girince gönderilecek.");
       await logout();
       try {
-        [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, ...(leftCount ? [] : [DATA_OWNER_KEY])].forEach((k) => localStorage.removeItem(k));
+        [...ACCOUNT_KEYS, ...(leftCount ? [] : [DATA_OWNER_KEY])].forEach((k) => localStorage.removeItem(k));
       } catch (e) {}
       setTrades(left.trades);
       setNotes(left.notes);
       setJournals(left.journals);
-      setPayouts([]);
+      forgetAccount();
     } catch (err) {
       console.error("Logout error:", err);
     }
-  }, [setTrades, setNotes, setJournals, setPayouts]);
+  }, [setTrades, setNotes, setJournals, forgetAccount]);
 
   /** Profil adı: Firebase profili + ayar belgesi (diğer cihazlar da görür). Başarılıysa true. */
   const handleUpdateUsername = useCallback(async (newUsername: string): Promise<boolean> => {
@@ -579,13 +582,7 @@ export default function App() {
 
   // İşlem kaydet (yeni ya da düzenleme)
   const handleSaveTrade = useCallback(
-    async (
-      tradeData: Omit<Trade, "id" | "createdAt"> & {
-        id?: string;
-        createdAt?: number;
-      },
-      opts?: { successMessage?: string },
-    ) => {
+    (tradeData: Partial<Trade>, opts?: { successMessage?: string }) => {
       const prepared = prepareTradeSave(tradesRef.current, tradeData, Date.now(), () => `trade-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       const { isNew } = prepared;
       const finalTradeId = prepared.trade.id;
@@ -624,7 +621,7 @@ export default function App() {
       setEditingTrade(null);
       setIsFormOpen(false);
     },
-    [user, learnFromTrade],
+    [user, setTrades, learnFromTrade],
   );
 
   // Start Edit Mode action
@@ -633,11 +630,6 @@ export default function App() {
     setIsFormOpen(true);
     setDetailedTrade(null);
   }, []);
-
-  const handleSaveTradeAndClose = useCallback(async (tradeData: any) => {
-    await handleSaveTrade(tradeData);
-    setIsFormOpen(false);
-  }, [handleSaveTrade]);
 
   const handleCancelEdit = useCallback(() => {
     setEditingTrade(null);
@@ -738,7 +730,7 @@ export default function App() {
         // Kaydın güncel hali: detay açıkken başka cihazda değişmiş olabilir
         const t = tradesRef.current.find((x) => x.id === detailedTrade.id) ?? detailedTrade;
         const had = !!t.screenshot;
-        void handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik Linki Değiştirildi" : "Grafik Linki İşleme Eklendi" });
+        handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik Linki Değiştirildi" : "Grafik Linki İşleme Eklendi" });
         setDetailedTrade((cur: Trade | null) => (cur && cur.id === t.id ? { ...cur, screenshot: link } : cur));
         return;
       }
@@ -792,7 +784,7 @@ export default function App() {
 
   // İşlem sil: onay sorulmaz, hemen silinir; geri alma çubuğu açılır
   const handleDeleteTrade = useCallback(
-    async (id: string) => {
+    (id: string) => {
       // Silinecek kayıt, setState güncelleyicisinin içinden DEĞİL, mevcut listeden okunur:
       // güncelleyici gecikmeli çalışabildiğinden önceki sürümde bulut silme çağrısı hiç yapılmıyordu
       // ve silinen işlem bir sonraki senkronizasyonda geri geliyordu.
@@ -891,10 +883,7 @@ export default function App() {
   );
 
   const handleSaveNote = useCallback(
-    async (
-      noteData: Note,
-      options?: { silent?: boolean }
-    ) => {
+    (noteData: Note, options?: { silent?: boolean }) => {
       const prepared = prepareNoteSave(notesRef.current, noteData, () => `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`);
       const { isNew, note: finalNote, previous: existingNote } = prepared;
       const finalNoteId = finalNote.id;
@@ -915,10 +904,10 @@ export default function App() {
         toast.success(isNew ? "Not Kaydedildi" : "Not Güncellendi");
       }
     },
-    [user]
+    [user, setNotes],
   );
   const handleDeleteNote = useCallback(
-    async (id: string) => {
+    (id: string) => {
       const deletedNote = notesRef.current.find((n) => n.id === id);
 
       setNotes((prev) => removeById(prev, id));
@@ -929,7 +918,7 @@ export default function App() {
         });
       }
     },
-    [user],
+    [user, setNotes],
   );
 
   // Import all app data from JSON Backup
@@ -937,8 +926,8 @@ export default function App() {
     async (
       importedTrades: Trade[],
       importedNotes: Note[] = [],
-      importedJournals: any[] = [],
-      rawImportedSettings: any = null
+      importedJournals: JournalEntry[] = [],
+      rawImportedSettings: unknown = null
     ): Promise<boolean> => {
       try {
         importedTrades = normalizeTrades(importedTrades);
@@ -978,7 +967,7 @@ export default function App() {
           const ops = [
             ...importedTrades.map((r) => ({ col: "trades" as const, r })),
             ...importedNotes.map((r) => ({ col: "notes" as const, r })),
-            ...(importedJournals as JournalEntry[]).map((r) => ({ col: "journals" as const, r })),
+            ...importedJournals.map((r) => ({ col: "journals" as const, r })),
           ];
           await batchWrite(ops, (batch, { col, r }) => batch.set(doc(db, col, r.id), cleanForFirestore({ ...r, userId: uid })));
           (["trades", "notes", "journals"] as const).forEach((col) => markSynced(col, ...ops.filter((o) => o.col === col).map((o) => o.r.id)));
@@ -991,26 +980,9 @@ export default function App() {
         }
 
         // Local State and Storage Update (kayıtlar id'ye göre birleştirilir, aynı id'li kayıt yedekten gelenle değişir)
-        if (importedTrades.length > 0) {
-          setTrades((prev) => {
-            const existingIds = new Set(importedTrades.map((t) => t.id));
-            return [...importedTrades, ...prev.filter((t) => !existingIds.has(t.id))].sort(byCreatedDesc);
-          });
-        }
-
-        if (importedNotes.length > 0) {
-          setNotes((prev) => {
-            const existingIds = new Set(importedNotes.map((n) => n.id));
-            return [...importedNotes, ...prev.filter((n) => !existingIds.has(n.id))];
-          });
-        }
-
-        if (importedJournals.length > 0) {
-          setJournals((prev) => {
-            const existingIds = new Set(importedJournals.map((j) => j.id));
-            return [...importedJournals, ...prev.filter((j) => !existingIds.has(j.id))];
-          });
-        }
+        setTrades((prev) => mergeImported(prev, importedTrades, byCreatedDesc));
+        setNotes((prev) => mergeImported(prev, importedNotes, byUpdatedDesc));
+        setJournals((prev) => mergeImported(prev, importedJournals, byJournalDateDesc));
 
         // Tanımlar, başlıklar ve payout'lar (payout'lar id'ye göre birleşir: yedekteki kayıt aynı id'li yerel kaydın yerine geçer)
         if (importedSettings) applyImported(importedSettings, !!user);
@@ -1019,7 +991,7 @@ export default function App() {
           `Yedek Yüklendi: ${importedTrades.length} İşlem, ${importedNotes.length} Not, ${importedJournals.length} Haftalık Değerlendirme${importedSettings ? " ve Tanımlamalar" : ""}`
         );
         return true;
-      } catch (err: any) {
+      } catch (err) {
         console.error("Import error in App.tsx:", err);
         toast.error("Yedek yüklenemedi. Hiçbir veri kaybolmadı, tekrar dene.");
         return false;
@@ -1048,22 +1020,7 @@ export default function App() {
             const q = query(collection(db, colName), where("userId", "==", user.uid));
             const snapshot = await getDocs(q);
             if (!snapshot.empty) {
-              const chunks: any[][] = [];
-              let currentChunk: any[] = [];
-              snapshot.docs.forEach((d) => {
-                currentChunk.push(d.ref);
-                if (currentChunk.length >= 400) {
-                  chunks.push(currentChunk);
-                  currentChunk = [];
-                }
-              });
-              if (currentChunk.length > 0) chunks.push(currentChunk);
-
-              for (const chunk of chunks) {
-                const batch = writeBatch(db);
-                chunk.forEach((ref) => batch.delete(ref));
-                await batch.commit();
-              }
+              await batchWrite(snapshot.docs, (batch, d) => batch.delete(d.ref));
             }
           } catch (colErr) {
             cloudFailed = true;
@@ -1185,11 +1142,12 @@ export default function App() {
     [trades, dateWindowTick, globalExtra, activeAccountCategory, globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes],
   );
 
+  // İstatistiğe giren işlemler: başlangıç günü seçiliyse o günden bu yana olanlar. Liste, takvim ve haftalar hepsini gösterir
+  const statsStartValue = useMemo(() => ({ day: statsStart, edit: openGlobalFilter }), [statsStart, openGlobalFilter]);
+  const statTrades = useMemo(() => sinceStart(filteredGlobalTrades, statsStart), [filteredGlobalTrades, statsStart]);
+  const scopedStatTrades = useMemo(() => sinceStart(scopedTrades, statsStart), [scopedTrades, statsStart]);
   // İşlem başı R ve güven aralığı
-  const overallEdge = useMemo(
-    () => edgeOfTrades(filteredGlobalTrades),
-    [filteredGlobalTrades],
-  );
+  const overallEdge = useMemo(() => edgeOfTrades(statTrades), [statTrades]);
 
   const activeFilterCount = useMemo(
     () =>
@@ -1235,6 +1193,7 @@ export default function App() {
     targets,
     definitionTitles,
     payouts,
+    ...(statsStart ? { statsStart } : {}),
   }), [
     assets,
     trendTypes,
@@ -1244,6 +1203,7 @@ export default function App() {
     targets,
     definitionTitles,
     payouts,
+    statsStart,
   ]);
 
   // Ana sayfa panelleri: modal aç/kapa (isFormOpen, filtre penceresi vb.) bu bloğu yeniden çizmez.
@@ -1264,6 +1224,7 @@ export default function App() {
 
   // Yalnızca aşağıdaki veriler değişince yeniden hesaplanır; pencereler bu yüzden takılmadan açılır.
   const mainPanes = useMemo(() => (
+          <SharedData trades={trades} start={statsStartValue}>
             <div className="relative" data-dir={tabDir || undefined}>
                   <TabPane active={currentTab === "dashboard"}
                     className="stack">
@@ -1283,11 +1244,11 @@ export default function App() {
                     </Collapse>
                     <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     <SectionErrorBoundary sectionName="Özet">
-                      <StatsDashboard edge={overallEdge} trades={filteredGlobalTrades} hour={hourTick} />
+                      <StatsDashboard edge={overallEdge} trades={statTrades} hour={hourTick} hidden={filteredGlobalTrades.length - statTrades.length} />
                     </SectionErrorBoundary>
 
                     {/* Kurulum alanı boş işlemler (gizlenebilir; yeni eksik işlem olursa yeniden görünür) */}
-                    <IncompleteTradesBar trades={scopedTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
+                    <IncompleteTradesBar trades={scopedStatTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
 
                     {/* İşlem listesi */}
                     <SectionErrorBoundary sectionName="İşlem Listesi">
@@ -1339,14 +1300,29 @@ export default function App() {
                   </TabPane>
                   <TabPane active={currentTab === "prop"} warm={warmLevel >= 3}>
                     <SectionErrorBoundary sectionName="Prop">
-                      <PropView payouts={payouts} onChange={persistPayouts} trades={scopedTrades} scopeName={activeScopeName} />
+                      <PropView payouts={payouts} onChange={persistPayouts} trades={scopedStatTrades} scopeName={activeScopeName} />
                     </SectionErrorBoundary>
                   </TabPane>
             </div>
-  ), [ warmLevel, filterParts, clearFilters, openGlobalFilter, planAsk, handleMarkPlan, tabDir, scopedTrades, activeScopeKey, activeScopeName, hourTick, overallEdge, freshId, currentTab, definitionTitles, filteredGlobalTrades, handleDeleteNote, handleDeleteTrade, handleSaveNote, handleStartEdit, journals, notes, payouts, persistPayouts, setDetailedTrade, openNewTrade, trades, trendTypes ]);
+          </SharedData>
+  ), [
+    trades, statsStartValue, warmLevel, tabDir, currentTab,
+    scopedTrades, filteredGlobalTrades, statTrades, scopedStatTrades, overallEdge, hourTick, freshId,
+    filterParts, activeFilterCount, clearFilters, openGlobalFilter,
+    planAsk, handleMarkPlan, activeScopeKey, activeScopeName, definitionTitles,
+    notes, journals, payouts, persistPayouts,
+    handleSaveNote, handleDeleteNote, handleStartEdit, handleDeleteTrade, openTradeDetail, openNewTrade,
+  ]);
+  // Bir pencere açıkken ya da kapanırken arkadaki sayfa ikinci, araya girilebilen bir çizimle güncellenir: kaydedince pencere
+  // hemen kapanmaya başlar, filtrede dokunulan seçenek hemen işaretlenir; liste, eğri ve kırılımlar ardından gelir.
+  const windowOpen = isFormOpen || isGlobalFilterModalOpen || isDataOpen || isPlatformMenuOpen || !!detailedTrade;
+  const page = useMemo(() => ({ windowOpen, tab: currentTab, scope: activeAccountCategory, content: mainPanes }), [windowOpen, currentTab, activeAccountCategory, mainPanes]);
+  const calmPage = useDeferredValue(page);
+  const canWait = (windowOpen || calmPage.windowOpen) && calmPage.tab === currentTab && calmPage.scope === activeAccountCategory;
+  const panes = canWait ? calmPage.content : mainPanes;
 
   return (
-    <AllTradesContext.Provider value={trades}>
+    <SharedData trades={trades} start={statsStartValue}>
     <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased">
       <AppToaster />
       <UndoBar />
@@ -1378,7 +1354,7 @@ export default function App() {
           {isLoading ? (
             <PanesSkeleton />
           ) : (
-            <div ref={scopeAnimRef}>{mainPanes}</div>
+            <div ref={scopeAnimRef}>{panes}</div>
           )}
           
             {globalFilterMounted && (
@@ -1402,6 +1378,8 @@ export default function App() {
               setGlobalSelectedTrendTypes={setGlobalSelectedTrendTypes}
               globalDateLimit={globalDateLimit}
               setGlobalDateLimit={setGlobalDateLimit}
+              statsStart={statsStart}
+              onStatsStart={persistStatsStart}
               trades={scopedTrades}
               matchCount={filteredGlobalTrades.length}
               globalExtra={globalExtra}
@@ -1472,7 +1450,7 @@ export default function App() {
             <Suspense fallback={<PaneLoader minHeight={360} label="Form Hazırlanıyor" />}>
               <AddTradeForm
                 key={formKey}
-                onSave={handleSaveTradeAndClose}
+                onSave={handleSaveTrade}
                 editingTrade={formSlot.editing}
                 onCancelEdit={handleCancelEdit}
                 assets={assets}
@@ -1523,6 +1501,6 @@ export default function App() {
         )}
 
     </div>
-    </AllTradesContext.Provider>
+    </SharedData>
   );
 }

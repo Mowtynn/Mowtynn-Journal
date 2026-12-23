@@ -84,7 +84,7 @@ export function computeBreakdowns(trades: readonly Trade[]): Record<BreakdownKey
   return Object.fromEntries(BREAKDOWN_KEYS.map((k) => [k, { key: k, rows: rows(k), missing: missing[k] }])) as Record<BreakdownKey, Breakdown>;
 }
 
-/** Kazanma oranı (%): başabaş işlemler paydada (projedeki diğer oranlarla aynı) */
+/** Kazanma oranı (%): breakeven işlemler paydada (projedeki diğer oranlarla aynı) */
 export const winRateOf = (row: Pick<BreakdownRow, 'wins' | 'n'>): number => (row.n > 0 ? (row.wins / row.n) * 100 : 0);
 /** İşlem başına ortalama R */
 export const avgROf = (row: Pick<BreakdownRow, 'netR' | 'n'>): number => (row.n > 0 ? row.netR / row.n : 0);

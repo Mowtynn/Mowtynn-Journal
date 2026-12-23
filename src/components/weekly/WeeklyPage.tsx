@@ -7,8 +7,11 @@ import { rTone } from '../../lib/tone';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { currentWeekStart, planQuestion, planStats, weekLabel, weekRows, type PlanGroup, type PlanStats, type WeekRow } from '../../lib/weeklyReview';
 import { exportWeeklyToCSV, exportWeeklyToExcel } from '../../utils/exportTrades';
+import { useStatsStart } from '../../lib/allTradesContext';
+import { sinceStart } from '../../lib/statsStart';
 import { localDateKey } from '../../utils/math';
 import { ExportMenu } from '../common/ExportMenu';
+import { SinceNote } from '../common/SinceNote';
 import { WeekCard } from './WeekCard';
 
 const PAGE = 12;
@@ -44,7 +47,9 @@ export const WeeklyPage = React.memo(function WeeklyPage({
   const auto = useRef({ at: '', week: '' });
   if (auto.current.at !== now && rows.length) auto.current = { at: now, week: planQuestion(trades)?.weekStart ?? rows.find((r) => r.totals.n)?.weekStart ?? now };
   const week = picked ?? (auto.current.week || now);
-  const plan = useMemo(() => planStats(trades), [trades]);
+  // Karşılaştırma biriken bir istatistiktir: başlangıç günü seçiliyse o günden sayar
+  const { day: statsStart } = useStatsStart();
+  const plan = useMemo(() => planStats(sinceStart(trades, statsStart)), [trades, statsStart]);
   const openWeek = (w: string) => {
     setWeek(w);
     topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -52,14 +57,14 @@ export const WeeklyPage = React.memo(function WeeklyPage({
   return (
     <div ref={topRef} className="stack scroll-mt-24">
       <WeekCard trades={trades} week={week} row={rows.find((r) => r.weekStart === week)} scopeName={scopeName} onChangeWeek={setWeek} onMark={onMark} onEditTrade={onEditTrade} onDeleteTrade={onDeleteTrade} definitionTitles={definitionTitles} />
-      {plan.on.n + plan.off.n > 0 && <PlanSummary plan={plan} />}
+      {plan.on.n + plan.off.n > 0 && <PlanSummary plan={plan} since={!!statsStart} />}
       {rows.length > 0 && <PastWeeks rows={rows} selected={week} onOpen={openWeek} />}
     </div>
   );
 });
 
 /** Plana uyan ve uymayan işlemler yan yana: sorun modelde mi, uygulamada mı */
-function PlanSummary({ plan }: { plan: PlanStats }) {
+function PlanSummary({ plan, since }: { plan: PlanStats; /** Başlangıç günü seçili: altta yazar */ since: boolean }) {
   const side = (title: string, g: PlanGroup) => (
     <div className="card-body min-w-0">
       <p className="text-sm text-zinc-400">{title}</p>
@@ -70,14 +75,19 @@ function PlanSummary({ plan }: { plan: PlanStats }) {
       <p className="mt-1 text-label text-zinc-500">{g.n ? `${g.n} İşlem, Toplam ${formatR(g.netR)}` : 'Henüz İşlem Yok'}</p>
     </div>
   );
-  const few = Math.min(plan.on.n, plan.off.n) < MIN_SAMPLE;
+  const few = plan.off.n > 0 && Math.min(plan.on.n, plan.off.n) < MIN_SAMPLE;
   return (
     <section className="card overflow-hidden" aria-label="Plana Uygunluk">
       <div className="grid grid-cols-2 divide-x divide-zinc-800">
         {side('Plana Uyan', plan.on)}
         {side('Uymayan', plan.off)}
       </div>
-      {few && plan.off.n > 0 && <p className="card-x py-3 border-t border-zinc-800 text-label text-zinc-500">Karşılaştırma İçin İki Tarafta da En Az {MIN_SAMPLE} İşlem Gerekir</p>}
+      {(few || since) && (
+        <p className="card-x py-3 border-t border-zinc-800 flex flex-wrap gap-x-5 text-label text-zinc-500">
+          <SinceNote />
+          {few && <span>Karşılaştırma İçin İki Tarafta da En Az {MIN_SAMPLE} İşlem Gerekir</span>}
+        </p>
+      )}
     </section>
   );
 }

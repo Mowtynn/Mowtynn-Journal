@@ -1,10 +1,11 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo, type ReactNode } from 'react';
 import type { DefinitionTitles, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS, DEFAULT_DEFINITION_TITLES, getTradeAccountKind } from '../../constants/constants';
 import { formatPct, formatR } from '../../lib/format';
 import { rText, rTone } from '../../lib/tone';
 import { edgeOfTrades } from '../../lib/edgeStats';
 import { breakevenWinRateOf } from '../../lib/stats';
+import { countedIn, startMark, statsStartFrom, statsStartTitle } from '../../lib/statsStart';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate, trNow } from '../../lib/tradingTime';
 
@@ -25,21 +26,36 @@ function spanOf(trades: readonly Trade[], range: string): string {
   return LONG_DATE.format(nyWallDate(lo)) === range ? '' : day(lo);
 }
 
+/** Dar kâğıtta (telefon önizlemesi) gizlenen sütunlar */
+const WIDE = '@max-xl:hidden';
+
+/** Tablonun bir ucundan öbürüne uzanan satır. Dar kâğıtta iki sütun gizlidir, kapladığı sütun sayısı da ona uyar (fazlası sütunları daraltır) */
+function FullRow({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={4} className={`@xl:hidden ${className}`}>{children}</td>
+      <td colSpan={6} className={`${WIDE} ${className}`}>{children}</td>
+    </tr>
+  );
+}
+
 /**
  * Raporun kâğıdı: pencerede, indirilen görselde ve PDF'te aynı bileşen. Yerleşim ekranın değil kâğıdın genişliğine bakar
  * (container query), bu yüzden telefondan indirilen rapor da masaüstü düzeninde çıkar. Özetteki dört sayı ile tablonun
- * sütunları aynı çizgilerden başlar: %0, %25, %50, %75.
+ * sütunları aynı çizgilerden başlar: %0, %25, %50, %75. Başlangıç günü seçiliyse Ana Panel'deki gibi: özet o günden sayar, tablo
+ * bütün işlemleri gösterir ve o güne ayraç koyar.
  */
-export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_TITLES }: { trades: readonly Trade[]; title: string; range: string; titles?: DefinitionTitles }) {
+export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT_DEFINITION_TITLES }: { trades: readonly Trade[]; title: string; range: string; /** İstatistiklerin başlangıç günü */ start?: string; titles?: DefinitionTitles }) {
   const s = useMemo(() => {
+    const { list, since } = countedIn(trades, start);
     // Performans ve Excel özetiyle aynı hesap
-    return { ...edgeOfTrades(trades), longs: trades.filter((t) => t.type === 'LONG').length, breakeven: breakevenWinRateOf(trades), span: spanOf(trades, range) };
-  }, [trades, range]);
+    return { ...edgeOfTrades(list), longs: list.filter((t) => t.type === 'LONG').length, breakeven: breakevenWinRateOf(list), span: spanOf(trades, range), since, mark: startMark(trades, since) };
+  }, [trades, range, start]);
   // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Demo): tabloda sütun yerine başlıkta yazar
   const kind = trades.length ? ACCOUNT_KIND_LABELS[getTradeAccountKind(trades[0])] : '';
 
   const summary = [
-    { label: 'Net R', value: formatR(s.netR), cls: rTone(s.netR, 'text-zinc-100'), sub: 'Toplam' },
+    { label: 'Net R', value: formatR(s.netR), cls: rTone(s.netR, 'text-zinc-100'), sub: s.since ? `${statsStartFrom(s.since)} Beri` : 'Toplam' },
     { label: 'İşlem', value: String(s.n), cls: 'text-zinc-100', sub: `${s.longs} Long, ${s.n - s.longs} Short` },
     {
       label: 'Kazanma Oranı',
@@ -47,9 +63,8 @@ export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_
       cls: 'text-zinc-100',
       sub: `${s.wins}\u00a0Kazanç, ${s.losses}\u00a0Kayıp${s.breakevens ? `, ${s.breakevens}\u00a0BE` : ''}`,
     },
-    { label: 'İşlem Başı', value: formatR(s.expectancy), cls: rTone(s.expectancy, 'text-zinc-100'), sub: s.breakeven === null ? 'Ortalama' : `Başabaş Oranı ${formatPct(s.breakeven)}` },
+    { label: 'İşlem Başı', value: formatR(s.expectancy), cls: rTone(s.expectancy, 'text-zinc-100'), sub: s.breakeven === null ? 'Ortalama' : `Breakeven Oranı ${formatPct(s.breakeven)}` },
   ];
-  const wide = '@max-xl:hidden';
 
   return (
     <div className="report-sheet px-[var(--sheet-x,1.75rem)] py-7 @xl:py-9">
@@ -79,19 +94,21 @@ export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_
             <th className="w-[30%] @xl:w-1/4">{titles.tradeDate || 'Tarih'}</th>
             <th className="@xl:w-[12.5%]">{titles.assets || 'Parite'}</th>
             <th className="w-[17%] @xl:w-[12.5%]">{titles.direction || 'Yön'}</th>
-            <th className={`w-1/4 ${wide}`}>{titles.trendTypes || 'İşlem Tipi'}</th>
-            <th className={`w-[17%] ${wide}`}>{titles.entryClock || 'Giriş Saati'}</th>
+            <th className={`w-1/4 ${WIDE}`}>{titles.trendTypes || 'İşlem Tipi'}</th>
+            <th className={`w-[17%] text-center ${WIDE}`}>{titles.entryClock || 'Giriş Saati'}</th>
             <th className="w-[17%] @xl:w-[8%] pr-0! text-right">R</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
           {trades.length === 0 && (
-            <tr><td colSpan={6} className="py-8 text-zinc-500">Seçili Aralıkta İşlem Yok</td></tr>
+            <FullRow className="py-8 text-zinc-500">Seçili Aralıkta İşlem Yok</FullRow>
           )}
           {trades.map((t) => {
             const r = rOf(t);
             return (
-              <tr key={t.id} className="align-baseline [&>td]:py-2 [&>td]:pr-3">
+              <Fragment key={t.id}>
+              {t.id === s.mark && <FullRow className="py-2 text-center text-label text-zinc-400">{statsStartTitle(s.since)}</FullRow>}
+              <tr className="align-baseline [&>td]:py-2 [&>td]:pr-3">
                 <td className="text-zinc-400 whitespace-nowrap">
                   {day(t.createdAt)}
                   {t.entryNy && <span className="@xl:hidden block text-label text-zinc-500">{t.entryNy}</span>}
@@ -101,11 +118,12 @@ export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_
                   {t.trend && <span lang="en" className="@xl:hidden block text-label font-normal text-zinc-500">{t.trend}</span>}
                 </td>
                 <td className={t.type === 'LONG' ? 'text-emerald-300' : 'text-rose-300'}>{t.type === 'LONG' ? 'Long' : 'Short'}</td>
-                <td lang="en" className={`text-zinc-300 break-words ${wide}`}>{t.trend || '—'}</td>
+                <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{t.trend || '—'}</td>
                 {/* Eski kayıtlarda giriş saati yok */}
-                <td className={wide + (t.entryNy ? ' text-zinc-300' : ' text-zinc-500')}>{t.entryNy || '—'}</td>
+                <td className={`text-center tabular-nums ${WIDE} ${t.entryNy ? 'text-zinc-300' : 'text-zinc-500'}`}>{t.entryNy || '—'}</td>
                 <td className={`pr-0! text-right whitespace-nowrap font-semibold ${rTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
               </tr>
+              </Fragment>
             );
           })}
         </tbody>

@@ -4,7 +4,7 @@ import type { DefinitionTitles, Trade, TradeFilter } from '../../types';
 import { formatR } from '../../lib/format';
 import { rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
-import { asksEntryClock } from '../../lib/tradeModel';
+import { asksEntryClock, rOrNull } from '../../lib/tradeModel';
 import { prefetchChart } from '../../lib/chartLink';
 import { dayClusterKey } from '../../lib/edgeStats';
 import type { DaySummary } from '../../lib/dayContext';
@@ -20,8 +20,6 @@ type SortBy = TradeFilter['sortBy'];
 const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short' });
 const DAY_YEAR = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
 const WEEKDAY = new Intl.DateTimeFormat('tr-TR', { weekday: 'short' });
-
-const rOf = (t: Trade): number | null => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : null);
 
 /** Yıl yalnızca bu yılın aynı ayıyla karışabilecek kadar eski işlemde yazılır (Ocak'ta Aralık işlemleri yılsız kalır) */
 const YEAR_SHOWN_AFTER = 330 * 86_400_000;
@@ -76,20 +74,22 @@ export interface TradeTableProps {
   onSort?: (s: SortBy) => void;
   /** Tarihe göre sıralı listede gün özetleri: aynı günün satırları tarihi bir kez yazar */
   days?: Map<string, DaySummary> | null;
+  /** Bu işlemin üstüne ince bir ayraç konur (istatistiklerin başlangıcı) */
+  mark?: { id: string; text: string } | null;
   /** Az önce kaydedilen işlem: satırı kısa süre vurgulanır */
   freshId?: string | null;
   titles?: Partial<DefinitionTitles>;
 }
 
-/** Sütun adları formdaki alan adlarıdır (Tanımlamalar'dan değişebilir) */
-const COLS: { key: keyof DefinitionTitles; label: string; width: string; sort?: [SortBy, SortBy] }[] = [
+/** Sütun adları formdaki alan adlarıdır (Tanımlamalar'dan değişebilir). `center`: kısa ve eşit boylu değerler başlığın ortasında durur */
+const COLS: { key: keyof DefinitionTitles; label: string; width: string; center?: boolean; sort?: [SortBy, SortBy] }[] = [
   { key: 'tradeDate', label: 'Tarih', width: '20%', sort: ['dateDes', 'dateAsc'] },
   { key: 'assets', label: 'Parite', width: '11%', sort: ['assetAsc', 'assetDes'] },
   { key: 'direction', label: 'Yön', width: '10%', sort: ['typeAsc', 'typeDes'] },
   { key: 'rr', label: 'Sonuç', width: '21%', sort: ['rrDes', 'rrAsc'] },
   { key: 'trendTypes', label: 'İşlem Tipi', width: '15%' },
-  { key: 'entryClock', label: 'Giriş Saati', width: '13%', sort: ['timeAsc', 'timeDes'] },
-  { key: 'sessions', label: 'Session', width: '10%' },
+  { key: 'entryClock', label: 'Giriş Saati', width: '13%', center: true, sort: ['timeAsc', 'timeDes'] },
+  { key: 'sessions', label: 'Session', width: '10%', center: true },
 ];
 
 const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => void; onDelete?: (t: Trade) => void }) => (
@@ -107,12 +107,17 @@ const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => voi
   </span>
 );
 
+/** Satırların arasındaki ayraç: ortada yazı, iki yanında ince çizgi */
+const Mark = ({ text }: { text: string }) => (
+  <span className="flex items-center gap-4 text-label text-zinc-400 before:h-px before:flex-1 before:bg-zinc-700/70 after:h-px after:flex-1 after:bg-zinc-700/70">{text}</span>
+);
+
 const Quick = () => <span className="text-label font-medium text-amber-300">Hızlı</span>;
 
 const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpen, onEdit, onDelete }: { row: RowInfo; max: number; fresh: boolean; /** Listede yıllı tarih var: tarih alanı bütün satırlarda geniş */ longDate: boolean } & Pick<TradeTableProps, 'onOpen' | 'onEdit' | 'onDelete'>) {
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
-  const r = rOf(t);
+  const r = rOrNull(t);
   return (
     <tr
       data-row=""
@@ -156,10 +161,10 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
       <td>
         <span lang="en" className={t.trend ? 'text-zinc-300' : 'text-zinc-600'}>{t.trend || '—'}</span>
       </td>
-      <td>
-        <span className={t.entryNy ? 'text-zinc-300' : 'text-zinc-600'}>{t.entryNy || (asksEntryClock(t) ? '—' : '')}</span>
+      <td className="col-center">
+        <span className={`tabular-nums ${t.entryNy ? 'text-zinc-300' : 'text-zinc-600'}`}>{t.entryNy || (asksEntryClock(t) ? '—' : '')}</span>
       </td>
-      <td>
+      <td className="col-center">
         <span lang="en" className={t.session ? 'text-zinc-300' : 'text-zinc-600'}>{t.session || '—'}</span>
       </td>
       {(onEdit || onDelete) && (
@@ -174,7 +179,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
 const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row: RowInfo; max: number; fresh: boolean; onOpen: (t: Trade) => void }) {
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
-  const r = rOf(t);
+  const r = rOrNull(t);
   return (
     <li data-id={t.id}>
       <button
@@ -212,21 +217,23 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
 function SortHead({ col, label, sortBy, onSort }: { col: (typeof COLS)[number]; label: string; sortBy?: SortBy; onSort?: (s: SortBy) => void }) {
   // Sonuç sütununda sayılar sağa yaslı: başlık da onların sağ kenarında biter
   const text = col.key === 'rr' ? <span className="inline-block min-w-12 text-right">{label}</span> : label;
-  if (!onSort || !col.sort) return <th style={{ width: col.width }}>{text}</th>;
+  const cls = col.center ? 'col-center' : undefined;
+  if (!onSort || !col.sort) return <th className={cls} style={{ width: col.width }}>{text}</th>;
   const [first, second] = col.sort;
   const on = sortBy === first || sortBy === second;
   const up = !!sortBy && /Asc$/.test(sortBy);
   return (
-    <th style={{ width: col.width }} aria-sort={on ? (up ? 'ascending' : 'descending') : undefined}>
-      <button type="button" onClick={() => onSort(sortBy === first ? second : first)} className={`group/th inline-flex items-center gap-1 cursor-pointer hover:text-zinc-200 ${on ? 'text-zinc-200' : ''}`}>
+    <th className={cls} style={{ width: col.width }} aria-sort={on ? (up ? 'ascending' : 'descending') : undefined}>
+      <button type="button" onClick={() => onSort(sortBy === first ? second : first)} className={`group/th relative cursor-pointer hover:text-zinc-200 ${on ? 'text-zinc-200' : ''}`}>
         {text}
-        <span className={on ? 'text-blue-400' : 'text-zinc-600 opacity-0 group-hover/th:opacity-100 transition-opacity'}>{on && up ? <ArrowUp size={13} /> : <ArrowDown size={13} />}</span>
+        {/* Ok yazının dışında durur: ortalanan başlık tam ortada kalır */}
+        <span className={`absolute left-full top-1/2 -translate-y-1/2 ml-1 ${on ? 'text-blue-400' : 'text-zinc-600 opacity-0 group-hover/th:opacity-100 transition-opacity'}`}>{on && up ? <ArrowUp size={13} /> : <ArrowDown size={13} />}</span>
       </button>
     </th>
   );
 }
 
-export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdit, onDelete, sortBy, onSort, days, freshId, titles }: TradeTableProps) {
+export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdit, onDelete, sortBy, onSort, days, mark, freshId, titles }: TradeTableProps) {
   const phone = usePhone();
   const rows = useMemo<RowInfo[]>(() => {
     let prev = '';
@@ -240,14 +247,17 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
     });
   }, [trades, days]);
   // Ölçek: listedeki en büyük kazanç (3R ile 8R arası; tek uç işlem diğerlerini ezmesin)
-  const max = useMemo(() => Math.min(8, Math.max(3, ...trades.map((t) => rOf(t) || 0))), [trades]);
+  const max = useMemo(() => Math.min(8, Math.max(3, ...trades.map((t) => rOrNull(t) || 0))), [trades]);
   const longDate = useMemo(() => { const now = Date.now(); return trades.some((t) => showsYear(t.createdAt, now)); }, [trades]);
 
   if (phone) {
     return (
       <ul className="divide-y divide-zinc-800/80">
         {rows.map((row) => (
-          <PhoneRow key={row.trade.id} row={row} max={max} fresh={row.trade.id === freshId} onOpen={onOpen} />
+          <React.Fragment key={row.trade.id}>
+            {row.trade.id === mark?.id && <li className="card-x py-2.5"><Mark text={mark.text} /></li>}
+            <PhoneRow row={row} max={max} fresh={row.trade.id === freshId} onOpen={onOpen} />
+          </React.Fragment>
         ))}
       </ul>
     );
@@ -264,7 +274,10 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       </thead>
       <tbody>
         {rows.map((row) => (
-          <TableRow key={row.trade.id} row={row} max={max} fresh={row.trade.id === freshId} longDate={longDate} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+          <React.Fragment key={row.trade.id}>
+            {row.trade.id === mark?.id && <tr className="mark-row"><td colSpan={COLS.length + (onEdit || onDelete ? 1 : 0)}><Mark text={mark.text} /></td></tr>}
+            <TableRow row={row} max={max} fresh={row.trade.id === freshId} longDate={longDate} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+          </React.Fragment>
         ))}
       </tbody>
     </table>

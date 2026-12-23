@@ -18,11 +18,13 @@ interface PrintReportModalProps {
   trades: Trade[];
   title: string;
   dateRangeText: string;
+  /** İstatistiklerin başlangıç günü: özet o günden sayar (tek bir günün ya da kırılımın raporunda verilmez) */
+  statsStart?: string;
   definitionTitles?: DefinitionTitles;
 }
 
 /** İşlem raporu penceresi: önizleme, PDF ve görsel indirme */
-export function PrintReportModal({ isOpen, onClose, trades, title, dateRangeText, definitionTitles }: PrintReportModalProps) {
+export function PrintReportModal({ isOpen, onClose, trades, title, dateRangeText, statsStart, definitionTitles }: PrintReportModalProps) {
   const [busy, setBusy] = useState<'pdf' | 'image' | null>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
@@ -43,7 +45,7 @@ export function PrintReportModal({ isOpen, onClose, trades, title, dateRangeText
     setBusy('image');
     try {
       const name = fileSlug([title, dateRangeText.slice(0, 40), localDateKey()].filter(Boolean).join(' '));
-      await saveSheet(<ReportSheet trades={trades} title={title} range={dateRangeText} titles={definitionTitles} />, IMAGE_WIDTH, `${name}.png`);
+      await saveSheet(<ReportSheet trades={trades} title={title} range={dateRangeText} start={statsStart} titles={definitionTitles} />, IMAGE_WIDTH, `${name}.png`);
       toast.success('Rapor İndirildi');
     } catch (error) {
       if (error instanceof SheetTooTall) {
@@ -70,7 +72,7 @@ export function PrintReportModal({ isOpen, onClose, trades, title, dateRangeText
       <div className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain custom-scrollbar bg-zinc-950">
         {/* Önizlemede kenar, pencere başlığının hizasından başlar; indirilen görselde kâğıdın kendi payı kalır */}
         <div id="print-report-root" ref={sheetRef} className="@container bg-zinc-950 text-zinc-200 select-text [--sheet-x:var(--card-x)]">
-          <ReportSheet trades={trades} title={title} range={dateRangeText} titles={definitionTitles} />
+          <ReportSheet trades={trades} title={title} range={dateRangeText} start={statsStart} titles={definitionTitles} />
         </div>
       </div>
     </Dialog>

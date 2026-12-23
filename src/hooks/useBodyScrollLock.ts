@@ -1,23 +1,27 @@
 import { useEffect } from 'react';
 
-let activeModalCount = 0;
+let locks = 0;
 let prevHtmlOverflow = '';
 let prevBodyPaddingRight = '';
 
+/** Kilit, kapanış geçişi (index.css: .dlg) bittikten sonra açılır */
+const RELEASE_MS = 300;
+
 /**
- * Modal / overlay açıkken arka plan kaydırmasını kilitler.
- * - Sayaç sayesinde iç içe modallar sorunsuz çalışır.
- * - <body> kaydırma kabı yapılmaz: üst navigasyon çubuğu (sticky) pencere açıkken de yerinde kalır.
- * - Kaydırma çubuğu kaybolunca sayfanın genişleyip içeriğin kaymasını (arka planın
- *   "sıkışma/zıplama" hissi) engeller: `scrollbar-gutter: stable` (index.css) yoksa,
- *   çubuk genişliği kadar padding-right ile telafi edilir.
+ * Pencere açıkken arka plan kaydırmasını kilitler.
+ * - Sayaç sayesinde üst üste açılan pencereler sorunsuz çalışır.
+ * - <body> kaydırma kabı yapılmaz: üst çubuk (sticky) pencere açıkken de yerinde kalır.
+ * - Kaydırma çubuğu kaybolunca sayfa genişleyip içerik kaymasın: `scrollbar-gutter: stable` (index.css) yoksa çubuk genişliği
+ *   kadar padding-right ile telafi edilir.
+ * - Kilidin açılması bütün sayfayı yeniden dizdirir. Kapanış geçişinin sonuna bırakılır ki pencere takılmadan kapansın; bir
+ *   pencereden ötekine geçerken (detay → düzenle) kilit hiç açılmaz.
  */
 export function useBodyScrollLock(isOpen: boolean = true) {
   useEffect(() => {
     if (!isOpen) return;
 
-    activeModalCount++;
-    if (activeModalCount === 1) {
+    locks++;
+    if (locks === 1) {
       const html = document.documentElement;
       const body = document.body;
 
@@ -39,11 +43,12 @@ export function useBodyScrollLock(isOpen: boolean = true) {
     }
 
     return () => {
-      activeModalCount = Math.max(0, activeModalCount - 1);
-      if (activeModalCount === 0) {
+      window.setTimeout(() => {
+        locks--;
+        if (locks > 0) return;
         document.documentElement.style.overflow = prevHtmlOverflow;
         document.body.style.paddingRight = prevBodyPaddingRight;
-      }
+      }, RELEASE_MS);
     };
   }, [isOpen]);
 }

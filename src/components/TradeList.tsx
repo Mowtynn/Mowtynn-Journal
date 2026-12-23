@@ -15,6 +15,8 @@ import { prefetchChart } from '../lib/chartLink';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
 import { byCreatedDesc } from '../lib/recordStore';
 import { summarizeDays } from '../lib/dayContext';
+import { useStatsStart } from '../lib/allTradesContext';
+import { startMark, statsStartTitle } from '../lib/statsStart';
 
 const TR_COLLATOR = new Intl.Collator('tr', { sensitivity: 'base' });
 /** Giriş saatine göre sıra, piyasa gününün akışıyla (ASIA → LON → NY); saati girilmemiş işlem her iki yönde de en sonda */
@@ -87,13 +89,12 @@ const TradeList = React.memo(function TradeList({
 
   const sectionRef = useRef<HTMLElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = PAGE_SIZE;
 
   // Arama, tarih aralığı ve sıralama
   const filteredTrades = useMemo(() => {
     // Tarih aralığı işlem gününe göre (YYYY-MM-DD karşılaştırması)
-    const startKey = filter.startDate ? String(filter.startDate).slice(0, 10) : null;
-    const endKey = filter.endDate ? String(filter.endDate).slice(0, 10) : null;
+    const startKey = filter.startDate;
+    const endKey = filter.endDate;
 
     return trades
       .filter(trade => {
@@ -147,7 +148,7 @@ const TradeList = React.memo(function TradeList({
       });
   }, [trades, filter]);
 
-  const maxPage = Math.max(1, Math.ceil(filteredTrades.length / itemsPerPage));
+  const maxPage = Math.max(1, Math.ceil(filteredTrades.length / PAGE_SIZE));
   const effectivePage = Math.min(Math.max(1, currentPage), maxPage);
 
   useEffect(() => {
@@ -160,8 +161,8 @@ const TradeList = React.memo(function TradeList({
   const handleViewDetails = useCallback((t: Trade) => onViewDetails(t, filteredTrades), [onViewDetails, filteredTrades]);
 
   const paginatedTrades = useMemo(() => {
-    const start = (effectivePage - 1) * itemsPerPage;
-    return filteredTrades.slice(start, start + itemsPerPage);
+    const start = (effectivePage - 1) * PAGE_SIZE;
+    return filteredTrades.slice(start, start + PAGE_SIZE);
   }, [filteredTrades, effectivePage]);
 
   // Sayfa değişince liste yumuşakça belirir; silinen / eklenen işlemde kalan satırlar yeni yerine kayar
@@ -172,6 +173,13 @@ const TradeList = React.memo(function TradeList({
   // Tarihe göre sıralıyken aynı günün satırları tarihi bir kez yazar; günün toplamı süzülmüş listenin tamamından
   const dateSorted = filter.sortBy === 'dateDes' || filter.sortBy === 'dateAsc';
   const days = useMemo(() => (dateSorted ? summarizeDays(filteredTrades) : null), [dateSorted, filteredTrades]);
+
+  // İstatistiklerin başladığı yere ince bir ayraç konur
+  const { day: statsStart } = useStatsStart();
+  const mark = useMemo(() => {
+    const id = dateSorted ? startMark(filteredTrades, statsStart) : null;
+    return id ? { id, text: statsStartTitle(statsStart) } : null;
+  }, [filteredTrades, dateSorted, statsStart]);
 
   const handleDeleteRow = useCallback((t: Trade) => onDelete(t.id), [onDelete]);
 
@@ -325,7 +333,7 @@ const TradeList = React.memo(function TradeList({
         )
       ) : (
         <>
-          <div ref={listRef} className={`overflow-x-auto border-t border-zinc-800 ${filteredTrades.length > itemsPerPage ? '' : 'rounded-b-2xl'}`}>
+          <div ref={listRef} className={`overflow-x-auto border-t border-zinc-800 ${filteredTrades.length > PAGE_SIZE ? '' : 'rounded-b-2xl'}`}>
             <TradeTable
               trades={paginatedTrades}
               onOpen={handleViewDetails}
@@ -334,14 +342,15 @@ const TradeList = React.memo(function TradeList({
               sortBy={filter.sortBy}
               onSort={handleSort}
               days={days}
+              mark={mark}
               freshId={freshId}
               titles={definitionTitles}
             />
           </div>
-          {filteredTrades.length > itemsPerPage && (
+          {filteredTrades.length > PAGE_SIZE && (
             <div className="flex items-center justify-between gap-3 border-t border-zinc-800 card-x py-4">
               <span className="text-label text-zinc-500 tabular-nums">
-                {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} İşlem
+                {(effectivePage - 1) * PAGE_SIZE + 1}–{Math.min(effectivePage * PAGE_SIZE, filteredTrades.length)} / {filteredTrades.length} İşlem
               </span>
               <div className="flex gap-2">
                 <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary">
@@ -356,7 +365,7 @@ const TradeList = React.memo(function TradeList({
         </>
       )}
 
-      <PrintReportModal title={report.title || 'İşlem Raporu'} isOpen={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} trades={report.trades} dateRangeText={report.dateRangeText} definitionTitles={definitionTitles} />
+      <PrintReportModal title={report.title || 'İşlem Raporu'} isOpen={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} trades={report.trades} dateRangeText={report.dateRangeText} statsStart={statsStart} definitionTitles={definitionTitles} />
     </section>
   );
 });

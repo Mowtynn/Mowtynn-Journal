@@ -11,11 +11,13 @@ export function missingFields(t: Trade): string[] {
   return out;
 }
 
+/** Kaydı istatistiğin dışında bırakan ya da bozan hata; yoksa null */
 export function logicProblem(t: Trade): string | null {
   if (!t.asset || !t.status) return 'Parite veya Durum Eksik';
+  if (t.type !== 'LONG' && t.type !== 'SHORT') return 'Yön Eksik';
+  if (!Number.isFinite(t.createdAt)) return 'Tarih Eksik';
   if (t.status === 'WIN' && t.rr < 0) return 'Kazançta R Negatif';
   if (t.status === 'LOSS' && t.rr > 0) return 'Kayıpta R Pozitif';
-  if (t.status === 'BREAKEVEN' && t.rr !== 0) return 'Başabaşta R Sıfır Değil';
+  if (t.status === 'BREAKEVEN' && t.rr !== 0) return 'Breakeven İşlemde R Sıfır Değil';
   return null;
 }
-

@@ -9,12 +9,14 @@ export const roundR = (v: number): number => roundTo(v, 1);
 
 /** İşlemin R'si; bozuk kayıtta 0 */
 export const rOf = (t: Pick<Trade, 'rr'>): number => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
+/** Ekranda yazan R; bozuk kayıtta null ("—" görünür) */
+export const rOrNull = (t: Pick<Trade, 'rr'>): number | null => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : null);
 /** Toplamdaki kayan nokta artığını (1.2 − 1 − 0.2 = −5.5e−17) ve eksi sıfırı temizler: 0R'lik toplam yeşil ya da kırmızı görünmez */
 export const cleanR = (v: number): number => Math.round(v * 1e6) / 1e6 || 0;
 /** İşlemlerin toplam R'si: ekranlar, rapor ve cümleler aynı toplamı kullanır */
 export const netROf = (list: readonly Pick<Trade, 'rr'>[]): number => cleanR(list.reduce((s, t) => s + rOf(t), 0));
 
-/** İşlem durumu R'nin işaretinden gelir (formda ayrıca seçilmez): artı kazanç, eksi kayıp, 0 başabaş */
+/** İşlem durumu R'nin işaretinden gelir (formda ayrıca seçilmez): artı kazanç, eksi kayıp, 0 breakeven */
 export const statusOfR = (r: number): Trade['status'] => (r > 0 ? 'WIN' : r < 0 ? 'LOSS' : 'BREAKEVEN');
 
 /** Kaldırılmış "İşlem Yönetimi" alanının eski kayıtlardaki geçerli değerleri (Firestore kuralı bu listeyi denetler) */
@@ -158,7 +160,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
     t.rr = Number.isFinite(n) ? n : 0;
   }
   // Tek ondalık: eski kayıtlardaki 2.08 gibi değerler de 2.1 olarak hesaplanır ve görünür.
-  // Yuvarlanınca 0 olan küçük sonuç (0.04) başabaştır.
+  // Yuvarlanınca 0 olan küçük sonuç (0.04) breakeven sayılır.
   if (t.rr !== 0) {
     t.rr = roundR(t.rr);
     if (t.rr === 0) t.status = 'BREAKEVEN';
@@ -169,7 +171,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   // İşaret durumla tutarlı: WIN pozitif, LOSS negatif (eski / içe aktarılan kayıtta ters işaret istatistiği bozmasın)
   else if (t.status === 'WIN' && t.rr < 0) t.rr = -t.rr;
   else if (t.status === 'LOSS' && t.rr > 0) t.rr = -t.rr;
-  // Durum R'den türetilir (formda seçilmez): 0R'lik bir WIN / LOSS ortalama kazanç / kaybı bozmasın, başabaştır.
+  // Durum R'den türetilir (formda seçilmez): 0R'lik bir WIN / LOSS ortalama kazanç / kaybı bozmasın, breakeven sayılır.
   // (Tanımsız durum ise kaydı geçersiz bırakır: Yedek Kurtarma'da görünür, analizlere girmez.)
   if ((t.status === 'WIN' || t.status === 'LOSS') && t.rr === 0) {
     t.status = 'BREAKEVEN';

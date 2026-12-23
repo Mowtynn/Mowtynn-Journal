@@ -8,10 +8,10 @@
  * Hızlı satır: bugünün tarihi (Türkiye takvimi) başa eklenerek nota yazılır; notun tarih sırası (eski → yeni ya da
  * yeni → eski) korunur. Saf fonksiyonlar: arayüzden bağımsız, testli.
  */
+import { MONTH_SHORT } from './calendarMonth';
 import { istanbulWallDate } from './tradingTime';
 
-const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
-const MONTH_KEYS = MONTHS_TR.map((m) => m.toLocaleLowerCase('tr'));
+const MONTH_KEYS = MONTH_SHORT.map((m) => m.toLocaleLowerCase('tr'));
 
 export type NoteLine =
   | { kind: 'blank'; index: number }
@@ -93,7 +93,7 @@ export function splitLinks(text: string): InlinePart[] {
 /** Bugünün (Türkiye takvimi) kısa tarihi: "4 Ara" */
 export function noteDateLabel(ts: number): string {
   const d = istanbulWallDate(ts);
-  return `${d.getDate()} ${MONTHS_TR[d.getMonth()]}`;
+  return `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
 }
 
 /** Tarihli satırın sıralama anahtarı (ay × 31 + gün); tarihli değilse null */
@@ -164,6 +164,6 @@ export function noteStamp(ts: number, now = Date.now()): string {
   const yesterday = new Date(n.getFullYear(), n.getMonth(), n.getDate() - 1);
   if (dayKey(d) === dayKey(n)) return `Bugün ${hm}`;
   if (dayKey(d) === dayKey(yesterday)) return `Dün ${hm}`;
-  const base = `${d.getDate()} ${MONTHS_TR[d.getMonth()]}`;
+  const base = `${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
   return d.getFullYear() === n.getFullYear() ? base : `${base} ${d.getFullYear()}`;
 }

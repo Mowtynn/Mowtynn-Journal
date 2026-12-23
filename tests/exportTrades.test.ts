@@ -136,7 +136,7 @@ test('dosya adı: Türkçe harf / boşluk / işaret güvenli, boş ad "rapor"', 
   assert.equal(fileSlug('***'), 'rapor');
 });
 
-test('özet sayfası: ortalama kazanç / kayıp, başabaş oranı ve en derin düşüş elle hesaplananla aynı', () => {
+test('özet sayfası: ortalama kazanç / kayıp, breakeven oranı ve en derin düşüş elle hesaplananla aynı', () => {
   const mk = (i: number, rr: number) => ({ id: `t${i}`, asset: 'EURUSD', type: 'LONG', status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, createdAt: 1_790_000_000_000 + i * 3_600_000 }) as any;
   // Eğri: 2, 1, 0, -1(dip), 2, 2 → zirve 2, dip -1 → MDD 3
   const trades = [mk(1, 2), mk(2, -1), mk(3, -1), mk(4, -1), mk(5, 3), mk(6, 0)];
@@ -145,6 +145,6 @@ test('özet sayfası: ortalama kazanç / kayıp, başabaş oranı ve en derin d�
   assert.equal(rows['Ortalama Kayıp (R)'], -1);
   assert.equal(rows['En Derin Düşüş (R)'], -3);
   assert.equal(rows['Net R'], 2);
-  // Başabaş WR = 1/(2.5+1) × (2+3)/6 × 100 = 23.8
-  assert.equal(rows['Başabaş Kazanma Oranı (%)'], 23.8);
+  // Breakeven WR = 1/(2.5+1) × (2+3)/6 × 100 = 23.8
+  assert.equal(rows['Breakeven Kazanma Oranı (%)'], 23.8);
 });

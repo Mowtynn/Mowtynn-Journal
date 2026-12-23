@@ -1,6 +1,0 @@
-{
-  "name": "Trading Journal",
-  "description": "İşlem geçmişi, R bazlı performans takibi ve ekran görüntüsü destekli trading işlem günlüğü.",
-  "requestFramePermissions": [],
-  "majorCapabilities": []
-}

@@ -27,7 +27,7 @@ test('en derin düşüş listenin sırasına bağlı değil: hep giriş sırası
   }
 });
 
-test('başabaş kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eşit', () => {
+test('breakeven kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eşit', () => {
   // 2 kazanç (3R), 4 kayıp (-1R), 2 BE: 1 ÷ (3 + 1) × 6/8 = %18.75
   assert.equal(breakevenWinRateOf([t(3), t(3), t(-1), t(-1), t(-1), t(-1), t(0), t(0)])!.toFixed(2), '18.75');
   const flat = [t(2), t(-1), t(-1), t(0)];
@@ -40,7 +40,7 @@ test('başabaş kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eş
   assert.equal(breakevenWinRate(2, 4, 8, 3, -1), breakevenWinRate(2, 4, 8, 3, 1));
 });
 
-test('başabaş oranında beklenti sıfırdır (rastgele listeler)', () => {
+test('breakeven oranında beklenti sıfırdır (rastgele listeler)', () => {
   let seed = 31;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let k = 0; k < 20; k++) {
@@ -48,7 +48,7 @@ test('başabaş oranında beklenti sıfırdır (rastgele listeler)', () => {
     const e = edgeOfTrades(list);
     const be = breakevenWinRateOf(list);
     if (be === null) continue;
-    const need = (be / 100) * e.n; // başabaş için gereken kazanç sayısı
+    const need = (be / 100) * e.n; // breakeven için gereken kazanç sayısı
     assert.ok(Math.abs(need * e.avgWin + (e.wins + e.losses - need) * e.avgLoss) < 1e-4);
   }
 });

@@ -10,26 +10,30 @@ function notifyStorageFull(key: string, err: unknown) {
   toast.error('Tarayıcı hafızası dolu, değişiklik bu cihaza kaydedilemedi. Google ile girersen veriler bulutta saklanır.');
 }
 
+/** Son değişiklikten bu kadar sonra yazılır (art arda gelen değişiklikler tek yazımda birleşir) */
+const WRITE_DELAY_MS = 300;
+/** Eski biçimden çevrilen kayıt, açılışın işleri bittikten sonra yazılır */
+const UPGRADE_DELAY_MS = 4000;
+
 /**
  * State'i localStorage ile eşler. Yazma gecikmeli (debounce) yapılır; sekme kapanırken,
  * gizlenirken veya yenilenirken bekleyen yazma anında tamamlanır, böylece son değişiklik kaybolmaz.
- * Kayıt/silme fonksiyonları artık kendileri localStorage'a yazmaz; tek yazım noktası burasıdır.
+ * Kayıt/silme fonksiyonları kendileri localStorage'a yazmaz; tek yazım noktası burasıdır.
  */
 export function useLocalStorageState<T>(
   key: string,
   defaultValue: T,
-  delay: number = 300,
-  skipSaveWhenUserPresent: boolean = false,
-  user: any = null,
   /** Depodan okunan değeri güncel modele dönüştürür (eski alanların temizlenmesi vb.) */
-  revive?: (value: any) => T
+  revive: (value: unknown) => T,
 ) {
+  const readRef = useRef(false);
   const [state, setState] = useState<T>(() => {
     try {
       const stored = localStorage.getItem(key);
       if (stored) {
-        const parsed = JSON.parse(stored);
-        return revive ? revive(parsed) : parsed;
+        const value = revive(JSON.parse(stored));
+        readRef.current = true;
+        return value;
       }
     } catch (err) {
       console.error(`Failed to load ${key} from localStorage:`, err);
@@ -50,8 +54,6 @@ export function useLocalStorageState<T>(
   const latestRef = useRef(state);
   latestRef.current = state;
   const dirtyRef = useRef(false);
-  const skipRef = useRef(false);
-  skipRef.current = skipSaveWhenUserPresent && !!user;
   const firstRunRef = useRef(true);
 
   const write = () => {
@@ -65,31 +67,33 @@ export function useLocalStorageState<T>(
   };
 
   useEffect(() => {
-    if (skipSaveWhenUserPresent && user) return;
-    // İlk render'da (değer zaten depodan okundu) gereksiz yazma yapma
+    // İlk çizimde değer zaten depodan okundu: yalnızca okunurken eski biçimden çevrildiyse bir kez yeni haliyle yazılır
     if (firstRunRef.current) {
       firstRunRef.current = false;
-      return;
+      if (!readRef.current) return;
+      const timer = setTimeout(() => {
+        if (JSON.stringify(latestRef.current) === localStorage.getItem(key)) return;
+        dirtyRef.current = true;
+        write();
+      }, UPGRADE_DELAY_MS);
+      return () => clearTimeout(timer);
     }
     dirtyRef.current = true;
-    const timer = setTimeout(write, delay);
+    const timer = setTimeout(write, WRITE_DELAY_MS);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, key, delay, skipSaveWhenUserPresent, user]);
+  }, [state, key]);
 
   useEffect(() => {
-    const flush = () => {
-      if (!skipRef.current) write();
-    };
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') write();
     };
-    window.addEventListener('pagehide', flush);
+    window.addEventListener('pagehide', write);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      window.removeEventListener('pagehide', flush);
+      window.removeEventListener('pagehide', write);
       document.removeEventListener('visibilitychange', onVisibility);
-      flush();
+      write();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

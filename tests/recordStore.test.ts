@@ -8,6 +8,7 @@ import {
   prepareTradeSave,
   prepareNoteSave,
   mergeCloudSnapshot,
+  mergeImported,
   byCreatedDesc,
   byJournalDateDesc,
 } from '../src/lib/recordStore';
@@ -70,6 +71,17 @@ test('günlük sıralaması tarih metniyle (saat dilimine bağlı değil), aynı
 const t3 = (id: string, createdAt: number, rr = 1) => trade({ id, status: 'WIN', rr, createdAt });
 const birlestir = (cloud: ReturnType<typeof t3>[], local: ReturnType<typeof t3>[], o: { fromServer?: boolean; held?: string[]; synced?: string[] } = {}) =>
   mergeCloudSnapshot(cloud, local, { fromServer: o.fromServer ?? true, held: new Set(o.held), synced: new Set(o.synced), sort: byCreatedDesc });
+
+test('yedekten yükleme: aynı kimlikli kaydın yerine geçer, yenisi sıraya girer, dosyada iki kez geçen kayıt çoğalmaz', () => {
+  const a = trade({ id: 'a', status: 'WIN', rr: 1, createdAt: 100 });
+  const b = trade({ id: 'b', status: 'LOSS', rr: -1, createdAt: 200 });
+  const c = trade({ id: 'c', status: 'WIN', rr: 2, createdAt: 150 });
+  const out = mergeImported([b, a], [{ ...a, rr: 5 }, c, c], byCreatedDesc);
+  assert.equal(ids(out), 'b,c,a');
+  assert.equal(out.find((t) => t.id === 'a')!.rr, 5);
+  const list = [b, a];
+  assert.equal(mergeImported(list, [], byCreatedDesc), list); // boş yedek listeyi yeniden çizdirmez
+});
 
 test('bulut birleştirme: hiç gönderilmemiş kayıt korunur ve döner, başka cihazda silinen düşer', () => {
   const cloud = [t3('c', 300)];

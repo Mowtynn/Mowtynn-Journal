@@ -173,9 +173,6 @@ html { scrollbar-gutter: stable; }
   /* Açılır menü */
   .menu { @apply rounded-xl border border-zinc-700/70 bg-zinc-900 shadow-2xl p-1.5; }
   .menu-item { @apply flex items-center gap-3 w-full min-h-10 px-3 py-2 rounded-lg text-sm text-zinc-200 text-left cursor-pointer disabled:text-zinc-500 disabled:cursor-default; }
-
-  /* Etiket: kutusuz küçük durum yazısı */
-  .tag { @apply inline-flex items-center h-6 px-2.5 rounded-md bg-zinc-800/70 text-label font-medium text-zinc-400 whitespace-nowrap; }
 }
 
 /* Üzerine gelme: yalnızca renk değişir */
@@ -300,7 +297,7 @@ input, textarea, .selectable { -webkit-user-select: text; user-select: text; }
 .tab-pane[hidden] { display: none !important; }
 @keyframes tabPaneIn { from { opacity: 0; } to { opacity: 1; } }
 
-/* Mobile Safe-Area & PWA Standalone Enhancements
+/* Güvenli alan (çentikli telefon, ana ekrana eklenmiş uygulama)
    viewport-fit=cover ile içerik çentiğin, durum çubuğunun ve ana ekran çubuğunun altına uzanır.
    Üst çubuk, sayfa altı, yatay kenarlar ve pencereler (işlem formu, detay, diğer modallar) güvenli alana çekilir:
    PWA'da (tam ekran) form altındaki Kaydet düğmesi ana ekran çubuğunun altında kalmaz. */
@@ -313,13 +310,13 @@ input, textarea, .selectable { -webkit-user-select: text; user-select: text; }
   }
 }
 
-/* Slim overlay scrollbars: invisible until the area is hovered/scrolled */
+/* İnce kaydırma çubukları: alanın üzerine gelene ya da odaklanana kadar görünmez */
 * {
   scrollbar-width: thin;
   scrollbar-color: transparent transparent;
 }
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):hover,
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):focus-within {
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .custom-scrollbar, textarea, select):hover,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .custom-scrollbar, textarea, select):focus-within {
   scrollbar-color: var(--sb-thumb) transparent;
 }
 html { scrollbar-color: var(--sb-thumb) transparent; }
@@ -334,12 +331,11 @@ html { scrollbar-color: var(--sb-thumb) transparent; }
   background-clip: padding-box;
   transition: background-color 0.2s ease;
 }
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):hover::-webkit-scrollbar-thumb,
-:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .overflow-scroll, .overflow-y-scroll, .overflow-x-scroll, .custom-scrollbar, textarea, select):focus-within::-webkit-scrollbar-thumb,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .custom-scrollbar, textarea, select):hover::-webkit-scrollbar-thumb,
+:where(.overflow-auto, .overflow-y-auto, .overflow-x-auto, .custom-scrollbar, textarea, select):focus-within::-webkit-scrollbar-thumb,
 html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 ::-webkit-scrollbar-thumb:hover { background-color: var(--sb-thumb-hover); }
 
-/* Helper classes already referenced across components */
 .custom-scrollbar { scrollbar-width: thin; overscroll-behavior: contain; }
 
 /* ODAK: halka yalnızca klavyeyle gezerken görünür. Kurallar temel katmanda durur: odak, öğenin kendi gölgesini, kenarını ya da
@@ -362,9 +358,11 @@ html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 .trade-table { border-collapse: separate; border-spacing: 0; table-layout: fixed; min-width: 720px; }
 .trade-table th { height: 2.75rem; padding: 0 0.75rem; text-align: left; font-size: 0.735rem; font-weight: 500; color: var(--color-zinc-500); white-space: nowrap; }
 .trade-table td { height: 3.25rem; padding: 0 0.75rem; border-top: 1px solid rgb(45 49 59 / 0.55); white-space: nowrap; transition: background-color 140ms ease-out; }
+.trade-table .col-center { text-align: center; }
+.trade-table .mark-row td { height: 2.5rem; }
 .trade-table :is(th, td):first-child { padding-left: var(--card-x); }
 .trade-table :is(th, td):last-child { padding-right: var(--card-x); }
-@media (hover: hover) { .trade-table tbody tr:hover td { background-color: rgb(45 49 59 / 0.32); } }
+@media (hover: hover) { .trade-table tr[data-row]:hover td { background-color: rgb(45 49 59 / 0.32); } }
 
 /* Yeni kaydedilen işlem: satır bir kez parlar ve söner */
 @keyframes collapseClip { from, to { overflow: hidden; } }
@@ -505,6 +503,10 @@ html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 /* ==========================================================================
    İŞLEM FORMU
    ========================================================================== */
+/* Filtrele penceresinin satırları: kısa pencerede yalnızca aralık daralır, yedi satır kaydırmadan sığar */
+.filter-row { padding-block: 1rem; }
+@media (min-width: 640px) { .filter-row { padding-block: clamp(0.45rem, (100dvh - 33.5rem) / 14, 1rem); } }
+
 /* --tf-gap: formun bütün dikey aralığı */
 .tf-body { --tf-gap: 1.5rem; display: flex; flex-direction: column; gap: var(--tf-gap); }
 .tf-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--tf-gap) 0.75rem; }

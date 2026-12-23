@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { DAY_FULL_NAMES } from './calendarMonth';
 import { nyDateKey, normalizePair } from './tradingTime';
 import { formatR, trPossessive } from './format';
 import { byEntryTime, cleanR, rOf } from './tradeModel';
@@ -13,7 +14,6 @@ import { titleCase } from '../constants/constants';
  * İkiden az işlemli haftada gözlem yok (özet kutuları zaten yeterli). Saf fonksiyon.
  */
 
-const DAY_FULL = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const COUNT_WORD = ['', 'tek', 'iki', 'üç', 'dört', 'beş', 'altı', 'yedi'];
 const countWord = (n: number) => COUNT_WORD[n] || String(n);
 /** n'in iyeliği: "6'sı", "5'i", "3'ü" */
@@ -30,7 +30,7 @@ function daySentence(list: Trade[]): string | null {
   }
   const multi = [...days.values()].filter((d) => d.n >= 2).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (!multi.length) return null;
-  const name = (d: { key: string }) => DAY_FULL[weekdayIndex(d.key)];
+  const name = (d: { key: string }) => DAY_FULL_NAMES[weekdayIndex(d.key)];
   if (days.size === 1) return `${list.length} işlem tek günde: ${name(multi[0])}, toplam ${formatR(multi[0].r)}`;
   if (multi.length === 1) return `${multi[0].n} işlem aynı günde: ${name(multi[0])}, gün toplamı ${formatR(multi[0].r)}`;
   const total = multi.reduce((s, d) => s + d.n, 0);

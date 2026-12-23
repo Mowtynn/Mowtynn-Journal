@@ -44,7 +44,7 @@ export interface EdgeStats {
   wins: number;
   losses: number;
   breakevens: number;
-  /** Kazanç ÷ tüm işlemler (%); başabaş paydada */
+  /** Kazanç ÷ tüm işlemler (%); breakeven paydada */
   winRate: number;
   netR: number;
   /** İşlem başına ortalama R */

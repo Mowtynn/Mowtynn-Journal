@@ -6,6 +6,7 @@ import { breakevenWinRateOf } from '../lib/stats';
 import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
+import { countedIn } from '../lib/statsStart';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -25,6 +26,8 @@ export const fileSlug = (v: string): string => {
 interface ExportOptions {
   title?: string;
   definitionTitles?: Record<string, string>;
+  /** İstatistiklerin başlangıç günü: Özet sayfası o günden sayar, İşlemler sayfası hepsini yazar */
+  statsStart?: string;
 }
 
 /** İşlem günü "GG.AA.YYYY": uygulamanın her yerinde görünen tarih */
@@ -150,7 +153,7 @@ const EXCEL_CELL_MAX = 32000;
 export const fitCell = (v: string) => (v.length > EXCEL_CELL_MAX ? `${v.slice(0, EXCEL_CELL_MAX)}… (kısaltıldı)` : v);
 
 const TYPE_TEXT: Record<string, string> = { LONG: 'Long', SHORT: 'Short' };
-const STATUS_TEXT: Record<string, string> = { WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Başabaş' };
+const STATUS_TEXT: Record<string, string> = { WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Breakeven' };
 
 const listText = (v?: string[] | null) => (Array.isArray(v) && v.length > 0 ? v.join(', ') : '-');
 
@@ -216,27 +219,29 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
 
 export const exportTradesToExcel = async (trades: Trade[], filename: string, options?: ExportOptions): Promise<void> => {
   if (!trades || trades.length === 0) throw new Error('Dışa Aktarılacak İşlem Bulunamadı');
-  await saveWorkbook([tableSheet('İşlemler', prepareTradeExportRows(trades, options?.definitionTitles)), summarySheet('Özet', tradeSummaryRows(trades, options?.title))], filename);
+  await saveWorkbook([tableSheet('İşlemler', prepareTradeExportRows(trades, options?.definitionTitles)), summarySheet('Özet', tradeSummaryRows(trades, options?.title, options?.statsStart))], filename);
 };
 
 /** Özet sayfası: Performans ekranındaki sayılarla aynı hesap */
-export const tradeSummaryRows = (trades: Trade[], title?: string) => {
+export const tradeSummaryRows = (trades: Trade[], title?: string, statsStart = '') => {
   const sorted = [...trades].sort(byEntryTime);
-  const e = edgeOfTrades(sorted);
-  const be = breakevenWinRateOf(sorted);
+  const { list, since } = countedIn(sorted, statsStart);
+  const e = edgeOfTrades(list);
+  const be = breakevenWinRateOf(list);
   const range = sorted.length ? `${tradeDay(sorted[0].createdAt)} – ${tradeDay(sorted[sorted.length - 1].createdAt)}` : '-';
   return [
     { Metrik: 'Rapor Başlığı', Değer: title || 'İşlem Geçmişi Raporu' },
     { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
     { Metrik: 'İşlem Tarih Aralığı', Değer: range },
+    ...(since ? [{ Metrik: 'İstatistiklerin Başlangıcı', Değer: since.split('-').reverse().join('.') }] : []),
     { Metrik: 'İşlem Sayısı', Değer: e.n },
     { Metrik: 'Kazanç', Değer: e.wins },
     { Metrik: 'Kayıp', Değer: e.losses },
-    { Metrik: 'Başabaş', Değer: e.breakevens },
+    { Metrik: 'Breakeven', Değer: e.breakevens },
     { Metrik: 'Net R', Değer: roundTo(e.netR) },
     { Metrik: 'İşlem Başı R', Değer: roundTo(e.expectancy, 3) },
     { Metrik: 'Kazanma Oranı (%)', Değer: roundTo(e.winRate, 1) },
-    { Metrik: 'Başabaş Kazanma Oranı (%)', Değer: be === null ? '-' : roundTo(be, 1) },
+    { Metrik: 'Breakeven Kazanma Oranı (%)', Değer: be === null ? '-' : roundTo(be, 1) },
     { Metrik: 'Ortalama Kazanç (R)', Değer: roundTo(e.avgWin) },
     { Metrik: 'Ortalama Kayıp (R)', Değer: roundTo(e.avgLoss) },
     { Metrik: 'Kazanç / Kayıp (Profit Factor)', Değer: e.profitFactor === null ? '-' : roundTo(e.profitFactor) },

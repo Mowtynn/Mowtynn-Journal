@@ -20,7 +20,7 @@ for (const envFile of [".env.local", ".env"]) {
 }
 
 // ---------------------------------------------------------------------------
-// SSRF protection for the image proxy / TradingView resolver
+// Grafik çözücü ve görsel ucu yalnızca internetteki adreslere gider: sunucunun kendi ağına istek attırılamaz (SSRF)
 // ---------------------------------------------------------------------------
 const isPrivateAddress = (ip: string): boolean => {
   if (net.isIPv4(ip)) {
@@ -36,11 +36,16 @@ const isPrivateAddress = (ip: string): boolean => {
   }
   if (net.isIPv6(ip)) {
     const l = ip.toLowerCase();
-    if (l === "::1" || l === "::") return true;
-    if (l.startsWith("fc") || l.startsWith("fd") || l.startsWith("fe8") || l.startsWith("fe9") || l.startsWith("fea") || l.startsWith("feb")) return true;
-    const mapped = l.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
-    if (mapped) return isPrivateAddress(mapped[1]);
-    return false;
+    // IPv4'ün IPv6 yazımı IPv4 gibi denetlenir. Adres çubuğu onu onaltılık biçime çevirir: ::ffff:127.0.0.1 → ::ffff:7f00:1
+    const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(l);
+    if (dotted) return isPrivateAddress(dotted[1]);
+    const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(l);
+    if (hex) {
+      const [hi, lo] = [parseInt(hex[1], 16), parseInt(hex[2], 16)];
+      return isPrivateAddress(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+    }
+    // İnternetteki adresler 2000::/3 aralığındadır; kalanı (kendisi, yerel ağ, bağlantı içi, çok noktaya yayın) kapalı
+    return !/^[23][0-9a-f]{3}:/.test(l);
   }
   return true;
 };
@@ -66,7 +71,7 @@ const assertPublicHttpUrl = async (raw: string): Promise<URL> => {
   return url;
 };
 
-// fetch that re-validates every redirect hop instead of blindly following it
+// Yönlendirmeyi körlemesine izlemez: her adımda adresi yeniden denetler
 const safeFetch = async (raw: string, init: RequestInit, maxRedirects = 3): Promise<Response> => {
   let current = raw;
   for (let i = 0; i <= maxRedirects; i++) {
@@ -79,6 +84,27 @@ const safeFetch = async (raw: string, init: RequestInit, maxRedirects = 3): Prom
     return res;
   }
   throw new Error("Çok fazla yönlendirme");
+};
+
+/** Yanıtı en çok `max` bayta kadar okur; daha uzunsa bağlantıyı bırakıp null döner (boyutunu bildirmeyen yanıt belleği doldurmasın) */
+const readLimited = async (res: Response, max: number): Promise<Buffer | null> => {
+  if (!res.body || Number(res.headers.get("content-length") || 0) > max) {
+    await res.body?.cancel();
+    return null;
+  }
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(parts);
+    size += value.length;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    parts.push(value);
+  }
 };
 
 // Sayfa olarak paylaşılan grafik linkleri: TradingView (tradingview.com/x/…) ve OpenMarket (share.openmarket.xyz/<kimlik>, eski k6a.ai/<kimlik>)
@@ -162,7 +188,7 @@ async function startServer() {
   app.disable("x-powered-by");
   
   app.use(compression({
-    threshold: 1024, // only compress responses above 1KB
+    threshold: 1024, // 1 KB'tan küçük yanıt sıkıştırılmaz
   }));
 
   app.use(helmet({
@@ -173,15 +199,15 @@ async function startServer() {
   
   const httpServer = http.createServer(app);
   const PORT = Number(process.env.PORT) || 3000;
-  // `node dist/server.cjs` must never start the Vite dev server, even when NODE_ENV is not set by the host
+  // `node dist/server.cjs`, NODE_ENV tanımlı olmasa da Vite'ın geliştirme sunucusunu başlatmaz
   const isProduction = process.env.NODE_ENV === "production" || (process.argv[1] || "").endsWith("server.cjs");
 
-  // API istekleri yalnızca küçük JSON gövdeleri taşır (giriş / jeton doğrulama)
-  app.use(express.json({ limit: "100kb" }));
+  // Yalnızca giriş ve jeton doğrulama gövde alır; ikisi de küçüktür
+  const smallJson = express.json({ limit: "10kb" });
 
-  // Password Verification Rate Limiter
+  // Parola denemesi sınırı
   const passwordRateLimiter = rateLimit({
-    windowMs: 15 * 60 * 1000, // 15 minutes
+    windowMs: 15 * 60 * 1000,
     max: 10, // Aynı IP'den en fazla 10 BAŞARISIZ deneme
     skipSuccessfulRequests: true, // doğru girişler hakkı tüketmez
     standardHeaders: true,
@@ -199,7 +225,7 @@ async function startServer() {
     message: { success: false, error: "Çok fazla istek. Biraz bekleyin." },
   });
 
-  // Strict Site Authentication Middleware for all sensitive APIs
+  // Site jetonu isteyen uçlar (grafik çözme ve görsel)
   const requireSiteAuth = (req: express.Request, res: express.Response, next: express.NextFunction) => {
     const sitePassword = process.env.SITE_PASSWORD;
     if (!sitePassword) {
@@ -216,13 +242,13 @@ async function startServer() {
     next();
   };
 
-  // Health check
+  // Sağlık denetimi (Render) ve uykudaki sunucuyu uyandırma
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
   });
 
-  // Password Verification Endpoint
-  app.post("/api/verify-password", passwordRateLimiter, express.json({ limit: "10kb" }), (req, res) => {
+  // Site parolası → süreli jeton
+  app.post("/api/verify-password", passwordRateLimiter, smallJson, (req, res) => {
     try {
       const { password, remember } = req.body || {};
       
@@ -237,30 +263,22 @@ async function startServer() {
         if (!signed) return res.status(500).json({ success: false, error: "Sistem parolası yapılandırılmamış." });
         res.json({ success: true, token: signed.token, expiresAt: signed.expiresAt });
       } else {
-        res.status(401).json({ success: false, error: "Invalid password" });
+        res.status(401).json({ success: false, error: "Hatalı şifre." });
       }
-    } catch (err) {
-      res.status(500).json({ success: false, error: "Server error" });
+    } catch {
+      res.status(500).json({ success: false, error: "Sunucu hatası." });
     }
   });
 
-  // Token Verification Endpoint (for dynamic session invalidation)
-  app.post("/api/verify-token", tokenRateLimiter, express.json({ limit: "10kb" }), (req, res) => {
-    try {
-      const { token } = req.body || {};
-      if (isValidSiteToken(token)) {
-        res.json({ success: true });
-      } else {
-        res.json({ success: false });
-      }
-    } catch (err) {
-      res.status(500).json({ success: false });
-    }
+  // Jeton hâlâ geçerli mi (parola ya da anahtar değişince açık oturumlar kapanır)
+  app.post("/api/verify-token", tokenRateLimiter, smallJson, (req, res) => {
+    res.json({ success: isValidSiteToken(req.body?.token) });
   });
 
   // Grafik paylaşım linkleri değişmez (aynı link hep aynı görsel): çözülen görsel adresi ve proxy'lenen görsel bellekte tutulur,
   // böylece aynı grafik ikinci kez açılınca dış siteye gidilmez. Boyut sınırlı (eski kayıtlar atılır).
   const RESOLVE_TTL_MS = 7 * 24 * 3600 * 1000;
+  const SHARE_PAGE_MAX_BYTES = 4 * 1024 * 1024;
   const resolveCache = new Map<string, { image: string; at: number }>();
   const resolveInflight = new Map<string, Promise<string | null>>();
   const resolveShareImage = (pageUrl: string): Promise<string | null> => {
@@ -273,7 +291,7 @@ async function startServer() {
           headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Accept': 'text/html,application/xhtml+xml' }
         });
         if (!htmlRes.ok) return null;
-        const image = extractMetaImage(await htmlRes.text());
+        const image = extractMetaImage((await readLimited(htmlRes, SHARE_PAGE_MAX_BYTES))?.toString("utf8") ?? "");
         // Yalnızca https görsel adresi döner (sayfadan gelen değer doğrulanmadan istemciye verilmez)
         if (!image || !/^https:\/\/[^\s"'<>]+$/i.test(image)) return null;
         resolveCache.set(pageUrl, { image, at: Date.now() });
@@ -285,7 +303,7 @@ async function startServer() {
     return p;
   };
 
-  // Helper route to resolve chart share links (TradingView, OpenMarket) to direct image URLs
+  // Paylaşım linki (TradingView, OpenMarket) → görselin kendi adresi
   app.get("/api/resolve-tv", requireSiteAuth, async (req, res) => {
     const urlParam = typeof req.query.url === 'string' ? req.query.url : '';
     try {
@@ -340,9 +358,8 @@ async function startServer() {
       const imgRes = await safeFetch(image, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' } });
       const type = (imgRes.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
       if (!imgRes.ok || !/^image\/(png|jpeg|jpg|webp|gif)$/.test(type)) return res.status(502).json({ error: "Görsel alınamadı" });
-      if (Number(imgRes.headers.get("content-length") || 0) > CHART_IMAGE_MAX_BYTES) return res.status(413).json({ error: "Görsel çok büyük" });
-      const buf = Buffer.from(await imgRes.arrayBuffer());
-      if (buf.length > CHART_IMAGE_MAX_BYTES) return res.status(413).json({ error: "Görsel çok büyük" });
+      const buf = await readLimited(imgRes, CHART_IMAGE_MAX_BYTES);
+      if (!buf) return res.status(413).json({ error: "Görsel çok büyük" });
       cacheImage(urlParam, buf, type);
       res.setHeader("Content-Type", type);
       res.setHeader("Cache-Control", "private, max-age=604800");
@@ -352,7 +369,7 @@ async function startServer() {
     }
   });
 
-  // Vite middleware for development
+  // Geliştirme: Vite ara katmanı
   if (!isProduction) {
     // Vite yalnızca geliştirmede yüklenir (production başlangıcı hafif kalır)
     const { createServer: createViteServer } = await import("vite");
@@ -373,7 +390,7 @@ async function startServer() {
       setHeaders: (res, filePath) => {
         const normalized = filePath.split(path.sep).join("/");
         if (normalized.includes("/dist/assets/")) {
-          // Vite fingerprints these files, so they can be cached forever
+          // Dosya adı içeriğin özetini taşır: kalıcı önbelleklenir
           res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
         } else if (filePath.endsWith(".html") || filePath.endsWith("sw.js") || filePath.endsWith("manifest.webmanifest")) {
           res.setHeader("Cache-Control", "no-cache, no-store, must-revalidate");
@@ -382,9 +399,8 @@ async function startServer() {
         }
       }
     }));
-    
 
-  // Var olmayan API ve dosya istekleri HTML yerine gerçek 404 döndürsün
+    // Var olmayan API ve dosya istekleri HTML yerine gerçek 404 döndürsün
     app.use("/api", (_req, res) => {
       res.status(404).json({ error: "Bulunamadı" });
     });

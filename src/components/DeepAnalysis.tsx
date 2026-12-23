@@ -9,7 +9,10 @@ import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR, rnum } from '../lib/format';
 import { MIN_SAMPLE } from '../lib/sampleSize';
 import { rTone } from '../lib/tone';
+import { useStatsStart } from '../lib/allTradesContext';
+import { sinceStart, statsStartTitle } from '../lib/statsStart';
 import { usePaneMotion } from '../hooks/usePaneMotion';
+import { SinceNote } from './common/SinceNote';
 import { SubTabs, type SubTab } from './common/SubTabs';
 import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
@@ -62,6 +65,7 @@ function Metric({ label, value, note, cls = 'text-zinc-100' }: { label: string; 
 }
 
 const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false }: DeepAnalysisProps) {
+  const { day: statsStart, edit: editStart } = useStatsStart();
   const [view, setViewState] = useState<View>(loadView);
   const paneRef = usePaneMotion(VIEWS.findIndex((v) => v.id === view));
   // Açılan görünüm bağlı kalır: geri dönüşte yeniden kurulmaz
@@ -79,7 +83,8 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const [list, setList] = useState<{ title: string; trades: Trade[] } | null>(null);
   const openList = useCallback((title: string, items: Trade[]) => setList({ title, trades: items }), []);
 
-  const sorted = useMemo(() => [...trades].sort(byEntryTime), [trades]);
+  // Performans başlangıç gününden bu yana sayar; takvim bütün işlemleri gösterir
+  const sorted = useMemo(() => [...sinceStart(trades, statsStart)].sort(byEntryTime), [trades, statsStart]);
   const curve = useMemo(() => equityCurve(sorted), [sorted]);
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
@@ -102,10 +107,18 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
       <div ref={paneRef}>
       {visited.has('overview') && (
         <div id="deep-view-overview" role="tabpanel" hidden={view !== 'overview'} className="stack [&[hidden]]:hidden">
+          {!sorted.length ? (
+            <div className="card">
+              <EmptyState icon={<LineChart size={20} />} title={statsStartTitle(statsStart)} action={<button type="button" onClick={editStart} className="btn-secondary">Tarihi Değiştir</button>}>
+                O günden sonraki ilk işleminle eğri ve kırılımlar burada görünür. Önceki işlemler takvimde duruyor.
+              </EmptyState>
+            </div>
+          ) : (
+          <>
           <section className="card grid lg:grid-cols-[minmax(0,1fr)_19rem]" aria-label="Performans">
             <div className="card-body min-w-0 flex flex-col">
               <div className="flex items-baseline justify-between gap-4 mb-3">
-                <h3 className="heading-2">Toplam R</h3>
+                <h3 className="heading-2 flex flex-wrap items-baseline gap-x-2">Toplam R <SinceNote /></h3>
                 <b className={`text-xl font-semibold ${tone(edge.netR)}`}>{formatR(edge.netR)}</b>
               </div>
               {curve.length < 2 ? (
@@ -116,7 +129,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
               <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= MIN_SAMPLE ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
-              <Metric label="Kazanma Oranı" value={formatPct(edge.winRate, 1)} note={be !== null ? `Başabaş ${formatPct(be)}` : undefined} />
+              <Metric label="Kazanma Oranı" value={formatPct(edge.winRate, 1)} note={be !== null ? `Breakeven ${formatPct(be)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
               <Metric label="Kazanç / Kayıp" value={edge.profitFactor === null ? '—' : fixed(edge.profitFactor)} note="Profit Factor" />
@@ -124,6 +137,8 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
             </dl>
           </section>
           <Breakdowns trades={sorted} titles={definitionTitles} onOpen={openList} />
+          </>
+          )}
         </div>
       )}
 

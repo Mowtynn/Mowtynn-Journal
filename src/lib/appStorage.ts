@@ -7,6 +7,7 @@ import type { DefinitionTitles, Payout } from '../types';
 import { sanitizeDefinitionTitles } from '../constants/constants';
 import { payoutsFromLegacyAccounts, sanitizePayouts } from './payouts';
 import { toCurrentFields, type RequirableField } from './requiredFields';
+import { cleanStatsStart } from './statsStart';
 import { splitSharedLevels } from './strategyLists';
 
 /** Cihazdaki kayıt anahtarları (işlem / not / haftalık değerlendirme) */
@@ -53,24 +54,14 @@ export const readStoredArray = (key: string): unknown[] | null => {
 export const onlyStrings = (v: readonly unknown[]): string[] => v.filter((x): x is string => typeof x === 'string');
 
 /** Firestore tanımsız alanı ve NaN'ı kabul etmez: iç içe nesneler ve dizilerdeki nesneler dahil temizlenir */
-export const cleanForFirestore = <T extends Record<string, any>>(obj: T): T => {
-  const result: any = {};
-  for (const key in obj) {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) continue;
-    const val = obj[key];
-    if (val === undefined || typeof val === 'function') continue;
-    if (typeof val === 'number' && isNaN(val)) continue;
-    if (Array.isArray(val)) {
-      result[key] = val
-        .filter((v) => v !== undefined && !(typeof v === 'number' && isNaN(v)))
-        .map((v) => (v && typeof v === 'object' && !(v instanceof Date) && !Array.isArray(v) ? cleanForFirestore(v) : v));
-    } else if (val && typeof val === 'object' && !((val as any) instanceof Date)) {
-      result[key] = cleanForFirestore(val);
-    } else {
-      result[key] = val;
-    }
-  }
-  return result;
+export const cleanForFirestore = <T extends object>(obj: T): T => {
+  const writable = (v: unknown) => v !== undefined && typeof v !== 'function' && !(typeof v === 'number' && isNaN(v));
+  const clean = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.filter(writable).map(clean);
+    if (!v || typeof v !== 'object' || v instanceof Date) return v;
+    return Object.fromEntries(Object.entries(v).filter(([, x]) => writable(x)).map(([k, x]) => [k, clean(x)]));
+  };
+  return clean(obj) as T;
 };
 
 export interface ImportedSettings {
@@ -83,6 +74,8 @@ export interface ImportedSettings {
   definitionTitles?: DefinitionTitles;
   requiredFields?: RequirableField[];
   payouts?: Payout[];
+  /** İstatistiklerin başlangıç günü (YYYY-MM-DD) */
+  statsStart?: string;
 }
 
 /** Yedekteki ayarları yalnızca bilinen alanlarla ve doğrulanmış biçimde alır (bozuk/yabancı alanlar buluta yazılmaz) */
@@ -116,5 +109,7 @@ export const sanitizeImportedSettings = (raw: unknown): ImportedSettings | null 
     const legacy = payoutsFromLegacyAccounts(src.propAccounts);
     if (legacy.length) out.payouts = legacy;
   }
+  const statsStart = cleanStatsStart(src.statsStart);
+  if (statsStart) out.statsStart = statsStart;
   return Object.keys(out).length > 0 ? out : null;
 };

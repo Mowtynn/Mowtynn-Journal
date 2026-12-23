@@ -5,7 +5,10 @@ import { nyDateKey } from './tradingTime';
 /** Takvimin bir ayı: haftalar, günler ve toplamlar. Ekrandaki takvim ile indirilen görsel aynı hesabı kullanır. Saf fonksiyon. */
 
 export const MONTH_NAMES = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+export const MONTH_SHORT = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+/** Pazartesi'den başlar */
 export const DAY_NAMES = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+export const DAY_FULL_NAMES = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 
 export interface CalendarDay {
   day: number;

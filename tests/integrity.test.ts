@@ -35,7 +35,10 @@ test('analiz alanları eksikse listelenir', () => {
 test('mantık hataları: durum ile R işareti çelişirse', () => {
   assert.equal(logicProblem(trade({ status: 'WIN', rr: -1 })), 'Kazançta R Negatif');
   assert.equal(logicProblem(trade({ status: 'LOSS', rr: 1 })), 'Kayıpta R Pozitif');
-  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: 0.5 })), 'Başabaşta R Sıfır Değil');
+  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: 0.5 })), 'Breakeven İşlemde R Sıfır Değil');
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2 })), null);
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, asset: '' })), 'Parite veya Durum Eksik');
+  // Yönü ya da tarihi okunamayan kayıt analizlere girmez: kontrol listesinde görünür
+  assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, type: '' as never })), 'Yön Eksik');
+  assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, createdAt: NaN })), 'Tarih Eksik');
 });

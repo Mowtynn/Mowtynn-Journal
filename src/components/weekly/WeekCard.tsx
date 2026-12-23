@@ -1,7 +1,7 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../../types';
-import { DAY_NAMES } from '../../lib/calendarMonth';
+import { DAY_FULL_NAMES, DAY_NAMES, MONTH_SHORT } from '../../lib/calendarMonth';
 import { formatPct, formatR, rsigned } from '../../lib/format';
 import { rTone } from '../../lib/tone';
 import { nyDateKey, shiftDay, trToday } from '../../lib/tradingTime';
@@ -16,11 +16,9 @@ import { OldAnswers } from './OldAnswers';
 // İşlem listesi penceresi yalnızca bir güne / haftanın işlemlerine tıklanınca indirilir
 const TradeHistoryModal = lazyWithPreload(() => named(import('../TradeHistoryModal'), 'TradeHistoryModal'));
 
-const DAY_FULL = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
-const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const dayTitle = (key: string, index: number) => {
   const [, m, d] = key.split('-').map(Number);
-  return `${DAY_FULL[index]}, ${d} ${MONTHS[m - 1]}`;
+  return `${DAY_FULL_NAMES[index]}, ${d} ${MONTH_SHORT[m - 1]}`;
 };
 
 /** Bir haftanın sonucu: işlemlerden hesaplanan özet, plana uygunluk ve (varsa) o haftanın eski yazısı */
@@ -109,7 +107,7 @@ export const WeekCard = React.memo(function WeekCard({
                     type="button"
                     disabled={!d.n}
                     onClick={() => openList(dayTitle(d.key, d.index), review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
-                    aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} İşlem, ${formatR(d.netR)}` : `${DAY_FULL[d.index]}: İşlem Yok`}
+                    aria-label={d.n ? `${DAY_FULL_NAMES[d.index]}: ${d.n} İşlem, ${formatR(d.netR)}` : `${DAY_FULL_NAMES[d.index]}: İşlem Yok`}
                     className="rounded-xl px-1 py-2 min-w-0 text-center enabled:cursor-pointer enabled:hover:bg-zinc-800/60 disabled:cursor-default"
                   >
                     {/* Sıfır çizgisi ortada: kazanç yukarı, kayıp aşağı */}

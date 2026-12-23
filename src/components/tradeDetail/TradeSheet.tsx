@@ -1,6 +1,7 @@
 import type { DefinitionTitles, Trade } from '../../types';
 import { tradeFacts } from '../../lib/tradeFacts';
 import type { Expectancy } from '../../lib/tradeInsight';
+import { rOf } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Direction } from '../tradeList/TradeTable';
 import { ResultPanel } from './TradeInsightPanels';
@@ -24,7 +25,7 @@ export function TradeSheet({ trade, chart, expectancy, titles }: { trade: Trade;
       </header>
       <div className={chart ? 'grid grid-cols-[400px_minmax(0,1fr)] gap-11 items-start' : ''}>
         <div>
-          <ResultPanel realizedR={trade.rr} expectancy={expectancy} />
+          <ResultPanel realizedR={rOf(trade)} expectancy={expectancy} />
           {facts.length > 0 && (
             <dl className="mt-6 divide-y divide-zinc-800 border-t border-zinc-800">
               {facts.map((f) => (

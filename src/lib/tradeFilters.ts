@@ -28,7 +28,7 @@ export function sanitizeExtraFilters(v: any): ExtraTradeFilters {
 export const countExtraFilters = (e: ExtraTradeFilters | undefined): number => (e?.onlyIncomplete ? 1 : 0);
 
 const DATE_LIMIT_LABELS: Record<string, string> = { '1w': 'Son 1 Hafta', '1m': 'Son 1 Ay', '3m': 'Son 3 Ay', '6m': 'Son 6 Ay', '1y': 'Son 1 Yıl' };
-const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Başabaş' };
+const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Breakeven' };
 
 /** Açık filtrelerin kısa metinleri, pencere sırasıyla (hesap kapsamı hariç: o üst seçicide görünür). Filtre yoksa boş dizi. */
 export function describeFilters(f: Omit<GlobalTradeFilters, 'activeAccountCategory'>): string[] {

@@ -1,4 +1,5 @@
-import { collection, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { batchWrite } from './cloudRecords';
 import { retryDenied } from './cloudWrite';
 import { db, refreshSession } from './firebase';
 
@@ -99,15 +100,9 @@ export function loadImage(ref: string): Promise<string | null> {
   return p;
 }
 
-/** Kullanıcının tüm görsellerini siler ("Verileri sıfırla"). Silinen belge sayısını döner. */
-export async function deleteAllUserImages(userId: string): Promise<number> {
+/** Kullanıcının tüm görsellerini siler ("Verileri sıfırla") */
+export async function deleteAllUserImages(userId: string): Promise<void> {
   const snap = await getDocs(query(collection(db, COLLECTION), where('userId', '==', userId)));
-  const refs = snap.docs.map((d) => d.ref);
-  for (let i = 0; i < refs.length; i += 400) {
-    const batch = writeBatch(db);
-    refs.slice(i, i + 400).forEach((r) => batch.delete(r));
-    await batch.commit();
-  }
+  await batchWrite(snap.docs, (batch, d) => batch.delete(d.ref));
   memory.clear();
-  return refs.length;
 }

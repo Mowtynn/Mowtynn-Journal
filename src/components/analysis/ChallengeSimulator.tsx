@@ -2,6 +2,8 @@ import React, { useDeferredValue, useMemo, useState } from 'react';
 import type { Trade } from '../../types';
 import { EDGE_PROOF_MIN } from '../../lib/sampleSize';
 import { formatPct, rnum } from '../../lib/format';
+import { useStatsStart } from '../../lib/allTradesContext';
+import { statsStartFrom } from '../../lib/statsStart';
 import { daysFromTrades, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
 import { Segmented } from '../ui/Segmented';
 
@@ -59,7 +61,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; scopeName?: string }) {
+export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe giren işlemler */ trades: Trade[]; scopeName?: string }) {
+  const { day: statsStart } = useStatsStart();
   const [form, setFormState] = useState<Form>(readForm);
   const setForm = (patch: Partial<Form>) =>
     setFormState((f) => {
@@ -84,9 +87,11 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
   }, [form]);
   const deferredPlan = useDeferredValue(plan);
   const res = useMemo(() => (deferredPlan ? simulateChallenge(days, deferredPlan, RUNS) : null), [days, deferredPlan]);
+  // Yan yana riskler planın kendi riskine bakmaz: yalnızca risk değişince yeniden hesaplanmazlar
+  const rest = deferredPlan && JSON.stringify({ ...deferredPlan, riskPct: 0 });
   const sensitivity = useMemo(
-    () => (deferredPlan ? RISK_STEPS.map((r) => ({ r, res: simulateChallenge(days, { ...deferredPlan, riskPct: r }, 1500) })) : []),
-    [days, deferredPlan],
+    () => (rest ? RISK_STEPS.map((r) => ({ r, res: simulateChallenge(days, { ...(JSON.parse(rest) as SimPlan), riskPct: r }, 1500) })) : []),
+    [days, rest],
   );
   const twoPhase = !!plan?.target2;
   const timeLimited = !!num(form.maxDays);
@@ -108,7 +113,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
       <div>
         <h3 className="heading-1">Challenge Simülatörü</h3>
         <p className="mt-1 text-label text-zinc-500 max-w-[80ch]">
-          {days.length ? `${days.length} işlem günün (${tradeCount} işlem${scopeName ? `, ${scopeName}` : ''})` : 'İşlem günlerin'} rastgele sırayla {RUNS} kez denenir. Geçmişin tekrarıdır, gelecek garantisi değildir.
+          {days.length ? `${days.length} işlem günün (${tradeCount} işlem${scopeName ? `, ${scopeName}` : ''}${statsStart ? `, ${statsStartFrom(statsStart)} beri` : ''})` : 'İşlem günlerin'} rastgele sırayla {RUNS} kez denenir. Geçmişin tekrarıdır, gelecek garantisi değildir.
         </p>
         {low && tradeCount > 0 && (
           <p className="mt-2 text-sm text-amber-200">Dayanak yalnızca {tradeCount} işlem. En az {EDGE_PROOF_MIN} işlem olmadan bu oran olduğundan çok daha iyi görünür.</p>
@@ -136,7 +141,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
       />
 
       {!days.length ? (
-        <p className="text-sm text-zinc-500">Bu Kapsamda İşlem Yok</p>
+        <p className="text-sm text-zinc-500">{statsStart ? `${statsStartFrom(statsStart)} Beri İşlem Yok` : 'Bu Kapsamda İşlem Yok'}</p>
       ) : !plan || !res ? (
         <p className="text-sm text-zinc-500">Risk, Hedef ve Azami Düşüşü Sıfırdan Büyük Gir</p>
       ) : (

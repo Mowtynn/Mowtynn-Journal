@@ -22,7 +22,7 @@ import { Segmented } from './ui/Segmented';
 interface PropViewProps {
   payouts: Payout[];
   onChange: (payouts: Payout[]) => void;
-  /** Challenge simülatörünün dayanağı (seçili hesap kapsamındaki işlemler) */
+  /** Challenge simülatörünün dayanağı (seçili hesap kapsamının istatistiğe giren işlemleri) */
   trades?: Trade[];
   scopeName?: string;
 }

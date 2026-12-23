@@ -5,7 +5,7 @@ import { formatR } from '../../lib/format';
 import type { Num, SetState } from './shared';
 
 /**
- * Sonuç (R): solda yazılan sayı, sağda sürüklenen cetvel. İkisi aynı değeri gösterir. Durum (kazanç / kayıp / başabaş) ayrıca
+ * Sonuç (R): solda yazılan sayı, sağda sürüklenen cetvel. İkisi aynı değeri gösterir. Durum (kazanç / kayıp / breakeven) ayrıca
  * seçilmez, R'nin işaretinden gelir.
  */
 
@@ -118,7 +118,7 @@ export const ResultField = React.memo(function ResultField({ value, onChange, la
           aria-valuemin={R_LO}
           aria-valuemax={R_HI}
           aria-valuenow={rounded ?? 0}
-          aria-valuetext={rounded === null ? 'Seçilmedi' : rounded === 0 ? 'Başabaş' : formatR(rounded)}
+          aria-valuetext={rounded === null ? 'Seçilmedi' : rounded === 0 ? 'Breakeven' : formatR(rounded)}
           onPointerDown={(e) => {
             if (e.button) return;
             e.currentTarget.setPointerCapture(e.pointerId);

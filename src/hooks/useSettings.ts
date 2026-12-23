@@ -1,6 +1,6 @@
 /**
  * Ayarlar: tanım listeleri (Parite, İşlem Tipi; Seviye, Target, Confirmations ve POI Timeframe yedek uyumu için), form başlıkları,
- * zorunlu alanlar, payout'lar ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
+ * zorunlu alanlar, payout'lar, istatistiklerin başlangıç günü ve profil adı. Her biri cihazda (localStorage) ve oturum açıksa bulut ayar
  * belgesinde (settings/{uid}) tutulur; belge canlı dinlenir, diğer sekmedeki değişiklikler de eşitlenir.
  *
  * Kaydetme fonksiyonları kararlıdır (kimlikleri değişmez): oturumdaki kullanıcı ve güncel listeler
@@ -19,7 +19,8 @@ import {
   DEFAULT_TARGETS,
   DEFAULT_TREND_TYPES,
   sanitizeDefinitionTitles,
-  titleCaseList } from '../constants/constants';
+  titleCaseList,
+} from '../constants/constants';
 import { canonicalAsset, canonicalAssetList } from '../lib/tradeModel';
 import { loadPayouts, mergePayouts, payoutsFromLegacyAccounts, sanitizePayouts, PAYOUTS_KEY } from '../lib/payouts';
 import { applyRequiredFieldsFromCloud, loadRequiredFields, REQUIRED_FIELDS_EVENT, saveRequiredFields } from '../lib/requiredFields';
@@ -31,8 +32,10 @@ import {
   onlyStrings,
   readStoredArray,
   type DefinitionListName,
-  type ImportedSettings } from '../lib/appStorage';
+  type ImportedSettings,
+} from '../lib/appStorage';
 import { saveSettings, settingsDoc } from '../lib/cloudSettings';
+import { cleanStatsStart, loadStatsStart, STATS_START_KEY } from '../lib/statsStart';
 import { migrateStrategyList, pendingListMigration, splitSharedLevels, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
 import { watchCloud } from '../lib/cloudWatch';
@@ -53,6 +56,9 @@ const LIST_DEFAULTS: Lists = {
 // İkisinde de harf farkıyla tekrar edenler tek kalır.
 const normalizeList = (name: DefinitionListName, list: unknown): string[] =>
   name === 'assets' ? canonicalAssetList(list) : titleCaseList(list);
+
+/** Diğer sekmeden izlenen ayar kayıtları */
+const SETTING_KEYS = new Set<string>([...Object.values(DEFINITION_LIST_KEYS), DEFINITION_TITLES_KEY, PAYOUTS_KEY, STATS_START_KEY]);
 
 const sameJson = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
@@ -263,6 +269,25 @@ export function useSettings(user: User | null) {
     }
   }, [payoutInit]);
 
+  /* ---------------- İstatistiklerin başlangıç günü (Filtrele penceresi) ---------------- */
+  const [statsStart, setStatsStart] = useState(loadStatsStart);
+  const statsStartRef = useRef(statsStart);
+  statsStartRef.current = statsStart;
+  /** Boş metin başlangıcı kaldırır (bulutta null: diğer cihazlarda da kalkar) */
+  const persistStatsStart = useCallback((day: unknown, syncCloud = true) => {
+    const clean = cleanStatsStart(day);
+    statsStartRef.current = clean;
+    setStatsStart(clean);
+    try {
+      if (clean) localStorage.setItem(STATS_START_KEY, clean);
+      else localStorage.removeItem(STATS_START_KEY);
+    } catch (e) {
+      console.error(e);
+    }
+    const u = userRef.current;
+    if (syncCloud && u) saveSettings(u.uid, { statsStart: clean || null }, 'başlangıç tarihi kaydı', 'Başlangıç tarihi buluta kaydedilemedi; cihazda tutuluyor.');
+  }, []);
+
   /* ---------------- Toplu işlemler ---------------- */
   /** Yedekten gelen (doğrulanmış) ayarlar; payout'lar mevcut listeyle kimliğe göre birleşir */
   const applyImported = useCallback(
@@ -274,25 +299,36 @@ export function useSettings(user: User | null) {
       if (s.definitionTitles) persistDefinitionTitles(s.definitionTitles, syncCloud);
       if (s.requiredFields) saveRequiredFields(s.requiredFields);
       if (s.payouts) persistPayouts(mergePayouts(payoutsRef.current, s.payouts), syncCloud);
+      if (s.statsStart) persistStatsStart(s.statsStart, syncCloud);
     },
-    [persistList, persistDefinitionTitles, persistPayouts],
+    [persistList, persistDefinitionTitles, persistPayouts, persistStatsStart],
   );
 
-  /** "Verileri sıfırla": varsayılan listeler ve başlıklar, payout yok */
+  /** "Verileri sıfırla": varsayılan listeler ve başlıklar, payout ve başlangıç günü yok */
   const resetAll = useCallback(
     (syncCloud: boolean) => {
       DEFINITION_LIST_NAMES.forEach((name) => persistList(name, LIST_DEFAULTS[name], syncCloud));
       persistDefinitionTitles(DEFAULT_DEFINITION_TITLES, syncCloud);
       persistPayouts([], syncCloud);
+      persistStatsStart('', syncCloud);
     },
-    [persistList, persistDefinitionTitles, persistPayouts],
+    [persistList, persistDefinitionTitles, persistPayouts, persistStatsStart],
   );
 
+  /** Çıkışta / hesap değişiminde bu hesaba ait ayarlar ekrandan da kalkar (cihaz kaydını çağıran siler: ACCOUNT_KEYS) */
+  const forgetAccount = useCallback(() => {
+    payoutsRef.current = [];
+    setPayouts([]);
+    statsStartRef.current = '';
+    setStatsStart('');
+  }, []);
+
   /* ---------------- Diğer sekmeyle eşitleme ---------------- */
-  // Diğer sekmede değişen listeler, başlıklar ve payout'lar alınır (aksi halde bu sekme eski listeyle üzerine yazabilir).
+  // Diğer sekmede değişen listeler, başlıklar, payout'lar ve başlangıç günü alınır (aksi halde bu sekme eski listeyle üzerine yazabilir).
   // Her anahtar ayrı korunur: biri bozuksa diğerleri yine eşitlenir.
   useEffect(() => {
-    const onStorage = () => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== null && !SETTING_KEYS.has(e.key)) return;
       const next = { ...listsRef.current };
       let changed = false;
       DEFINITION_LIST_NAMES.forEach((name) => {
@@ -320,6 +356,9 @@ export function useSettings(user: User | null) {
       const list = loadPayouts().list;
       payoutsRef.current = list;
       setPayouts((prev) => (sameJson(prev, list) ? prev : list));
+      const start = loadStatsStart();
+      statsStartRef.current = start;
+      setStatsStart(start);
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
@@ -380,6 +419,7 @@ export function useSettings(user: User | null) {
               if (merged.length !== local.length) persistPayouts(merged, false);
             }
           }
+          if (cloud.statsStart === undefined && statsStartRef.current) missing.statsStart = statsStartRef.current;
           if (Object.keys(missing).length) {
             saveSettings(uid, missing, 'yerel ayarları buluta aktarma', 'Bazı yerel ayarlar buluta aktarılamadı; cihazda tutuluyor.');
           }
@@ -425,12 +465,14 @@ export function useSettings(user: User | null) {
             /* depolama kapalı */
           }
         }
+        // Alan hiç yoksa cihazdaki kalır; null başka cihazda kaldırıldığını söyler
+        if (data.statsStart !== undefined && cleanStatsStart(data.statsStart) !== statsStartRef.current) persistStatsStart(data.statsStart, false);
         if (typeof data.displayName === 'string' && data.displayName.trim()) setCloudName({ uid, name: data.displayName });
       },
       (err) => reportCloudError('ayarları okuma', err, 'Ayarlar buluttan okunamadı; cihazdaki kopya kullanılıyor.'),
       refreshSession,
     );
-  }, [user, persistList, persistDefinitionTitles, persistPayouts]);
+  }, [user, persistList, persistDefinitionTitles, persistPayouts, persistStatsStart]);
 
   return {
     ...lists,
@@ -439,8 +481,9 @@ export function useSettings(user: User | null) {
     ...listPersisters,
     persistDefinitionTitles,
     persistPayouts,
-    /** Çıkışta / hesap değişiminde payout'lar ekrandan da kalkar (cihaz kaydı çağıran tarafından silinir) */
-    setPayouts,
+    statsStart,
+    persistStatsStart,
+    forgetAccount,
     learnFromTrade,
     applyImported,
     resetAll,

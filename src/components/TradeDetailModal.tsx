@@ -18,8 +18,10 @@ import { ChartZoom } from "./tradeDetail/ChartZoom";
 import { PaneLoader } from "./common/PaneLoader";
 import { Dialog } from "./ui/Dialog";
 import { tradeFacts } from "../lib/tradeFacts";
+import { rOf, rOrNull } from "../lib/tradeModel";
 import { expectancyWithout } from "../lib/tradeInsight";
-import { useAllTrades } from "../lib/allTradesContext";
+import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
+import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
 
 interface TradeDetailModalProps {
@@ -81,9 +83,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   }, [trade, mounted]);
 
   const currentTrade = trade || displayedTrade;
+  // Ortalama, Ana Panel'deki "İşlem Başı" ile aynı işlemlerden: başlangıç günü seçiliyse o günden bu yana
+  const { day: statsStart } = useStatsStart();
   const expectancy = React.useMemo(
-    () => (currentTrade && allTrades ? expectancyWithout(currentTrade, allTrades) : null),
-    [currentTrade, allTrades],
+    () => (currentTrade && allTrades ? expectancyWithout(currentTrade, sinceStart(allTrades, statsStart)) : null),
+    [currentTrade, allTrades, statsStart],
   );
   // Aynı gün açılan diğer işlemler (aynı hesap türünde)
   const dayCtx = React.useMemo(() => (currentTrade ? dayContextOf(currentTrade, allTrades) : null), [currentTrade, allTrades]);
@@ -414,7 +418,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 </div>
               )}
 
-              <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={typeof currentTrade.rr === "number" && Number.isFinite(currentTrade.rr) ? currentTrade.rr : 0} />
+              <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={rOf(currentTrade)} />
 
               {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
               <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!`}>
@@ -435,7 +439,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                           }}
                           className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
                         >
-                          {o.asset} <span className={`${rTone(o.rr)}`}>{rText(typeof o.rr === 'number' ? o.rr : null)}</span>
+                          {o.asset} <span className={rTone(rOrNull(o))}>{rText(rOrNull(o))}</span>
                         </button>
                       ))}
                       {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}
@@ -538,8 +542,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   )}
                 </>
               ) : (
-                // Telefonda tek satır (boş kutu ekranı kaplamasın), masaüstünde grafik alanının ortasında
-                <div className="flex items-center justify-between gap-3 w-full px-2 py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
+                // Telefonda tek satır, pencerenin diğer yazılarıyla aynı hizada; masaüstünde grafik alanının ortasında
+                <div className="flex items-center justify-between gap-3 w-full px-[calc(var(--card-x)-0.5rem)] py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
                   <Monitor size={32} className="hidden lg:block text-zinc-700" />
                   <p className="text-sm font-medium text-zinc-400">Grafik Linki Yok</p>
                   <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary">

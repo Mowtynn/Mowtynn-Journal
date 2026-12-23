@@ -16,7 +16,7 @@ export function recentR(trades: readonly Trade[], days: number, now: number = Da
 }
 
 /**
- * Başabaş kazanma oranı (%): ortalama kazanç / kayıpla beklentinin sıfır olduğu kazanma oranı, BE işlemleri de
+ * Breakeven kazanma oranı (%): ortalama kazanç / kayıpla beklentinin sıfır olduğu kazanma oranı, BE işlemleri de
  * paydada olduğu için tüm işlemlere ölçeklenir: Ort. Kayıp ÷ (Ort. Kazanç + Ort. Kayıp) × (kazanç + kayıp) ÷ tüm işlemler.
  * Kazanç ya da kayıp yoksa null. Ana Panel, Performans, Excel ve PDF raporu aynı fonksiyonu kullanır.
  */
@@ -26,7 +26,7 @@ export function breakevenWinRate(wins: number, losses: number, total: number, av
   return (loss / (avgWinR + loss)) * ((wins + losses) / total) * 100;
 }
 
-/** İşlem listesinden başabaş kazanma oranı (durum bazlı ortalamalarla) */
+/** İşlem listesinden breakeven kazanma oranı (durum bazlı ortalamalarla) */
 export function breakevenWinRateOf(list: readonly Trade[]): number | null {
   let w = 0;
   let l = 0;

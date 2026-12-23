@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { roundTo } from './format';
 import { byEntryTime, rOf } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
 
@@ -57,47 +58,46 @@ export function daysFromTrades(trades: Trade[]): number[][] {
   return [...map.values()];
 }
 
-function mulberry32(seed: number) {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-const quantile = (sorted: number[], q: number) => {
-  if (!sorted.length) return null;
-  const i = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
-  return sorted[i];
-};
+/** Sıralı dizide q oranındaki değer */
+const quantile = (sorted: ArrayLike<number>, q: number): number | null =>
+  sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))] : null;
 
 export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, seed = 20261206): SimResult | null {
   const usable = days.filter((d) => d.length > 0);
+  const n = usable.length;
   const trades = usable.reduce((s, d) => s + d.length, 0);
-  if (!usable.length || !(plan.riskPct > 0) || !(plan.target1 > 0) || !(plan.maxDd > 0)) return null;
+  if (!n || !(plan.riskPct > 0) || !(plan.target1 > 0) || !(plan.maxDd > 0)) return null;
   const base = seed ^ (trades * 2654435761);
   const targets = plan.target2 && plan.target2 > 0 ? [plan.target1, plan.target2] : [plan.target1];
   const daily = plan.dailyDd && plan.dailyDd > 0 ? plan.dailyDd : null;
   const maxDays = Math.max(1, Math.floor(plan.maxDays));
+  // Milyonlarca adım: günler tek düz dizide durur (i. günün işlemleri from[i] … from[i + 1]), döngü yalnızca sayı okur
+  const from = new Int32Array(n + 1);
+  const gain = new Float64Array(trades);
+  usable.forEach((d, i) => {
+    d.forEach((r, k) => (gain[from[i] + k] = r * plan.riskPct));
+    from[i + 1] = from[i] + d.length;
+  });
   let pass = 0, failMax = 0, failDaily = 0, timeout = 0, phase1 = 0;
   const passDays: number[] = [];
   const passTrades: number[] = [];
-  const deepest: number[] = [];
+  const deepest = new Float64Array(runs);
 
   for (let run = 0; run < runs; run++) {
     // Her denemenin kendi gün dizisi var: yan yana duran riskler aynı günleri yaşar, aradaki fark yalnızca riskten gelir
-    const rand = mulberry32(base + Math.imul(run, 0x9e3779b9));
+    let state = (base + Math.imul(run, 0x9e3779b9)) | 0;
     let phase = 0, equity = 0, peak = 0, dayN = 0, tradeN = 0, worst = 0;
     let outcome: 'pass' | 'max' | 'daily' | 'time' = 'time';
     dayLoop: while (dayN < maxDays) {
-      const day = usable[Math.floor(rand() * usable.length)];
+      // Rastgele gün (mulberry32)
+      state = (state + 0x6d2b79f5) | 0;
+      let x = Math.imul(state ^ (state >>> 15), state | 1);
+      x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+      const day = Math.floor((((x ^ (x >>> 14)) >>> 0) / 4294967296) * n);
       dayN++;
       const dayStart = equity;
-      for (const r of day) {
-        equity += r * plan.riskPct;
+      for (let i = from[day], end = from[day + 1]; i < end; i++) {
+        equity += gain[i];
         tradeN++;
         if (equity > peak) peak = equity;
         if (peak - equity > worst) worst = peak - equity;
@@ -115,15 +115,14 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
       }
     }
     if (phase >= 1) phase1++;
-    deepest.push(worst);
+    deepest[run] = worst;
     if (outcome === 'pass') { pass++; passDays.push(dayN); passTrades.push(tradeN); }
     else if (outcome === 'max') failMax++;
     else if (outcome === 'daily') failDaily++;
     else timeout++;
   }
-  passDays.sort((a, b) => a - b);
-  passTrades.sort((a, b) => a - b);
-  deepest.sort((a, b) => a - b);
+  // Tipli dizi sayıları karşılaştırma fonksiyonu olmadan sıralar
+  const daysSorted = Float64Array.from(passDays).sort();
   const totalR = usable.reduce((s, d) => s + d.reduce((x, y) => x + y, 0), 0);
   return {
     runs,
@@ -132,11 +131,11 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
     failDaily: failDaily / runs,
     timeout: timeout / runs,
     phase1: phase1 / runs,
-    medianDays: quantile(passDays, 0.5),
-    p25Days: quantile(passDays, 0.25),
-    p75Days: quantile(passDays, 0.75),
-    medianTrades: quantile(passTrades, 0.5),
-    ddP95: Math.round((quantile(deepest, 0.95) ?? 0) * 100) / 100,
-    basis: { trades, days: usable.length, avgR: trades ? totalR / trades : 0, tradesPerDay: trades / usable.length },
+    medianDays: quantile(daysSorted, 0.5),
+    p25Days: quantile(daysSorted, 0.25),
+    p75Days: quantile(daysSorted, 0.75),
+    medianTrades: quantile(Float64Array.from(passTrades).sort(), 0.5),
+    ddP95: roundTo(quantile(deepest.sort(), 0.95) ?? 0),
+    basis: { trades, days: n, avgR: trades ? totalR / trades : 0, tradesPerDay: trades / n },
   };
 }

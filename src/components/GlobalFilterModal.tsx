@@ -1,13 +1,16 @@
 import React, { useMemo } from 'react';
+import { X } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { caseInsensitiveEquals, DEFAULT_DEFINITION_TITLES, DEFAULT_TREND_TYPES } from '../constants/constants';
 import { SESSIONS } from '../lib/sessions';
 import { countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, type ExtraTradeFilters } from '../lib/tradeFilters';
+import { TurkishDatePicker } from './TurkishDatePicker';
 import { Dialog, DialogHead } from './ui/Dialog';
 
 /**
  * Filtreleme penceresi: formdaki girdiler, her biri bir satır. Seçim anında uygulanır; satırda hiçbir şey seçili değilse o
- * girdi filtrelenmez.
+ * girdi filtrelenmez. Başlangıç Tarihi bir filtre değil ayardır: listeyi daraltmaz, istatistiklerin hangi günden başlayacağını
+ * söyler; "Temizle" ona dokunmaz.
  */
 
 interface GlobalFilterModalProps {
@@ -32,6 +35,9 @@ interface GlobalFilterModalProps {
   setGlobalSelectedTrendTypes?: (v: string[]) => void;
   globalDateLimit: string;
   setGlobalDateLimit: (v: string) => void;
+  /** İstatistiklerin başlangıç günü (YYYY-MM-DD); seçilmemişse boş */
+  statsStart: string;
+  onStatsStart: (day: string) => void;
   globalExtra?: ExtraTradeFilters;
   setGlobalExtra?: (v: ExtraTradeFilters) => void;
 }
@@ -45,10 +51,10 @@ const DATES = [
   { value: '1y', label: '1 Yıl' },
 ];
 const TYPES = [{ value: 'LONG', label: 'Long' }, { value: 'SHORT', label: 'Short' }];
-const STATUSES = [{ value: 'WIN', label: 'Kazanç' }, { value: 'LOSS', label: 'Kayıp' }, { value: 'BREAKEVEN', label: 'Başabaş' }];
+const STATUSES = [{ value: 'WIN', label: 'Kazanç' }, { value: 'LOSS', label: 'Kayıp' }, { value: 'BREAKEVEN', label: 'Breakeven' }];
 
 const Row = ({ title, children, even = false }: { title: string; children: React.ReactNode; /** Telefonda seçenekler satırı eşit bölüşür */ even?: boolean }) => (
-  <fieldset className="grid sm:grid-cols-[8.5rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 items-start sm:items-baseline py-4 min-w-0">
+  <fieldset className="grid sm:grid-cols-[8.5rem_minmax(0,1fr)] gap-x-6 gap-y-2.5 items-start sm:items-baseline filter-row min-w-0">
     <legend className="float-left contents"><span className="text-sm text-zinc-400">{title}</span></legend>
     <div className={`flex flex-wrap gap-2 min-w-0 ${even ? 'max-sm:grid max-sm:grid-cols-6 max-sm:gap-1.5 max-sm:[&>*]:px-0 max-[349px]:grid-cols-3' : ''}`}>{children}</div>
   </fieldset>
@@ -87,6 +93,8 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   setGlobalSelectedTrendTypes,
   globalDateLimit,
   setGlobalDateLimit,
+  statsStart,
+  onStatsStart,
   globalExtra = EMPTY_EXTRA_FILTERS,
   setGlobalExtra,
 }) => {
@@ -126,6 +134,11 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
           {DATES.map((o) => (
             <button key={o.value} type="button" aria-pressed={globalDateLimit === o.value} onClick={() => setGlobalDateLimit(o.value)} className="chip">{o.label}</button>
           ))}
+        </Row>
+        <Row title="Başlangıç Tarihi">
+          <TurkishDatePicker value={statsStart} onChange={onStatsStart} placeholder="Seçilmedi" className="w-44" />
+          {statsStart && <button type="button" aria-label="Başlangıç Tarihini Kaldır" onClick={() => onStatsStart('')} className="btn-icon w-11 h-11"><X size={17} /></button>}
+          <p className="flex-1 min-w-52 self-center sm:pl-2 text-label text-zinc-500">İstatistikler bu günden başlar. Liste ve takvim hepsini gösterir.</p>
         </Row>
         <Row title={definitionTitles.assets || 'Parite'}><Chips options={options.assets} selected={globalSelectedAssets} onChange={setGlobalSelectedAssets} /></Row>
         <Row title="Yön"><Chips options={TYPES} selected={globalSelectedTypes} onChange={setGlobalSelectedTypes} /></Row>

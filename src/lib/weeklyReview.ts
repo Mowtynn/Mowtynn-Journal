@@ -1,4 +1,5 @@
 import type { JournalEntry, Trade, WeeklyAnswers } from '../types';
+import { MONTH_SHORT } from './calendarMonth';
 import { byEntryTime, netROf } from './tradeModel';
 import { nyDateKey, shiftDay, trToday } from './tradingTime';
 
@@ -42,14 +43,13 @@ export const currentWeekStart = (now = Date.now()) => weekStartOf(trToday(now));
 /** Haftanın 7 günü (Pzt…Paz) */
 const weekDays = (weekStart: string) => Array.from({ length: 7 }, (_, i) => shiftDay(weekStart, i));
 
-const MONTHS_TR = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 /** "20–26 Eki 2026" / "27 Eki – 2 Kas 2026" */
 export function weekLabel(weekStart: string): string {
   const end = shiftDay(weekStart, 6);
   const [y1, m1, d1] = weekStart.split('-').map(Number);
   const [y2, m2, d2] = end.split('-').map(Number);
-  if (m1 === m2 && y1 === y2) return `${d1}–${d2} ${MONTHS_TR[m2 - 1]} ${y2}`;
-  return `${d1} ${MONTHS_TR[m1 - 1]} – ${d2} ${MONTHS_TR[m2 - 1]} ${y2}`;
+  if (m1 === m2 && y1 === y2) return `${d1}–${d2} ${MONTH_SHORT[m2 - 1]} ${y2}`;
+  return `${d1} ${MONTH_SHORT[m1 - 1]} – ${d2} ${MONTH_SHORT[m2 - 1]} ${y2}`;
 }
 
 /* ---------- Haftanın sonucu ---------- */

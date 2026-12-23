@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import type { Trade } from '../../types';
+import { rOrNull } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Collapse } from '../ui/Collapse';
 import { rText, rTone } from '../../lib/tone';
@@ -73,7 +74,7 @@ export const PlanCheck = React.memo(function PlanCheck({
         <ul className="pt-4 flex flex-col gap-0.5">
           {trades.map((t) => {
             const bad = off.has(t.id);
-            const r = typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : null;
+            const r = rOrNull(t);
             return (
               <li key={t.id}>
                 <button

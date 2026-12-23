@@ -5,6 +5,7 @@ import { guideValues, monotonePath } from '../../lib/curve';
 import { formatR } from '../../lib/format';
 import { nyWallDate } from '../../lib/tradingTime';
 import { rText, rTone } from '../../lib/tone';
+import { rOf } from '../../lib/tradeModel';
 import { Direction } from '../tradeList/TradeTable';
 
 /**
@@ -169,7 +170,7 @@ export const EquityLine = React.memo(function EquityLine({ points, detailed = fa
                 <b className="font-semibold text-zinc-100">{at.c.trade.asset}</b>
                 <Direction type={at.c.trade.type} />
               </span>
-              <b className={`font-semibold tabular-nums ${rTone(at.c.trade.rr)}`}>{rText(at.c.trade.rr)}</b>
+              <b className={`font-semibold tabular-nums ${rTone(rOf(at.c.trade))}`}>{rText(rOf(at.c.trade))}</b>
             </p>
             {at.c.drawdown < 0 && (
               <p className="mt-1 flex justify-between text-label text-zinc-400">

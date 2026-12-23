@@ -8,6 +8,7 @@ import { Segmented } from '../ui/Segmented';
 import { exportTradesToCSV, exportTradesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
 import { byCreatedDesc } from '../../lib/recordStore';
+import { useStatsStart } from '../../lib/allTradesContext';
 
 type Format = 'excel' | 'csv' | 'pdf';
 
@@ -80,6 +81,7 @@ export function TradeExportMenu({
   const [format, setFormat] = useState<Format>('excel');
   const [last, setLast] = useState(String(LAST_DEFAULT));
   const ref = useRef<HTMLDivElement>(null);
+  const { day: statsStart } = useStatsStart();
 
   const close = useCallback(() => setOpen(false), []);
 
@@ -110,7 +112,7 @@ export function TradeExportMenu({
     }
     const n = s.trades.length;
     const filename = `Islem_Gecmisi_${s.file}_${localDateKey()}_[${n}_islem]`;
-    const options = { title: `${s.title}, ${s.range}`, definitionTitles: definitionTitles as unknown as Record<string, string> };
+    const options = { title: `${s.title}, ${s.range}`, definitionTitles: definitionTitles as unknown as Record<string, string>, statsStart };
     if (format === 'excel') {
       void toast.promise(exportTradesToExcel(s.trades, filename, options), {
         loading: 'Excel Hazırlanıyor',

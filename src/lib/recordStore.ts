@@ -43,6 +43,12 @@ export function restoreDeleted<T extends WithId>(list: T[], item: T | undefined,
   return sort ? next.sort(sort) : next;
 }
 
+/** Yedekten gelen kayıtlar listeye karışır: aynı kimliklinin yerine geçer, diğerleri eklenir. Dosyada iki kez geçen kayıt bir kez alınır */
+export function mergeImported<T extends WithId>(list: T[], incoming: readonly T[], sort: (a: T, b: T) => number): T[] {
+  if (!incoming.length) return list;
+  return [...new Map([...list, ...incoming].map((x) => [x.id, x] as const)).values()].sort(sort);
+}
+
 /** Tanımsız değerli alanlar düşer (Firestore ve JSON'da "alan yok" ile "undefined" aynı olsun) */
 const dropUndefined = <T extends object>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;

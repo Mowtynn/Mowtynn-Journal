@@ -1,7 +1,8 @@
 import React, { useState, useRef, useMemo } from 'react';
 import { Check, Download, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Trade, Note, DefinitionTitles, Payout, FOCUS_KEPT_VALUES } from '../types';
+import { Trade, Note, JournalEntry, FOCUS_KEPT_VALUES } from '../types';
+import type { ImportedSettings } from '../lib/appStorage';
 import { missingFields, logicProblem } from '../lib/integrity';
 import { tradeConfirmations } from '../lib/tradeModel';
 import { localDateKey } from '../utils/math';
@@ -31,25 +32,13 @@ function storedSize(): string {
 interface BackupRescueProps {
   trades: Trade[];
   notes?: Note[];
-  journals?: any[];
-  settings?: {
-    assets: string[];
-    planFidelities?: string[];
-    trendTypes?: string[];
-    premiumDiscounts?: string[];
-    poiTimeframes?: string[];
-    levels?: string[];
-    targets?: string[];
-    definitionTitles?: DefinitionTitles;
-    payouts?: Payout[];
-  };
-  onImportTrades: (
-    importedTrades: Trade[],
-    importedNotes?: Note[],
-    importedJournals?: any[],
-    importedSettings?: any
-  ) => Promise<boolean | void> | boolean | void;
-  onClearAll: () => Promise<boolean | void> | boolean | void;
+  journals?: JournalEntry[];
+  /** Tanım listeleri, başlıklar, payout'lar, istatistiklerin başlangıç günü (zorunlu alanlar yedek alınırken eklenir) */
+  settings?: ImportedSettings;
+  /** Kayıtları ve ham ayarları doğrulayıp yükler; sonucu kendisi bildirir */
+  onImportTrades: (trades: Trade[], notes: Note[], journals: JournalEntry[], settings: unknown) => Promise<boolean>;
+  /** Silinemediyse false */
+  onClearAll: () => Promise<boolean>;
   /** Eksik/hatalı kaydı düzenleme formunda açar */
   onEditTrade?: (trade: Trade) => void;
   /** Oturum açık: kayıtlar bulutla eşitleniyor */
@@ -166,7 +155,7 @@ const BackupRescue = React.memo(function BackupRescue({
         let importedTrades: any[] = [];
         let importedNotes: any[] = [];
         let importedJournals: any[] = [];
-        let importedSettings: any = null;
+        let importedSettings: unknown = null;
 
         if (Array.isArray(parsed)) {
           importedTrades = parsed;
@@ -183,7 +172,7 @@ const BackupRescue = React.memo(function BackupRescue({
 
         const validatedTrades: Trade[] = [];
         const validatedNotes: Note[] = [];
-        const validatedJournals: any[] = [];
+        const validatedJournals: JournalEntry[] = [];
 
         for (let i = 0; i < importedTrades.length; i++) {
           const item = importedTrades[i];
@@ -308,7 +297,7 @@ const BackupRescue = React.memo(function BackupRescue({
         } finally {
           toast.dismiss(loading);
         }
-      } catch (err: any) {
+      } catch (err) {
         console.error('Import error:', err);
         toast.error('Dosya okunamadı. "Yedek İndir" ile aldığın dosyayı seç.');
       } finally {
@@ -324,9 +313,8 @@ const BackupRescue = React.memo(function BackupRescue({
     if (confirmInput.trim().toLocaleUpperCase('en') === 'SIFIRLA') {
       try {
         setIsWiping(true);
-        const ok = await onClearAll();
         // Başarı / hata bildirimini App (handleClearAll) verir
-        if (ok !== false) {
+        if (await onClearAll()) {
           setShowClearConfirm(false);
           setConfirmInput('');
         }
@@ -408,7 +396,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
       if (problem || missing.length > 0 || t.quickEntry) list.push({ t, problem, missing });
     });
     // Önce mantık hataları, sonra en yeni eksikler
-    return list.sort((a, b) => (a.problem ? 0 : 1) - (b.problem ? 0 : 1) || b.t.createdAt - a.t.createdAt);
+    return list.sort((a, b) => (a.problem ? 0 : 1) - (b.problem ? 0 : 1) || (b.t.createdAt || 0) - (a.t.createdAt || 0));
   }, [trades]);
 
   const problemCount = rows.filter((r) => r.problem).length;
@@ -436,7 +424,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
           <li key={t.id} className="flex items-center gap-4 py-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-zinc-100">
-                {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', Hızlı Kayıt' : ''}</span>
+                {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500">{Number.isFinite(t.createdAt) ? nyWallDate(t.createdAt).toLocaleDateString('tr-TR') : 'Tarihsiz'}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', Hızlı Kayıt' : ''}</span>
               </p>
               <p className="text-label text-zinc-400">
                 {problem && <span className="text-rose-300">{problem}{missing.length ? ', ' : ''}</span>}

@@ -33,12 +33,8 @@ function Field({ label, error, name, className = "", children }: { label: string
 }
 
 interface AddTradeFormProps {
-  onSave: (
-    trade: Omit<Trade, "id" | "createdAt"> & {
-      id?: string;
-      createdAt?: number;
-    },
-  ) => void;
+  /** Yalnızca formdaki alanlar gelir; düzenlemede kaydın kalanı olduğu gibi durur (lib/recordStore: prepareTradeSave) */
+  onSave: (trade: Partial<Trade>) => void;
   editingTrade: Trade | null;
   onCancelEdit: () => void;
   assets: string[];
@@ -207,7 +203,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       createdAt: safeCreatedAt,
       asset: finalAsset,
       type,
-      // Durum (kazanç / kayıp / başabaş) sonucun işaretinden gelir
+      // Durum (kazanç / kayıp / breakeven) sonucun işaretinden gelir
       status: statusOfR(rr),
       rr,
       trend: selectedTrend || undefined,
@@ -226,7 +222,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     window.setTimeout(() => {
       submitLockRef.current = false;
     }, 1200);
-    onSave(record as any);
+    onSave(record);
   };
 
   // Kaydedilmemiş değişiklik takibi: ilk çizimdeki durum temel alınır (ek çizim yok)

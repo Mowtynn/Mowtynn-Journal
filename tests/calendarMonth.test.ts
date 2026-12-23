@@ -44,7 +44,7 @@ test('takvim ayı: bütün yıl boyunca her gün bir kez ve doğru sütunda; hi�
   assert.equal(trades, 365);
 });
 
-test('gün zemini: işarete göre renk, büyüklüğe göre koyuluk; başabaş nötr', () => {
+test('gün zemini: işarete göre renk, büyüklüğe göre koyuluk; breakeven nötr', () => {
   assert.equal(dayTint(0, 5), 'rgb(45 49 59 / 0.55)');
   assert.equal(dayTint(5, 5), 'rgb(69 186 142 / 0.26)');
   assert.equal(dayTint(-2.5, 5), 'rgb(226 128 128 / 0.18)');
