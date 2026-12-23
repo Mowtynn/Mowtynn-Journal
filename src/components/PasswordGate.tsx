@@ -257,8 +257,8 @@ export function PasswordGate({ children }: PasswordGateProps) {
                   e.currentTarget.form?.requestSubmit();
                 }
               }}
-              placeholder={isLockedOut ? `Kilitli (${remainingTime} sn)` : 'Erişim şifresi'}
-              aria-label="Erişim şifresi"
+              placeholder={isLockedOut ? `Kilitli (${remainingTime} sn)` : 'Erişim Şifresi'}
+              aria-label="Erişim Şifresi"
               autoFocus
               disabled={isLockedOut || isProcessing}
               className={`field h-12 disabled:opacity-60 ${error || isLockedOut ? 'border-rose-400/60!' : ''}`}
@@ -281,9 +281,9 @@ export function PasswordGate({ children }: PasswordGateProps) {
           </div>
           <label className="flex items-center gap-3 py-1 text-sm text-zinc-300 cursor-pointer select-none">
             <input type="checkbox" checked={rememberMe} disabled={isLockedOut || isProcessing} onChange={(e) => setRememberMe(e.target.checked)} className="w-4.5 h-4.5 accent-blue-500 cursor-pointer" />
-            Bu cihazda beni hatırla
+            Bu Cihazda Beni Hatırla
           </label>
-          <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor…' : 'Giriş yap'}</button>
+          <button type="submit" disabled={isLockedOut || isProcessing || !input} className="btn-primary h-12">{isProcessing ? 'Doğrulanıyor…' : 'Giriş Yap'}</button>
         </form>
       </motion.div>
     </div>

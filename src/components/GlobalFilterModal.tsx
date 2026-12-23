@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { X } from 'lucide-react';
@@ -7,6 +7,7 @@ import { caseInsensitiveEquals, DEFAULT_DEFINITION_TITLES, DEFAULT_TREND_TYPES }
 import { MODAL_BACKDROP, MODAL_PANEL } from '../lib/motion';
 import { countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, type ExtraTradeFilters } from '../lib/tradeFilters';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useEscapeLayer } from '../hooks/useEscapeLayer';
 
 /**
  * Filtreleme penceresi: formdaki girdiler, her biri bir satır. Seçim anında uygulanır; satırda hiçbir şey seçili değilse o
@@ -42,11 +43,11 @@ interface GlobalFilterModalProps {
 
 const DATES = [
   { value: DEFAULT_DATE_LIMIT, label: 'Tümü' },
-  { value: '1w', label: '1 hafta' },
-  { value: '1m', label: '1 ay' },
-  { value: '3m', label: '3 ay' },
-  { value: '6m', label: '6 ay' },
-  { value: '1y', label: '1 yıl' },
+  { value: '1w', label: '1 Hafta' },
+  { value: '1m', label: '1 Ay' },
+  { value: '3m', label: '3 Ay' },
+  { value: '6m', label: '6 Ay' },
+  { value: '1y', label: '1 Yıl' },
 ];
 const TYPES = [{ value: 'LONG', label: 'Long' }, { value: 'SHORT', label: 'Short' }];
 const STATUSES = [{ value: 'WIN', label: 'Kazanç' }, { value: 'LOSS', label: 'Kayıp' }, { value: 'BREAKEVEN', label: 'Başabaş' }];
@@ -96,6 +97,7 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
   setGlobalExtra,
 }) => {
   useBodyScrollLock(isOpen);
+  useEscapeLayer(isOpen, onClose);
   // Tanım listeleri + kayıtlarda görülen değerler (kapalıyken hesap yapılmaz)
   const options = useMemo(() => {
     const merge = (base: string[], pick: (t: Trade) => string | undefined) => {
@@ -121,15 +123,6 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
     setGlobalExtra?.(EMPTY_EXTRA_FILTERS);
   };
 
-  useEffect(() => {
-    if (!isOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [isOpen, onClose]);
-
   const active =
     globalSelectedAssets.length + globalSelectedSessions.length + globalSelectedStatuses.length + globalSelectedTypes.length + globalSelectedTrendTypes.length + (globalDateLimit !== DEFAULT_DATE_LIMIT ? 1 : 0) + countExtraFilters(globalExtra) > 0;
 
@@ -150,19 +143,19 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
               </Row>
               <Row title={definitionTitles.assets || 'Parite'}><Chips options={options.assets} selected={globalSelectedAssets} onChange={setGlobalSelectedAssets} /></Row>
               <Row title="Yön"><Chips options={TYPES} selected={globalSelectedTypes} onChange={setGlobalSelectedTypes} /></Row>
-              <Row title={definitionTitles.trendTypes || 'İşlem tipi'}><Chips options={options.trends} selected={globalSelectedTrendTypes} onChange={(v) => setGlobalSelectedTrendTypes?.(v)} /></Row>
+              <Row title={definitionTitles.trendTypes || 'İşlem Tipi'}><Chips options={options.trends} selected={globalSelectedTrendTypes} onChange={(v) => setGlobalSelectedTrendTypes?.(v)} /></Row>
               <Row title={definitionTitles.sessions || 'Session'}><Chips options={options.sessions} selected={globalSelectedSessions} onChange={setGlobalSelectedSessions} /></Row>
               <Row title="Sonuç"><Chips options={STATUSES} selected={globalSelectedStatuses} onChange={setGlobalSelectedStatuses} /></Row>
               {(options.incomplete > 0 || globalExtra.onlyIncomplete) && (
-                <Row title="Hızlı kayıt">
+                <Row title="Hızlı Kayıt">
                   <button type="button" aria-pressed={globalExtra.onlyIncomplete} onClick={() => setGlobalExtra?.({ ...globalExtra, onlyIncomplete: !globalExtra.onlyIncomplete })} className="chip">
-                    Yalnızca eksik olanlar <span className="text-zinc-500 tabular-nums">{options.incomplete}</span>
+                    Yalnızca Eksik Olanlar <span className="text-zinc-500">{options.incomplete}</span>
                   </button>
                 </Row>
               )}
             </div>
             <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-t border-zinc-800">
-              <span className="text-sm text-zinc-400 tabular-nums">{active ? `${matchCount ?? 0} / ${trades.length} işlem` : `${trades.length} işlem`}</span>
+              <span className="text-sm text-zinc-400">{active ? `${matchCount ?? 0} / ${trades.length} işlem` : `${trades.length} işlem`}</span>
               <div className="flex gap-2.5">
                 {active && <button type="button" onClick={reset} className="btn-secondary">Temizle</button>}
                 <button type="button" onClick={onClose} className="btn-primary">Tamam</button>

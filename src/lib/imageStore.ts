@@ -1,5 +1,6 @@
 import { collection, doc, getDoc, getDocs, query, setDoc, where, writeBatch } from 'firebase/firestore';
-import { db } from './firebase';
+import { retryDenied } from './cloudWrite';
+import { db, refreshSession } from './firebase';
 
 /**
  * Görseller Firestore'da, kullanıcıya ait "images" koleksiyonunda saklanır (Firebase Storage kullanılmaz; ücretsiz planda
@@ -71,7 +72,8 @@ export async function saveImage(
   const id = newId();
   const ref = IMAGE_REF_PREFIX + id;
   memory.set(ref, Promise.resolve(data));
-  setDoc(doc(db, COLLECTION, id), { userId, data, kind, createdAt: Date.now() }).catch((err) => {
+  const image = { userId, data, kind, createdAt: Date.now() };
+  retryDenied(() => setDoc(doc(db, COLLECTION, id), image), refreshSession).catch((err) => {
     memory.delete(ref);
     onError?.(err);
   });

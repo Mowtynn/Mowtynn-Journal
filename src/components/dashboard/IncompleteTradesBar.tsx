@@ -79,7 +79,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
           <ClipboardList size={18} className="text-amber-300 shrink-0" aria-hidden />
           <button type="button" onClick={openList} className="flex-1 min-w-0 text-left cursor-pointer">
             <span className="block text-sm text-zinc-100">{count} işlemde kurulum alanı boş</span>
-            <span className="block text-label text-zinc-500 tabular-nums">
+            <span className="block text-label text-zinc-500">
               {summary.byField.map((x, i) => (
                 <React.Fragment key={x.field.field}>
                   {i > 0 && ', '}
@@ -91,7 +91,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
             </span>
           </button>
           <button type="button" onClick={openList} className="btn-secondary h-9">Tamamla</button>
-          <button type="button" onClick={dismiss} aria-label="Bu işlemler için gizle" title="Bu işlemler için gizle; yeni eksik işlem olursa yeniden görünür" className="btn-icon">
+          <button type="button" onClick={dismiss} aria-label="Bu İşlemler İçin Gizle" title="Bu işlemler için gizle; yeni eksik işlem olursa yeniden görünür" className="btn-icon">
             <X size={16} />
           </button>
         </div>
@@ -101,7 +101,7 @@ export const IncompleteTradesBar = React.memo(function IncompleteTradesBar({
           <TradeHistoryModal
             isOpen={open && count > 0}
             onClose={() => setOpen(false)}
-            title="Kurulum alanı boş işlemler"
+            title="Kurulum Alanı Boş İşlemler"
             trades={summary.trades}
             definitionTitles={definitionTitles}
             onEdit={(t) => {

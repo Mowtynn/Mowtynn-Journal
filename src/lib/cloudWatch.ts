@@ -3,9 +3,9 @@
  * tazelenmemiştir) ve Firestore onu bir daha açmaz: sayfa yenilenene kadar başka cihazdaki değişiklikler gelmez.
  * Bu yüzden oturum reddi hemen hata sayılmaz: oturum tazelenir, dinleyici artan aralıklarla yeniden kurulur.
  */
-const RETRY_MS = [800, 3000, 10000];
+export const RETRY_MS = [800, 3000, 10000];
 
-const isAuthDenial = (err: unknown): boolean =>
+export const isAuthDenial = (err: unknown): boolean =>
   /(^|\/)(permission-denied|unauthenticated)$/.test(String((err as { code?: unknown } | null)?.code ?? ''));
 
 /**

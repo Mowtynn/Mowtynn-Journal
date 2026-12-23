@@ -1,6 +1,6 @@
 import { Trade, JournalEntry, Note } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
-import { entryNyClock, getNyParts, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
+import { entryNyClock, getNyParts, istanbulWallDate, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
 import { breakevenWinRateOf } from '../lib/stats';
 import { edgeOfTrades } from '../lib/edgeStats';
@@ -38,25 +38,18 @@ interface ExportOptions {
   definitionTitles?: Record<string, string>;
 }
 
-/**
- * Tarih/saat metni. Proje genelinde tek saat dilimi America/New_York: dışa aktarımda da NY duvar saati yazılır.
- */
+/** İşlem günü "GG.AA.YYYY": uygulamanın her yerinde görünen tarih (kayıttaki New York günü) */
+const tradeDay = (timestamp: number): string =>
+  Number.isFinite(timestamp) ? nyWallDate(timestamp).toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }) : '-';
+
+/** Gerçek bir an (notun yazılması, dosyanın indirilmesi) Türkiye saatiyle */
 const formatDateTime = (timestamp: number) => {
-  const d = nyWallDate(timestamp);
-  if (!Number.isFinite(timestamp) || isNaN(d.getTime())) {
-    return { date: '-', time: '-' };
-  }
-  const dateStr = d.toLocaleDateString('tr-TR', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-  const timeStr = d.toLocaleTimeString('tr-TR', {
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  });
-  return { date: dateStr, time: timeStr };
+  if (!Number.isFinite(timestamp)) return { date: '-', time: '-' };
+  const d = istanbulWallDate(timestamp);
+  return {
+    date: d.toLocaleDateString('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+    time: d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit', hour12: false }),
+  };
 };
 
 
@@ -124,7 +117,7 @@ const summarySheet = (XLSX: typeof import('xlsx'), rows: { Metrik: string; Değe
 
 const nowText = () => {
   const x = formatDateTime(Date.now());
-  return `${x.date} ${x.time} (New York)`;
+  return `${x.date} ${x.time}`;
 };
 const xlsxName = (filename: string) => `${fileSlug(filename.replace(/\.xlsx$/i, ''))}.xlsx`;
 
@@ -154,7 +147,7 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş saati (NY)', 'Hızlı kayıt']);
+  const FIXED = new Set(['Sıra', 'İşlem ID', 'Gün', 'Durum', 'Giriş Saati (NY)', 'Hızlı Kayıt']);
   const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
   const T = (key: string, fallback: string) => {
@@ -168,14 +161,13 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
   };
   return trades.map((t, index) => {
     usedLabels.clear();
-    const { date } = formatDateTime(t.createdAt);
     const ny = getNyParts(t.createdAt);
     const shot = t.screenshot || '';
 
     return {
       'Sıra': index + 1,
       'İşlem ID': t.id,
-      [T('tradeDate', 'Tarih')]: date,
+      [T('tradeDate', 'Tarih')]: tradeDay(t.createdAt),
       'Gün': ny ? WEEKDAY_NAMES_TR[ny.weekday] : '-',
       [T('assets', 'Parite')]: t.asset || '-',
       [T('direction', 'Yön')]: t.type || '-',
@@ -184,16 +176,16 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [`${T('rr', 'Sonuç')} (R)`]: Number(t.rr) || 0,
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
-      [T('trendTypes', 'İşlem tipi')]: t.trend || '-',
+      [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       // Türkiye saatiyle girilir; analizlerin kullandığı New York karşılığı yanında
-      [T('entryClock', 'Giriş saati')]: t.entryClock || '-',
-      'Giriş saati (NY)': entryNyClock(t) || '-',
+      [T('entryClock', 'Giriş Saati')]: t.entryClock || '-',
+      'Giriş Saati (NY)': entryNyClock(t) || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      'Hızlı kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
+      'Hızlı Kayıt': t.quickEntry ? 'Evet (eksik alan olabilir)' : 'Hayır',
       ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
       [T('notesCard', 'Not')]: t.notes ? t.notes : '-',
       // Kayıtlı / gömülü görsel hücreye sığmaz; bağlantı ise aynen yazılır
-      [T('chartLink', 'Grafik linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,
+      [T('chartLink', 'Grafik Linki')]: !shot ? '-' : shot.startsWith('data:') || shot.startsWith('fsimg:') ? 'Kayıtlı görsel (uygulamada görüntülenir)' : shot,
     };
   });
 };
@@ -213,23 +205,23 @@ export const tradeSummaryRows = (trades: Trade[], title?: string) => {
   const e = edgeOfTrades(sorted);
   const be = breakevenWinRateOf(sorted);
   const round = (v: number, d = 2) => Number(v.toFixed(d));
-  const range = sorted.length ? `${formatDateTime(sorted[0].createdAt).date} – ${formatDateTime(sorted[sorted.length - 1].createdAt).date}` : '-';
+  const range = sorted.length ? `${tradeDay(sorted[0].createdAt)} – ${tradeDay(sorted[sorted.length - 1].createdAt)}` : '-';
   return [
-    { Metrik: 'Rapor başlığı', Değer: title || 'İşlem geçmişi raporu' },
-    { Metrik: 'Dışa aktarma tarihi', Değer: nowText() },
-    { Metrik: 'İşlem tarih aralığı (NY)', Değer: range },
-    { Metrik: 'İşlem sayısı', Değer: e.n },
+    { Metrik: 'Rapor Başlığı', Değer: title || 'İşlem Geçmişi Raporu' },
+    { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
+    { Metrik: 'İşlem Tarih Aralığı', Değer: range },
+    { Metrik: 'İşlem Sayısı', Değer: e.n },
     { Metrik: 'Kazanç', Değer: e.wins },
     { Metrik: 'Kayıp', Değer: e.losses },
     { Metrik: 'Başabaş', Değer: e.breakevens },
     { Metrik: 'Net R', Değer: round(e.netR) },
-    { Metrik: 'İşlem başı R', Değer: round(e.expectancy, 3) },
-    { Metrik: 'Kazanma oranı (%)', Değer: round(e.winRate, 1) },
-    { Metrik: 'Başabaş kazanma oranı (%)', Değer: be === null ? '-' : round(be, 1) },
-    { Metrik: 'Ortalama kazanç (R)', Değer: round(e.avgWin) },
-    { Metrik: 'Ortalama kayıp (R)', Değer: round(e.avgLoss) },
-    { Metrik: 'Kazanç / kayıp (profit factor)', Değer: e.profitFactor === null ? '-' : round(e.profitFactor) },
-    { Metrik: 'En derin düşüş (R)', Değer: e.maxDrawdownR ? -round(e.maxDrawdownR) : 0 },
+    { Metrik: 'İşlem Başı R', Değer: round(e.expectancy, 3) },
+    { Metrik: 'Kazanma Oranı (%)', Değer: round(e.winRate, 1) },
+    { Metrik: 'Başabaş Kazanma Oranı (%)', Değer: be === null ? '-' : round(be, 1) },
+    { Metrik: 'Ortalama Kazanç (R)', Değer: round(e.avgWin) },
+    { Metrik: 'Ortalama Kayıp (R)', Değer: round(e.avgLoss) },
+    { Metrik: 'Kazanç / Kayıp (Profit Factor)', Değer: e.profitFactor === null ? '-' : round(e.profitFactor) },
+    { Metrik: 'En Derin Düşüş (R)', Değer: e.maxDrawdownR ? -round(e.maxDrawdownR) : 0 },
   ];
 };
 
@@ -253,10 +245,10 @@ export const prepareWeeklyExportRows = (entries: JournalEntry[]) =>
       'Sıra': index + 1,
       'Hafta': /^\d{4}-\d{2}-\d{2}$/.test(e.date || '') ? weekLabel(e.date) : e.date || '-',
       'Hafta Başı (Pzt)': e.date || '-',
-      'Neyi iyi yaptım?': e.weekly?.good?.trim() || '-',
-      'Neyi tekrar etmemeliyim?': e.weekly?.avoid?.trim() || '-',
-      'Gelecek haftanın odağı': e.weekly?.focus?.trim() || '-',
-      'Haftanın odağına uyum': e.focusKept ? FOCUS_KEPT_LABELS[e.focusKept] : '-',
+      'Neyi İyi Yaptım?': e.weekly?.good?.trim() || '-',
+      'Neyi Tekrar Etmemeliyim?': e.weekly?.avoid?.trim() || '-',
+      'Gelecek Haftanın Odağı': e.weekly?.focus?.trim() || '-',
+      'Haftanın Odağına Uyum': e.focusKept ? FOCUS_KEPT_LABELS[e.focusKept] : '-',
       'Son Güncelleme': e.updatedAt ? (() => { const x = formatDateTime(e.updatedAt); return `${x.date} ${x.time}`; })() : '-',
     }));
 
@@ -289,8 +281,8 @@ const prepareNoteExportRows = (notes: Note[]) => {
       'Oluşturulma Saati': created.time,
       'Son Güncelleme': `${updated.date} ${updated.time}`,
       'Başlık': n.title || 'Başlıksız Not',
-      'Sabitlenmiş (Pinned)': n.isPinned ? 'Evet (Sabitli)' : 'Hayır',
-      'Not İçeriği & Strateji Kuralları (Content)': n.content || '-',
+      'Sabitli': n.isPinned ? 'Evet' : 'Hayır',
+      'Not İçeriği': n.content || '-',
     };
   });
 };
@@ -303,10 +295,10 @@ export const exportNotesToExcel = async (notes: Note[], filename: string): Promi
   XLSX.utils.book_append_sheet(
     workbook,
     summarySheet(XLSX, [
-      { Metrik: 'Rapor Başlığı', Değer: 'Strateji ve Analiz Notları Raporu' },
+      { Metrik: 'Rapor Başlığı', Değer: 'Notlar Raporu' },
       { Metrik: 'Dışa Aktarma Tarihi', Değer: nowText() },
-      { Metrik: 'Toplam Kayıtlı Not', Değer: notes.length },
-      { Metrik: 'Sabitlenmiş (Pinned) Notlar', Değer: notes.filter((n) => n.isPinned).length },
+      { Metrik: 'Toplam Not', Değer: notes.length },
+      { Metrik: 'Sabitli Notlar', Değer: notes.filter((n) => n.isPinned).length },
     ]),
     'Notlar Özeti',
   );

@@ -1,7 +1,7 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import toast from 'react-hot-toast';
 import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react';
-import { Trade } from '../types';
+import { DefinitionTitles, Trade } from '../types';
 import { TradeHistoryModal } from './TradeHistoryModal';
 import { nyWallDate, trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
@@ -39,7 +39,7 @@ const formatDisplayDate = (dateStr: string | null) => {
   return displayDateFormatter.format(dateObj);
 };
 
-export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], onEdit?: (trade: Trade) => void }) => {
+export const CalendarView = React.memo(({ trades, onEdit, definitionTitles }: { trades: Trade[]; onEdit?: (trade: Trade) => void; definitionTitles?: DefinitionTitles }) => {
   const [currentDate, setCurrentDate] = useState(trNow());
   const [selectedDateStr, setSelectedDateStr] = useState<string | null>(null);
   // Hafta sütunundan açılan işlem listesi (başlık + o haftanın işlemleri)
@@ -79,21 +79,6 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
   };
   const daysInMonth = getDaysInMonth(year, month);
   const firstDay = getFirstDayOfMonth(year, month);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (selectedDateStr) setSelectedDateStr(null);
-        if (selectedWeek) setSelectedWeek(null);
-      }
-    };
-    if (selectedDateStr || selectedWeek) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [selectedDateStr, selectedWeek]);
 
   // Group trades by date string "YYYY-MM-DD" based on user's timezone implicitly
   const dailyStats = useMemo(() => {
@@ -174,7 +159,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
     const stat = dailyStats[dateStr];
     const isToday = todayStr === dateStr;
     const number = (
-      <span className={`text-label leading-none tabular-nums ${isToday ? 'inline-grid place-items-center min-w-6 h-6 px-1 -m-1 rounded-full bg-blue-500 font-semibold text-white' : stat ? 'text-zinc-300' : 'text-zinc-500'}`}>{day}</span>
+      <span className={`text-label leading-none ${isToday ? 'inline-grid place-items-center min-w-6 h-6 px-1 -m-1 rounded-full bg-blue-500 font-semibold text-white' : stat ? 'text-zinc-300' : 'text-zinc-500'}`}>{day}</span>
     );
     if (!stat) return <div key={key} className={`flex items-start p-2 sm:px-4 sm:py-3 rounded-xl ${cellHeight}`}>{number}</div>;
     const val = zero(stat.rr);
@@ -191,12 +176,12 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
       >
         {number}
         <span className="block w-full min-w-0">
-          <span className={`block text-sm sm:text-lg font-semibold tabular-nums leading-tight whitespace-nowrap ${val > 0 ? 'text-emerald-300' : val < 0 ? 'text-rose-300' : 'text-zinc-200'}`}>
+          <span className={`block text-sm sm:text-lg font-semibold leading-tight whitespace-nowrap ${val > 0 ? 'text-emerald-300' : val < 0 ? 'text-rose-300' : 'text-zinc-200'}`}>
             {/* Dar hücrede taşmasın: tek ondalık, |R| ≥ 10 ise tam sayı */}
             <span className="sm:hidden">{rsigned(val, Math.abs(val) >= 10 ? 0 : 1)}</span>
             <span className="max-sm:hidden">{formatR(val)}</span>
           </span>
-          <span className="block text-label text-zinc-300/90 tabular-nums whitespace-nowrap max-sm:hidden">{stat.count} işlem</span>
+          <span className="block text-label text-zinc-300/90 whitespace-nowrap max-sm:hidden">{stat.count} işlem</span>
         </span>
       </button>
     );
@@ -214,7 +199,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
         key={key}
         type="button"
         aria-label={`${label}: ${weekTrades.length} işlem, ${formatR(rr)}`}
-        onClick={() => setSelectedWeek({ title: `${label} ${year} haftası`, trades: weekTrades })}
+        onClick={() => setSelectedWeek({ title: `${label} ${year} Haftası`, trades: weekTrades })}
         className={`min-w-0 rounded-xl p-2 sm:px-4 sm:py-3 ${cellHeight} flex flex-col items-end justify-end text-right cursor-pointer hover:bg-zinc-800/60`}
       >
         <span className={`text-sm sm:text-base font-semibold tabular-nums whitespace-nowrap ${rr > 0 ? 'text-emerald-400' : rr < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>
@@ -234,9 +219,9 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
       <section ref={captureRef} aria-label="Takvim" className="card p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 mb-4 sm:mb-5">
           <div className="flex items-center gap-1">
-            <button type="button" aria-label="Önceki ay" onClick={prevMonth} className="btn-icon no-export -ml-2"><ChevronLeft size={19} /></button>
+            <button type="button" aria-label="Önceki Ay" onClick={prevMonth} className="btn-icon no-export -ml-2"><ChevronLeft size={19} /></button>
             <h3 className="min-w-32 text-center text-base font-semibold text-zinc-100 select-none">{monthNames[month]} {year}</h3>
-            <button type="button" aria-label="Sonraki ay" onClick={nextMonth} className="btn-icon no-export"><ChevronRight size={19} /></button>
+            <button type="button" aria-label="Sonraki Ay" onClick={nextMonth} className="btn-icon no-export"><ChevronRight size={19} /></button>
             {todayStr.slice(0, 7) !== formatDateLocal(new Date(year, month, 1)).slice(0, 7) && (
               <button type="button" onClick={goToToday} className="btn-icon no-export w-auto px-3 text-sm">Bugün</button>
             )}
@@ -244,10 +229,10 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
           <div className="flex items-center gap-4 max-sm:w-full max-sm:justify-between">
             <p className="text-sm text-zinc-400">
               {monthlyStats.tradingDays ? (
-                <><b className={`text-base font-semibold tabular-nums ${total > 0 ? 'text-emerald-400' : total < 0 ? 'text-rose-400' : 'text-zinc-200'}`}>{formatR(total)}</b> <span className="ml-1.5 tabular-nums">{monthlyStats.tradingDays} işlem günü</span></>
+                <><b className={`text-base font-semibold ${total > 0 ? 'text-emerald-400' : total < 0 ? 'text-rose-400' : 'text-zinc-200'}`}>{formatR(total)}</b> <span className="ml-1.5">{monthlyStats.tradingDays} işlem günü</span></>
               ) : 'Bu ay işlem yok'}
             </p>
-            <button type="button" aria-label="Takvimi indir" title="Görsel olarak indir" onClick={downloadImage} disabled={isSaving} className="btn-icon no-export">
+            <button type="button" aria-label="Takvimi İndir" title="Görsel Olarak İndir" onClick={downloadImage} disabled={isSaving} className="btn-icon no-export">
               {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
             </button>
           </div>
@@ -275,6 +260,7 @@ export const CalendarView = React.memo(({ trades, onEdit }: { trades: Trade[], o
           setSelectedDateStr(null);
           setSelectedWeek(null);
         }}
+        definitionTitles={definitionTitles}
       />
     </>
   );

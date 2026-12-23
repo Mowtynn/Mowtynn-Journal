@@ -46,16 +46,16 @@ export const ChartField = React.memo(function ChartField({ value, onChange, labe
             if (embedded && !e.target.value.trim()) return; // boş kutudan çıkmak kayıtlı görseli silmez
             commit(e.target.value);
           }}
-          placeholder={embedded ? 'Kayıtlı görsel var' : 'TradingView linkini yapıştır'}
+          placeholder={embedded ? 'Kayıtlı Görsel Var' : 'TradingView Linkini Yapıştır'}
           className="min-h-0! w-0 flex-1 bg-transparent p-0 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
         />
         {src && (
-          <a href={embedded ? undefined : link} target="_blank" rel="noopener noreferrer" aria-label="Grafiği yeni sekmede aç" className="shrink-0">
+          <a href={embedded ? undefined : link} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Yeni Sekmede Aç" className="shrink-0">
             <img src={src} alt="" referrerPolicy="no-referrer" crossOrigin={chartCrossOrigin(src)} onError={() => setSrc(null)} className="peek-img-in w-12 h-8 rounded-md object-cover border border-zinc-700" />
           </a>
         )}
         {link && (
-          <button type="button" onClick={() => onChange(null)} aria-label="Grafik linkini sil" className="btn-icon w-8 h-8 rounded-lg"><X size={15} /></button>
+          <button type="button" onClick={() => onChange(null)} aria-label="Grafik Linkini Sil" className="btn-icon w-8 h-8 rounded-lg"><X size={15} /></button>
         )}
       </div>
       {link && !valid && <p className="mt-1.5 text-label text-amber-300">Geçerli bir bağlantı değil, https:// ile başlamalı.</p>}

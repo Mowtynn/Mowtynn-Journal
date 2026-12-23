@@ -7,9 +7,9 @@ import { asksEntryClock } from './tradeModel';
  * Session zorunlu değildir: giriş saatinden otomatik gelir (formda değiştirilebilir).
  */
 export const REQUIRABLE_FIELDS = [
-  { id: 'trend', label: 'İşlem tipi', missing: (t: Partial<Trade>) => !t.trend },
+  { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
   // Giriş saati sorulmadan önceki tarihli işlemler (eski kayıtlar) saatsiz de kaydedilebilir
-  { id: 'entryClock', label: 'Giriş saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
+  { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryClock && asksEntryClock(t) },
 ] as const;
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
@@ -34,7 +34,7 @@ const isLegacy = (list: readonly string[]) => LEGACY_DEFAULTS.some((d) => sameSe
  * Kayıtlı kimliklerden geçerli olanlar. POI Sweep Time'ın yerini giriş saati aldı: saat zorunluysa zorunlu, isteğe
  * bağlıysa isteğe bağlı kalır. Formdan kalkan diğer alanlar (Seviye, Target, Confirmations, POI Timeframe) düşer.
  */
-const toCurrent = (list: readonly string[]): RequirableField[] => {
+export const toCurrentFields = (list: readonly string[]): RequirableField[] => {
   const mapped = list.map((x) => (x === 'sweepTime' ? 'entryClock' : x));
   return IDS.filter((id) => mapped.includes(id)) as RequirableField[];
 };
@@ -66,7 +66,7 @@ export function loadRequiredFields(): RequirableField[] {
     if (raw) {
       const v = JSON.parse(raw);
       // Eski varsayılan kontrolü ham listede (kaldırılan alan kimlikleri dahil), sonra bugünkü kimliklere çevrilir
-      if (Array.isArray(v)) return toCurrent(migrateLegacy(v.filter((x): x is string => typeof x === 'string')));
+      if (Array.isArray(v)) return toCurrentFields(migrateLegacy(v.filter((x): x is string => typeof x === 'string')));
     }
   } catch {
     /* depolama yoksa varsayılan */
@@ -91,7 +91,7 @@ export function missingRequired(t: Partial<Trade>, required: RequirableField[] =
 /** Buluttan gelen ayar: geçerli kimlikler cihaza yazılır (değişiklik olayı tetiklenmez) */
 export function applyRequiredFieldsFromCloud(list: unknown[]): void {
   const strs = list.filter((x): x is string => typeof x === 'string');
-  let clean = toCurrent(strs);
+  let clean = toCurrentFields(strs);
   // Buluttaki kayıt hâlâ eski varsayılansa bu cihazda bir kez yeni varsayılana geçilir (geçiş bulutu da günceller)
   try {
     if (!localStorage.getItem(MIGRATED_KEY + '_cloud') && isLegacy(strs)) {

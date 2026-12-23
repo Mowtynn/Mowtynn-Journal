@@ -22,15 +22,6 @@ export class SectionErrorBoundary extends Component<Props, State> {
   };
 
   public static getDerivedStateFromError(error: Error): State {
-    const msg = (error?.message || '').toLowerCase();
-    if (
-      msg.includes('cannot listen to the event from the provided iframe') ||
-      msg.includes('contentwindow is not available') ||
-      msg.includes('speechsynthesis') ||
-      msg.includes('speech synthesis')
-    ) {
-      return { hasError: false, error: null };
-    }
     return { hasError: true, error };
   }
 
@@ -47,9 +38,9 @@ export class SectionErrorBoundary extends Component<Props, State> {
       }
       return (
         <div role="alert" className="card w-full p-8 flex flex-col items-start gap-2">
-          <h2 className="heading-1">{this.props.sectionName ? `${this.props.sectionName} açılamadı` : 'Bu bölüm açılamadı'}</h2>
+          <h2 className="heading-1">{this.props.sectionName ? `${this.props.sectionName} Açılamadı` : 'Bu Bölüm Açılamadı'}</h2>
           <p className="text-sm text-zinc-400">Kayıtların duruyor. Tekrar dene; sürerse sayfayı yenile.</p>
-          <button type="button" className="btn-secondary mt-3" onClick={() => this.setState({ hasError: false, error: null })}>Tekrar dene</button>
+          <button type="button" className="btn-secondary mt-3" onClick={() => this.setState({ hasError: false, error: null })}>Tekrar Dene</button>
         </div>
       );
     }

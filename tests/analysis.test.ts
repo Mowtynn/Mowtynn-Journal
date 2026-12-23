@@ -76,7 +76,7 @@ function everything(trades: Trade[]) {
     days: [...summarizeDays(trades)].sort(([a], [b]) => a.localeCompare(b)),
     incomplete: summarizeIncomplete(trades).trades.map((t) => t.id),
     sim: simulateChallenge(daysFromTrades(trades), { riskPct: 1, target1: 8, target2: 5, maxDd: 10, dailyDd: 5, trailing: true, maxDays: 60 }, 200),
-    excel: tradeSummaryRows(trades).filter((r) => r.Metrik !== 'Dışa aktarma tarihi').map((r) => [r.Metrik, r.Değer]),
+    excel: tradeSummaryRows(trades).filter((r) => r.Metrik !== 'Dışa Aktarma Tarihi').map((r) => [r.Metrik, r.Değer]),
   };
 }
 
@@ -119,8 +119,8 @@ test('aynı sayı her ekranda aynı: panel, performans, kırılım, takvim, Exce
   assert.ok(Math.abs(b.direction.rows.reduce((s, r) => s + r.netR, 0) - e.netR) < 1e-6);
   const excel = Object.fromEntries(tradeSummaryRows(trades).map((r) => [r.Metrik, r.Değer]));
   assert.equal(excel['Net R'], Number(e.netR.toFixed(2)));
-  assert.equal(excel['Kazanma oranı (%)'], Number(e.winRate.toFixed(1)));
-  assert.equal(excel['En derin düşüş (R)'], -Number(e.maxDrawdownR.toFixed(2)));
+  assert.equal(excel['Kazanma Oranı (%)'], Number(e.winRate.toFixed(1)));
+  assert.equal(excel['En Derin Düşüş (R)'], -Number(e.maxDrawdownR.toFixed(2)));
   assert.equal(excel['Kazanç'], e.wins);
   assert.equal(b.asset.rows.reduce((s, r) => s + r.wins, 0), e.wins);
 });

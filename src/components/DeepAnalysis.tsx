@@ -51,8 +51,8 @@ function Metric({ label, value, note, cls = 'text-zinc-100' }: { label: string; 
     <div className="flex items-baseline justify-between gap-4 py-3">
       <dt className="text-sm text-zinc-400">{label}</dt>
       <dd className="text-right">
-        <span className={`text-base font-semibold tabular-nums ${cls}`}>{value}</span>
-        {note && <span className="block text-label text-zinc-500 tabular-nums">{note}</span>}
+        <span className={`text-base font-semibold ${cls}`}>{value}</span>
+        {note && <span className="block text-label text-zinc-500">{note}</span>}
       </dd>
     </div>
   );
@@ -84,7 +84,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   if (!trades.length) {
     return (
       <div className="card">
-        <EmptyState icon={<LineChart size={20} />} title={filteredOut ? 'Eşleşen işlem yok' : 'Henüz işlem yok'}>
+        <EmptyState icon={<LineChart size={20} />} title={filteredOut ? 'Eşleşen İşlem Yok' : 'Henüz İşlem Yok'}>
           {filteredOut ? 'Açık filtreler bütün işlemleri eliyor. Üstteki satırdan kaldırabilirsin.' : 'İlk işlemini kaydedince eğri, kırılımlar ve takvim burada görünür.'}
         </EmptyState>
       </div>
@@ -93,7 +93,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
 
   return (
     <div className="flex flex-col gap-4 sm:gap-5 w-full">
-      <SubTabs items={VIEWS} active={view} onChange={setView} label="Detaylı Analiz bölümleri" indicatorId="activeDeepViewIndicator" />
+      <SubTabs items={VIEWS} active={view} onChange={setView} label="Detaylı Analiz Bölümleri" indicatorId="activeDeepViewIndicator" />
 
       {visited.has('overview') && (
         <div id="deep-view-overview" role="tabpanel" hidden={view !== 'overview'} className="pane-content-in flex flex-col gap-4 sm:gap-5 [&[hidden]]:hidden">
@@ -101,7 +101,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
             <div className="p-5 sm:p-7 min-w-0 flex flex-col">
               <div className="flex items-baseline justify-between gap-4 mb-3">
                 <h3 className="heading-2">Toplam R</h3>
-                <b className={`text-xl font-semibold tabular-nums ${tone(edge.netR)}`}>{formatR(edge.netR)}</b>
+                <b className={`text-xl font-semibold ${tone(edge.netR)}`}>{formatR(edge.netR)}</b>
               </div>
               {curve.length < 2 ? (
                 <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri ikinci işlemle birlikte çizilir.</p>
@@ -110,12 +110,12 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 px-5 sm:px-7 py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
-              <Metric label="İşlem başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= 5 ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R arası` : undefined} />
-              <Metric label="Kazanma oranı" value={`%${edge.winRate.toFixed(1)}`} note={be !== null ? `başabaş %${be.toFixed(0)}` : undefined} />
-              <Metric label="Ortalama kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
-              <Metric label="Ortalama kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
-              <Metric label="Kazanç / kayıp" value={edge.profitFactor === null ? '—' : edge.profitFactor.toFixed(2)} note="profit factor" />
-              <Metric label="En derin düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
+              <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= 5 ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R arası` : undefined} />
+              <Metric label="Kazanma Oranı" value={`%${edge.winRate.toFixed(1)}`} note={be !== null ? `Başabaş %${be.toFixed(0)}` : undefined} />
+              <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
+              <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
+              <Metric label="Kazanç / Kayıp" value={edge.profitFactor === null ? '—' : edge.profitFactor.toFixed(2)} note="Profit Factor" />
+              <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
             </dl>
           </section>
           <Breakdowns trades={sorted} titles={definitionTitles} onOpen={openList} />
@@ -124,7 +124,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
 
       {visited.has('calendar') && (
         <div id="deep-view-calendar" role="tabpanel" hidden={view !== 'calendar'} className="pane-content-in [&[hidden]]:hidden">
-          <CalendarView trades={trades} onEdit={onEdit} />
+          <CalendarView trades={trades} onEdit={onEdit} definitionTitles={definitionTitles} />
         </div>
       )}
 

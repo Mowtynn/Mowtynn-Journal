@@ -85,7 +85,8 @@ export const EquityLine = React.memo(function EquityLine({ points, detailed = fa
       .filter((l, k, all) => k === all.length - 1 || l.text !== all[k + 1].text);
   }, [detailed, g, points]);
 
-  const at = hover !== null && g ? { p: g.pts[hover + 1], c: points[hover] } : null;
+  // İşaretli nokta silinmiş olabilir (telefonda dokunuş bilgisi açık kalır, işlem oradan açılıp silinir)
+  const at = hover !== null && g && points[hover] ? { p: g.pts[hover + 1], c: points[hover] } : null;
   const last = g?.pts[g.pts.length - 1];
 
   return (

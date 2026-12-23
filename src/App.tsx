@@ -3,19 +3,21 @@ import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTrans
 import { createPortal, flushSync } from "react-dom";
 import { CalendarRange } from "lucide-react";
 import { toast } from "react-hot-toast";
-import { collection, query, where, onSnapshot, doc, setDoc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
+import { collection, query, where, onSnapshot, doc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
 import { Trade, Note, JournalEntry, AccountCategory } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { edgeOfTrades } from "./lib/edgeStats";
 import { formatR } from "./lib/format";
 import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
-import { getTradeAccountKind } from "./constants/constants";
+import { getTradeAccountKind, titleCase } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
-import { normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
+import { canonicalAsset, normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
 import { auth, db, logout, refreshSession } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
-import { reportCloudError, muteAuthErrors } from "./lib/cloudErrors";
+import { reportCloudError, reportWriteError, muteAuthErrors } from "./lib/cloudErrors";
+import { batchWrite, heldRecords, isBeingWritten, isOnlyOnDevice, removeRecord, saveRecord } from "./lib/cloudRecords";
+import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS } from "./lib/syncedIds";
 import { watchCloud } from "./lib/cloudWatch";
 import { weeklyReviewDue, currentWeekStart, focusForWeek } from "./lib/weeklyReview";
 import { prepareTradeSave, prepareJournalSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
@@ -23,6 +25,7 @@ import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
 import { useSettings } from "./hooks/useSettings";
+import { useEscapeLayer } from "./hooks/useEscapeLayer";
 import { useExitMount } from "./hooks/useExitMount";
 import { useLocalStorageState } from "./hooks/useLocalStorageState";
 import { useAppStore } from "./store/useAppStore";
@@ -58,6 +61,23 @@ const AuthModal = lazyWithPreload(() => named(import("./components/AuthModal"), 
 const DefinitionsManagerModal = lazyWithPreload(() => import("./components/DefinitionsManagerModal"));
 const TradeDetailModal = lazyWithPreload(() => import("./components/TradeDetailModal"));
 
+/** Sunucunun onayladığı kayıtlar: yazımı hâlâ bekleyenler (bu cihazdan, henüz gitmemiş) sayılmaz */
+const confirmedIds = (snap: QuerySnapshot): string[] => snap.docs.filter((d) => !d.metadata?.hasPendingWrites).map((d) => d.id);
+
+/** Gömülü görsel (eski yedek) buluta ayrı belge olarak konur, kayda bağlantısı yazılır; yazım yeniden denenirse bir kez yüklenir */
+const withStoredImage = (uid: string, trade: Trade): Trade | (() => Promise<Trade>) => {
+  if (!trade.screenshot?.startsWith("data:image")) return trade;
+  let ready: Promise<Trade> | undefined;
+  return () =>
+    (ready ??= saveImage(uid, trade.screenshot!, "trade").then(
+      (screenshot) => ({ ...trade, screenshot }),
+      (err) => {
+        reportCloudError("işlem görseli yükleme", err, "Görsel yüklenemedi, işlem görselsiz kaydedildi.");
+        return { ...trade, screenshot: null };
+      },
+    ));
+};
+
 /** Boşta önden indirme sırası: en sık açılanlar önce (işlem formu ve detay açılışta hemen indirilir) */
 const IDLE_PRELOAD = [
   GlobalFilterModal.preload,
@@ -84,8 +104,6 @@ export default function App() {
   notesRef.current = notes;
   const journalsRef = useRef(journals);
   journalsRef.current = journals;
-  // Buluta yazımı süren kayıtlar: bu sürede gelen bir snapshot, henüz buluta ulaşmamış yeni kaydı listeden silmesin
-  const pendingWriteIdsRef = useRef<Set<string>>(new Set());
   const [user, setUser] = useState<User | null>(null);
 
   // Ayarlar: tanım listeleri, form başlıkları, payout'lar, profil adı (cihaz + bulut ayar belgesi)
@@ -377,7 +395,7 @@ export default function App() {
         } catch (e) {}
         if (owner && owner !== currentUser.uid) {
           try {
-            [...RECORD_KEYS, PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY].forEach((k) => localStorage.removeItem(k));
+            [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY].forEach((k) => localStorage.removeItem(k));
           } catch (e) {}
           tradesRef.current = [];
           notesRef.current = [];
@@ -411,9 +429,8 @@ export default function App() {
         collection(db, "trades"),
         where("userId", "==", user.uid)
       );
-      // Local-only trades (created before login) are uploaded exactly once, on the first snapshot that comes from the
-      // server. After that the cloud is the source of truth; otherwise a stale device re-uploads trades that were
-      // deleted elsewhere and they "come back from the dead".
+      // Buluta hiç gönderilmemiş kayıtlar (giriş yapmadan girilen, ulaşamamış) ilk sunucu görüntüsünde yüklenir. Sonrasında
+      // bulut tek doğru kaynaktır; başka cihazda silinen kayıt geri yüklenmez (bkz. syncedIds).
       let tradesInitialSyncDone = false;
       unsubscribeTrades = watchCloud<QuerySnapshot>(
         (next, fail) => onSnapshot(qTrades, next, fail),
@@ -429,13 +446,8 @@ export default function App() {
             if (!fromCache && !tradesInitialSyncDone && hasRenamedValues(data, t)) renamed.push(t);
           });
           if (renamed.length && !fromCache && !tradesInitialSyncDone) {
-            for (let i = 0; i < renamed.length; i += 400) {
-              const batch = writeBatch(db);
-              renamed.slice(i, i + 400).forEach((t) => {
-                if (isValidTrade(t)) batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid }));
-              });
-              batch.commit().catch((e) => reportCloudError("işlem değerlerini yeni adlara güncelleme", e));
-            }
+            batchWrite(renamed.filter((t) => isValidTrade(t)), (batch, t) => batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid })))
+              .catch((e) => reportCloudError("işlem değerlerini yeni adlara güncelleme", e));
           }
           cloudTrades.sort((a, b) => b.createdAt - a.createdAt);
 
@@ -444,17 +456,18 @@ export default function App() {
             return;
           }
           // Birleştirme saf fonksiyonla (lib/recordStore); yan etkiler (yükleme) güncelleyicinin dışında
-          const opts = { initial: !tradesInitialSyncDone, pendingIds: pendingWriteIdsRef.current as ReadonlySet<string>, sort: byCreatedDesc<Trade> };
+          const opts = { fromServer: !fromCache, held: heldRecords, synced: loadSyncedIds("trades"), sort: byCreatedDesc<Trade> };
           if (!fromCache && !tradesInitialSyncDone) {
             tradesInitialSyncDone = true;
             mergeCloudSnapshot(cloudTrades, tradesRef.current, opts)
-              .toUpload.filter((t) => isValidTrade(t))
+              .unsent.filter((t) => isValidTrade(t) && !isBeingWritten(t.id))
               .forEach((trade) => {
-                setDoc(doc(db, "trades", trade.id), cleanForFirestore({ ...trade, userId: user.uid })).catch((e) =>
+                saveRecord(user.uid, "trades", trade.id, trade, { isNew: true }).catch((e) =>
                   reportCloudError("yerel işlemi buluta aktarma", e, "Bazı yerel işlemler buluta aktarılamadı."),
                 );
               });
           }
+          if (!fromCache) saveSyncedIds("trades", confirmedIds(querySnapshot));
           // Liste güncel durumdan birleştirilir (aynı anda yapılan iyimser ekleme kaybolmasın)
           setTrades((prev) => mergeCloudSnapshot(cloudTrades, prev, opts).list);
           setIsLoading(false);
@@ -467,10 +480,9 @@ export default function App() {
       );
 
       // --- NOTLAR / HAFTALIK DEĞERLENDİRMELER ---
-      // İkisi de aynı kuralla senkronlanır: yerelde olup bulutta olmayan kayıtlar yalnızca ilk sunucu
-      // snapshot'ında yüklenir; sonrasında bulut tek doğru kaynaktır (başka cihazda silinen kayıt geri gelmez).
+      // İkisi de işlemlerle aynı kuralla senkronlanır
       const watchCollection = <T extends { id: string }>(
-        colName: string,
+        colName: "notes" | "journals",
         getLocal: () => T[],
         setLocal: Dispatch<SetStateAction<T[]>>,
         sortFn: (a: T, b: T) => number,
@@ -490,14 +502,15 @@ export default function App() {
               setLocal([]);
               return;
             }
-            const opts = { initial: !initialSyncDone, pendingIds: pendingWriteIdsRef.current, sort: sortFn };
+            const opts = { fromServer: !snap.metadata.fromCache, held: heldRecords, synced: loadSyncedIds(colName), sort: sortFn };
             if (!initialSyncDone && !snap.metadata.fromCache) {
               initialSyncDone = true;
-              mergeCloudSnapshot(cloud, getLocal(), opts).toUpload.forEach((item) => {
-                setDoc(doc(db, colName, item.id), cleanForFirestore({ ...(item as any), userId: user.uid }))
+              mergeCloudSnapshot(cloud, getLocal(), opts).unsent.filter((x) => !isBeingWritten(x.id)).forEach((item) => {
+                saveRecord(user.uid, colName, item.id, item, { isNew: true })
                   .catch((e) => reportCloudError(`yerel ${colName} aktarımı`, e, "Bazı yerel kayıtlar buluta aktarılamadı."));
               });
             }
+            if (!snap.metadata.fromCache) saveSyncedIds(colName, confirmedIds(snap));
             // Güncel durumdan birleştirilir: aynı anda yapılan iyimser ekleme / silme kaybolmaz
             setLocal((prev) => mergeCloudSnapshot(cloud, prev, opts).list);
           },
@@ -549,16 +562,21 @@ export default function App() {
         waitForPendingWrites(db).then(() => true, () => false),
         new Promise<boolean>((r) => window.setTimeout(() => r(false), 4000)),
       ]);
+      // Buluta hiç ulaşamamış kayıtlar çıkışta silinmez: cihazda kalır, aynı hesapla girince gönderilir
+      const unsent = <T extends { id: string }>(list: T[]) => list.filter((x) => isOnlyOnDevice(x.id));
+      const left = { trades: unsent(tradesRef.current), notes: unsent(notesRef.current), journals: unsent(journalsRef.current) };
+      const leftCount = left.trades.length + left.notes.length + left.journals.length;
       muteAuthErrors();
-      if (!flushed) toast("Bazı değişiklikler henüz buluta ulaşmadı. Aynı hesapla tekrar girince gönderilecek.");
+      if (leftCount) toast(`${leftCount} kayıt buluta ulaşmadı, bu cihazda duruyor. Aynı hesapla girince gönderilecek.`, { duration: 7000 });
+      else if (!flushed) toast("Bazı değişiklikler henüz buluta ulaşmadı. Aynı hesapla tekrar girince gönderilecek.");
       await logout();
-      setTrades([]);
-      setNotes([]);
-      setJournals([]);
-      setPayouts([]);
       try {
-        [...RECORD_KEYS, PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, DATA_OWNER_KEY].forEach((k) => localStorage.removeItem(k));
+        [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, ...(leftCount ? [] : [DATA_OWNER_KEY])].forEach((k) => localStorage.removeItem(k));
       } catch (e) {}
+      setTrades(left.trades);
+      setNotes(left.notes);
+      setJournals(left.journals);
+      setPayouts([]);
     } catch (err) {
       console.error("Logout error:", err);
     }
@@ -609,40 +627,19 @@ export default function App() {
       // Eski alanlar (Liquidity Sweep, entry metni, bias, spread, çıkış nedeni) temizlenir
       const initialTrade = normalizeTrade(prepared.trade);
 
-      if (user) pendingWriteIdsRef.current.add(finalTradeId);
-
       // İyimser güncelleme (misafirde yerel kayıt useLocalStorageState ile yazılır)
       setTrades((prevTrades) => upsertById(prevTrades, initialTrade, byCreatedDesc));
 
       if (user) {
-        const uid = user.uid;
-        // Bulut yazımı arka planda: görsel yüklemesi (yavaş/çevrimdışı bağlantı) formu açık tutmaz.
-        // Liste iyimser olarak zaten güncellendi; hata olursa değişiklik geri alınır.
-        void (async () => {
-          const processedTradeData = { ...initialTrade };
-          if (processedTradeData.screenshot && processedTradeData.screenshot.startsWith("data:image")) {
-            try {
-              processedTradeData.screenshot = await saveImage(uid, processedTradeData.screenshot, "trade");
-            } catch (error) {
-              reportCloudError("işlem görseli yükleme", error, "Görsel yüklenemedi, işlem görselsiz kaydedildi.");
-              processedTradeData.screenshot = null;
-            }
+        // Bulut yazımı arka planda: yavaş / çevrimdışı bağlantı formu açık tutmaz
+        saveRecord(user.uid, "trades", finalTradeId, withStoredImage(user.uid, initialTrade), { isNew }).catch((err) => {
+          if (isOnlyOnDevice(finalTradeId)) {
+            reportWriteError("işlem kaydı", err, "İşlem buluta kaydedilemedi; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir.");
+            return;
           }
-          // processedTradeData mevcut kayıt + yeni değerlerin birleşimidir (kaldırılan alan buluta geri dönmez)
-          const finalTradeToCloud = {
-            ...processedTradeData,
-            id: finalTradeId,
-            createdAt: processedTradeData.createdAt || Date.now(),
-            userId: uid,
-          };
-          await setDoc(doc(db, "trades", finalTradeId), cleanForFirestore(finalTradeToCloud));
-        })()
-          .catch((err) => {
-            reportCloudError("işlem kaydı", err);
-            toast.error("İşlem buluta kaydedilemedi, değişiklik geri alındı.");
-            setTrades((current) => rollbackUpsert(current, finalTradeId, isNew ? undefined : existingTrade));
-          })
-          .finally(() => pendingWriteIdsRef.current.delete(finalTradeId));
+          reportWriteError("işlem kaydı", err, "Değişiklik buluta kaydedilemedi, işlem eski haline döndü.");
+          setTrades((current) => rollbackUpsert(current, finalTradeId, existingTrade));
+        });
       }
 
       // Yeni girilen parite, session ve işlem tipi tanım listelerine eklenir
@@ -728,33 +725,8 @@ export default function App() {
     return detailNavIds.map((id) => byId.get(id)).filter((t): t is Trade => !!t);
   }, [detailNavIds, trades]);
 
-  // Escape: açık menü / pencere öncelik sırasıyla kapanır (her basışta biri)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (isSettingsOpen) {
-          setIsSettingsOpen(false);
-        } else if (isDataOpen) {
-          setIsDataOpen(false);
-        } else if (isFormOpen) {
-          requestCloseForm();
-        } else if (isPlatformMenuOpen) {
-          setIsPlatformMenuOpen(false);
-        } else if (detailedTrade) {
-          // İşlem detayı kendi Escape'ini yönetir (önce silme onayı kapanır); burada çift kapatma yapılmaz
-          return;
-        } else if (isGlobalFilterModalOpen) {
-          setIsGlobalFilterModalOpen(false);
-        } else if (isAuthModalOpen) {
-          setIsAuthModalOpen(false);
-        }
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isSettingsOpen, isDataOpen, isFormOpen, isPlatformMenuOpen, detailedTrade, isGlobalFilterModalOpen, isAuthModalOpen, requestCloseForm]);
+  // İşlem formu hep bağlı durduğu için Escape katmanı burada kurulur; diğer pencere ve menüler kendi katmanını yönetir
+  useEscapeLayer(isFormOpen, requestCloseForm);
 
   // Klavye kısayolları: N yeni işlem, / işlem araması, 1–4 ana sekmeler.
   // Yazı alanındayken, değiştirici tuşla birlikte ya da herhangi bir pencere / menü açıkken çalışmaz.
@@ -843,9 +815,8 @@ export default function App() {
       setTrades((prevTrades) => removeById(prevTrades, id));
 
       if (user) {
-        deleteDoc(doc(db, "trades", id)).catch((err) => {
-          console.error("Failed to delete from cloud", err);
-          toast.error("İşlem buluttan silinemedi, geri yüklendi.");
+        removeRecord("trades", id).catch((err) => {
+          reportWriteError("işlem silme", err, "İşlem buluttan silinemedi, geri yüklendi.");
           setTrades((current) => restoreDeleted(current, deletedTrade, byCreatedDesc));
           setUndoTrades((prev) => prev.filter((t) => t.id !== id));
         });
@@ -874,25 +845,9 @@ export default function App() {
     if (!user) return;
     const uid = user.uid;
     list.forEach((t) => {
-      pendingWriteIdsRef.current.add(t.id);
-      void (async () => {
-        // Kaydı yeni yapılmış bir işlemde görsel henüz yerel (data URL) olabilir: kayıttaki gibi önce yüklenir
-        let screenshot = t.screenshot;
-        if (screenshot && screenshot.startsWith("data:image")) {
-          try {
-            screenshot = await saveImage(uid, screenshot, "trade");
-          } catch {
-            screenshot = null;
-          }
-        }
-        await setDoc(doc(db, "trades", t.id), cleanForFirestore({ ...t, screenshot, userId: uid }));
-      })()
-        .catch((err) => {
-          reportCloudError("işlemi geri alma", err);
-          toast.error("İşlem buluta geri yazılamadı.");
-          setTrades((current) => removeById(current, t.id));
-        })
-        .finally(() => pendingWriteIdsRef.current.delete(t.id));
+      saveRecord(uid, "trades", t.id, withStoredImage(uid, t), { isNew: true }).catch((err) =>
+        reportWriteError("işlemi geri alma", err, "İşlem buluta geri yazılamadı; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir."),
+      );
     });
   }, [user, setTrades]);
   const closeUndoDelete = useCallback(() => setUndoTrades([]), []);
@@ -900,7 +855,9 @@ export default function App() {
   // Tanımlamalar'da bir öğe yeniden adlandırılınca, ona bağlı tüm işlemlerdeki değer de güncellenir
   // (aksi halde eski kayıtlar eski adla kalır ve istatistik gruplaması ikiye bölünür).
   const handleRenameDefinition = useCallback(
-    (category: string, from: string, to: string): number => {
+    (category: string, from: string, typed: string): number => {
+      // Listede kaydedilen biçimle aynı (EURUSD, Order Block): işlem ve tanım aynı adı taşısın
+      const to = category === "assets" ? canonicalAsset(typed) : titleCase(typed);
       const fromKey = from.trim().toLowerCase();
       const same = (v?: string | null) => typeof v === "string" && v.trim().toLowerCase() === fromKey;
 
@@ -913,6 +870,13 @@ export default function App() {
         }
       };
 
+      // Açık filtrede eski ad seçiliyse yeni adla sürer (liste boş kalmasın)
+      const renamed = (list: string[]) => (list.some(same) ? [...new Set(list.map((v) => (same(v) ? to : v)))] : list);
+      const store = useAppStore.getState();
+      if (category === "assets") store.setGlobalSelectedAssets(renamed(store.globalSelectedAssets));
+      if (category === "sessions") store.setGlobalSelectedSessions(renamed(store.globalSelectedSessions));
+      if (category === "trendTypes") store.setGlobalSelectedTrendTypes(renamed(store.globalSelectedTrendTypes));
+
       const changed: Trade[] = [];
       tradesRef.current.forEach((t) => {
         const patch = patchFor(t);
@@ -924,23 +888,8 @@ export default function App() {
       setTrades((prev) => prev.map((t) => byId.get(t.id) || t));
 
       if (user) {
-        changed.forEach((t) => pendingWriteIdsRef.current.add(t.id));
-        (async () => {
-          try {
-            for (let i = 0; i < changed.length; i += 400) {
-              const batch = writeBatch(db);
-              changed.slice(i, i + 400).filter((t) => isValidTrade(t)).forEach((t) => {
-                batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid }));
-              });
-              await batch.commit();
-            }
-          } catch (err) {
-            console.error("Failed to sync renamed definition to cloud:", err);
-            toast.error("Yeniden adlandırma buluta tam yazılamadı; bağlantı gelince bir işlemi düzenleyip tekrar dene.");
-          } finally {
-            changed.forEach((t) => pendingWriteIdsRef.current.delete(t.id));
-          }
-        })();
+        batchWrite(changed.filter((t) => isValidTrade(t)), (batch, t) => batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid })))
+          .catch((err) => reportWriteError("tanım adını değiştirme", err, "Yeni ad işlemlere buluttan yazılamadı. Adı yeniden değiştirerek tekrar dene."));
       }
       return changed.length;
     },
@@ -958,20 +907,17 @@ export default function App() {
       const { isNew, note: finalNote, previous: existingNote } = prepared;
       const finalNoteId = finalNote.id;
 
-      if (user) pendingWriteIdsRef.current.add(finalNoteId);
-
       setNotes((prevNotes) => upsertById(prevNotes, finalNote, byUpdatedDesc));
 
       if (user) {
-        setDoc(doc(db, "notes", finalNoteId), cleanForFirestore({
-          ...finalNote,
-          userId: user.uid,
-        })).catch((err) => {
-          reportCloudError("not kaydı", err, "Not buluta kaydedilemedi, değişiklik geri alındı.");
-          // Rollback optimistic update properly
+        saveRecord(user.uid, "notes", finalNoteId, finalNote, { isNew }).catch((err) => {
+          if (isOnlyOnDevice(finalNoteId)) {
+            reportWriteError("not kaydı", err, "Not buluta kaydedilemedi; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir.");
+            return;
+          }
+          reportWriteError("not kaydı", err, "Not buluta kaydedilemedi, son değişiklik geri alındı.");
           setNotes((current) => rollbackUpsert(current, finalNoteId, existingNote));
-        }).finally(() => pendingWriteIdsRef.current.delete(finalNoteId));
-
+        });
       }
       if (!options?.silent) {
         toast.success(isNew ? "Not kaydedildi." : "Not güncellendi.");
@@ -985,8 +931,8 @@ export default function App() {
 
       setNotes((prev) => removeById(prev, id));
       if (user && deletedNote) {
-        deleteDoc(doc(db, "notes", id)).catch((err) => {
-          reportCloudError("not silme", err, "Not buluttan silinemedi, geri yüklendi.");
+        removeRecord("notes", id).catch((err) => {
+          reportWriteError("not silme", err, "Not buluttan silinemedi, geri yüklendi.");
           setNotes((current) => restoreDeleted(current, deletedNote, byUpdatedDesc));
         });
       }
@@ -1008,17 +954,16 @@ export default function App() {
           ? crypto.randomUUID()
           : `journal-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       const { entry: finalEntry, isNew, previous: existingEntry } = prepareJournalSave(journalsRef.current, entryData, Date.now(), newJournalId);
-      if (user) pendingWriteIdsRef.current.add(finalEntry.id);
-
       setJournals((prev) => upsertById(prev, finalEntry, byJournalDateDesc));
       if (user) {
-        setDoc(doc(db, "journals", finalEntry.id), cleanForFirestore({
-          ...finalEntry,
-          userId: user.uid,
-        })).catch((err) => {
-          reportCloudError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi, değişiklik geri alındı.");
+        saveRecord(user.uid, "journals", finalEntry.id, finalEntry, { isNew }).catch((err) => {
+          if (isOnlyOnDevice(finalEntry.id)) {
+            reportWriteError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi; bu cihazda duruyor, site yeniden açılınca tekrar gönderilir.");
+            return;
+          }
+          reportWriteError("haftalık değerlendirme kaydı", err, "Haftalık değerlendirme buluta kaydedilemedi, son değişiklik geri alındı.");
           setJournals((current) => rollbackUpsert(current, finalEntry.id, existingEntry));
-        }).finally(() => pendingWriteIdsRef.current.delete(finalEntry.id));
+        });
       }
       if (!options?.silent) {
         toast.success(isNew ? "Haftalık değerlendirme kaydedildi." : "Haftalık değerlendirme güncellendi.");
@@ -1049,6 +994,11 @@ export default function App() {
         importedNotes = normalizeNotes(importedNotes);
         importedJournals = normalizeJournals(importedJournals);
         if (user) {
+          // Yazım bağlantı gelene kadar bekler; pencere sessizce asılı kalmasın
+          if (navigator.onLine === false) {
+            toast.error("İnternet bağlantısı yok. Yedek buluta da yazılacağı için bağlanınca tekrar dene.");
+            return false;
+          }
           // Eski yedeklerdeki gömülü görseller (data URL) görsel koleksiyonuna kaydedilir: Firestore belge sınırı 1 MiB'dir ve
           // tek büyük belge 400'lük toplu yazımın tamamını düşürür. Yüklenemeyen görsel düşer, işlem yine aktarılır.
           let droppedImages = 0;
@@ -1064,46 +1014,14 @@ export default function App() {
             }),
           );
           if (droppedImages > 0) toast.error(`${droppedImages} işlemin grafiği yüklenemedi, işlemler grafiksiz aktarıldı.`);
-          // Prepare Firestore batch write operations in safe chunks of 400
-          type WriteOp = { ref: any; data: any };
-          const writeOps: WriteOp[] = [];
-
-          importedTrades.forEach((trade) => {
-            writeOps.push({
-              ref: doc(db, "trades", trade.id),
-              data: cleanForFirestore({ ...trade, userId: user.uid }),
-            });
-          });
-
-          importedNotes.forEach((note) => {
-            writeOps.push({
-              ref: doc(db, "notes", note.id),
-              data: cleanForFirestore({ ...note, userId: user.uid }),
-            });
-          });
-
-          importedJournals.forEach((journal) => {
-            writeOps.push({
-              ref: doc(db, "journals", journal.id),
-              data: cleanForFirestore({ ...journal, userId: user.uid }),
-            });
-          });
-
-          // Yazımı süren kayıtlar: bu sürede gelen snapshot, henüz buluta ulaşmamış kaydı silmesin
-          writeOps.forEach((op) => pendingWriteIdsRef.current.add(op.ref.id));
-          try {
-            const chunkSize = 400;
-            for (let i = 0; i < writeOps.length; i += chunkSize) {
-              const chunk = writeOps.slice(i, i + chunkSize);
-              const batch = writeBatch(db);
-              chunk.forEach((op) => {
-                batch.set(op.ref, op.data);
-              });
-              await batch.commit();
-            }
-          } finally {
-            writeOps.forEach((op) => pendingWriteIdsRef.current.delete(op.ref.id));
-          }
+          const uid = user.uid;
+          const ops = [
+            ...importedTrades.map((r) => ({ col: "trades" as const, r })),
+            ...importedNotes.map((r) => ({ col: "notes" as const, r })),
+            ...(importedJournals as JournalEntry[]).map((r) => ({ col: "journals" as const, r })),
+          ];
+          await batchWrite(ops, (batch, { col, r }) => batch.set(doc(db, col, r.id), cleanForFirestore({ ...r, userId: uid })));
+          (["trades", "notes", "journals"] as const).forEach((col) => markSynced(col, ...ops.filter((o) => o.col === col).map((o) => o.r.id)));
 
           if (importedSettings) {
             // Payout'lar mevcut listeyle birleştirilerek aşağıda persistPayouts ile yazılır
@@ -1412,13 +1330,13 @@ export default function App() {
                           className="card px-5 py-3.5 flex items-center gap-3 text-left text-sm cursor-pointer hover:border-zinc-700"
                         >
                           <CalendarRange size={17} className="text-blue-300 shrink-0" aria-hidden />
-                          <span className="flex-1 min-w-0 text-zinc-200">Haftanın değerlendirmesi bekliyor{activeScopeKey ? ` (${activeScopeName})` : ""}</span>
+                          <span className="flex-1 min-w-0 text-zinc-200">Haftanın Değerlendirmesi Bekliyor{activeScopeKey ? ` (${activeScopeName})` : ""}</span>
                           <span className="font-medium text-blue-300 shrink-0">Değerlendir</span>
                         </button>
                       )}
                     </div>
                     <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
-                    <SectionErrorBoundary sectionName="İstatistik Panosu">
+                    <SectionErrorBoundary sectionName="Özet">
                       <StatsDashboard edge={overallEdge} trades={filteredGlobalTrades} hour={hourTick} />
                     </SectionErrorBoundary>
 
@@ -1448,7 +1366,7 @@ export default function App() {
                     <div className="mb-3 empty:hidden">
                       <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     </div>
-                    <SectionErrorBoundary sectionName="Derin Analiz">
+                    <SectionErrorBoundary sectionName="Detaylı Analiz">
                       <DeepAnalysis
                         trades={filteredGlobalTrades}
                         onViewDetails={openTradeDetail}

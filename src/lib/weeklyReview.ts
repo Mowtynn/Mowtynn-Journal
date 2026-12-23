@@ -1,6 +1,6 @@
 import type { FocusKept, JournalEntry, Trade, WeeklyAnswers } from '../types';
 import { byEntryTime } from './tradeModel';
-import { nyDateKey, getNyParts } from './tradingTime';
+import { nyDateKey, getNyParts, newTradeDateInput } from './tradingTime';
 
 /**
  * Haftalık değerlendirme — saf hesaplar (arayüzden bağımsız, test edilebilir).
@@ -40,8 +40,8 @@ export function weekStartOf(dateKey: string): string {
   return addDays(dateKey, dow === 0 ? -6 : 1 - dow);
 }
 
-/** Şu anın (NY) haftasının Pazartesi'si */
-export const currentWeekStart = (now = Date.now()) => weekStartOf(nyDateKey(now));
+/** İçinde bulunulan haftanın Pazartesi'si. İşlem günü Türkiye takvimiyle seçildiği için hafta da Türkiye'de Pazartesi 00:00'da değişir */
+export const currentWeekStart = (now = Date.now()) => weekStartOf(newTradeDateInput(now).slice(0, 10));
 
 /** Haftanın 7 günü (Pzt…Paz) */
 export const weekDays = (weekStart: string) => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
@@ -162,16 +162,16 @@ export function buildWeeklyEntry(
   const { focusKept: previousKept, ...rest } = existing || ({} as Partial<JournalEntry>);
   const kept = focusKept === undefined ? previousKept : focusKept ?? undefined;
   const content = [
-    `Bu hafta neyi iyi yaptım?\n${answers.good.trim() || '—'}`,
-    `Neyi tekrar etmemeliyim?\n${answers.avoid.trim() || '—'}`,
-    `Gelecek haftanın tek odağı\n${answers.focus.trim() || '—'}`,
+    `Bu Hafta Neyi İyi Yaptım?\n${answers.good.trim() || '—'}`,
+    `Neyi Tekrar Etmemeliyim?\n${answers.avoid.trim() || '—'}`,
+    `Gelecek Haftanın Tek Odağı\n${answers.focus.trim() || '—'}`,
   ].join('\n\n');
   return {
     ...rest,
     ...(kept ? { focusKept: kept } : {}),
     id: weeklyEntryId(weekStart, scope),
     date: weekStart,
-    title: `Haftalık değerlendirme · ${scopeName ? `${scopeName} · ` : ''}${weekLabel(weekStart)}`,
+    title: `Haftalık Değerlendirme · ${scopeName ? `${scopeName} · ` : ''}${weekLabel(weekStart)}`,
     content,
     tags: [WEEKLY_TAG],
     weekly: { good: answers.good, avoid: answers.avoid, focus: answers.focus },

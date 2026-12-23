@@ -35,7 +35,7 @@ interface NotesViewProps {
 type NoteSection = 'notes' | 'weekly';
 const NOTE_SECTIONS: SubTab<NoteSection>[] = [
   { id: 'notes', label: 'Notlar', icon: FileText },
-  { id: 'weekly', label: 'Haftalık değerlendirme', short: 'Haftalık', icon: CalendarRange },
+  { id: 'weekly', label: 'Haftalık Değerlendirme', short: 'Haftalık', icon: CalendarRange },
 ];
 const SECTION_KEY = 'tj.notes.section';
 const loadSection = (): NoteSection => {
@@ -55,7 +55,7 @@ const NotesView = memo(function NotesView({
   trades = [],
   weeklyEntries = [],
   weeklyScope = '',
-  weeklyScopeName = 'Tüm hesaplar',
+  weeklyScopeName = 'Tüm Hesaplar',
   onSaveWeekly,
   weeklyRequest,
   weeklyDue = false,
@@ -93,7 +93,7 @@ const NotesView = memo(function NotesView({
         items={NOTE_SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Bu haftanın değerlendirmesi bekliyor' } : x))}
         active={section}
         onChange={setSection}
-        label="Notlar bölümleri"
+        label="Notlar Bölümleri"
         indicatorId="activeNotesSectionIndicator"
       />
 
@@ -177,16 +177,16 @@ const WeeklySection = memo(function WeeklySection({
     <div className="flex flex-col gap-4 sm:gap-5">
       <div className="flex items-center justify-between gap-3">
         <Segmented<WeeklyView>
-          label="Haftalık görünüm"
+          label="Haftalık Görünüm"
           value={view}
           onChange={onChangeView}
           itemClassName="h-8 sm:px-4"
           options={[
             { value: 'review', label: 'Değerlendirme' },
-            { value: 'history', label: written.length ? `Geçmiş haftalar (${written.length})` : 'Geçmiş haftalar' },
+            { value: 'history', label: written.length ? `Geçmiş Haftalar (${written.length})` : 'Geçmiş Haftalar' },
           ]}
         />
-        <ExportMenu label="Haftalık değerlendirmeleri dışa aktar" summary={`${written.length} hafta`} onExport={exportWeeks} disabled={!written.length} />
+        <ExportMenu label="Haftalık Değerlendirmeleri Dışa Aktar" summary={`${written.length} hafta`} onExport={exportWeeks} disabled={!written.length} />
       </div>
       {view === 'history' ? (
         <WeeklyHistory

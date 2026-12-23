@@ -24,7 +24,7 @@ test('eski başlıklar R tabanlı adlara göç eder; PnL başlığı silinir', (
 
 test('eski varsayılan adlar yeni yazımı alır, kullanıcının verdiği ad aynen kalır', () => {
   const t = sanitizeDefinitionTitles({ rr: 'Sonuç R', notesCard: 'Analiz & Notlar', entryClock: 'Giriş Saati', trendTypes: 'İşlem Tipi', chartLink: 'Grafik Linki' });
-  assert.deepEqual([t.rr, t.notesCard, t.entryClock, t.trendTypes, t.chartLink], ['Sonuç', 'Not', 'Giriş saati', 'İşlem tipi', 'Grafik linki']);
+  assert.deepEqual([t.rr, t.notesCard, t.entryClock, t.trendTypes, t.chartLink], ['Sonuç', 'Not', 'Giriş Saati', 'İşlem Tipi', 'Grafik Linki']);
   assert.equal(sanitizeDefinitionTitles({ notesCard: 'Günlüğüm' }).notesCard, 'Günlüğüm');
 });
 
@@ -103,7 +103,7 @@ test('başlık: eski "Sweep Time" adı POI Sweep Time olur, kullanıcının öze
 
 test('başlık: eski "Trend Yapısı" adı İşlem Tipi olur, özel ad korunur', async () => {
   const { sanitizeDefinitionTitles } = await import('../src/constants/constants');
-  assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Trend Yapısı' } as any).trendTypes, 'İşlem tipi');
-  assert.equal(sanitizeDefinitionTitles({} as any).trendTypes, 'İşlem tipi');
+  assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Trend Yapısı' } as any).trendTypes, 'İşlem Tipi');
+  assert.equal(sanitizeDefinitionTitles({} as any).trendTypes, 'İşlem Tipi');
   assert.equal(sanitizeDefinitionTitles({ trendTypes: 'Yapı' } as any).trendTypes, 'Yapı');
 });

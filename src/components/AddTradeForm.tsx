@@ -27,7 +27,7 @@ function Field({ label, required, error, hint, name, className = "", children }:
     <div data-field={name} className={`min-w-0 ${className}`}>
       <span className={`flex items-center gap-1.5 mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>
         {label}
-        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} title="Zorunlu alan" aria-label="zorunlu" />}
+        {required && <span className={`w-1 h-1 rounded-full ${error ? "bg-rose-300" : "bg-blue-400"}`} title="Zorunlu Alan" aria-label="Zorunlu" />}
         {hint && <span className="text-label text-zinc-500">{hint}</span>}
       </span>
       {children}
@@ -175,7 +175,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
     { name: "asset", label: titles.H("assets", "Parite"), blank: !asset.trim() },
     { name: "direction", label: titles.T("direction"), blank: !type },
     { name: "account", label: titles.H("platforms", "Hesap"), blank: !accountKind },
-    { name: "trend", label: titles.H("trendTypes", "İşlem tipi"), blank: setupBlanks.includes("trend") },
+    { name: "trend", label: titles.H("trendTypes", "İşlem Tipi"), blank: setupBlanks.includes("trend") },
     { name: "entryClock", label: titles.T("entryClock"), blank: setupBlanks.includes("entryClock") },
     { name: "rr", label: titles.T("rr"), blank: rr === null },
   ].filter((x) => x.blank);
@@ -327,11 +327,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
       }}
     >
       <div className="tf-head flex items-center justify-between gap-3 px-5 sm:px-7 pt-5 pb-4 shrink-0 select-none">
-        <h2 className="text-lg font-semibold text-zinc-100">{editingTrade ? (editingTrade.quickEntry ? "İşlemi tamamla" : "İşlemi düzenle") : isQuick ? "Hızlı kayıt" : "Yeni işlem"}</h2>
+        <h2 className="text-lg font-semibold text-zinc-100">{editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"}</h2>
         <div className="flex items-center gap-1 shrink-0 -mr-2">
           {!editingTrade && lastTrade && (
             <button type="button" onClick={applyLastSetup} title="Parite, yön, hesap ve işlem tipini son işlemden al" className="btn-icon w-auto px-3 gap-2 text-sm">
-              <Copy size={15} /> <span className="max-sm:hidden">Son kurulumu kopyala</span>
+              <Copy size={15} /> <span className="max-sm:hidden">Son Kurulumu Kopyala</span>
             </button>
           )}
           {!editingTrade && onQuickModeChange && (
@@ -390,8 +390,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
           {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
           {!isQuick && (
             <div className="grid grid-cols-2 lg:grid-cols-[1.35fr_0.85fr_1.35fr] gap-x-4 gap-y-5">
-              <Field name="trend" label={titles.H("trendTypes", "İşlem tipi")} required={req("trend")} error={failed("trend")} className="col-span-2 lg:col-span-1">
-                <Segmented lang="en" label={titles.H("trendTypes", "İşlem tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
+              <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} required={req("trend")} error={failed("trend")} className="col-span-2 lg:col-span-1">
+                <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
               <Field name="entryClock" label={titles.T("entryClock")} required={req("entryClock")} error={failed("entryClock")} hint="Türkiye" className="max-lg:col-span-2 max-lg:sm:col-span-1">
                 <EntryTimePicker value={entryClock} onChange={setEntryClock} nyValue={nyClock} error={failed("entryClock")} />
@@ -400,7 +400,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 {sessionOptions.length ? (
                   <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={(v) => pickSession(v === session ? "" : v)} className="h-11" itemClassName="h-full px-2" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
                 ) : (
-                  <p className="h-11 flex items-center text-sm text-zinc-500">Tanımlamalar'dan session ekle</p>
+                  <p className="h-11 flex items-center text-sm text-zinc-500">Tanımlamalar'dan Session ekle</p>
                 )}
               </Field>
             </div>
@@ -433,8 +433,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 <>
                   <b className="font-semibold text-zinc-100">{asset.trim()}</b>
                   {type && <span className={type === "LONG" ? "text-emerald-300" : "text-rose-300"}>{type === "LONG" ? "Long" : "Short"}</span>}
-                  {trail.map((t) => <span key={t} lang="en" className="tabular-nums">{t}</span>)}
-                  {rr !== null && <b className={`font-semibold tabular-nums ${rr > 0 ? "text-emerald-300" : rr < 0 ? "text-rose-300" : "text-zinc-100"}`}>{rr === 0 ? "BE" : formatR(rr)}</b>}
+                  {trail.map((t) => <span key={t} lang="en">{t}</span>)}
+                  {rr !== null && <b className={`font-semibold ${rr > 0 ? "text-emerald-300" : rr < 0 ? "text-rose-300" : "text-zinc-100"}`}>{rr === 0 ? "BE" : formatR(rr)}</b>}
                 </>
               )}
             </p>
@@ -442,7 +442,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
           <div className="flex items-center gap-3 max-md:w-full justify-end">
             <button type="button" onClick={requestClose} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
             <button type="submit" title="Ctrl + Enter" className="btn-primary h-11 px-6 max-md:flex-1">
-              <Check size={18} /> {editingTrade ? "Değişiklikleri kaydet" : "İşlemi kaydet"}
+              <Check size={18} /> {editingTrade ? "Değişiklikleri Kaydet" : "İşlemi Kaydet"}
             </button>
           </div>
         </div>

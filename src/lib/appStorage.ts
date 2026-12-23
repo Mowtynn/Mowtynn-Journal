@@ -6,6 +6,7 @@
 import type { DefinitionTitles, Payout } from '../types';
 import { sanitizeDefinitionTitles } from '../constants/constants';
 import { payoutsFromLegacyAccounts, sanitizePayouts } from './payouts';
+import { toCurrentFields, type RequirableField } from './requiredFields';
 import { splitSharedLevels } from './strategyLists';
 
 /** Cihazdaki kayıt anahtarları (işlem / not / haftalık değerlendirme) */
@@ -82,6 +83,7 @@ export interface ImportedSettings {
   levels?: string[];
   targets?: string[];
   definitionTitles?: DefinitionTitles;
+  requiredFields?: RequirableField[];
   payouts?: Payout[];
 }
 
@@ -109,6 +111,7 @@ export const sanitizeImportedSettings = (raw: unknown): ImportedSettings | null 
   if (src.definitionTitles && typeof src.definitionTitles === 'object') {
     out.definitionTitles = sanitizeDefinitionTitles(src.definitionTitles as Partial<DefinitionTitles>);
   }
+  if (Array.isArray(src.requiredFields)) out.requiredFields = toCurrentFields(onlyStrings(src.requiredFields));
   // Payout'lar; eski yedeklerde yalnızca prop hesapları varsa içlerindeki payout'lar taşınır
   if (Array.isArray(src.payouts)) out.payouts = sanitizePayouts(src.payouts);
   else if (Array.isArray(src.propAccounts)) {

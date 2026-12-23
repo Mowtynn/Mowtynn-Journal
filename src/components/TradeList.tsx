@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect, useLayoutEffect, useRef, useCallba
 import { ArrowDownWideNarrow, Filter, NotebookPen, Plus, RotateCcw, Search, SearchX } from 'lucide-react';
 import { Trade, TradeFilter, DefinitionTitles } from '../types';
 import { DEFAULT_DEFINITION_TITLES, caseInsensitiveMatch, getTradeAccountName } from '../constants/constants';
-import { PrintReportModal } from './PrintReportModal';
+import { PrintReportModal } from './report/PrintReportModal';
 import { TurkishDatePicker } from './TurkishDatePicker';
 import { TradeTable } from './tradeList/TradeTable';
 import { TradeExportMenu } from './tradeList/TradeExportMenu';
@@ -21,13 +21,22 @@ const byRank = (ra: number, rb: number, asc: boolean) =>
 
 /** Panelde görünen sıralamalar; geniş ekranda sütun başlıkları da sıralar */
 const SORTS: { id: TradeFilter['sortBy']; label: string }[] = [
-  { id: 'dateDes', label: 'En yeni' },
-  { id: 'dateAsc', label: 'En eski' },
-  { id: 'rrDes', label: 'En yüksek R' },
-  { id: 'rrAsc', label: 'En düşük R' },
+  { id: 'dateDes', label: 'En Yeni' },
+  { id: 'dateAsc', label: 'En Eski' },
+  { id: 'rrDes', label: 'En Yüksek R' },
+  { id: 'rrAsc', label: 'En Düşük R' },
 ];
 
 const PAGE_SIZE = 30;
+const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+/** "2026-12-01" → "1 Ara 2026" (rapor ve dışa aktarma aralığı) */
+const dayText = (key: string) => {
+  const [y, m, d] = key.slice(0, 10).split('-').map(Number);
+  return DAY.format(new Date(y, m - 1, d));
+};
+/** Seçili tarih aralığı: tek ucu boşsa "… sonrası" / "… öncesi" */
+const rangeLabel = (start?: string, end?: string) =>
+  start && end ? (start === end ? dayText(start) : `${dayText(start)} – ${dayText(end)}`) : start ? `${dayText(start)} ve Sonrası` : end ? `${dayText(end)} ve Öncesi` : '';
 /** Bu kadar işleme kadar arama ve sıralama gerekmez: liste zaten tek bakışta görünür */
 const TOOLS_FROM = 8;
 
@@ -201,7 +210,7 @@ const TradeList = React.memo(function TradeList({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 px-4 sm:px-6 pt-4 sm:pt-5 pb-3 sm:pb-4">
         <h2 className="heading-1 flex items-baseline gap-2.5">
           İşlemler
-          <span className="text-sm font-normal text-zinc-500 tabular-nums">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
+          <span className="text-sm font-normal text-zinc-500">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
         </h2>
         <div className="flex items-center gap-1.5 max-sm:contents">
           {tools && (
@@ -210,7 +219,7 @@ const TradeList = React.memo(function TradeList({
               <input
                 id="trade-search"
                 type="text"
-                placeholder="Parite ya da not ara"
+                placeholder="Parite ya da Not Ara"
                 aria-label="İşlem ara (kısayol: /)"
                 title="Kısayol: /"
                 value={filter.search}
@@ -229,8 +238,8 @@ const TradeList = React.memo(function TradeList({
             {tools && (
               <button
                 type="button"
-                aria-label="Sıralama ve tarih aralığı"
-                title="Sıralama ve tarih aralığı"
+                aria-label="Sıralama ve Tarih Aralığı"
+                title="Sıralama ve Tarih Aralığı"
                 aria-expanded={sortOpen}
                 onClick={() => setSortOpen((o) => !o)}
                 className={`btn-icon w-10 h-10 relative ${sortOpen || sortActive ? 'text-blue-300' : ''}`}
@@ -243,7 +252,7 @@ const TradeList = React.memo(function TradeList({
               <TradeExportMenu
                 trades={trades}
                 visible={filteredTrades}
-                rangeText={filter.startDate || filter.endDate ? `${filter.startDate || 'Başlangıç'} – ${filter.endDate || 'Bitiş'}` : ''}
+                rangeText={rangeLabel(filter.startDate, filter.endDate)}
                 filterText={filterText}
                 definitionTitles={definitionTitles}
                 onReport={openReport}
@@ -253,7 +262,7 @@ const TradeList = React.memo(function TradeList({
           {onAdd && !blank && (
             <button type="button" onClick={onAdd} title="Kısayol: N" aria-keyshortcuts="N" className="btn-primary max-sm:hidden ml-2">
               <Plus size={17} />
-              İşlem ekle
+              İşlem Ekle
             </button>
           )}
         </div>
@@ -272,7 +281,7 @@ const TradeList = React.memo(function TradeList({
             </div>
           </div>
           <div className="flex flex-col gap-2 min-w-0 max-sm:w-full">
-            <span className="heading-3">Tarih aralığı</span>
+            <span className="heading-3">Tarih Aralığı</span>
             <div className="grid grid-cols-2 gap-2 sm:w-[340px]">
               <TurkishDatePicker value={filter.startDate || ''} onChange={(val) => handleFilterChange({ ...filter, startDate: val || undefined })} placeholder="Başlangıç" className="w-full min-w-0" />
               <TurkishDatePicker value={filter.endDate || ''} onChange={(val) => handleFilterChange({ ...filter, endDate: val || undefined })} placeholder="Bitiş" className="w-full min-w-0" />
@@ -288,17 +297,17 @@ const TradeList = React.memo(function TradeList({
 
       {filteredTrades.length === 0 ? (
         trades.length === 0 && !filteredOut ? (
-          <EmptyState icon={<NotebookPen size={20} />} title="İlk işlemini kaydet" action={onAdd && <button type="button" onClick={onAdd} className="btn-primary"><Plus size={17} /> İşlem ekle</button>}>
+          <EmptyState icon={<NotebookPen size={20} />} title="İlk İşlemini Kaydet" action={onAdd && <button type="button" onClick={onAdd} className="btn-primary"><Plus size={17} /> İşlem Ekle</button>}>
             Kaydettiğin her işlemle eğri, kazanma oranı ve kırılımlar burada büyür.
           </EmptyState>
         ) : (
           <EmptyState
             icon={<SearchX size={20} />}
-            title="Eşleşen işlem yok"
+            title="Eşleşen İşlem Yok"
             action={
               !filteredOut && (
                 <button type="button" onClick={() => handleFilterChange({ search: '', sortBy: filter.sortBy, startDate: '', endDate: '' })} className="btn-secondary">
-                  Aramayı temizle
+                  Aramayı Temizle
                 </button>
               )
             }
@@ -323,7 +332,7 @@ const TradeList = React.memo(function TradeList({
           </div>
           {filteredTrades.length > itemsPerPage && (
             <div className="flex items-center justify-between gap-3 border-t border-zinc-800 px-4 sm:px-6 py-4">
-              <span className="text-label text-zinc-500 tabular-nums">
+              <span className="text-label text-zinc-500">
                 {(effectivePage - 1) * itemsPerPage + 1}–{Math.min(effectivePage * itemsPerPage, filteredTrades.length)} / {filteredTrades.length} işlem
               </span>
               <div className="flex gap-2">
@@ -339,7 +348,7 @@ const TradeList = React.memo(function TradeList({
         </>
       )}
 
-      <PrintReportModal title={report.title || 'İşlem Raporu'} isOpen={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} trades={report.trades} dateRangeText={report.dateRangeText} />
+      <PrintReportModal title={report.title || 'İşlem Raporu'} isOpen={report.open} onClose={() => setReport((r) => ({ ...r, open: false }))} trades={report.trades} dateRangeText={report.dateRangeText} definitionTitles={definitionTitles} />
     </section>
   );
 });

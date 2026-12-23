@@ -70,7 +70,7 @@ test('bağımsız ikinci hesapla aynı: ortalama, güven aralığı, oranlar, en
       peak = Math.max(peak, cum);
       dd = Math.max(dd, peak - cum);
     }
-    close(e.maxDrawdownR, dd, 1e-6, 'en derin düşüş');
+    close(e.maxDrawdownR, dd, 1e-6, 'En Derin Düşüş');
     // Beklenti, kazanma oranı ve ortalamalar birbirini tutar
     close(e.expectancy, (e.wins / n) * e.avgWin + (e.losses / n) * e.avgLoss, 1e-5, 'E = WR·W + LR·L');
     // Gün kümesi düzeltmesi aralığı daraltmaz

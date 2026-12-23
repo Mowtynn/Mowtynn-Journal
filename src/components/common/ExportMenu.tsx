@@ -57,7 +57,7 @@ export function ExportMenu({
             </button>
             {onPdf && (
               <button type="button" onClick={() => { setOpen(false); onPdf(); }} className="menu-item">
-                <Printer size={16} className="text-zinc-400 shrink-0" /> PDF raporu
+                <Printer size={16} className="text-zinc-400 shrink-0" /> PDF Raporu
               </button>
             )}
           </motion.div>

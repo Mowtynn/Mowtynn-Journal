@@ -5,6 +5,7 @@ import type { JournalEntry, Note, Trade } from '../../types';
 import { MODAL_BACKDROP, MODAL_PANEL } from '../../lib/motion';
 import { lazyWithPreload } from '../../lib/lazyWithPreload';
 import { useBodyScrollLock } from '../../hooks/useBodyScrollLock';
+import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import { PaneLoader } from '../common/PaneLoader';
 import { SectionErrorBoundary } from '../SectionErrorBoundary';
 
@@ -31,6 +32,7 @@ export function DataDialog({
   onEditTrade: BackupRescueProps['onEditTrade'];
 }) {
   useBodyScrollLock(open);
+  useEscapeLayer(open, onClose);
   return (
     <AnimatePresence>
       {open && (
@@ -42,7 +44,7 @@ export function DataDialog({
         >
           <motion.div {...MODAL_PANEL} aria-label="Veri ve Yedekleme" className="w-full max-w-3xl my-auto bg-zinc-900 border border-zinc-700/70 rounded-2xl shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h2 className="text-lg font-semibold text-zinc-100">Veri ve yedekleme</h2>
+              <h2 className="text-lg font-semibold text-zinc-100">Veri ve Yedekleme</h2>
               <button type="button" aria-label="Kapat" onClick={onClose} className="btn-icon -mr-2"><X size={19} /></button>
             </div>
             <div className="p-5 sm:p-7">

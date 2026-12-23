@@ -12,6 +12,7 @@ import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString } from "../constants/constants";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useEscapeLayer } from "../hooks/useEscapeLayer";
 import { isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
@@ -75,6 +76,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const [displayedTrade, setDisplayedTrade] = useState<Trade | null>(trade);
 
   useBodyScrollLock(!!(trade || displayedTrade));
+  // Escape önce büyütülmüş grafiği, sonra detayı kapatır
+  useEscapeLayer(!!trade, onClose);
+  useEscapeLayer(!!trade && zoomOpen, () => setZoomOpen(false));
 
   useEffect(() => {
     if (trade) {
@@ -330,9 +334,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   }, [trade]);
 
   useEffect(() => {
-    const handleEsc = (e: KeyboardEvent) => {
+    const handleKeys = (e: KeyboardEvent) => {
       if (zoomOpen) {
-        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setZoomOpen(false); }
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setZoomOpen(false); }
         return;
       }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -342,13 +346,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
         if (e.key === 'ArrowLeft') goPrev(); else goNext();
         return;
       }
-      if (e.key === 'Escape' && trade) onClose();
     };
     if (trade) {
-      window.addEventListener('keydown', handleEsc);
+      window.addEventListener('keydown', handleKeys);
     }
-    return () => window.removeEventListener('keydown', handleEsc);
-  }, [onClose, trade, goPrev, goNext, zoomOpen]);
+    return () => window.removeEventListener('keydown', handleKeys);
+  }, [trade, goPrev, goNext, zoomOpen]);
 
   const bodyRef = React.useRef<HTMLDivElement>(null);
   const headInfoRef = React.useRef<HTMLDivElement>(null);
@@ -441,7 +444,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   </h2>
                   <p className={`text-sm text-zinc-400 whitespace-nowrap ${isExporting ? '' : 'truncate'}`}>
                     {formatDate(currentTrade.createdAt)}
-                    {currentTrade.entryClock && <span className="tabular-nums">, {currentTrade.entryClock}</span>}
+                    {currentTrade.entryClock && <span>, {currentTrade.entryClock}</span>}
                     {currentTrade.session && <span lang="en"> {currentTrade.session}</span>}
                   </p>
                 </div>
@@ -449,19 +452,19 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 <div className="flex items-center gap-1 shrink-0 no-export">
                   {canNav && (
                     <div className="hidden sm:flex items-center mr-2">
-                      <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon"><ChevronLeft size={19} /></button>
+                      <button type="button" aria-label="Önceki İşlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon"><ChevronLeft size={19} /></button>
                       {/* Sayacın genişliği toplam sayının hanesinden: 9 → 10 → 100'e geçerken oklar yerinden oynamaz */}
                       <span aria-live="polite" className="text-center whitespace-nowrap text-label tabular-nums text-zinc-500" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
                         {navIndex + 1} / {navList!.length}
                       </span>
-                      <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon"><ChevronRight size={19} /></button>
+                      <button type="button" aria-label="Sonraki İşlem" onClick={goNext} disabled={!nextTrade} className="btn-icon"><ChevronRight size={19} /></button>
                     </div>
                   )}
                   <button type="button" aria-label="Düzenle" title="Düzenle" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-icon max-sm:hidden"><Pencil size={16} /></button>
                   {onDelete && (
                     <button type="button" aria-label="Sil" title="Sil" onClick={() => { onDelete?.(currentTrade.id); onClose(); }} className="btn-icon max-sm:hidden hover:text-rose-300!"><Trash2 size={16} /></button>
                   )}
-                  <button type="button" onClick={handleDownload} aria-label="Görsel olarak indir (PNG)" title="Görsel olarak indir" disabled={isDownloading} className="btn-icon">
+                  <button type="button" onClick={handleDownload} aria-label="Görsel Olarak İndir (PNG)" title="Görsel Olarak İndir" disabled={isDownloading} className="btn-icon">
                     {isDownloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />}
                   </button>
                   <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); onClose(); }} className="btn-icon"><X size={19} /></button>
@@ -483,8 +486,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
                     {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
                     <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-5 max-lg:px-0!`}>
-                      <Fact label={T(definitionTitles.trendTypes, "İşlem tipi")}>{currentTrade.trend}</Fact>
-                      {(currentTrade.entryClock || asksEntryClock(currentTrade)) && <Fact label={T(definitionTitles.entryClock, "Giriş saati")}>{currentTrade.entryClock}</Fact>}
+                      <Fact label={T(definitionTitles.trendTypes, "İşlem Tipi")}>{currentTrade.trend}</Fact>
+                      {(currentTrade.entryClock || asksEntryClock(currentTrade)) && <Fact label={T(definitionTitles.entryClock, "Giriş Saati")}>{currentTrade.entryClock}</Fact>}
                       <Fact label={T(definitionTitles.sessions, "Session")}>{currentTrade.session}</Fact>
                       {currentTrade.level && <Fact label={T(definitionTitles.levels, "Seviye")}>{currentTrade.level}</Fact>}
                       {currentTrade.sweepTime && <Fact label={T(definitionTitles.sweepTime, "POI Sweep Time")}>{currentTrade.sweepTime}</Fact>}
@@ -493,7 +496,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       {currentTrade.asiaRange && <Fact label={T(definitionTitles.asiaRange, "Asia Range")}>{currentTrade.asiaRange}</Fact>}
                       {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
                       {dayCtx && !isExporting && (
-                        <Fact label="Aynı gün" title={`Gün toplamı ${formatR(dayCtx.netR)}`}>
+                        <Fact label="Aynı Gün" title={`Gün toplamı ${formatR(dayCtx.netR)}`}>
                           <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
                             {dayCtx.others.slice(0, 3).map((o) => (
                               <button
@@ -508,7 +511,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                                 }}
                                 className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
                               >
-                                {o.asset} <span className={`tabular-nums ${rTone(o.rr)}`}>{rText(typeof o.rr === 'number' ? o.rr : null)}</span>
+                                {o.asset} <span className={`${rTone(o.rr)}`}>{rText(typeof o.rr === 'number' ? o.rr : null)}</span>
                               </button>
                             ))}
                             {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}
@@ -532,7 +535,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                             </div>
                           </>
                         ) : (
-                          <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="self-start text-sm text-zinc-500 hover:text-blue-300 cursor-pointer">Not ekle</button>
+                          <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="self-start text-sm text-zinc-500 hover:text-blue-300 cursor-pointer">Not Ekle</button>
                         )}
                       </section>
                     )}
@@ -566,7 +569,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                         {imageError ? (
                           <div className="flex flex-col items-center justify-center p-10 text-center text-rose-400 h-full">
                             <AlertCircle size={24} className="mb-3" />
-                            <p className="text-sm font-medium text-zinc-200">Grafik açılmadı</p>
+                            <p className="text-sm font-medium text-zinc-200">Grafik Açılmadı</p>
                             <p className="text-label text-zinc-400 mt-1.5 max-w-xs">Link silinmiş ya da kapalı olabilir. Düzenleyip linki yeniden yapıştır.</p>
                           </div>
                         ) : resolvedImageUrl ? (
@@ -613,9 +616,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                         {resolvedImageUrl && !imageError && !isImageLoading && !isExporting && (
                           <span className="no-export absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-85 transition-opacity">
                             {/^https?:\/\//i.test(currentTrade.screenshot) && (
-                              <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği kaynağında aç" title="Kaynağında aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
+                              <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" title="Kaynağında Aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
                             )}
-                            <button type="button" aria-label="Grafiği büyüt" title="Büyüt" onClick={() => setZoomOpen(true)} className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><Maximize2 size={16} /></button>
+                            <button type="button" aria-label="Grafiği Büyüt" title="Büyüt" onClick={() => setZoomOpen(true)} className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><Maximize2 size={16} /></button>
                           </span>
                         )}
                       </>
@@ -623,9 +626,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       // Telefonda tek satır (boş kutu ekranı kaplamasın), masaüstünde grafik alanının ortasında
                       <div className="flex items-center justify-between gap-3 w-full px-2 py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
                         <Monitor size={32} className="hidden lg:block text-zinc-700" />
-                        <p className="text-sm font-medium text-zinc-400">Grafik linki yok</p>
+                        <p className="text-sm font-medium text-zinc-400">Grafik Linki Yok</p>
                         <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary">
-                          Link ekle
+                          Link Ekle
                         </button>
                       </div>
                     )}
@@ -639,11 +642,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <div className="sm:hidden flex items-center justify-between gap-1 px-3 py-2 border-t border-zinc-800 shrink-0 no-export">
                 {canNav ? (
                   <div className="flex items-center">
-                    <button type="button" aria-label="Önceki işlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11"><ChevronLeft size={22} /></button>
+                    <button type="button" aria-label="Önceki İşlem" onClick={goPrev} disabled={!prevTrade} className="btn-icon w-11 h-11"><ChevronLeft size={22} /></button>
                     <span className="text-label tabular-nums text-zinc-500 text-center whitespace-nowrap max-[349px]:hidden" style={{ minWidth: `${String(navList!.length).length * 2 + 3}ch` }}>
                       {navIndex + 1} / {navList!.length}
                     </span>
-                    <button type="button" aria-label="Sonraki işlem" onClick={goNext} disabled={!nextTrade} className="btn-icon w-11 h-11"><ChevronRight size={22} /></button>
+                    <button type="button" aria-label="Sonraki İşlem" onClick={goNext} disabled={!nextTrade} className="btn-icon w-11 h-11"><ChevronRight size={22} /></button>
                   </div>
                 ) : <span />}
                 <div className="flex items-center">
@@ -667,7 +670,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
           >
             <img
               src={resolvedImageUrl}
-              alt="Grafik (büyük)"
+              alt="Grafik (Büyük)"
               referrerPolicy="no-referrer"
               crossOrigin={noCors ? undefined : "anonymous"}
               className="max-w-full max-h-full object-contain rounded-xl shadow-2xl"

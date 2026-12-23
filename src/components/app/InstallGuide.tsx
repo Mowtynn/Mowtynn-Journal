@@ -22,16 +22,16 @@ export function InstallGuide({ open, onClose }: { open: boolean; onClose: () => 
             key="ios-guide-panel"
             {...MODAL_PANEL}
             role="dialog"
-            aria-label="Ana ekrana ekle"
+            aria-label="Ana Ekrana Ekle"
             className="relative w-full max-w-sm rounded-2xl bg-zinc-900 border border-zinc-700/70 p-7 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon absolute top-4 right-4"><X size={18} /></button>
-            <h3 className="text-lg font-semibold text-zinc-100">Ana ekrana ekle</h3>
+            <h3 className="text-lg font-semibold text-zinc-100">Ana Ekrana Ekle</h3>
             <p className="mt-1.5 text-sm text-zinc-400">Uygulama gibi, tam ekran açılır.</p>
             <ol className="mt-6 space-y-4 text-sm text-zinc-200">
               {STEPS.map((s, i) => (
-                <li key={s} className="flex gap-3.5"><span className="w-3 shrink-0 text-zinc-500 tabular-nums">{i + 1}</span>{s}</li>
+                <li key={s} className="flex gap-3.5"><span className="w-3 shrink-0 text-zinc-500">{i + 1}</span>{s}</li>
               ))}
             </ol>
             <button type="button" onClick={onClose} className="btn-primary w-full mt-7">Tamam</button>

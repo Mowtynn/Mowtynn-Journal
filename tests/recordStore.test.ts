@@ -48,6 +48,7 @@ test('işlem kaydı: yeni kimlik ve zaman; düzenlemede birleşir, boşaltılan 
   const old = trade({ id: 'x', status: 'WIN', rr: 2, createdAt: 50, quickEntry: true, notes: 'eski' });
   const edit = prepareTradeSave([old], { id: 'x', rr: 3, quickEntry: undefined } as any, now, () => 'unused');
   assert.equal(edit.isNew, false);
+  assert.equal(edit.trade.createdAt, 50);
   assert.equal(edit.previous, old);
   assert.equal(edit.trade.rr, 3);
   assert.equal(edit.trade.notes, 'eski'); // gönderilmeyen alan korunur
@@ -79,16 +80,34 @@ test('günlük sıralaması tarih metniyle (saat dilimine bağlı değil), aynı
   assert.equal(ids(list), 'c,b,a');
 });
 
-test('bulut birleştirme: ilk görüntüde yerel kayıtlar korunur ve yüklenir; sonra yalnızca yazımı süren kalır', () => {
-  const cloud = [trade({ id: 'c', status: 'WIN', rr: 1, createdAt: 300 })];
-  const local = [trade({ id: 'l', status: 'WIN', rr: 1, createdAt: 200 }), trade({ id: 'p', status: 'WIN', rr: 1, createdAt: 100 })];
-  const first = mergeCloudSnapshot(cloud, local, { initial: true, pendingIds: new Set(), sort: byCreatedDesc });
-  assert.equal(ids(first.list), 'c,l,p');
-  assert.equal(ids(first.toUpload), 'l,p');
-  // başka cihazda silinen "l" geri gelmez; yazımı süren "p" kalır
-  const later = mergeCloudSnapshot(cloud, local, { initial: false, pendingIds: new Set(['p']), sort: byCreatedDesc });
-  assert.equal(ids(later.list), 'c,p');
-  assert.equal(later.toUpload.length, 0);
+const t3 = (id: string, createdAt: number, rr = 1) => trade({ id, status: 'WIN', rr, createdAt });
+const birlestir = (cloud: ReturnType<typeof t3>[], local: ReturnType<typeof t3>[], o: { fromServer?: boolean; held?: string[]; synced?: string[] } = {}) =>
+  mergeCloudSnapshot(cloud, local, { fromServer: o.fromServer ?? true, held: new Set(o.held), synced: new Set(o.synced), sort: byCreatedDesc });
+
+test('bulut birleştirme: hiç gönderilmemiş kayıt korunur ve döner, başka cihazda silinen düşer', () => {
+  const cloud = [t3('c', 300)];
+  const ilk = birlestir(cloud, [t3('l', 200), t3('p', 100)]);
+  assert.equal(ids(ilk.list), 'c,l,p');
+  assert.equal(ids(ilk.unsent), 'l,p');
+  // "l" daha önce buluttaydı, artık yok: başka cihazda silinmiş; geri yüklenmez
+  const sonra = birlestir(cloud, [t3('l', 200), t3('p', 100)], { synced: ['c', 'l'] });
+  assert.equal(ids(sonra.list), 'c,p');
+  assert.equal(ids(sonra.unsent), 'p');
+});
+
+test('bulut birleştirme: önbellek görüntüsünde bulunmamak silinmiş sayılmaz', () => {
+  const r = birlestir([], [t3('a', 200), t3('b', 100)], { fromServer: false, synced: ['a', 'b'] });
+  assert.equal(ids(r.list), 'a,b');
+});
+
+test('bulut birleştirme: yazımı süren kaydın cihazdaki hali geçerlidir', () => {
+  // düzenleme: bulut hâlâ eski sürümü gösteriyor
+  assert.equal(birlestir([t3('a', 100, 1)], [t3('a', 100, 5)], { held: ['a'], synced: ['a'] }).list[0].rr, 5);
+  assert.equal(birlestir([t3('a', 100, 1)], [t3('a', 100, 5)], { synced: ['a'] }).list[0].rr, 1);
+  // silme: bulut kaydı hâlâ gösteriyor, listeye geri dönmez
+  assert.equal(birlestir([t3('a', 100)], [], { held: ['a'], synced: ['a'] }).list.length, 0);
+  // yeni kayıt: bulutta henüz yok, listede kalır
+  assert.equal(ids(birlestir([t3('c', 300)], [t3('n', 400)], { held: ['n'], synced: ['c', 'n'] }).list), 'n,c');
 });
 
 test('not / günlük okuma onarımı: bozuk kayıt atılır, eksik alan tamamlanır', async () => {

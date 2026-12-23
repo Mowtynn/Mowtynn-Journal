@@ -23,7 +23,7 @@ import {
   titleCaseList } from '../constants/constants';
 import { canonicalAsset, canonicalAssetList } from '../lib/tradeModel';
 import { loadPayouts, mergePayouts, payoutsFromLegacyAccounts, sanitizePayouts, PAYOUTS_KEY } from '../lib/payouts';
-import { applyRequiredFieldsFromCloud, loadRequiredFields, REQUIRED_FIELDS_EVENT } from '../lib/requiredFields';
+import { applyRequiredFieldsFromCloud, loadRequiredFields, REQUIRED_FIELDS_EVENT, saveRequiredFields } from '../lib/requiredFields';
 import {
   DEFINITION_LIST_KEYS,
   DEFINITION_LIST_NAMES,
@@ -279,6 +279,7 @@ export function useSettings(user: User | null) {
         if (v) persistList(name, v, syncCloud);
       });
       if (s.definitionTitles) persistDefinitionTitles(s.definitionTitles, syncCloud);
+      if (s.requiredFields) saveRequiredFields(s.requiredFields);
       if (s.payouts) persistPayouts(mergePayouts(payoutsRef.current, s.payouts), syncCloud);
     },
     [persistList, persistDefinitionTitles, persistPayouts],

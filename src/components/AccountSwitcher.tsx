@@ -16,7 +16,7 @@ const OPTIONS: { id: AccountCategory; label: string; on: string; count: string }
 ];
 
 export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ activeCategory, onSelect, counts }) => (
-  <div role="radiogroup" aria-label="Hesap türü" className="seg shrink-0 select-none">
+  <div role="radiogroup" aria-label="Hesap Türü" className="seg shrink-0 select-none">
     {OPTIONS.map((o) => {
       const sel = activeCategory === o.id;
       return (
@@ -24,7 +24,7 @@ export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ act
           {sel && <motion.span layoutId="accountScopeSlide" aria-hidden transition={SPRING.indicator} className="seg-mark" />}
           <span className="relative z-10 flex items-baseline gap-2">
             {o.label}
-            <span className={`text-label tabular-nums ${sel ? o.count : 'text-zinc-500'}`}>{counts[o.id]}</span>
+            <span className={`text-label ${sel ? o.count : 'text-zinc-500'}`}>{counts[o.id]}</span>
           </span>
         </button>
       );

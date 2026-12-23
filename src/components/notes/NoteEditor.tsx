@@ -127,7 +127,7 @@ export function NoteEditor({
   return (
     <section className="card flex flex-col min-h-[20rem]">
       <header className="px-5 sm:px-8 pt-6 pb-4 flex items-start gap-3">
-        <button type="button" onClick={onBack} aria-label="Notlara dön" className="btn-icon lg:hidden -ml-2"><ArrowLeft size={18} /></button>
+        <button type="button" onClick={onBack} aria-label="Notlara Dön" className="btn-icon lg:hidden -ml-2"><ArrowLeft size={18} /></button>
         <div className="flex-1 min-w-0">
           <input
             value={title}
@@ -144,20 +144,20 @@ export function NoteEditor({
             }}
             autoFocus={isNewEmpty}
             placeholder="Başlık"
-            aria-label="Not başlığı"
+            aria-label="Not Başlığı"
             maxLength={200}
             className="w-full bg-transparent text-xl font-semibold text-zinc-50 outline-none placeholder:text-zinc-600 min-h-0!"
           />
           <div className="mt-0.5 h-5">
-            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle={saved ? `Son düzenleme ${noteStamp(note.updatedAt)}` : 'Yazdıkların kendiliğinden kaydedilir'} />
+            <SaveStatus status={autosave.status} savedAt={autosave.savedAt} idle={saved ? `Son Düzenleme ${noteStamp(note.updatedAt)}` : 'Yazdıkların kendiliğinden kaydedilir'} />
           </div>
         </div>
         <div className="flex items-center shrink-0 -mr-2">
           <button
             type="button"
             aria-pressed={pinned}
-            aria-label={pinned ? 'Sabitlemeyi kaldır' : 'Başa sabitle'}
-            title={pinned ? 'Sabitlemeyi kaldır' : 'Başa sabitle'}
+            aria-label={pinned ? 'Sabitlemeyi Kaldır' : 'Başa Sabitle'}
+            title={pinned ? 'Sabitlemeyi Kaldır' : 'Başa Sabitle'}
             disabled={!saved && !title.trim() && !content.trim()}
             onClick={() => saveNow({}, { isPinned: pinned ? undefined : true })}
             className={`btn-icon ${pinned ? 'text-blue-300!' : ''}`}
@@ -166,8 +166,8 @@ export function NoteEditor({
           </button>
           <button
             type="button"
-            aria-label="Notu sil"
-            title="Notu sil"
+            aria-label="Notu Sil"
+            title="Notu Sil"
             onClick={() => {
               autosave.cancel();
               onDelete({ ...noteRef.current, title: latest.current.title.trim() || UNTITLED, content: latest.current.content }, savedRef.current);
@@ -206,7 +206,7 @@ export function NoteEditor({
                 }}
                 rows={6}
                 placeholder={'Yazmaya başla…\n\n- madde   [ ] işaret kutusu   # başlık   linkler tıklanabilir olur'}
-                aria-label="Not içeriği"
+                aria-label="Not İçeriği"
                 className="w-full resize-none overflow-hidden bg-transparent text-base leading-7 text-zinc-100 placeholder:text-zinc-500 outline-none min-h-[10rem]"
               />
               {editing && content.trim() && (
@@ -229,7 +229,7 @@ export function NoteEditor({
             <input
               value={line}
               onChange={(e) => setLine(e.target.value)}
-              placeholder="Bugüne satır ekle"
+              placeholder="Bugüne Satır Ekle"
               aria-label={`${today} tarihli satır ekle`}
               enterKeyHint="done"
               maxLength={2000}
@@ -237,7 +237,7 @@ export function NoteEditor({
             />
             <button
               type="submit"
-              aria-label="Satırı ekle"
+              aria-label="Satırı Ekle"
               title="Ekle (Enter)"
               disabled={!line.trim()}
               className="btn-icon"

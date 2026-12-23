@@ -100,11 +100,11 @@ export function TradeExportMenu({
     const base = filterText ? { file: 'Filtrelenmis', title: 'Filtrelenmiş İşlem Raporu', range: `Filtre: ${filterText}` } : { file: 'Tum_Islemler', title: 'İşlem Raporu', range: 'Tüm İşlemler' };
     return [
       narrowed
-        ? { id: 'visible', label: 'Listede görünenler', file: 'Filtrelenmis', title: 'Filtrelenmiş İşlem Raporu', range: within(rangeText || 'Arama sonucu', filterText), trades: visible }
-        : { id: 'visible', label: filterText ? 'Filtredeki işlemler' : 'Listedeki tüm işlemler', ...base, trades: visible },
-      ...(narrowed ? [{ id: 'all', label: 'Arama olmadan tümü', ...base, trades }] : []),
-      { id: 'week', label: 'Bu hafta', file: 'Bu_Hafta', title: 'Haftalık İşlem Raporu', range: within('Bu Hafta', filterText), trades: thisWeek(trades) },
-      { id: 'month', label: 'Bu ay', file: 'Bu_Ay', title: 'Aylık İşlem Raporu', range: within('Bu Ay', filterText), trades: thisMonth(trades) },
+        ? { id: 'visible', label: 'Listede Görünenler', file: 'Filtrelenmis', title: 'Filtrelenmiş İşlem Raporu', range: within(rangeText || 'Arama Sonucu', filterText), trades: visible }
+        : { id: 'visible', label: filterText ? 'Filtredeki İşlemler' : 'Listedeki Tüm İşlemler', ...base, trades: visible },
+      ...(narrowed ? [{ id: 'all', label: 'Arama Olmadan Tümü', ...base, trades }] : []),
+      { id: 'week', label: 'Bu Hafta', file: 'Bu_Hafta', title: 'Haftalık İşlem Raporu', range: within('Bu Hafta', filterText), trades: thisWeek(trades) },
+      { id: 'month', label: 'Bu Ay', file: 'Bu_Ay', title: 'Aylık İşlem Raporu', range: within('Bu Ay', filterText), trades: thisMonth(trades) },
     ];
   }, [open, trades, visible, rangeText, filterText]);
 
@@ -145,13 +145,13 @@ export function TradeExportMenu({
 
   return (
     <div className="relative" ref={ref}>
-      <button type="button" aria-label="İndir" title="Excel, CSV ya da PDF indir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
+      <button type="button" aria-label="İndir" title="Excel, CSV ya da PDF İndir" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={`btn-icon w-10 h-10 ${open ? 'bg-zinc-800 text-zinc-100' : ''}`}>
         <Download size={17} />
       </button>
       <AnimatePresence>
         {open && (
-          <motion.div key="trade-export-menu" {...POPOVER} role="dialog" aria-label="İşlemleri indir" className="menu absolute right-0 mt-2 w-[300px] max-w-[calc(100vw-2rem)] z-50">
-            <Segmented<Format> label="Dosya biçimi" value={format} onChange={setFormat} className="mb-2" options={FORMATS.map((f) => ({ value: f.id, label: f.label, icon: <f.icon size={15} className="text-zinc-400" /> }))} />
+          <motion.div key="trade-export-menu" {...POPOVER} role="dialog" aria-label="İşlemleri İndir" className="menu absolute right-0 mt-2 w-[300px] max-w-[calc(100vw-2rem)] z-50">
+            <Segmented<Format> label="Dosya Biçimi" value={format} onChange={setFormat} className="mb-2" options={FORMATS.map((f) => ({ value: f.id, label: f.label, icon: <f.icon size={15} className="text-zinc-400" /> }))} />
             {scopes.map((s) => (
               <button key={s.id} type="button" disabled={!s.trades.length} onClick={() => run(s)} className="menu-item justify-between">
                 {s.label}
@@ -166,14 +166,14 @@ export function TradeExportMenu({
                 min="1"
                 max={trades.length || 100}
                 value={last}
-                aria-label="Son kaç işlem"
+                aria-label="Son Kaç İşlem"
                 onChange={(e) => setLast(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') runLast();
                 }}
-                className="field w-16 h-9 px-2 text-center tabular-nums"
+                className="field w-16 h-9 px-2 text-center"
               />
-              işlem
+              İşlem
               <button type="button" onClick={runLast} disabled={!trades.length} className="btn-secondary h-9 ml-auto">
                 {format === 'pdf' ? 'Aç' : 'İndir'}
               </button>

@@ -8,11 +8,12 @@ import { motion, AnimatePresence } from "motion/react";
 import { X } from "lucide-react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles } from "../types";
-import { PrintReportModal } from "./PrintReportModal";
+import { PrintReportModal } from "./report/PrintReportModal";
 import { ExportMenu } from "./common/ExportMenu";
 import { peekHide } from "./tradeList/ChartPeek";
 import TradeDetailModal from "./TradeDetailModal";
 import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useEscapeLayer } from "../hooks/useEscapeLayer";
 import { exportTradesToExcel, exportTradesToCSV } from "../utils/exportTrades";
 import { localDateKey } from '../utils/math';
 
@@ -53,33 +54,11 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
   }, [isOpen, trades, title]);
 
   useBodyScrollLock(isOpen);
+  useEscapeLayer(isOpen, onClose);
   // Pencere kapanınca (satırlar giderken) açık kalmış grafik önizlemesi de kapanır
   useEffect(() => {
     if (!isOpen) peekHide();
   }, [isOpen]);
-
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (selectedTrade) {
-          // Açık işlem detayı kendi Escape'ini yönetir
-          return;
-        } else if (isPrintModalOpen) {
-          setIsPrintModalOpen(false);
-        } else if (isOpen) {
-          onClose();
-        }
-      }
-    };
-
-    if (isOpen) {
-      window.addEventListener("keydown", handleKeyDown);
-    }
-
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [isOpen, selectedTrade, isPrintModalOpen, onClose]);
 
   const activeTrades = isOpen ? trades : displayedTrades;
   const activeTitle = isOpen ? title : displayedTitle;
@@ -140,11 +119,11 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
               <div className="flex items-start justify-between gap-3 px-5 sm:px-6 pt-5 pb-4 relative z-30 shrink-0">
                 <div className="min-w-0">
                   <h2 className="heading-1">{activeTitle || 'İşlemler'}</h2>
-                  <p className="mt-1 text-sm text-zinc-400 tabular-nums">
+                  <p className="mt-1 text-sm text-zinc-400">
                     {totalCount} işlem
                     {totalCount > 0 && (
                       <>
-                        , %{((wins / totalCount) * 100).toFixed(0)} kazanma
+                        , %{((wins / totalCount) * 100).toFixed(0)} Kazanma
                         {", "}
                         <b className={`font-semibold ${rTone(netRShown)}`}>{formatR(netRShown)}</b>
                       </>
@@ -152,7 +131,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                   </p>
                 </div>
                 <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1.5">
-                  <ExportMenu label="Bu listeyi indir" summary={`${totalCount} işlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
+                  <ExportMenu label="Bu Listeyi İndir" summary={`${totalCount} işlem`} onExport={exportList} onPdf={() => setIsPrintModalOpen(true)} disabled={totalCount === 0} />
                   <button aria-label="Kapat" type="button" onClick={onClose} className="btn-icon w-10 h-10">
                     <X size={18} />
                   </button>
@@ -168,7 +147,7 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
                 {sortedTrades.length > visibleCount && (
                   <div className="p-4 text-center">
                     <button type="button" onClick={() => setVisibleCount((c) => c + PAGE)} className="btn-secondary">
-                      {Math.min(PAGE, sortedTrades.length - visibleCount)} işlem daha göster
+                      {Math.min(PAGE, sortedTrades.length - visibleCount)} İşlem Daha Göster
                     </button>
                   </div>
                 )}
@@ -182,8 +161,9 @@ export const TradeHistoryModal: React.FC<TradeHistoryModalProps> = React.memo(({
         isOpen={isPrintModalOpen}
         onClose={() => setIsPrintModalOpen(false)}
         trades={sortedTrades}
-        title={`${title} İşlem Raporu`}
-        dateRangeText={title}
+        title="İşlem Raporu"
+        dateRangeText={activeTitle}
+        definitionTitles={definitionTitles}
       />
 
       <TradeDetailModal

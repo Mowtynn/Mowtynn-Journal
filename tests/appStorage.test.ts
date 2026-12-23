@@ -42,6 +42,12 @@ test('yedekten gelen ayarlar: yalnızca bilinen alanlar; listeler kırpılır, h
   assert.equal('zararli' in s, false);
 });
 
+test('yedekten gelen ayarlar: zorunlu alanlar taşınır, tanınmayan düşer, eski yedekte dokunulmaz', () => {
+  assert.deepEqual(sanitizeImportedSettings({ requiredFields: ['trend', 'level', 5] })?.requiredFields, ['trend']);
+  assert.deepEqual(sanitizeImportedSettings({ requiredFields: [] })?.requiredFields, [], 'hiçbiri zorunlu değil de geçerli bir seçimdir');
+  assert.equal(sanitizeImportedSettings({ sessions: ['NY'] })?.requiredFields, undefined);
+});
+
 test("yedekten gelen ayarlar: eski yedekteki prop hesaplarının payout'ları taşınır", () => {
   const s = sanitizeImportedSettings({
     propAccounts: [{ firm: 'FTMO', certificates: [{ id: 'p1', kind: 'PAYOUT', date: '2026-10-01', amount: 950, createdAt: 1 }, { id: 'c1', kind: 'CERT' }] }],

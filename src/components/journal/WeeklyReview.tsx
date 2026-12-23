@@ -40,9 +40,9 @@ const dayTitle = (key: string, index: number) => {
 const sameAnswers = (a: WeeklyAnswers, b: WeeklyAnswers) => a.good === b.good && a.avoid === b.avoid && a.focus === b.focus;
 
 const QUESTIONS: { key: keyof WeeklyAnswers; label: string; placeholder: string }[] = [
-  { key: "good", label: "Bu hafta neyi iyi yaptım?", placeholder: "Plana sadık kaldığım, iyi yönettiğim işlemler…" },
-  { key: "avoid", label: "Neyi tekrar etmemeliyim?", placeholder: "Erken çıkışlar, plansız işlemler, FOMO…" },
-  { key: "focus", label: "Gelecek haftanın tek odağı", placeholder: "Tek, ölçülebilir bir hedef (ör. günde en fazla 2 işlem)" },
+  { key: "good", label: "Bu Hafta Neyi İyi Yaptım?", placeholder: "Plana sadık kaldığım, iyi yönettiğim işlemler…" },
+  { key: "avoid", label: "Neyi Tekrar Etmemeliyim?", placeholder: "Erken çıkışlar, plansız işlemler, FOMO…" },
+  { key: "focus", label: "Gelecek Haftanın Tek Odağı", placeholder: "Tek, ölçülebilir bir hedef (ör. günde en fazla 2 işlem)" },
 ];
 
 const KEPT: { value: FocusKept; label: string; tone?: "win" | "loss" }[] = [
@@ -58,7 +58,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
   onChangeWeek,
   onSave,
   scope = "",
-  scopeName = "Tüm hesaplar",
+  scopeName = "Tüm Hesaplar",
   onEditTrade,
   onDeleteTrade,
   definitionTitles,
@@ -137,18 +137,18 @@ export const WeeklyReview = React.memo(function WeeklyReview({
       {/* Hafta ve gezinme */}
       <div className="px-5 sm:px-7 py-4 border-b border-zinc-800 flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 className="text-lg font-semibold text-zinc-100 tabular-nums">{review.label}</h2>
+          <h2 className="text-lg font-semibold text-zinc-100">{review.label}</h2>
           <p className="text-label text-zinc-500">
             {scopeName}
-            {isAnswered(entry?.weekly) ? ", yazıldı" : weekStart === thisWeek ? ", bu hafta" : ""}
+            {isAnswered(entry?.weekly) ? ", Yazıldı" : weekStart === thisWeek ? ", Bu Hafta" : ""}
           </p>
         </div>
         <div className="flex items-center gap-1 shrink-0 -mr-2">
           {weekStart !== thisWeek && (
-            <button type="button" onClick={() => onChangeWeek(thisWeek)} className="btn-icon w-auto px-3 text-sm">Bu hafta</button>
+            <button type="button" onClick={() => onChangeWeek(thisWeek)} className="btn-icon w-auto px-3 text-sm">Bu Hafta</button>
           )}
-          <button type="button" className="btn-icon" aria-label="Önceki hafta" onClick={() => onChangeWeek(addDays(weekStart, -7))}><ChevronLeft size={19} /></button>
-          <button type="button" className="btn-icon" aria-label="Sonraki hafta" disabled={weekStart >= thisWeek} onClick={() => onChangeWeek(addDays(weekStart, 7))}><ChevronRight size={19} /></button>
+          <button type="button" className="btn-icon" aria-label="Önceki Hafta" onClick={() => onChangeWeek(addDays(weekStart, -7))}><ChevronLeft size={19} /></button>
+          <button type="button" className="btn-icon" aria-label="Sonraki Hafta" disabled={weekStart >= thisWeek} onClick={() => onChangeWeek(addDays(weekStart, 7))}><ChevronRight size={19} /></button>
         </div>
       </div>
 
@@ -157,20 +157,20 @@ export const WeeklyReview = React.memo(function WeeklyReview({
         {t.n === 0 ? (
           <p className="text-sm text-zinc-400">
             {isFuture ? "Bu hafta henüz başlamadı." : `${weekStart === thisWeek ? "Bu hafta henüz işlem yok" : "Bu hafta işlem yok"}. Yine de haftayı değerlendirebilirsin.`}
-            {p.n > 0 && <span className="text-zinc-500 tabular-nums"> Önceki hafta {p.n} işlem, <span className={tone(p.netR)}>{fmtR(p.netR)}</span>.</span>}
+            {p.n > 0 && <span className="text-zinc-500"> Önceki hafta {p.n} işlem, <span className={tone(p.netR)}>{fmtR(p.netR)}</span>.</span>}
           </p>
         ) : (
-          <section aria-label="Haftanın sonucu" className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-x-10 gap-y-6 items-center">
+          <section aria-label="Haftanın Sonucu" className="grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-x-10 gap-y-6 items-center">
             <div className="flex items-end justify-between gap-6">
               <div>
-                <p className={`text-3xl font-semibold tabular-nums ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
-                <p className="mt-1 text-label text-zinc-500 tabular-nums">{p.n > 0 ? <>önceki hafta {fmtR(p.netR)}</> : "önceki hafta işlem yok"}</p>
+                <p className={`text-3xl font-semibold ${tone(t.netR)}`}>{fmtR(t.netR)}</p>
+                <p className="mt-1 text-label text-zinc-500">{p.n > 0 ? <>Önceki Hafta {fmtR(p.netR)}</> : "Önceki Hafta İşlem Yok"}</p>
               </div>
               <div className="text-right">
-                <button type="button" onClick={() => openList(`${review.label}, ${t.n} işlem`, review.trades)} aria-label={`Haftanın ${t.n} işlemini listele`} className="text-base font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400 cursor-pointer">
+                <button type="button" onClick={() => openList(review.label, review.trades)} aria-label={`Haftanın ${t.n} işlemini listele`} className="text-base font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400 cursor-pointer">
                   {t.n} işlem
                 </button>
-                <p className="mt-1 text-label text-zinc-500 tabular-nums whitespace-nowrap">%{t.winRate.toFixed(0)} kazanma, işlem başı {fmtR(t.expectancy)}</p>
+                <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">%{t.winRate.toFixed(0)} Kazanma, İşlem Başı {fmtR(t.expectancy)}</p>
               </div>
             </div>
             <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
@@ -179,7 +179,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                   key={d.key}
                   type="button"
                   disabled={!d.n}
-                  onClick={() => openList(`${dayTitle(d.key, d.index)}, ${d.n} işlem`, review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
+                  onClick={() => openList(dayTitle(d.key, d.index), review.trades.filter((x) => nyDateKey(x.createdAt) === d.key))}
                   aria-label={d.n ? `${DAY_FULL[d.index]}: ${d.n} işlem, ${fmtR(d.netR)}. İşlemleri listele` : `${DAY_FULL[d.index]}: işlem yok`}
                   className="rounded-xl px-1 py-2 min-w-0 text-center enabled:cursor-pointer enabled:hover:bg-zinc-800/60 disabled:cursor-default"
                 >
@@ -193,7 +193,7 @@ export const WeeklyReview = React.memo(function WeeklyReview({
                       />
                     )}
                   </span>
-                  <span className={`block text-sm font-medium tabular-nums whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-600"}`}>
+                  <span className={`block text-sm font-medium whitespace-nowrap ${d.n ? tone(d.netR) : "text-zinc-600"}`}>
                     {d.n ? <><span className="sm:hidden">{rsigned(d.netR, 1)}</span><span className="hidden sm:inline">{fmtR(d.netR)}</span></> : "—"}
                   </span>
                   <span className="block text-label text-zinc-500">{DAY_SHORT[d.index]}</span>
@@ -212,10 +212,10 @@ export const WeeklyReview = React.memo(function WeeklyReview({
         {prevFocus && !isFuture && (
           <section className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 py-5 border-y border-zinc-800">
             <div className="min-w-0 flex-1 basis-64">
-              <p className="text-label text-zinc-500">Bu haftanın odağı</p>
+              <p className="text-label text-zinc-500">Bu Haftanın Odağı</p>
               <p className="mt-0.5 text-base font-medium text-zinc-100 break-words">{prevFocus}</p>
             </div>
-            <Segmented<FocusKept> label="Bu haftanın odağına uydun mu?" value={entry?.focusKept ?? ""} onChange={setKept} options={KEPT} className="max-sm:w-full" itemClassName="sm:px-4" />
+            <Segmented<FocusKept> label="Bu Haftanın Odağına Uydun mu?" value={entry?.focusKept ?? ""} onChange={setKept} options={KEPT} className="max-sm:w-full" itemClassName="sm:px-4" />
           </section>
         )}
 

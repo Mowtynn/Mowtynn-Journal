@@ -55,3 +55,23 @@ export function reportCloudError(context: string, err: unknown, fallback?: strin
   lastShown.set(code, now);
   toast.error(describeCloudError(err, fallback), { id: `cloud-${code}` });
 }
+
+/** Kaydın durumundan sonra eklenen kısa çözüm (kod biliniyorsa) */
+const WRITE_ADVICE: Record<string, string> = {
+  'permission-denied': 'Çıkış yapıp yeniden gir.',
+  'unauthenticated': 'Çıkış yapıp yeniden gir.',
+  'resource-exhausted': 'Firebase kotası doldu.',
+  'invalid-argument': 'Metin ya da görsel çok büyük olabilir.',
+};
+
+/**
+ * Az önce yapılan kayıt ya da silme buluta yazılamadı. `outcome` kaydın ne olduğunu söyler ("bu cihazda duruyor",
+ * "geri alındı"); tek bildirim gösterilir, tekrarı aynı bildirimin yerine geçer.
+ */
+export function reportWriteError(context: string, err: unknown, outcome: string): void {
+  console.error(`[cloud] ${context}:`, err);
+  const code = cloudErrorCode(err);
+  if (code === 'cancelled') return;
+  if ((code === 'permission-denied' || code === 'unauthenticated') && Date.now() < authErrorsMutedUntil) return;
+  toast.error([outcome, WRITE_ADVICE[code]].filter(Boolean).join(' '), { id: `cloud-write-${context}`, duration: 7000 });
+}

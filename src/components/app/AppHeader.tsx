@@ -87,6 +87,7 @@ export const AppHeader = React.memo(function AppHeader({
   const settingsRef = useRef<HTMLDivElement>(null);
   const closeSettings = React.useCallback(() => onSettingsOpenChange(false), [onSettingsOpenChange]);
   useOutsideClose(settingsOpen, settingsRef, closeSettings);
+  useEscapeLayer(settingsOpen, closeSettings);
 
   const [profileOpen, setProfileOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
@@ -101,6 +102,11 @@ export const AppHeader = React.memo(function AppHeader({
 
   const [editingName, setEditingName] = useState(false);
   const [tempName, setTempName] = useState('');
+  // Ad düzenlenirken Escape önce düzenlemeyi bırakır, menü açık kalır; menü kapanınca yarım kalan düzenleme de biter
+  useEscapeLayer(profileOpen && editingName, () => setEditingName(false));
+  useEffect(() => {
+    if (!profileOpen) setEditingName(false);
+  }, [profileOpen]);
   const submitName = async () => {
     if (await onUpdateUsername(tempName)) setEditingName(false);
   };
@@ -110,12 +116,12 @@ export const AppHeader = React.memo(function AppHeader({
     action();
   };
 
-  const cloudName = displayName || user?.email || 'Bağlı hesap';
+  const cloudName = displayName || user?.email || 'Bağlı Hesap';
   return (
     <header ref={headerRef} className="app-header sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950/90 backdrop-blur-md">
       <div className="shell h-14 sm:h-16 flex items-center justify-between gap-3">
         {/* Marka: ana panele döner / sayfanın başına kayar */}
-        <button type="button" onClick={onHome} aria-label="Trading Journal, ana panel" className="flex items-center gap-3 min-w-0 cursor-pointer select-none">
+        <button type="button" onClick={onHome} aria-label="Trading Journal, Ana Panel" className="flex items-center gap-3 min-w-0 cursor-pointer select-none">
           <span className="grid place-items-center w-9 h-9 shrink-0 rounded-xl text-sm font-semibold" style={{ color: '#F1F5FD', background: 'linear-gradient(145deg, #5482E6, #2E55AD)' }} aria-hidden>
             TJ
           </span>
@@ -143,7 +149,7 @@ export const AppHeader = React.memo(function AppHeader({
                   </button>
                   <button type="button" onClick={settingsItem(onOpenData)} className="menu-item">
                     <Database size={17} className="text-zinc-400 shrink-0" />
-                    Veri ve yedekleme
+                    Veri ve Yedekleme
                   </button>
                   <button type="button" onClick={settingsItem(onOpenDefinitions)} className="menu-item">
                     <SlidersHorizontal size={17} className="text-zinc-400 shrink-0" />
@@ -153,13 +159,13 @@ export const AppHeader = React.memo(function AppHeader({
                   {!isInstalled && (isInstallable || isIOS) && (
                     <button type="button" onClick={settingsItem(isInstallable ? install : () => setInstallGuide(true))} className="menu-item">
                       <Download size={17} className="text-zinc-400 shrink-0" />
-                      Uygulama olarak yükle
+                      Uygulama Olarak Yükle
                     </button>
                   )}
                   <div className="hidden sm:flex items-center gap-4 mt-1.5 px-3 pt-3 pb-2 border-t border-zinc-800 text-label text-zinc-500">
-                    <span className="flex items-center gap-1.5"><kbd className={KBD}>N</kbd> yeni işlem</span>
-                    <span className="flex items-center gap-1.5"><kbd className={KBD}>/</kbd> ara</span>
-                    <span className="flex items-center gap-1.5"><kbd className={KBD}>1–4</kbd> sekme</span>
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>N</kbd> Yeni İşlem</span>
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>/</kbd> Ara</span>
+                    <span className="flex items-center gap-1.5"><kbd className={KBD}>1–4</kbd> Sekme</span>
                   </div>
                 </motion.div>
               )}
@@ -185,7 +191,7 @@ export const AppHeader = React.memo(function AppHeader({
                     <>
                       <p className="px-3 pt-2 pb-3 text-sm text-zinc-400">Kayıtların yalnızca bu cihazda. Giriş yapınca buluta eşitlenir.</p>
                       <button type="button" onClick={() => { setProfileOpen(false); onLogin(); }} className="menu-item">
-                        <LogIn size={17} className="text-blue-300 shrink-0" /> Giriş yap ya da kaydol
+                        <LogIn size={17} className="text-blue-300 shrink-0" /> Giriş Yap ya da Kaydol
                       </button>
                     </>
                   ) : (
@@ -196,12 +202,11 @@ export const AppHeader = React.memo(function AppHeader({
                             type="text"
                             value={tempName}
                             onChange={(e) => setTempName(e.target.value)}
-                            placeholder="Kullanıcı adı"
-                            aria-label="Kullanıcı adı"
+                            placeholder="Kullanıcı Adı"
+                            aria-label="Kullanıcı Adı"
                             className="field h-10"
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') void submitName();
-                              else if (e.key === 'Escape') setEditingName(false);
                             }}
                             autoFocus
                           />
@@ -215,12 +220,12 @@ export const AppHeader = React.memo(function AppHeader({
                             <span className="block text-sm text-zinc-100 truncate">{cloudName}</span>
                             <span className="block text-label text-zinc-500">Bulutla eşit</span>
                           </span>
-                          <button aria-label="Düzenle" title="Adı düzenle" type="button" onClick={() => { setTempName(displayName || ''); setEditingName(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
+                          <button aria-label="Düzenle" title="Adı Düzenle" type="button" onClick={() => { setTempName(displayName || ''); setEditingName(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
                         </div>
                       )}
                       <div className="mt-1 pt-1 border-t border-zinc-800">
                         <button type="button" onClick={() => { setProfileOpen(false); onLogout(); }} className="menu-item text-rose-300">
-                          <LogOut size={17} className="shrink-0" /> Oturumu kapat
+                          <LogOut size={17} className="shrink-0" /> Oturumu Kapat
                         </button>
                       </div>
                     </>

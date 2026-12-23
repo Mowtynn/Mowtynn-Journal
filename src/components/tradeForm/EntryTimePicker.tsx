@@ -87,7 +87,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
   };
   const waitingMinute = draft.h !== null && draft.m === null;
 
-  const cell = (active: boolean) => `h-10 rounded-lg text-sm tabular-nums cursor-pointer ${active ? "bg-blue-500 font-semibold text-white" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"}`;
+  const cell = (active: boolean) => `h-10 rounded-lg text-sm cursor-pointer ${active ? "bg-blue-500 font-semibold text-white" : "text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100"}`;
 
   return (
     <div className="relative">
@@ -100,7 +100,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
           type="text"
           inputMode="numeric"
           autoComplete="off"
-          aria-label="Giriş saati"
+          aria-label="Giriş Saati"
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-invalid={badTyping || undefined}
@@ -127,14 +127,14 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
               setOpen(true);
             } else if (e.key === "Tab") setOpen(false);
           }}
-          className="min-h-0! w-0 flex-1 h-full bg-transparent p-0 text-base font-medium tabular-nums text-zinc-100 placeholder:text-zinc-600 focus:outline-none cursor-pointer"
+          className="min-h-0! w-0 flex-1 h-full bg-transparent p-0 text-base font-medium text-zinc-100 placeholder:text-zinc-600 focus:outline-none cursor-pointer"
         />
         {cur && (
           <button
             type="button"
             tabIndex={-1}
             onClick={() => { setTyping(null); onChange(""); }}
-            aria-label="Giriş saatini temizle"
+            aria-label="Giriş Saatini Temizle"
             className="btn-icon w-7 h-8 rounded-lg"
           >
             <X size={15} />
@@ -143,7 +143,7 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
         <button
           type="button"
           tabIndex={-1}
-          aria-label={open ? "Saat ızgarasını kapat" : "Saat ızgarasını aç"}
+          aria-label={open ? "Saat Izgarasını Kapat" : "Saat Izgarasını Aç"}
           onClick={() => setOpen((o) => !o)}
           className="btn-icon w-8 h-8 rounded-lg"
         >
@@ -162,27 +162,27 @@ export const EntryTimePicker = React.memo(function EntryTimePicker({
                 onClick={(e) => e.stopPropagation()}
                 onMouseDown={(e) => e.stopPropagation()}
                 role="dialog"
-                aria-label="Giriş saati seç"
+                aria-label="Giriş Saati Seç"
                 style={{ position: "fixed", ...pos, zIndex: 99999 }}
                 className="menu rounded-2xl p-4 space-y-4"
               >
                 {/* Seçili değer + dakika ince ayarı */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-baseline gap-1.5">
-                    <span className="text-2xl font-semibold tabular-nums text-zinc-100">
+                    <span className="text-2xl font-semibold text-zinc-100">
                       {draft.h === null ? "--" : pad(draft.h)}:<span className={waitingMinute ? "text-blue-300" : ""}>{draft.m === null ? "--" : pad(draft.m)}</span>
                     </span>
                     {waitingMinute ? (
-                      <span className="text-label text-zinc-500">dakikayı seç</span>
+                      <span className="text-label text-zinc-500">Dakikayı seç</span>
                     ) : cur && nyValue ? (
-                      <span className="text-label text-zinc-500 tabular-nums">NY {nyValue}</span>
+                      <span className="text-label text-zinc-500">NY {nyValue}</span>
                     ) : null}
                   </div>
                   <div className="flex items-center gap-1">
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 dakika geri" className="btn-icon">
+                    <button type="button" disabled={draft.h === null} onClick={() => nudge(-1)} aria-label="1 Dakika Geri" className="btn-icon">
                       <Minus size={14} />
                     </button>
-                    <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 dakika ileri" className="btn-icon">
+                    <button type="button" disabled={draft.h === null} onClick={() => nudge(1)} aria-label="1 Dakika İleri" className="btn-icon">
                       <Plus size={14} />
                     </button>
                     <button type="button" disabled={!cur} onClick={close} aria-label="Tamam" title="Tamam" className="btn-primary w-10 h-9 p-0">

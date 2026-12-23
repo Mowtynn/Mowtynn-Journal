@@ -31,6 +31,6 @@ test('reconcileList: değişiklik yoksa aynı dizi, değişen kayıt yeni nesne'
 test('mergeCloudSnapshot: aynı bulut verisi tekrar gelince referans korunur', () => {
   const local: R[] = [{ id: 'a', createdAt: 2 }, { id: 'b', createdAt: 1 }];
   const cloud = local.map((r) => ({ ...r }));
-  const res = mergeCloudSnapshot(cloud, local, { initial: false, pendingIds: new Set(), sort: byCreatedDesc<R> });
+  const res = mergeCloudSnapshot(cloud, local, { fromServer: true, held: new Set(), synced: new Set(['a', 'b']), sort: byCreatedDesc<R> });
   assert.equal(res.list, local);
 });

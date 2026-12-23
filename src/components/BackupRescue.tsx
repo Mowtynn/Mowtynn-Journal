@@ -1,5 +1,5 @@
 import { saveBlob } from '../lib/download';
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useMemo } from 'react';
 import { Check, Download, Upload, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Trade, Note, DefinitionTitles, Payout, FOCUS_KEPT_VALUES } from '../types';
@@ -8,7 +8,9 @@ import { tradeConfirmations } from '../lib/tradeModel';
 import { localDateKey } from '../utils/math';
 import { ACCOUNT_KIND_LABELS, getTradeAccountKind } from '../constants/constants';
 import { isImageRef, loadImage } from '../lib/imageStore';
-import { nyWallDate, trNow } from '../lib/tradingTime';
+import { loadRequiredFields } from '../lib/requiredFields';
+import { useEscapeLayer } from '../hooks/useEscapeLayer';
+import { nyInputToTs, nyWallDate, trNow } from '../lib/tradingTime';
 
 function getLocalStorageUsage() {
 
@@ -83,22 +85,13 @@ const BackupRescue = React.memo(function BackupRescue({
   const [isWiping, setIsWiping] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        if (showClearConfirm) {
-          setShowClearConfirm(false);
-          setConfirmInput('');
-        }
-      }
-    };
-    if (showClearConfirm) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [showClearConfirm]);
+  const cancelWipe = () => {
+    // Silme sürerken onay geri alınamaz
+    if (isWiping) return;
+    setShowClearConfirm(false);
+    setConfirmInput('');
+  };
+  useEscapeLayer(showClearConfirm, cancelWipe);
 
   const { usedBytes } = React.useMemo(
     () => getLocalStorageUsage(),
@@ -108,7 +101,7 @@ const BackupRescue = React.memo(function BackupRescue({
   const handleExport = async () => {
     const toastId = toast.loading('Yedek hazırlanıyor…');
     try {
-      const exportSettings = settings;
+      const exportSettings = { ...settings, requiredFields: loadRequiredFields() };
       let missingImages = 0;
       // Kayıtlı görseller (Firestore) yedeğe gömülür; TradingView vb. dış bağlantılar olduğu gibi kalır
       const embed = new Map<string, string>();
@@ -183,7 +176,7 @@ const BackupRescue = React.memo(function BackupRescue({
         try {
           parsed = JSON.parse(event.target?.result as string);
         } catch {
-          toast.error('Bu bir yedek dosyası değil. "Yedek indir" ile aldığın dosyayı seç.');
+          toast.error('Bu bir yedek dosyası değil. "Yedek İndir" ile aldığın dosyayı seç.');
           return;
         }
 
@@ -201,7 +194,7 @@ const BackupRescue = React.memo(function BackupRescue({
           else if (Array.isArray(parsed.entries)) importedJournals = parsed.entries;
           if (parsed.settings && typeof parsed.settings === 'object') importedSettings = parsed.settings;
         } else {
-          toast.error('Bu bir yedek dosyası değil. "Yedek indir" ile aldığın dosyayı seç.');
+          toast.error('Bu bir yedek dosyası değil. "Yedek İndir" ile aldığın dosyayı seç.');
           return;
         }
 
@@ -214,8 +207,10 @@ const BackupRescue = React.memo(function BackupRescue({
           if (!item || typeof item !== 'object') continue;
 
           const rr = num(item.rr);
-          const rawAsset = typeof item.asset === 'string' && item.asset.trim() ? item.asset.trim() : (item.symbol || item.pair || 'PARİTE');
-          const rawType = item.type === 'SHORT' ? 'SHORT' : 'LONG';
+          // Paritesi, yönü ya da tarihi olmayan kayda değer uydurulmaz: App bu kayıtları atlar ve sayısını bildirir
+          const rawAsset = [item.asset, item.symbol, item.pair].find((v) => typeof v === 'string' && v.trim())?.trim() ?? '';
+          const direction = String(item.type ?? item.direction ?? '').trim().toUpperCase();
+          const rawType = (direction === 'SHORT' || direction === 'SELL' ? 'SHORT' : direction === 'LONG' || direction === 'BUY' ? 'LONG' : '') as Trade['type'];
           let rawStatus: 'WIN' | 'LOSS' | 'BREAKEVEN' = 'BREAKEVEN';
           if (['WIN', 'LOSS', 'BREAKEVEN'].includes(item.status)) {
             rawStatus = item.status;
@@ -224,7 +219,9 @@ const BackupRescue = React.memo(function BackupRescue({
           }
 
           const created = num(item.createdAt);
-          const fromDate = item.date ? new Date(item.date).getTime() : NaN;
+          // Yalnızca gün yazan dosyada tarih, saat dilimi yüzünden bir önceki güne kaymaz
+          const dayOnly = typeof item.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(item.date.trim());
+          const fromDate = dayOnly ? nyInputToTs(`${item.date.trim()}T12:00`) ?? NaN : item.date ? new Date(item.date).getTime() : NaN;
           // Yedek eski (tek değerli premiumDiscount) ya da yeni (confirmationTags) biçimde olabilir
           const confTags = tradeConfirmations({ confirmationTags: item.confirmationTags, premiumDiscount: item.premiumDiscount });
           const entryArr = strArr(item.entryModels) ?? (typeof item.entry === 'string' && item.entry
@@ -239,7 +236,7 @@ const BackupRescue = React.memo(function BackupRescue({
             status: rawStatus,
             notes: typeof item.notes === 'string' ? item.notes : (item.description || ''),
             screenshot: typeof item.screenshot === 'string' ? item.screenshot : (item.image || null),
-            createdAt: created && created > 0 ? created : (Number.isFinite(fromDate) ? fromDate : Date.now()),
+            createdAt: created && created > 0 ? created : fromDate,
             platform: typeof item.platform === 'string' ? item.platform : undefined,
             accountCategory: item.accountCategory === 'FUNDED' || item.accountCategory === 'CHALLENGE' || item.accountCategory === 'DEMO' ? item.accountCategory : undefined,
             prop: item.prop === true ? true : undefined,
@@ -318,16 +315,16 @@ const BackupRescue = React.memo(function BackupRescue({
           return;
         }
 
-        // Başarı / hata bildirimini App (handleImportTrades) verir; burada ikinci bir toast gösterilmez
-        await onImportTrades(
-          validatedTrades,
-          validatedNotes,
-          validatedJournals,
-          importedSettings
-        );
+        // Başarı / hata bildirimini App (handleImportTrades) verir; buluta yazım sürerken bekleme bildirimi görünür
+        const loading = toast.loading('Yedek yükleniyor…');
+        try {
+          await onImportTrades(validatedTrades, validatedNotes, validatedJournals, importedSettings);
+        } finally {
+          toast.dismiss(loading);
+        }
       } catch (err: any) {
         console.error('Import error:', err);
-        toast.error('Dosya okunamadı. "Yedek indir" ile aldığın dosyayı seç.');
+        toast.error('Dosya okunamadı. "Yedek İndir" ile aldığın dosyayı seç.');
       } finally {
         // Aynı dosya tekrar seçilebilsin
         input.value = '';
@@ -365,10 +362,10 @@ const BackupRescue = React.memo(function BackupRescue({
           <p className="mt-1 text-sm text-zinc-400">İşlemler, notlar, haftalık değerlendirmeler, payout'lar ve ayarlar tek dosyada iner. Aynı dosyayı buradan geri yükleyebilirsin.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <button type="button" onClick={handleExport} className="btn-primary"><Download size={16} /> Yedek indir</button>
-          <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary"><Upload size={16} /> Yedekten yükle</button>
+          <button type="button" onClick={handleExport} className="btn-primary"><Download size={16} /> Yedek İndir</button>
+          <button type="button" onClick={() => fileInputRef.current?.click()} className="btn-secondary"><Upload size={16} /> Yedekten Yükle</button>
           <input type="file" ref={fileInputRef} onChange={handleImport} accept=".json" className="hidden" />
-          <span className="text-label text-zinc-500 tabular-nums">Bu cihazda {formatBytes(usedBytes)}. Giriş yapınca bulutla eşitlenir.</span>
+          <span className="text-label text-zinc-500">Bu cihazda {formatBytes(usedBytes)}. Giriş yapınca bulutla eşitlenir.</span>
         </div>
       </section>
 
@@ -376,11 +373,11 @@ const BackupRescue = React.memo(function BackupRescue({
 
       <section className="pt-7 flex flex-col gap-4">
         <div>
-          <h3 className="heading-1">Verileri sıfırla</h3>
+          <h3 className="heading-1">Verileri Sıfırla</h3>
           <p className="mt-1 text-sm text-zinc-400">Bu cihazdaki ve buluttaki bütün işlemler, notlar, değerlendirmeler, payout'lar ve görseller kalıcı olarak silinir, tanımlamalar varsayılana döner. Geri alınamaz; önce yedek indir.</p>
         </div>
         {!showClearConfirm ? (
-          <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger flex-none self-start px-5">Verileri sıfırla</button>
+          <button type="button" onClick={() => setShowClearConfirm(true)} className="btn-danger flex-none self-start px-5">Verileri Sıfırla</button>
         ) : (
           <div className="flex flex-col gap-2">
             <label htmlFor="wipe-confirm" className="text-sm text-zinc-300">Onaylamak için <b>SIFIRLA</b> yaz</label>
@@ -400,10 +397,7 @@ const BackupRescue = React.memo(function BackupRescue({
                 aria-label="Vazgeç"
                 type="button"
                 disabled={isWiping}
-                onClick={() => {
-                  setShowClearConfirm(false);
-                  setConfirmInput('');
-                }}
+                onClick={cancelWipe}
                 className="btn-icon w-11 h-11"
               >
                 <X size={18} />
@@ -447,7 +441,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
   }
   return (
     <section className="py-7">
-      <h3 className="heading-1">Kontrol edilecek kayıtlar</h3>
+      <h3 className="heading-1">Kontrol Edilecek Kayıtlar</h3>
       <p className="mt-1 text-sm text-zinc-400">
         {problemCount > 0 && <>{problemCount} kayıt hatalı (istatistiği bozar){incompleteCount > 0 ? ', ' : '. '}</>}
         {incompleteCount > 0 && <>{incompleteCount} kayıt eksik. </>}
@@ -458,7 +452,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
           <li key={t.id} className="flex items-center gap-4 py-3">
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium text-zinc-100">
-                {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500 tabular-nums">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', hızlı kayıt' : ''}</span>
+                {t.asset || 'Bilinmiyor'} <span className="ml-2 font-normal text-label text-zinc-500">{nyWallDate(t.createdAt).toLocaleDateString('tr-TR')}, {ACCOUNT_KIND_LABELS[getTradeAccountKind(t)]}{t.quickEntry ? ', Hızlı Kayıt' : ''}</span>
               </p>
               <p className="text-label text-zinc-400">
                 {problem && <span className="text-rose-300">{problem}{missing.length ? '. ' : ''}</span>}
@@ -470,7 +464,7 @@ function IntegrityPanel({ trades, onEditTrade }: { trades: Trade[]; onEditTrade?
         ))}
       </ul>
       {rows.length > 4 && (
-        <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-3 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">{expanded ? 'Daha az göster' : `Tümünü göster (${rows.length})`}</button>
+        <button type="button" onClick={() => setExpanded((v) => !v)} className="mt-3 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">{expanded ? 'Daha Az Göster' : `Tümünü Göster (${rows.length})`}</button>
       )}
     </section>
   );

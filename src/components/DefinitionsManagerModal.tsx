@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'motion/react';
 import toast from 'react-hot-toast';
 import { AlertCircle, Check, Download, GripVertical, Pencil, Plus, RotateCcw, Search, Trash2, Upload, X } from 'lucide-react';
 import { Trade, DefinitionTitles } from '../types';
-import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, type RequirableField } from '../lib/requiredFields';
+import { REQUIRABLE_FIELDS, DEFAULT_REQUIRED_FIELDS, REQUIRED_FIELDS_EVENT, loadRequiredFields, saveRequiredFields, toCurrentFields, type RequirableField } from '../lib/requiredFields';
 import { splitSharedLevels } from '../lib/strategyLists';
 import {
   DEFAULT_SESSIONS,
@@ -22,6 +22,7 @@ import {
   caseInsensitiveEquals } from '../constants/constants';
 import { useAfterPaint } from '../hooks/useAfterPaint';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useEscapeLayer } from '../hooks/useEscapeLayer';
 import { localDateKey } from '../utils/math';
 
 interface DefinitionsManagerModalProps {
@@ -91,7 +92,7 @@ const RequiredFieldsPanel: React.FC = () => {
           );
         })}
       </div>
-      <button type="button" onClick={() => update(DEFAULT_REQUIRED_FIELDS)} className="self-start text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">Önerilen ayara dön</button>
+      <button type="button" onClick={() => update(DEFAULT_REQUIRED_FIELDS)} className="self-start text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer">Önerilen Ayara Dön</button>
     </div>
   );
 };
@@ -101,6 +102,8 @@ const FormLabelsPanel: React.FC<{
   persistDefinitionTitles?: (updated: DefinitionTitles) => void;
 }> = ({ definitionTitles, persistDefinitionTitles }) => {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  // Escape önce yazılmakta olan adı geri alır, pencere açık kalır
+  useEscapeLayer(Object.keys(drafts).length > 0, () => setDrafts({}));
   const current = (key: string) => (definitionTitles as any)[key] || (DEFAULT_DEFINITION_TITLES as any)[key] || '';
 
   const save = (key: string) => {
@@ -130,7 +133,7 @@ const FormLabelsPanel: React.FC<{
     <div className="flex flex-col gap-4 min-h-0 flex-1">
       <div className="flex items-start justify-between gap-6">
         <p className="text-sm text-zinc-400">Formdaki alan adları. Enter'a basınca ya da alandan çıkınca kaydedilir.</p>
-        <button type="button" onClick={resetAll} className="text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer shrink-0 whitespace-nowrap">Varsayılana dön</button>
+        <button type="button" onClick={resetAll} className="text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer shrink-0 whitespace-nowrap">Varsayılana Dön</button>
       </div>
       <div className="flex-1 overflow-y-auto divide-y divide-zinc-800 border-y border-zinc-800 pr-1 custom-scrollbar min-h-0">
         {FORM_LABEL_KEYS.map((key) => (
@@ -143,7 +146,6 @@ const FormLabelsPanel: React.FC<{
               onBlur={() => save(key)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                if (e.key === 'Escape') setDrafts((d) => { const { [key]: _o, ...rest } = d; return rest; });
               }}
               maxLength={40}
               className="field h-10 w-44 sm:w-56 shrink-0"
@@ -197,6 +199,12 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
   const [deleteConfirmItem, setDeleteConfirmItem] = useState<{ item: string; count: number } | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [customTitleInput, setCustomTitleInput] = useState('');
+  // Escape en içteki işi bırakır (ad düzenleme, onay), en son pencereyi kapatır
+  useEscapeLayer(isOpen, onClose);
+  useEscapeLayer(isOpen && isEditingTitle, () => setIsEditingTitle(false));
+  useEscapeLayer(isOpen && editingIndex !== null, () => setEditingIndex(null));
+  useEscapeLayer(isOpen && !!deleteConfirmItem, () => setDeleteConfirmItem(null));
+  useEscapeLayer(isOpen && showResetConfirm, () => setShowResetConfirm(false));
 
   // Compute trade usage counts per active category
   const usageCounts = useMemo(() => {
@@ -213,15 +221,17 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
   const tabs: { id: TabType; label: string; list: string[]; persist: (list: string[]) => void; defaultList: string[]; special?: boolean }[] = [
     { id: 'assets', label: definitionTitles.assets || DEFAULT_DEFINITION_TITLES.assets, list: assets, persist: persistAssets, defaultList: DEFAULT_ASSETS },
-    { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || 'İşlem tipi', list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
+    { id: 'trendTypes', label: definitionTitles.trendTypes || DEFAULT_DEFINITION_TITLES.trendTypes || 'İşlem Tipi', list: trendTypes, persist: persistTrendTypes, defaultList: DEFAULT_TREND_TYPES },
     { id: 'sessions', label: definitionTitles.sessions || DEFAULT_DEFINITION_TITLES.sessions, list: sessions, persist: persistSessions, defaultList: DEFAULT_SESSIONS },
     // Listesi olmayan form alanlarının başlıkları
-    { id: 'formLabels', label: 'Alan adları', list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
-    { id: 'requiredFields', label: 'Zorunlu alanlar', list: [], persist: () => {}, defaultList: [], special: true },
+    { id: 'formLabels', label: 'Alan Adları', list: [...FORM_LABEL_KEYS], persist: () => {}, defaultList: [], special: true },
+    { id: 'requiredFields', label: 'Zorunlu Alanlar', list: [], persist: () => {}, defaultList: [], special: true },
   ];
 
   const currentTabObj = tabs.find(t => t.id === activeTab) || tabs[0];
-  const activeList = currentTabObj.list;
+  // Sürüklerken sıra yalnızca ekranda değişir; bırakınca bir kez kaydedilir (her adım buluta yazılmaz)
+  const [dragList, setDragList] = useState<string[] | null>(null);
+  const activeList = dragList ?? currentTabObj.list;
   const currentPersist = currentTabObj.persist;
   const isSpecialTab = !!currentTabObj.special;
 
@@ -320,12 +330,14 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
     const itemToMove = newList[draggedItemIndex];
     newList.splice(draggedItemIndex, 1);
     newList.splice(targetIndex, 0, itemToMove);
-    
-    currentPersist(newList);
+
+    setDragList(newList);
     setDraggedItemIndex(targetIndex);
   };
 
   const handleDragEnd = () => {
+    if (dragList) currentPersist(dragList);
+    setDragList(null);
     setDraggedItemIndex(null);
   };
 
@@ -340,6 +352,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
       poiTimeframes,
       levels,
       targets,
+      requiredFields: loadRequiredFields(),
       exportedAt: new Date().toISOString(),
     };
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -384,6 +397,10 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
         const shared = !Array.isArray(data.targets) && Array.isArray(data.levels) ? splitSharedLevels(data.levels) : null;
         apply(shared ? shared.levels : data.levels, persistLevels);
         apply(shared ? shared.targets : data.targets, persistTargets);
+        if (Array.isArray(data.requiredFields)) {
+          saveRequiredFields(toCurrentFields(data.requiredFields.filter((x: unknown): x is string => typeof x === 'string')));
+          applied++;
+        }
         if (applied === 0) {
           toast.error('Bu dosyada tanım yok.');
         } else {
@@ -416,10 +433,10 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
             <div className="modal-header">
               <h2 className="text-lg font-semibold text-zinc-100">Tanımlamalar</h2>
               <div className="flex items-center gap-1 shrink-0 -mr-2">
-                <button type="button" aria-label="Tanımları indir" title="Tanımları dosyaya indir" onClick={handleExportJSON} className="btn-icon"><Download size={16} /></button>
-                <label className="btn-icon" title="Tanımları dosyadan yükle">
+                <button type="button" aria-label="Tanımları İndir" title="Tanımları Dosyaya İndir" onClick={handleExportJSON} className="btn-icon"><Download size={16} /></button>
+                <label className="btn-icon" title="Tanımları Dosyadan Yükle">
                   <Upload size={16} />
-                  <input aria-label="Tanımları dosyadan yükle" type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
+                  <input aria-label="Tanımları Dosyadan Yükle" type="file" accept=".json" onChange={handleImportJSON} className="hidden" />
                 </label>
                 <button type="button" aria-label="Kapat" onClick={(e) => { e.stopPropagation(); onClose(); }} className="btn-icon"><X size={19} /></button>
               </div>
@@ -446,7 +463,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                     >
                       {isActive && <motion.span layoutId="activeDefTabIndicator" className="seg-mark rounded-xl" transition={SPRING.indicator} aria-hidden />}
                       <span className="relative z-10">{tab.label}</span>
-                      <span className="relative z-10 text-label tabular-nums text-zinc-500 max-md:hidden">{tab.id === 'requiredFields' ? requiredCount : tab.list.length}</span>
+                      <span className="relative z-10 text-label text-zinc-500 max-md:hidden">{tab.id === 'requiredFields' ? requiredCount : tab.list.length}</span>
                     </button>
                   );
                 })}
@@ -468,24 +485,23 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                             onChange={(e) => setCustomTitleInput(e.target.value)}
                             onKeyDown={(e) => {
                               if (e.key === 'Enter') handleSaveCategoryTitle();
-                              if (e.key === 'Escape') { e.stopPropagation(); setIsEditingTitle(false); }
                             }}
-                            aria-label="Liste adı"
+                            aria-label="Liste Adı"
                             className="field h-10 flex-1 min-w-0"
                             autoFocus
                           />
-                          <button type="button" onClick={handleSaveCategoryTitle} aria-label="Adı kaydet" className="btn-icon text-blue-300"><Check size={18} /></button>
+                          <button type="button" onClick={handleSaveCategoryTitle} aria-label="Adı Kaydet" className="btn-icon text-blue-300"><Check size={18} /></button>
                           <button type="button" onClick={() => setIsEditingTitle(false)} aria-label="Vazgeç" className="btn-icon"><X size={17} /></button>
                         </div>
                       ) : (
                         <h3 className="flex items-center gap-1 min-w-0 text-base font-semibold text-zinc-100">
                           <span className="truncate">{currentTabObj.label}</span>
-                          <button type="button" aria-label="Liste adını değiştir" title="Adı değiştir" onClick={() => { setCustomTitleInput(currentTabObj.label); setIsEditingTitle(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
+                          <button type="button" aria-label="Liste Adını Değiştir" title="Adı Değiştir" onClick={() => { setCustomTitleInput(currentTabObj.label); setIsEditingTitle(true); }} className="btn-icon w-8 h-8"><Pencil size={14} /></button>
                         </h3>
                       )}
                       {!isEditingTitle && (
                         <button type="button" onClick={() => setShowResetConfirm(true)} className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-zinc-100 cursor-pointer whitespace-nowrap">
-                          <RotateCcw size={14} /> Varsayılana dön
+                          <RotateCcw size={14} /> Varsayılana Dön
                         </button>
                       )}
                     </div>
@@ -495,8 +511,8 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         <input
                           type="text"
-                          placeholder={`Yeni ${currentTabObj.label.toLocaleLowerCase('tr-TR')}`}
-                          aria-label={`Yeni ${currentTabObj.label} ekle`}
+                          placeholder={`Yeni ${currentTabObj.label}`}
+                          aria-label={`Yeni ${currentTabObj.label}`}
                           value={newItemText}
                           onChange={e => setNewItemText(e.target.value)}
                           onKeyDown={e => { if (e.key === 'Enter') handleAddItem(); }}
@@ -507,7 +523,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                       {activeList.length > SEARCH_MIN && (
                         <div className="relative sm:w-44 shrink-0">
                           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 pointer-events-none" />
-                          <input type="search" placeholder="Ara" aria-label={`${currentTabObj.label} ara`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-9" />
+                          <input type="search" placeholder="Ara" aria-label={`${currentTabObj.label} Ara`} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="field pl-9" />
                         </div>
                       )}
                     </div>
@@ -538,9 +554,8 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                                     onChange={e => setEditingText(e.target.value)}
                                     onKeyDown={e => {
                                       if (e.key === 'Enter') handleSaveEdit(originalIndex);
-                                      if (e.key === 'Escape') { e.stopPropagation(); setEditingIndex(null); }
                                     }}
-                                    aria-label={`${item} yeni adı`}
+                                    aria-label={`${item} Yeni Adı`}
                                     autoFocus
                                     className="field h-10 flex-1 min-w-0"
                                   />
@@ -588,7 +603,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                     </div>
                     <div>
                       <h4 className="confirm-title">
-                        Tanımı sil
+                        Tanımı Sil
                       </h4>
                       <p className="confirm-text">
                         <b className="font-semibold text-zinc-200">{deleteConfirmItem.item}</b> listeden silinsin mi?
@@ -647,7 +662,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                       <AlertCircle size={20} />
                     </div>
                     <div>
-                      <h4 className="confirm-title">Varsayılana dön</h4>
+                      <h4 className="confirm-title">Varsayılana Dön</h4>
                       <p className="confirm-text">
                         <b className="font-semibold text-zinc-200">{currentTabObj.label}</b> listesindeki kendi eklediklerin silinir, varsayılan liste gelir.
                       </p>
@@ -665,7 +680,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                         onClick={handleResetDefaults}
                         className="btn-danger"
                       >
-                        Varsayılana dön
+                        Varsayılana Dön
                       </button>
                     </div>
                   </motion.div>

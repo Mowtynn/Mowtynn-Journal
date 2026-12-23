@@ -211,7 +211,8 @@ html {
   -moz-osx-font-smoothing: grayscale;
   font-optical-sizing: auto;
 }
-body, input, button, select, textarea, optgroup, kbd, code, pre { font-family: var(--font-sans); }
+body { font-family: var(--font-sans); }
+input, button, select, textarea, optgroup, kbd, code, pre { font-family: inherit; }
 body {
   background-color: var(--color-zinc-950);
   color: var(--color-zinc-200);
@@ -232,7 +233,16 @@ body { overflow-x: hidden; }
 .font-semibold { font-weight: 570; }
 .font-bold { font-weight: 600; }
 .text-xl, .text-2xl, .text-3xl, .text-4xl { letter-spacing: -0.018em; }
-.tabular-nums, table { font-variant-numeric: tabular-nums; }
+/* Alt alta gelen rakamlar: DM Sans'ta eşit genişlikte rakam yok (0 geniş, 1 dar), tarihler ve R değerleri kayıyordu. Yalnızca
+   0-9 taşıyan yardımcı yazı tipi sütunları hizalar, harfler DM Sans kalır (üretimi: scripts/rakam_yazi_tipi.py). */
+@font-face {
+  font-family: "DM Sans Rakam";
+  src: url("./assets/fonts/dm-sans-rakam.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: block;
+  unicode-range: U+30-39;
+}
+.tabular-nums, table { font-family: "DM Sans Rakam", var(--font-sans); }
 
 /* Sayı girişlerinde tarayıcı okları yok */
 input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

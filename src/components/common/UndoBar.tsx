@@ -80,7 +80,7 @@ export function UndoBar({
             onClick={onUndo}
             className="btn-secondary h-9 px-3.5 shrink-0"
           >
-            <Undo2 size={15} /> Geri al
+            <Undo2 size={15} /> Geri Al
           </button>
           <button type="button" aria-label="Kapat" onClick={onClose} className="btn-icon">
             <X size={16} />

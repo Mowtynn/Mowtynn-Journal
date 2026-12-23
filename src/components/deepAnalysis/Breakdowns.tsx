@@ -26,8 +26,8 @@ function Row({ row, lo, hi, hour, onOpen }: { row: BreakdownRow; lo: number; hi:
         <span className="min-w-0 truncate" lang={hour ? undefined : 'en'}>
           <span className="font-medium text-zinc-100 tabular-nums">{name}</span>
           {hour && <span className="ml-2 text-label text-zinc-500 tabular-nums">NY {shortHour(row.label)}</span>}
-          <span className="sm:hidden block mt-0.5 text-label text-zinc-500 tabular-nums">
-            {row.n} işlem, %{winRateOf(row).toFixed(0)} kazanma, ort. {formatR(avg)}
+          <span className="sm:hidden block mt-0.5 text-label text-zinc-500">
+            {row.n} işlem, %{winRateOf(row).toFixed(0)} Kazanma, Ort. {formatR(avg)}
           </span>
         </span>
         <span className="max-sm:order-last max-sm:col-span-2 max-sm:mt-2">
@@ -68,11 +68,11 @@ function Panel({ title, data, onOpen, className = '' }: { title: string; data: B
 export const Breakdowns = React.memo(function Breakdowns({ trades, titles, onOpen }: { trades: Trade[]; titles: DefinitionTitles; onOpen: (title: string, trades: Trade[]) => void }) {
   const all = useMemo(() => computeBreakdowns(trades), [trades]);
   const names: Record<BreakdownKey, string> = {
-    trend: titles.trendTypes || 'İşlem tipi',
+    trend: titles.trendTypes || 'İşlem Tipi',
     direction: 'Yön',
     session: titles.sessions || 'Session',
     asset: titles.assets || 'Parite',
-    hour: titles.entryClock || 'Giriş saati',
+    hour: titles.entryClock || 'Giriş Saati',
   };
   const shown = (['trend', 'direction', 'session', 'asset'] as BreakdownKey[]).filter((k) => all[k].rows.length > 0);
   return (

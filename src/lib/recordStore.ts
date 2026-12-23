@@ -58,7 +58,7 @@ export function prepareTradeSave(
   const previous = data.id ? list.find((t) => t.id === data.id) : undefined;
   const id = data.id || newId();
   const isNew = !previous;
-  const merged = isNew ? { ...data, id, createdAt: data.createdAt || now } : { ...previous, ...data, id };
+  const merged = { ...previous, ...data, id, createdAt: data.createdAt || previous?.createdAt || now };
   return { trade: dropUndefined(merged) as Trade, isNew, previous };
 }
 
@@ -98,20 +98,24 @@ export function prepareNoteSave(
 }
 
 /**
- * Bulut anlık görüntüsü ile yerel listenin birleştirilmesi.
- * - İlk sunucu görüntüsünde: yerelde olup bulutta olmayan kayıtlar korunur ve buluta yüklenmek üzere döner.
- * - Sonrasında bulut tek doğru kaynaktır; yalnızca yazımı hâlâ süren kayıtlar korunur
- *   (başka cihazda silinen kayıt bu cihazdan geri yüklenmez).
+ * Bulut anlık görüntüsü ile yerel listenin birleştirilmesi. Bulut tek doğru kaynaktır; istisnalar:
+ * - `held` (yazımı süren ya da buluta ulaşamamış kayıt): cihazdaki hali geçerlidir. Yeni kayıt listeden düşmez, düzenleme
+ *   eski haline dönmez, silinen kayıt geri gelmez.
+ * - Cihazda olup bulutta olmayan kayıt yalnızca daha önce buluta ulaştıysa (`synced`) başka cihazda silinmiş sayılır ve
+ *   listeden düşer. Buluta hiç gönderilmemiş kayıt kalır ve `unsent` içinde döner.
+ * - Önbellek görüntüsünde (`fromServer: false`) bulunmamak silindiği anlamına gelmez: önbellek boşalmış olabilir.
  */
 export function mergeCloudSnapshot<T extends WithId>(
   cloud: T[],
   local: T[],
-  opts: { initial: boolean; pendingIds: ReadonlySet<string>; sort: (a: T, b: T) => number },
-): { list: T[]; toUpload: T[] } {
-  const cloudIds = new Set(cloud.map((x) => x.id));
-  const localOnly = local.filter((x) => !cloudIds.has(x.id));
-  const keep = opts.initial ? localOnly : localOnly.filter((x) => opts.pendingIds.has(x.id));
-  return { list: reconcileList(local, [...cloud, ...keep].sort(opts.sort)), toUpload: opts.initial ? localOnly : [] };
+  opts: { fromServer: boolean; held: ReadonlySet<string>; synced: ReadonlySet<string>; sort: (a: T, b: T) => number },
+): { list: T[]; unsent: T[] } {
+  const { fromServer, held, synced, sort } = opts;
+  const inCloud = new Set(cloud.map((x) => x.id));
+  const unsent = local.filter((x) => !inCloud.has(x.id) && (held.has(x.id) || !fromServer || !synced.has(x.id)));
+  const mine = new Map(local.filter((x) => held.has(x.id)).map((x) => [x.id, x] as const));
+  const shown = held.size ? cloud.map((x) => (held.has(x.id) ? mine.get(x.id) : x)).filter((x): x is T => x !== undefined) : cloud;
+  return { list: reconcileList(local, [...shown, ...unsent].sort(sort)), unsent };
 }
 
 /** İki kaydın içerik olarak aynı olup olmadığı (anahtar sırası önemsiz; undefined alan = alan yok) */

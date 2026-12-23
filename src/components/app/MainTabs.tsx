@@ -50,10 +50,10 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd,
       <>
         {aside && <div className="shell pt-4">{aside}</div>}
         {createPortal(
-          <nav id="navigation-tabs" role="tablist" aria-label="Ana bölümler" onKeyDown={onArrow} className="dock grid grid-cols-5">
+          <nav id="navigation-tabs" role="tablist" aria-label="Ana Bölümler" onKeyDown={onArrow} className="dock grid grid-cols-5">
             {TABS.slice(0, 2).map(item)}
             <span className="grid place-items-center">
-              <button type="button" aria-label="İşlem ekle" onClick={onAdd} className="btn-primary w-12 h-12 p-0 rounded-2xl">
+              <button type="button" aria-label="İşlem Ekle" onClick={onAdd} className="btn-primary w-12 h-12 p-0 rounded-2xl">
                 <Plus size={24} strokeWidth={2.2} />
               </button>
             </span>
@@ -66,7 +66,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd,
   }
   return (
     <div className="shell pt-5 flex flex-col xl:flex-row xl:items-center gap-x-8 gap-y-3">
-      <div id="navigation-tabs" role="tablist" aria-label="Ana bölümler" onKeyDown={onArrow} className="flex items-center gap-1 w-fit max-w-full">
+      <div id="navigation-tabs" role="tablist" aria-label="Ana Bölümler" onKeyDown={onArrow} className="flex items-center gap-1 w-fit max-w-full">
         {TABS.map((tab, i) => {
           const Icon = tab.icon;
           const on = current === tab.id;

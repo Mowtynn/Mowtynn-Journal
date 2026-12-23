@@ -40,20 +40,20 @@ export function sanitizeExtraFilters(v: any): ExtraTradeFilters {
 /** Kaç ek filtre etkin (rozet sayısı için) */
 export const countExtraFilters = (e: ExtraTradeFilters | undefined): number => (e?.onlyIncomplete ? 1 : 0);
 
-const DATE_LIMIT_LABELS: Record<string, string> = { '1w': 'Son 1 hafta', '1m': 'Son 1 ay', '3m': 'Son 3 ay', '6m': 'Son 6 ay', '1y': 'Son 1 yıl' };
-const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Win', LOSS: 'Loss', BREAKEVEN: 'BE' };
+const DATE_LIMIT_LABELS: Record<string, string> = { '1w': 'Son 1 Hafta', '1m': 'Son 1 Ay', '3m': 'Son 3 Ay', '6m': 'Son 6 Ay', '1y': 'Son 1 Yıl' };
+const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Başabaş' };
 
 /** Açık filtrelerin kısa metinleri, pencere sırasıyla (hesap kapsamı hariç: o üst seçicide görünür). Filtre yoksa boş dizi. */
 export function describeFilters(f: Omit<GlobalTradeFilters, 'activeAccountCategory'>): string[] {
   const extra = f.globalExtra || EMPTY_EXTRA_FILTERS;
   const groups: string[][] = [
-    f.globalDateLimit === DEFAULT_DATE_LIMIT ? [] : [DATE_LIMIT_LABELS[f.globalDateLimit] || 'Seçili aralık'],
+    f.globalDateLimit === DEFAULT_DATE_LIMIT ? [] : [DATE_LIMIT_LABELS[f.globalDateLimit] || 'Seçili Aralık'],
     f.globalSelectedAssets,
     f.globalSelectedTypes,
     f.globalSelectedTrendTypes,
     f.globalSelectedStatuses,
     f.globalSelectedSessions,
-    extra.onlyIncomplete ? ['Tamamlanmamış hızlı kayıtlar'] : [],
+    extra.onlyIncomplete ? ['Tamamlanmamış Hızlı Kayıtlar'] : [],
   ];
   return groups.filter((g) => g.length).map((g) => g.map((v) => VALUE_LABELS[v] || v).join(' / '));
 }

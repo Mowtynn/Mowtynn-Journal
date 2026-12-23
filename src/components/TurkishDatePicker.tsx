@@ -24,7 +24,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
   value,
   onChange,
   className = '',
-  placeholder = 'Tarih Seçin',
+  placeholder = 'Tarih Seç',
 }: TurkishDatePickerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -197,7 +197,7 @@ export const TurkishDatePicker = React.memo(function TurkishDatePicker({
           ref={popupRef}
           onClick={(e) => e.stopPropagation()}
           role="dialog"
-          aria-label="Tarih seç"
+          aria-label="Tarih Seç"
           style={{ position: 'fixed', ...popupPos, zIndex: 99999 }}
           className="menu rounded-2xl p-4 select-none"
         >

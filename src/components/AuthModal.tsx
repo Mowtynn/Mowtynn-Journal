@@ -6,6 +6,7 @@ import { X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { loginWithGoogle } from '../lib/firebase';
 import { useBodyScrollLock } from '../hooks/useBodyScrollLock';
+import { useEscapeLayer } from '../hooks/useEscapeLayer';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -22,19 +23,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        onClose();
-      }
-    };
-    if (isOpen) {
-      window.addEventListener('keydown', handleKeyDown);
-    }
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [isOpen, onClose]);
+  useEscapeLayer(isOpen, onClose);
 
   const handleGoogleLogin = () => {
     setLoading(true);
@@ -90,7 +79,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
               <X size={19} />
             </button>
 
-            <h2 className="text-xl font-semibold text-zinc-100">Hesabına giriş yap</h2>
+            <h2 className="text-xl font-semibold text-zinc-100">Hesabına Giriş Yap</h2>
             <p className="text-sm text-zinc-400 mt-2 mb-7">
               İşlemlerin, notların ve payout'ların bulutta saklanır, telefonda ve bilgisayarda aynı görünür.
             </p>
@@ -119,7 +108,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
                   d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.36 0 3.26 2.7 1.26 6.61l4.02 3.15c.95-2.85 3.6-4.96 6.72-4.96z"
                 />
               </svg>
-              <span>{loading ? 'Yönlendiriliyor…' : 'Google ile giriş yap'}</span>
+              <span>{loading ? 'Yönlendiriliyor…' : 'Google ile Giriş Yap'}</span>
             </button>
 
           </motion.div>

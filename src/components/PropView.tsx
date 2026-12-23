@@ -59,7 +59,7 @@ function PayoutForm({
         onSave();
       }}
       onKeyDown={(e) => e.key === 'Escape' && onCancel()}
-      aria-label={draft.id ? 'Payout düzenle' : 'Payout ekle'}
+      aria-label={draft.id ? 'Payout Düzenle' : 'Payout Ekle'}
       className="px-5 sm:px-7 py-6 border-b border-zinc-800 bg-zinc-950/30 flex flex-col gap-5"
     >
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-5">
@@ -68,8 +68,8 @@ function PayoutForm({
           <TurkishDatePicker value={draft.date} onChange={(v) => v && setDraft({ date: v })} className="w-full" />
         </div>
         <label>
-          <span className={label}>Eline geçen ($)</span>
-          <input ref={amountRef} autoFocus className="field tabular-nums" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} />
+          <span className={label}>Eline Geçen ($)</span>
+          <input ref={amountRef} autoFocus className="field" type="number" inputMode="decimal" min="0" step="any" placeholder="0" value={draft.amount} onChange={(e) => setDraft({ amount: e.target.value })} />
         </label>
         <label className="max-lg:col-span-2">
           <span className={label}>Firma</span>
@@ -119,19 +119,19 @@ function PayoutSummary({ payouts, total, count, years, defaultYear }: { payouts:
   const r: YearRhythm = useMemo(() => yearRhythm(payouts, year, today), [payouts, year, today]);
   const max = Math.max(...r.quarters.map((q: QuarterRow) => q.total), 0);
   return (
-    <section className="card grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] overflow-hidden" aria-label="Payout özeti">
+    <section className="card grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] overflow-hidden" aria-label="Payout Özeti">
       <div className="p-5 sm:p-7">
-        <p className="text-sm text-zinc-400">Toplam payout</p>
-        <p className="mt-0.5 text-4xl font-semibold tabular-nums text-emerald-400"><AnimatedNumber value={total} format={money} /></p>
-        <p className="mt-3 text-label text-zinc-500 tabular-nums">{count} payout, ortalama {money(total / count)}</p>
+        <p className="text-sm text-zinc-400">Toplam Payout</p>
+        <p className="mt-0.5 text-4xl font-semibold text-emerald-400"><AnimatedNumber value={total} format={money} /></p>
+        <p className="mt-3 text-label text-zinc-500">{count} payout, Ortalama {money(total / count)}</p>
       </div>
       <div className="p-5 sm:p-7 border-t lg:border-t-0 lg:border-l border-zinc-800 flex flex-col gap-5">
         <div className="flex items-start justify-between gap-4 min-h-9">
-          <p className="text-sm text-zinc-400 tabular-nums">
+          <p className="text-sm text-zinc-400">
             {year}: <b className="font-semibold text-zinc-100">{money(r.total)}</b>
-            {r.monthlyAvg !== null && <span className="block text-label text-zinc-500" title="Yılın toplamı ÷ geçen ay sayısı">ayda ortalama {money(r.monthlyAvg)}</span>}
+            {r.monthlyAvg !== null && <span className="block text-label text-zinc-500" title="Yılın toplamı ÷ geçen ay sayısı">Ayda Ortalama {money(r.monthlyAvg)}</span>}
           </p>
-          {years.length > 1 && <Segmented label="Yıl" value={year} onChange={setYear} options={years.map((y) => ({ value: y, label: y }))} itemClassName="h-8 tabular-nums" />}
+          {years.length > 1 && <Segmented label="Yıl" value={year} onChange={setYear} options={years.map((y) => ({ value: y, label: y }))} itemClassName="h-8" />}
         </div>
         <div className="grid grid-cols-4 gap-3 sm:gap-5">
           {r.quarters.map((q: QuarterRow) => (
@@ -139,7 +139,7 @@ function PayoutSummary({ payouts, total, count, years, defaultYear }: { payouts:
               <span className="block h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>
                 <span className="bar-grow block h-full rounded-full bg-emerald-400/80" style={{ width: `${max > 0 ? (q.total / max) * 100 : 0}%` }} />
               </span>
-              <span className={`block mt-2 text-sm font-medium tabular-nums truncate ${q.total ? 'text-zinc-100' : 'text-zinc-600'}`}>{q.months ? money(q.total) : '—'}</span>
+              <span className={`block mt-2 text-sm font-medium truncate ${q.total ? 'text-zinc-100' : 'text-zinc-600'}`}>{q.months ? money(q.total) : '—'}</span>
               <span className="block text-label text-zinc-500 truncate">{QUARTER_MONTHS[q.q - 1]}</span>
             </div>
           ))}
@@ -180,7 +180,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
     const amount = Number(draft.amount);
     const firm = titleCase(draft.firm.trim());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(draft.date)) return toast.error('Tarih seç.');
-    if (!(amount > 0)) return toast.error('Elime geçen tutarı gir.');
+    if (!(amount > 0)) return toast.error('Eline geçen tutarı gir.');
     if (!firm) return toast.error('Firmayı yaz.');
     const prev = draft.id ? payouts.find((p) => p.id === draft.id) : undefined;
     const record: Payout = {
@@ -223,13 +223,13 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
       <section className="card overflow-hidden" aria-label="Payout'lar">
         {(summary.count > 0 || draft) && (
           <div className="flex items-center justify-between gap-3 px-5 sm:px-7 py-4 border-b border-zinc-800">
-            <h3 className="heading-1">{draft ? (draft.id ? 'Payout düzenle' : 'Payout ekle') : "Payout'lar"}</h3>
-            {!draft && <button type="button" onClick={startAdd} className="btn-secondary"><Plus size={16} /> Payout ekle</button>}
+            <h3 className="heading-1">{draft ? (draft.id ? 'Payout Düzenle' : 'Payout Ekle') : "Payout'lar"}</h3>
+            {!draft && <button type="button" onClick={startAdd} className="btn-secondary"><Plus size={16} /> Payout Ekle</button>}
           </div>
         )}
         {draft && <PayoutForm draft={draft} setDraft={(p) => setDraft((d) => (d ? { ...d, ...p } : d))} firms={firms} onSave={save} onCancel={() => setDraft(null)} />}
         {sorted.length === 0 && !draft && (
-          <EmptyState icon={<Wallet size={22} />} title="Henüz payout yok" action={<button type="button" onClick={startAdd} className="btn-primary"><Plus size={17} /> Payout ekle</button>}>
+          <EmptyState icon={<Wallet size={22} />} title="Henüz Payout Yok" action={<button type="button" onClick={startAdd} className="btn-primary"><Plus size={17} /> Payout Ekle</button>}>
             Aldığın her payout'u tarih, tutar ve firmayla kaydet. Toplamlar burada birikir.
           </EmptyState>
         )}
@@ -247,7 +247,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                 className="overflow-hidden"
               >
                 {byYear.length > 1 && (
-                  <p className="flex items-baseline justify-between px-5 sm:px-7 pt-5 pb-2 text-label text-zinc-500 tabular-nums">
+                  <p className="flex items-baseline justify-between px-5 sm:px-7 pt-5 pb-2 text-label text-zinc-500">
                     <span>{year}</span>
                     <span>{g?.count || 0} payout, {money(g?.total || 0)}</span>
                   </p>
@@ -267,7 +267,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                           <span className="flex-1 min-w-0">
                             <span className="block text-sm font-medium text-zinc-100 truncate">{p.firm}</span>
                             {/* Telefonda tarih firmanın altında: firma adı kesilmez */}
-                            <span className="sm:hidden block text-label text-zinc-500 tabular-nums">{fmtDate(p.date)}{p.note ? `, ${p.note}` : ''}</span>
+                            <span className="sm:hidden block text-label text-zinc-500">{fmtDate(p.date)}{p.note ? `, ${p.note}` : ''}</span>
                             {p.note && <span className="hidden sm:block text-label text-zinc-500 truncate">{p.note}</span>}
                           </span>
                           <span className="shrink-0 text-base font-semibold text-emerald-400 tabular-nums">{money(p.amount)}</span>
@@ -276,7 +276,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
                             {/* İlk dokunuş onay ister (3 sn). Düğme genişliği sabit, satır kaymaz */}
                             <button
                               type="button"
-                              aria-label={confirmDelete === p.id ? 'Silmeyi onayla' : 'Sil'}
+                              aria-label={confirmDelete === p.id ? 'Silmeyi Onayla' : 'Sil'}
                               onClick={() => remove(p.id)}
                               className={`btn-icon w-12 ${confirmDelete === p.id ? 'text-label font-semibold text-rose-300! bg-rose-500/15!' : ''}`}
                             >
@@ -295,7 +295,7 @@ export function PropView({ payouts, onChange, trades = NO_TRADES, scopeName }: P
 
         {/* Birden fazla firma varsa: hangi firmadan ne kadar */}
         {summary.byFirm.length > 1 && !draft && (
-          <p className="px-5 sm:px-7 py-4 border-t border-zinc-800 flex flex-wrap gap-x-6 gap-y-1 text-label text-zinc-500 tabular-nums">
+          <p className="px-5 sm:px-7 py-4 border-t border-zinc-800 flex flex-wrap gap-x-6 gap-y-1 text-label text-zinc-500">
             {summary.byFirm.map((g) => (
               <span key={g.key}>{g.key} <span className="text-zinc-300">{money(g.total)}</span></span>
             ))}

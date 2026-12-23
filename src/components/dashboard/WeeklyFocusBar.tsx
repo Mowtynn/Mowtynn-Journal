@@ -19,14 +19,14 @@ export const WeeklyFocusBar = React.memo(function WeeklyFocusBar({ focus, weekSt
   return (
     <div className="card flex items-center gap-3.5 pl-5 pr-2.5 py-2.5 min-h-14">
       <Target size={18} className="text-blue-300 shrink-0" aria-hidden />
-      <button type="button" onClick={onOpen} title="Haftalık değerlendirmeyi aç" className="flex-1 min-w-0 text-left cursor-pointer">
-        <span className="block text-label text-zinc-400">Bu haftanın odağı</span>
+      <button type="button" onClick={onOpen} title="Haftalık Değerlendirmeyi Aç" className="flex-1 min-w-0 text-left cursor-pointer">
+        <span className="block text-label text-zinc-400">Bu Haftanın Odağı</span>
         <span className="block text-sm text-zinc-100 line-clamp-2 sm:line-clamp-1 break-words">{focus}</span>
       </button>
       <button
         type="button"
-        aria-label="Bu hafta gizle"
-        title="Bu hafta gizle"
+        aria-label="Bu Hafta Gizle"
+        title="Bu Hafta Gizle"
         onClick={() => {
           setHiddenWeek(weekStart);
           try {

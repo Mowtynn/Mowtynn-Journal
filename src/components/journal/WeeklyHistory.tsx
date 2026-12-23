@@ -7,9 +7,9 @@ import { EmptyState } from '../ui/EmptyState';
 
 const tone = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-zinc-300');
 const KEPT: Record<FocusKept, { label: string; cls: string }> = {
-  yes: { label: 'uydum', cls: 'text-emerald-300' },
-  partly: { label: 'kısmen uydum', cls: 'text-amber-300' },
-  no: { label: 'uymadım', cls: 'text-rose-300' },
+  yes: { label: 'Uydum', cls: 'text-emerald-300' },
+  partly: { label: 'Kısmen Uydum', cls: 'text-amber-300' },
+  no: { label: 'Uymadım', cls: 'text-rose-300' },
 };
 
 /**
@@ -38,28 +38,28 @@ export function WeeklyHistory({
 
   if (rows.length === 0) {
     return (
-      <EmptyState icon={<CalendarRange size={22} />} title="Henüz yazılmış hafta yok" className="card">
+      <EmptyState icon={<CalendarRange size={22} />} title="Henüz Yazılmış Hafta Yok" className="card">
         Cuma NY kapanışından sonra Ana Panel'de hatırlatılır. Yazdığın haftalar sonuçlarıyla burada alt alta durur.
       </EmptyState>
     );
   }
 
   return (
-    <ol className="card divide-y divide-zinc-800 overflow-hidden" aria-label="Geçmiş haftalar">
+    <ol className="card divide-y divide-zinc-800 overflow-hidden" aria-label="Geçmiş Haftalar">
       {rows.map(({ e, t, focus }) => {
         const answers = [
-          { label: 'İyi giden', text: e.weekly?.good?.trim() || '' },
-          { label: 'Tekrar etmeyeceğim', text: e.weekly?.avoid?.trim() || '' },
-          { label: 'Sonraki haftanın odağı', text: e.weekly?.focus?.trim() || '' },
+          { label: 'İyi Giden', text: e.weekly?.good?.trim() || '' },
+          { label: 'Tekrar Etmeyeceğim', text: e.weekly?.avoid?.trim() || '' },
+          { label: 'Sonraki Haftanın Odağı', text: e.weekly?.focus?.trim() || '' },
         ].filter((a) => a.text);
         const kept = e.focusKept ? KEPT[e.focusKept] : null;
         return (
           <li key={e.id}>
             <button type="button" onClick={() => onOpen(e.date)} className="w-full text-left px-5 sm:px-7 py-5 hover:bg-zinc-800/40 cursor-pointer active:scale-100!">
               <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-                <span className="text-base font-semibold text-zinc-100 tabular-nums">{weekLabel(e.date)}</span>
-                {t.n > 0 && <span className={`text-base font-semibold tabular-nums ${tone(t.netR)}`}>{formatR(t.netR, 2)}</span>}
-                <span className="text-label text-zinc-500 tabular-nums">{t.n ? `${t.n} işlem, %${t.winRate.toFixed(0)} kazanma` : 'işlem yok'}</span>
+                <span className="text-base font-semibold text-zinc-100">{weekLabel(e.date)}</span>
+                {t.n > 0 && <span className={`text-base font-semibold ${tone(t.netR)}`}>{formatR(t.netR, 2)}</span>}
+                <span className="text-label text-zinc-500">{t.n ? `${t.n} işlem, %${t.winRate.toFixed(0)} Kazanma` : 'İşlem Yok'}</span>
               </span>
               {(focus || kept) && (
                 <span className="mt-1.5 block text-sm text-zinc-400 break-words">

@@ -48,7 +48,7 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
         {labels.map((v) => (
           <span
             key={v}
-            className={`absolute top-0 text-label leading-none tabular-nums ${v === 0 ? 'text-zinc-300' : 'text-zinc-500'} ${v === lo ? '' : v === hi ? '-translate-x-full' : '-translate-x-1/2'}`}
+            className={`absolute top-0 text-label leading-none ${v === 0 ? 'text-zinc-300' : 'text-zinc-500'} ${v === lo ? '' : v === hi ? '-translate-x-full' : '-translate-x-1/2'}`}
             style={{ left: `${pos(v)}%` }}
           >
             {v === 0 ? '0' : `${v > 0 ? '+' : '−'}${Math.abs(v)}R`}
@@ -70,12 +70,12 @@ export function ResultPanel({ realizedR, expectancy = null, dense = 0 }: { reali
     <section className="max-lg:order-1! max-lg:pt-5">
       <div className="flex items-baseline justify-between gap-4">
         <p className="flex items-baseline gap-3">
-          <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold tabular-nums ${tone(realizedR)}`}>{formatR(realizedR)}</span>
+          <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold ${tone(realizedR)}`}>{formatR(realizedR)}</span>
           <span className="text-sm text-zinc-400">{RESULT_WORD(realizedR)}</span>
         </p>
         {avg !== null && dense < 3 && (
           <span className="text-label text-zinc-500 text-right" title={`Diğer ${expectancy!.n} işlemin ortalaması ${signedR(avg)}`}>
-            {Math.abs(diff) < 0.005 ? 'ortalamada' : <>ortalamanın <span className="tabular-nums text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'üstünde' : 'altında'}</>}
+            {Math.abs(diff) < 0.005 ? 'Ortalamada' : <>Ortalamanın <span className="text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'üstünde' : 'altında'}</>}
           </span>
         )}
       </div>

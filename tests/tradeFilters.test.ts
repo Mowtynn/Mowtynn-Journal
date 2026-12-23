@@ -83,6 +83,6 @@ test('describeFilters: açık filtreler kısa metne döner, filtre yoksa boş', 
         globalExtra: { ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true },
       }),
     ),
-    ['Son 3 ay', 'EURUSD / XAUUSD', 'Short', 'Win / BE', 'London', 'Tamamlanmamış hızlı kayıtlar'],
+    ['Son 3 Ay', 'EURUSD / XAUUSD', 'Short', 'Kazanç / Başabaş', 'London', 'Tamamlanmamış Hızlı Kayıtlar'],
   );
 });

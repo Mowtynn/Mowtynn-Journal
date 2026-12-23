@@ -1,17 +1,16 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { onlyStrings } from '../lib/appStorage';
 import { DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, sanitizeExtraFilters, type ExtraTradeFilters } from '../lib/tradeFilters';
 
-interface AppState {
-  globalSelectedAssets: string[];
-  globalSelectedSessions: string[];
-  globalSelectedStatuses: string[];
-  globalSelectedTypes: string[];
-  globalSelectedTrendTypes: string[];
+/** Filtre penceresindeki seçim listeleri (tarayıcıda saklanır) */
+const LISTS = ['globalSelectedAssets', 'globalSelectedSessions', 'globalSelectedStatuses', 'globalSelectedTypes', 'globalSelectedTrendTypes'] as const;
+type Lists = Record<(typeof LISTS)[number], string[]>;
+
+interface AppState extends Lists {
   globalDateLimit: string;
-  /** Asia Range, Confirmations, hızlı kayıt ve türetilmiş boyut filtreleri */
+  /** Hızlı kayıt süzgeci */
   globalExtra: ExtraTradeFilters;
-  isQuantMode: boolean;
   setGlobalSelectedAssets: (val: string[]) => void;
   setGlobalSelectedSessions: (val: string[]) => void;
   setGlobalSelectedStatuses: (val: string[]) => void;
@@ -19,21 +18,21 @@ interface AppState {
   setGlobalSelectedTrendTypes: (val: string[]) => void;
   setGlobalDateLimit: (val: string) => void;
   setGlobalExtra: (val: ExtraTradeFilters) => void;
-  setIsQuantMode: (val: boolean) => void;
 }
+
+/** Kayıttan yalnızca bilinen listeler alınır: kaldırılmış filtreler gizlice açık kalmaz, bozuk kayıt ekranı çökertmez */
+const storedLists = (raw: unknown): Lists => {
+  const v = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return Object.fromEntries(LISTS.map((k) => [k, Array.isArray(v[k]) ? onlyStrings(v[k]) : []])) as Lists;
+};
 
 export const useAppStore = create<AppState>()(
   persist(
     (set) => ({
-      globalSelectedAssets: [],
-      globalSelectedSessions: [],
-      globalSelectedStatuses: [],
-      globalSelectedTypes: [],
-      globalSelectedTrendTypes: [],
+      ...storedLists(null),
       globalDateLimit: DEFAULT_DATE_LIMIT,
       globalExtra: EMPTY_EXTRA_FILTERS,
-      isQuantMode: false,
-      
+
       setGlobalSelectedAssets: (val) => set({ globalSelectedAssets: val }),
       setGlobalSelectedSessions: (val) => set({ globalSelectedSessions: val }),
       setGlobalSelectedStatuses: (val) => set({ globalSelectedStatuses: val }),
@@ -41,44 +40,18 @@ export const useAppStore = create<AppState>()(
       setGlobalSelectedTrendTypes: (val) => set({ globalSelectedTrendTypes: val }),
       setGlobalDateLimit: (val) => set({ globalDateLimit: val }),
       setGlobalExtra: (val) => set({ globalExtra: val }),
-      setIsQuantMode: (val) => set({ isQuantMode: val }),
     }),
     {
       name: 'trading_journal_filters',
       version: 10,
-      // Zaman aralığı kalıcı değildir: uygulama her açılışta "Tüm zamanlar" ile başlar (üst çubuktaki TÜMÜ gibi)
+      // Zaman aralığı kalıcı değildir: uygulama her açılışta "Tüm zamanlar" ile başlar (üst çubuktaki hesap sayılarıyla tutarlı)
       partialize: ({ globalDateLimit: _omit, ...rest }) => rest,
-      // Ek filtreler her açılışta onarılır (eksik alan / eski biçim ekranı çökertmesin)
+      migrate: (persisted) => persisted as AppState,
       merge: (persisted, current) => ({
         ...current,
-        ...(persisted as object),
-        globalExtra: sanitizeExtraFilters((persisted as any)?.globalExtra),
-        globalDateLimit: DEFAULT_DATE_LIMIT,
+        ...storedLists(persisted),
+        globalExtra: sanitizeExtraFilters((persisted as { globalExtra?: unknown } | null)?.globalExtra),
       }),
-      // v3: Liquidity Sweep filtresi düştü · v4: ek alan filtreleri (globalExtra)
-      // v5: Hesap ve Aşama filtreleri üst çubuktaki hesap seçicisine taşındı (eski seçimler gizli filtre olarak kalmasın);
-      //     varsayılan tarih aralığı "6 ay"dan "tüm zamanlar"a geçti (dokunulmamış eski varsayılan da taşınır)
-      // v7: Strateji filtresi kaldırıldı, yerine Asia Range (Range / Trend / Swept)
-      // v8: PD Array, Timeframe, Entry Timeframe ve Asia Range Pip filtreleri kaldırıldı (eski seçim gizli filtre olarak kalmasın)
-      // v9: Entry Model, Target, Asia Range FVG ve News Day filtreleri kaldırıldı
-      // v10: Setup Kalitesi filtresi kaldırıldı
-      migrate: (persisted: any, version: number) => {
-        if (persisted && typeof persisted === 'object') {
-          delete persisted.globalSelectedConcepts;
-          delete persisted.globalSelectedPlatforms;
-          delete persisted.globalSelectedStages;
-          delete persisted.globalSelectedConfirmations;
-          delete persisted.globalSelectedTimeframes;
-          delete persisted.globalSelectedHtfTimeframes;
-          delete persisted.globalMinAsiaRangePips;
-          delete persisted.globalMaxAsiaRangePips;
-          delete persisted.globalSelectedEntryModels;
-          delete persisted.globalSelectedPlanFidelity;
-          if (version < 5 && persisted.globalDateLimit === '6m') persisted.globalDateLimit = DEFAULT_DATE_LIMIT;
-          persisted.globalExtra = sanitizeExtraFilters(persisted.globalExtra);
-        }
-        return persisted;
-      },
     }
   )
 );

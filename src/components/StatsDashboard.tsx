@@ -16,7 +16,7 @@ function Period({ label, r, n }: { label: string; r: number; n: number }) {
   return (
     <div className="min-w-0">
       <dt className="text-label text-zinc-400">{label}</dt>
-      <dd className={`mt-0.5 text-base font-semibold tabular-nums ${n ? tone(r) : 'text-zinc-500'}`}>{n ? formatR(r) : '—'}</dd>
+      <dd className={`mt-0.5 text-base font-semibold ${n ? tone(r) : 'text-zinc-500'}`}>{n ? formatR(r) : '—'}</dd>
     </div>
   );
 }
@@ -38,13 +38,13 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
         <div className="flex items-start justify-between gap-6">
           <div>
             <p className="text-sm text-zinc-400">Net R</p>
-            <p className={`mt-0.5 text-4xl font-semibold tabular-nums ${tone(edge.netR)}`}>
+            <p className={`mt-0.5 text-4xl font-semibold ${tone(edge.netR)}`}>
               <AnimatedNumber value={edge.netR} format={signedR} />
             </p>
           </div>
           <dl className="flex gap-6 sm:gap-8 pt-0.5">
-            <Period label="Son 7 gün" {...week} />
-            <Period label="Son 30 gün" {...month} />
+            <Period label="Son 7 Gün" {...week} />
+            <Period label="Son 30 Gün" {...month} />
           </dl>
         </div>
         <EquityLine points={curve} className="h-24 sm:h-28 lg:h-auto lg:flex-1 lg:min-h-24" />
@@ -52,8 +52,8 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
 
       <div className="grid grid-cols-2 lg:grid-cols-1 border-t lg:border-t-0 lg:border-l border-zinc-800 divide-x lg:divide-x-0 lg:divide-y divide-zinc-800">
         <div className="p-5 sm:px-7 sm:py-6 min-w-0">
-          <p className="text-sm text-zinc-400">Kazanma oranı</p>
-          <p className="mt-0.5 text-2xl font-semibold tabular-nums text-zinc-100">
+          <p className="text-sm text-zinc-400">Kazanma Oranı</p>
+          <p className="mt-0.5 text-2xl font-semibold text-zinc-100">
             <AnimatedNumber value={edge.winRate} format={(v) => `%${v.toFixed(0)}`} />
           </p>
           {/* Çubuk: kazanma oranı; işaret: bu kazanç / kayıp boyuyla başabaş için gereken oran */}
@@ -62,13 +62,13 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
             {be !== null && <span className="absolute -inset-y-1 w-0.5 rounded-full bg-zinc-300" style={{ left: `${be}%` }} />}
           </div>
           <p className="mt-2.5 text-label text-zinc-400">
-            {edge.wins} kazanç, {edge.losses} kayıp{edge.breakevens ? `, ${edge.breakevens} BE` : ''}
-            {be !== null && <span className="max-sm:hidden">, başabaş %{be.toFixed(0)}</span>}
+            {edge.wins} Kazanç, {edge.losses} Kayıp{edge.breakevens ? `, ${edge.breakevens} BE` : ''}
+            {be !== null && <span className="max-sm:hidden">, Başabaş %{be.toFixed(0)}</span>}
           </p>
         </div>
         <div className="p-5 sm:px-7 sm:py-6 min-w-0">
-          <p className="text-sm text-zinc-400">İşlem başı</p>
-          <p className={`mt-0.5 text-2xl font-semibold tabular-nums ${tone(edge.expectancy)}`}>
+          <p className="text-sm text-zinc-400">İşlem Başı</p>
+          <p className={`mt-0.5 text-2xl font-semibold ${tone(edge.expectancy)}`}>
             <AnimatedNumber value={edge.expectancy} format={formatR} />
           </p>
           <div className="relative mt-3 h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>

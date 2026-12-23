@@ -23,10 +23,14 @@ const rOf = (t: Trade): number | null => (typeof t.rr === 'number' && Number.isF
 export const rText = (r: number | null) => (r === null ? '—' : r === 0 ? 'BE' : formatR(r));
 export const rTone = (r: number | null) => (r === null ? 'text-zinc-500' : r > 1e-9 ? 'text-emerald-400' : r < -1e-9 ? 'text-rose-400' : 'text-zinc-300');
 
+/** Yıl yalnızca bu yılın aynı ayıyla karışabilecek kadar eski işlemde yazılır (Ocak'ta Aralık işlemleri yılsız kalır) */
+const YEAR_SHOWN_AFTER = 330 * 86_400_000;
+const showsYear = (ts: number, now: number) => Number.isFinite(ts) && Math.abs(now - ts) > YEAR_SHOWN_AFTER;
+
 const dateParts = (ts: number): [string, string] => {
   if (!Number.isFinite(ts)) return ['—', ''];
   const d = nyWallDate(ts);
-  return [(d.getFullYear() === new Date().getFullYear() ? DAY : DAY_YEAR).format(d), WEEKDAY.format(d)];
+  return [(showsYear(ts, Date.now()) ? DAY_YEAR : DAY).format(d), WEEKDAY.format(d)];
 };
 
 /** Yön: ok ve ad */
@@ -77,11 +81,11 @@ export interface TradeTableProps {
 }
 
 const COLS: { key: string; label: string; width: string; sort?: [SortBy, SortBy] }[] = [
-  { key: 'date', label: 'Tarih', width: '18%', sort: ['dateDes', 'dateAsc'] },
-  { key: 'asset', label: 'Parite', width: '13%', sort: ['assetAsc', 'assetDes'] },
-  { key: 'type', label: 'Yön', width: '12%', sort: ['typeAsc', 'typeDes'] },
+  { key: 'date', label: 'Tarih', width: '20%', sort: ['dateDes', 'dateAsc'] },
+  { key: 'asset', label: 'Parite', width: '12%', sort: ['assetAsc', 'assetDes'] },
+  { key: 'type', label: 'Yön', width: '11%', sort: ['typeAsc', 'typeDes'] },
   { key: 'r', label: 'Sonuç', width: '23%', sort: ['rrDes', 'rrAsc'] },
-  { key: 'trend', label: 'İşlem tipi', width: '15%' },
+  { key: 'trend', label: 'İşlem Tipi', width: '15%' },
   { key: 'entry', label: 'Giriş', width: '19%', sort: ['timeAsc', 'timeDes'] },
 ];
 
@@ -100,9 +104,9 @@ const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => voi
   </span>
 );
 
-const Quick = () => <span className="text-label font-medium text-amber-300" title="Hızlı kayıt: ayrıntısı tamamlanmamış">hızlı</span>;
+const Quick = () => <span className="text-label font-medium text-amber-300" title="Hızlı kayıt: ayrıntısı tamamlanmamış">Hızlı</span>;
 
-const TableRow = React.memo(function TableRow({ row, max, fresh, onOpen, onEdit, onDelete }: { row: RowInfo; max: number; fresh: boolean } & Pick<TradeTableProps, 'onOpen' | 'onEdit' | 'onDelete'>) {
+const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpen, onEdit, onDelete }: { row: RowInfo; max: number; fresh: boolean; /** Listede yıllı tarih var: tarih alanı bütün satırlarda geniş */ longDate: boolean } & Pick<TradeTableProps, 'onOpen' | 'onEdit' | 'onDelete'>) {
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
   const r = rOf(t);
@@ -122,9 +126,10 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, onOpen, onEdit,
     >
       <td title={row.day ? `Aynı gün ${row.day.n} işlem, toplam ${formatR(row.day.netR)}` : undefined}>
         <span className="flex items-baseline gap-2">
-          <span className={row.first ? 'text-zinc-200' : 'text-zinc-500'}>{date}</span>
-          <span className="text-zinc-500">{weekday}</span>
-          {row.day && <span className={`text-label tabular-nums ${rTone(row.day.netR)}`}>gün {formatR(row.day.netR)}</span>}
+          {/* Tarih ve gün adı sabit genişlikte: gün adları ve gün toplamları alt alta aynı hizada */}
+          <span className={`shrink-0 whitespace-nowrap ${longDate ? 'w-[5.6rem]' : 'w-[2.9rem]'} ${row.first ? 'text-zinc-200' : 'text-zinc-500'}`}>{date}</span>
+          <span className="shrink-0 w-[1.85rem] text-zinc-500">{weekday}</span>
+          {row.day && <span className={`text-label whitespace-nowrap ${longDate ? 'max-xl:hidden' : 'max-[1099px]:hidden'} ${rTone(row.day.netR)}`}>Gün {formatR(row.day.netR)}</span>}
         </span>
       </td>
       <td>
@@ -185,14 +190,14 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
         <b className={`text-lg font-semibold leading-none self-center text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
           <span className="text-zinc-300">{date} {weekday}</span>
-          {entry && <span lang="en" className="tabular-nums">{entry}</span>}
+          {entry && <span lang="en">{entry}</span>}
           {t.trend && <span lang="en">{t.trend}</span>}
         </span>
         <span className="self-center w-16">
           <RBar r={r} max={max} />
         </span>
         {row.day && (
-          <span className="col-span-2 text-label text-zinc-500 tabular-nums">
+          <span className="col-span-2 text-label text-zinc-500">
             Aynı gün {row.day.n} işlem, toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
           </span>
         )}
@@ -231,6 +236,7 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
   }, [trades, days]);
   // Ölçek: listedeki en büyük kazanç (3R ile 8R arası; tek uç işlem diğerlerini ezmesin)
   const max = useMemo(() => Math.min(8, Math.max(3, ...trades.map((t) => rOf(t) || 0))), [trades]);
+  const longDate = useMemo(() => { const now = Date.now(); return trades.some((t) => showsYear(t.createdAt, now)); }, [trades]);
 
   if (phone) {
     return (
@@ -253,7 +259,7 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       </thead>
       <tbody>
         {rows.map((row) => (
-          <TableRow key={row.trade.id} row={row} max={max} fresh={row.trade.id === freshId} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
+          <TableRow key={row.trade.id} row={row} max={max} fresh={row.trade.id === freshId} longDate={longDate} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
         ))}
       </tbody>
     </table>

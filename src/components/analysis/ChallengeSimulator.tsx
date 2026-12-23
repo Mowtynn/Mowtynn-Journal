@@ -35,14 +35,15 @@ const num = (s: string): number | null => {
   return s.trim() !== '' && Number.isFinite(v) && v > 0 ? v : null;
 };
 const pctTxt = (v: number) => `%${(v * 100).toFixed(v > 0 && v < 0.01 ? 1 : 0)}`;
-const fmtNum = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',');
+/** Ondalık ayırıcı uygulamanın kalanıyla aynı: nokta (%0.25, +2.1R) */
+const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
 
 function Field({ label, value, onChange, placeholder, suffix, hint }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; suffix?: string; hint?: string }) {
   return (
     <label className="min-w-0" title={hint}>
       <span className="block mb-2 text-label text-zinc-400 truncate">{label}</span>
       <span className="relative block">
-        <input type="text" inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))} className={`field tabular-nums ${suffix ? 'pr-8' : ''}`} />
+        <input type="text" inputMode="decimal" value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value.replace(/[^0-9.,]/g, ''))} className={`field ${suffix ? 'pr-8' : ''}`} />
         {suffix && <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-label text-zinc-500 pointer-events-none">{suffix}</span>}
       </span>
     </label>
@@ -53,7 +54,7 @@ function Field({ label, value, onChange, placeholder, suffix, hint }: { label: s
 function Fact({ label, title, children }: { label: string; title?: string; children: React.ReactNode }) {
   return (
     <div title={title} className="min-w-0">
-      <dd className="text-lg font-semibold tabular-nums text-zinc-100">{children}</dd>
+      <dd className="text-lg font-semibold text-zinc-100">{children}</dd>
       <dt className="text-label text-zinc-500">{label}</dt>
     </div>
   );
@@ -97,18 +98,18 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
   const segs = res
     ? [
         { k: 'pass', label: 'Geçti', v: res.pass, cls: 'bg-emerald-400/80' },
-        { k: 'max', label: 'Azami düşüş', v: res.failMax, cls: 'bg-rose-400/80' },
-        { k: 'daily', label: 'Günlük sınır', v: res.failDaily, cls: 'bg-rose-400/40' },
-        { k: 'time', label: timeLimited ? 'Süre doldu' : `${NO_LIMIT_DAYS} günde bitmedi`, v: res.timeout, cls: 'bg-zinc-600' },
+        { k: 'max', label: 'Azami Düşüş', v: res.failMax, cls: 'bg-rose-400/80' },
+        { k: 'daily', label: 'Günlük Sınır', v: res.failDaily, cls: 'bg-rose-400/40' },
+        { k: 'time', label: timeLimited ? 'Süre Doldu' : `${NO_LIMIT_DAYS} Günde Bitmedi`, v: res.timeout, cls: 'bg-zinc-600' },
       ].filter((s) => s.k === 'pass' || s.v > 0)
     : [];
 
   return (
-    <section className="card p-5 sm:p-7 flex flex-col gap-6" aria-label="Challenge simülatörü">
+    <section className="card p-5 sm:p-7 flex flex-col gap-6" aria-label="Challenge Simülatörü">
       <div>
-        <h3 className="heading-1">Challenge simülatörü</h3>
+        <h3 className="heading-1">Challenge Simülatörü</h3>
         <p className="mt-1 text-label text-zinc-500 max-w-[80ch]">
-          {days.length ? `${days.length} işlem günün (${tradeCount} işlem${scopeName ? `, ${scopeName}` : ''})` : 'İşlem günlerin'} rastgele sırayla {RUNS.toLocaleString('tr-TR')} kez denenir. Geçmişin tekrarıdır, gelecek garantisi değildir.
+          {days.length ? `${days.length} işlem günün (${tradeCount} işlem${scopeName ? `, ${scopeName}` : ''})` : 'İşlem günlerin'} rastgele sırayla {RUNS} kez denenir. Geçmişin tekrarıdır, gelecek garantisi değildir.
         </p>
         {low && tradeCount > 0 && (
           <p className="mt-2 text-sm text-amber-200">Dayanak yalnızca {tradeCount} işlem. En az {EDGE_PROOF_MIN} işlem olmadan bu oran olduğundan çok daha iyi görünür.</p>
@@ -116,22 +117,22 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-5">
-        <Field label="İşlem başı risk" value={form.risk} onChange={(v) => setForm({ risk: v })} suffix="%" />
-        <Field label="1. aşama hedefi" value={form.target1} onChange={(v) => setForm({ target1: v })} suffix="%" />
-        <Field label="2. aşama hedefi" value={form.target2} onChange={(v) => setForm({ target2: v })} placeholder="Yok" suffix={form.target2 ? '%' : undefined} hint="Boş bırakılırsa tek aşamalı" />
-        <Field label="Azami düşüş" value={form.maxDd} onChange={(v) => setForm({ maxDd: v })} suffix="%" />
-        <Field label="Günlük sınır" value={form.dailyDd} onChange={(v) => setForm({ dailyDd: v })} placeholder="Yok" suffix={form.dailyDd ? '%' : undefined} hint="Gün başı bakiyesine göre; boşsa sınır yok" />
-        <Field label="İşlem günü sınırı" value={form.maxDays} onChange={(v) => setForm({ maxDays: v.replace(/[.,]/g, '') })} placeholder="Yok" hint="İşlem açılan gün sayısı; boşsa sınırsız" />
+        <Field label="İşlem Başı Risk" value={form.risk} onChange={(v) => setForm({ risk: v })} suffix="%" />
+        <Field label="1. Aşama Hedefi" value={form.target1} onChange={(v) => setForm({ target1: v })} suffix="%" />
+        <Field label="2. Aşama Hedefi" value={form.target2} onChange={(v) => setForm({ target2: v })} placeholder="Yok" suffix={form.target2 ? '%' : undefined} hint="Boş bırakılırsa tek aşamalı" />
+        <Field label="Azami Düşüş" value={form.maxDd} onChange={(v) => setForm({ maxDd: v })} suffix="%" />
+        <Field label="Günlük Sınır" value={form.dailyDd} onChange={(v) => setForm({ dailyDd: v })} placeholder="Yok" suffix={form.dailyDd ? '%' : undefined} hint="Gün başı bakiyesine göre; boşsa sınır yok" />
+        <Field label="İşlem Günü Sınırı" value={form.maxDays} onChange={(v) => setForm({ maxDays: v.replace(/[.,]/g, '') })} placeholder="Yok" hint="İşlem açılan gün sayısı; boşsa sınırsız" />
       </div>
       <Segmented<'static' | 'trailing'>
-        label="Düşüş türü"
+        label="Düşüş Türü"
         value={form.trailing ? 'trailing' : 'static'}
         onChange={(v) => setForm({ trailing: v === 'trailing' })}
         className="sm:w-fit"
         itemClassName="sm:px-5"
         options={[
-          { value: 'static', label: 'Sabit düşüş', title: 'Sınır başlangıç bakiyesinden ölçülür' },
-          { value: 'trailing', label: 'Takipli düşüş', title: 'Sınır en yüksek bakiyeyi izler, başlangıç bakiyesinde durur' },
+          { value: 'static', label: 'Sabit Düşüş', title: 'Sınır başlangıç bakiyesinden ölçülür' },
+          { value: 'trailing', label: 'Takipli Düşüş', title: 'Sınır en yüksek bakiyeyi izler, başlangıç bakiyesinde durur' },
         ]}
       />
 
@@ -144,14 +145,14 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
           <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-12 gap-y-6 pt-6 border-t border-zinc-800">
             <div>
               <p className="flex items-baseline gap-3">
-                <span className="text-4xl font-semibold tabular-nums text-zinc-100">{pctTxt(res.pass)}</span>
-                <span className="text-sm text-zinc-400">geçme oranı{twoPhase && <span className="text-zinc-500">, 1. aşama {pctTxt(res.phase1)}</span>}</span>
+                <span className="text-4xl font-semibold text-zinc-100">{pctTxt(res.pass)}</span>
+                <span className="text-sm text-zinc-400">Geçme Oranı{twoPhase && <span className="text-zinc-500">, 1. Aşama {pctTxt(res.phase1)}</span>}</span>
               </p>
               <div className="mt-4 flex gap-0.5 h-2 rounded-full overflow-hidden" role="img" aria-label={segs.map((s) => `${s.label} ${pctTxt(s.v)}`).join(', ')}>
                 {segs.map((s) => <span key={s.k} className={`${s.cls} h-full`} style={{ width: `${s.v * 100}%` }} />)}
               </div>
               {segs.length > 1 && (
-                <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-label text-zinc-400 tabular-nums">
+                <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-label text-zinc-400">
                   {segs.map((s) => (
                     <span key={s.k} className="flex items-center gap-2 whitespace-nowrap"><span className={`w-2 h-2 rounded-full ${s.cls}`} aria-hidden />{s.label} {pctTxt(s.v)}</span>
                   ))}
@@ -159,22 +160,22 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
               )}
             </div>
             <dl className="grid grid-cols-3 gap-5 content-center [&>div]:flex [&>div]:flex-col">
-              <Fact label="işlem günü" title={res.p25Days !== null && res.p75Days !== null ? `Geçen denemelerin yarısı ${res.p25Days}–${res.p75Days} gün sürdü` : undefined}>{res.medianDays ?? '—'}</Fact>
-              <Fact label="işlem" title="Geçen denemelerde ortadaki değer">{res.medianTrades ?? '—'}</Fact>
-              <Fact label="en derin düşüş" title="Denemelerin %95'inde zirveden düşüş bundan az kaldı">%{fmtNum(res.ddP95)}</Fact>
+              <Fact label="İşlem Günü" title={res.p25Days !== null && res.p75Days !== null ? `Geçen denemelerin yarısı ${res.p25Days}–${res.p75Days} gün sürdü` : undefined}>{res.medianDays ?? '—'}</Fact>
+              <Fact label="İşlem" title="Geçen denemelerde ortadaki değer">{res.medianTrades ?? '—'}</Fact>
+              <Fact label="En Derin Düşüş" title="Denemelerin %95'inde zirveden düşüş bundan az kaldı">%{fmtNum(res.ddP95)}</Fact>
             </dl>
           </div>
 
           {/* Aynı plan, farklı risk: tıklayınca plan ona geçer */}
           <div>
-            <p className="text-label text-zinc-500 mb-2">İşlem başı riske göre geçme oranı</p>
+            <p className="text-label text-zinc-500 mb-2">İşlem Başı Riske Göre Geçme Oranı</p>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
               {sensitivity.map(({ r, res: s }: { r: number; res: SimResult | null }) => {
                 const active = plan.riskPct === r;
                 return (
                   <button key={r} type="button" aria-pressed={active} onClick={() => setForm({ risk: String(r) })} className={`rounded-xl px-4 py-3 text-left cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}>
-                    <span className="block text-label text-zinc-500 tabular-nums">%{fmtNum(r)}</span>
-                    <span className={`block text-base font-semibold tabular-nums ${active ? 'text-zinc-50' : 'text-zinc-300'}`}>{s ? pctTxt(s.pass) : '—'}</span>
+                    <span className="block text-label text-zinc-500">%{fmtNum(r)}</span>
+                    <span className={`block text-base font-semibold ${active ? 'text-zinc-50' : 'text-zinc-300'}`}>{s ? pctTxt(s.pass) : '—'}</span>
                     <span className="mt-2 block h-1 rounded-full bg-zinc-700/70 overflow-hidden" aria-hidden><span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${(s?.pass || 0) * 100}%` }} /></span>
                   </button>
                 );
