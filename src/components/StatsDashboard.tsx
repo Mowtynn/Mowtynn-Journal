@@ -4,12 +4,14 @@ import type { EdgeStats } from '../lib/edgeStats';
 import { EDGE_PROOF_MIN } from '../lib/sampleSize';
 import { breakevenWinRateOf, recentR } from '../lib/stats';
 import { equityCurve } from '../lib/performance';
-import { formatR } from '../lib/format';
+import { formatPct, formatR } from '../lib/format';
+import { rTone } from '../lib/tone';
 import { AnimatedNumber } from './ui/AnimatedNumber';
 import { EquityLine } from './charts/EquityLine';
 
-const tone = (v: number) => (v > 1e-9 ? 'text-emerald-400' : v < -1e-9 ? 'text-rose-400' : 'text-zinc-100');
-const signedR = (v: number) => formatR(Math.round(v * 10) / 10);
+const tone = (v: number) => rTone(v, 'text-zinc-100');
+const signedR = (v: number) => formatR(v, 1);
+const pct = (v: number) => formatPct(v);
 
 /** Son dönem: R ve işlem sayısı */
 function Period({ label, r, n }: { label: string; r: number; n: number }) {
@@ -54,7 +56,7 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
         <div className="card-body min-w-0">
           <p className="text-sm text-zinc-400">Kazanma Oranı</p>
           <p className="mt-0.5 text-2xl font-semibold text-zinc-100">
-            <AnimatedNumber value={edge.winRate} format={(v) => `%${v.toFixed(0)}`} />
+            <AnimatedNumber value={edge.winRate} format={pct} />
           </p>
           {/* Çubuk: kazanma oranı; işaret: bu kazanç / kayıp boyuyla başabaş için gereken oran */}
           <div className="relative mt-3 h-1.5 rounded-full bg-zinc-800" aria-hidden>
@@ -63,7 +65,8 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour }
           </div>
           <p className="mt-2.5 text-label text-zinc-400">
             {edge.wins}&nbsp;Kazanç, {edge.losses}&nbsp;Kayıp{edge.breakevens ? `, ${edge.breakevens}\u00a0BE` : ''}
-            {be !== null && <span className="max-sm:hidden">, Başabaş %{be.toFixed(0)}</span>}
+            {/* Çubuktaki işaretin adı; telefonda kendi satırında */}
+            {be !== null && <><span className="max-sm:hidden">, </span><span className="max-sm:block">Başabaş {formatPct(be)}</span></>}
           </p>
         </div>
         <div className="card-body min-w-0">

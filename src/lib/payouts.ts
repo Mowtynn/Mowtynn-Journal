@@ -1,5 +1,6 @@
 import type { Payout } from '../types';
 import { titleCase } from '../constants/constants';
+import { roundTo } from './format';
 
 /**
  * Payout kayıtları: Prop sekmesinde yalnızca alınan payout'lar tutulur (tarih, tutar, firma, not).
@@ -34,7 +35,7 @@ export function sanitizePayouts(raw: unknown): Payout[] {
     out.push({
       id,
       date: r.date,
-      amount: Math.round(amount * 100) / 100,
+      amount: roundTo(amount),
       firm,
       note: text(r.note, 2000),
       createdAt: Number.isFinite(createdAt) && createdAt > 0 ? createdAt : Date.now(),
@@ -107,7 +108,7 @@ export interface PayoutSummary {
   lastDate: string | null;
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
+const round2 = (n: number) => roundTo(n, 2);
 
 function groupBy(list: Payout[], keyOf: (p: Payout) => string): PayoutGroup[] {
   const m = new Map<string, PayoutGroup>();

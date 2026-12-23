@@ -128,7 +128,7 @@ export function ChartZoom({ open, onClose, src, noCors, caption }: { open: boole
 
   return createPortal(
     <Popover ref={boxRef} open={open} role="dialog" aria-modal="true" aria-label="Grafik (Büyük)" className="chart-zoom">
-      <img ref={imgRef} src={src} alt="Grafik (Büyük)" draggable={false} referrerPolicy="no-referrer" crossOrigin={noCors ? undefined : 'anonymous'} className="max-w-full max-h-full object-contain select-none" />
+      <img ref={imgRef} src={src} alt="Grafik (Büyük)" draggable={false} referrerPolicy="no-referrer" crossOrigin={noCors ? undefined : 'anonymous'} className="max-w-full max-h-full object-contain" />
       <button type="button" aria-label="Kapat" onClick={onClose} className="btn-icon absolute right-3 top-[calc(0.75rem+env(safe-area-inset-top,0px))] w-11 h-11 bg-zinc-900/80"><X size={19} /></button>
       <span className="absolute left-1/2 -translate-x-1/2 bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] text-label text-zinc-400 whitespace-nowrap bg-zinc-950/70 rounded-lg px-2.5 py-1 pointer-events-none">{caption}</span>
     </Popover>,

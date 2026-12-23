@@ -1,15 +1,16 @@
 import { useMemo } from 'react';
 import type { DefinitionTitles, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS, DEFAULT_DEFINITION_TITLES, getTradeAccountKind } from '../../constants/constants';
-import { formatR } from '../../lib/format';
+import { formatPct, formatR } from '../../lib/format';
+import { rText, rTone } from '../../lib/tone';
+import { edgeOfTrades } from '../../lib/edgeStats';
 import { breakevenWinRateOf } from '../../lib/stats';
+import { rOf } from '../../lib/tradeModel';
 import { nyWallDate, trNow } from '../../lib/tradingTime';
 
 const DATE = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const LONG_DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
 const day = (ts: number) => DATE.format(nyWallDate(ts));
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-const tone = (r: number) => (r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-zinc-200');
 
 /** Rapordaki ilk ve son işlem günü; başlıkta aynı gün yazıyorsa boş */
 function spanOf(trades: readonly Trade[], range: string): string {
@@ -31,30 +32,24 @@ function spanOf(trades: readonly Trade[], range: string): string {
  */
 export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_TITLES }: { trades: readonly Trade[]; title: string; range: string; titles?: DefinitionTitles }) {
   const s = useMemo(() => {
-    const n = trades.length;
-    const wins = trades.filter((t) => t.status === 'WIN').length;
-    const losses = trades.filter((t) => t.status === 'LOSS').length;
-    const longs = trades.filter((t) => t.type === 'LONG').length;
-    const netR = trades.reduce((sum, t) => sum + rOf(t), 0);
-    return { n, wins, losses, be: n - wins - losses, longs, netR, avg: n ? netR / n : 0, winRate: n ? (wins / n) * 100 : 0, breakeven: breakevenWinRateOf(trades), span: spanOf(trades, range) };
+    // Performans ve Excel özetiyle aynı hesap
+    return { ...edgeOfTrades(trades), longs: trades.filter((t) => t.type === 'LONG').length, breakeven: breakevenWinRateOf(trades), span: spanOf(trades, range) };
   }, [trades, range]);
   // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Demo): tabloda sütun yerine başlıkta yazar
   const kind = trades.length ? ACCOUNT_KIND_LABELS[getTradeAccountKind(trades[0])] : '';
 
   const summary = [
-    { label: 'Net R', value: formatR(s.netR), cls: tone(s.netR), sub: 'Toplam' },
+    { label: 'Net R', value: formatR(s.netR), cls: rTone(s.netR, 'text-zinc-100'), sub: 'Toplam' },
     { label: 'İşlem', value: String(s.n), cls: 'text-zinc-100', sub: `${s.longs} Long, ${s.n - s.longs} Short` },
     {
       label: 'Kazanma Oranı',
-      value: `%${s.winRate.toFixed(1)}`,
+      value: formatPct(s.winRate, 1),
       cls: 'text-zinc-100',
-      sub: `${s.wins}\u00a0Kazanç, ${s.losses}\u00a0Kayıp${s.be ? `, ${s.be}\u00a0BE` : ''}`,
+      sub: `${s.wins}\u00a0Kazanç, ${s.losses}\u00a0Kayıp${s.breakevens ? `, ${s.breakevens}\u00a0BE` : ''}`,
     },
-    { label: 'İşlem Başı', value: formatR(s.avg), cls: tone(s.avg), sub: s.breakeven === null ? 'Ortalama' : `Başabaş Oranı %${s.breakeven.toFixed(0)}` },
+    { label: 'İşlem Başı', value: formatR(s.expectancy), cls: rTone(s.expectancy, 'text-zinc-100'), sub: s.breakeven === null ? 'Ortalama' : `Başabaş Oranı ${formatPct(s.breakeven)}` },
   ];
   const wide = '@max-xl:hidden';
-  // Giriş saati sütunu yalnızca saati olan işlem varsa (eski kayıtlarda saat yok)
-  const clocks = trades.some((t) => t.entryNy);
 
   return (
     <div className="report-sheet px-[var(--sheet-x,1.75rem)] py-7 @xl:py-9">
@@ -81,37 +76,35 @@ export function ReportSheet({ trades, title, range, titles = DEFAULT_DEFINITION_
       <table className="mt-4 w-full table-fixed border-collapse text-left text-sm">
         <thead>
           <tr className="text-label text-zinc-500 [&>th]:py-2.5 [&>th]:pr-3 [&>th]:font-medium">
-            <th className={`w-[30%] ${clocks ? '@xl:w-[12.5%]' : '@xl:w-1/4'}`}>{titles.tradeDate || 'Tarih'}</th>
-            {clocks && <th className={`w-[12.5%] ${wide}`}>{titles.entryClock || 'Giriş Saati'}</th>}
+            <th className="w-[30%] @xl:w-1/4">{titles.tradeDate || 'Tarih'}</th>
             <th className="@xl:w-[12.5%]">{titles.assets || 'Parite'}</th>
             <th className="w-[17%] @xl:w-[12.5%]">{titles.direction || 'Yön'}</th>
             <th className={`w-1/4 ${wide}`}>{titles.trendTypes || 'İşlem Tipi'}</th>
-            <th className={`w-[17%] ${wide}`}>{titles.sessions || 'Session'}</th>
+            <th className={`w-[17%] ${wide}`}>{titles.entryClock || 'Giriş Saati'}</th>
             <th className="w-[17%] @xl:w-[8%] pr-0! text-right">R</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
           {trades.length === 0 && (
-            <tr><td colSpan={7} className="py-8 text-zinc-500">Seçili Aralıkta İşlem Yok</td></tr>
+            <tr><td colSpan={6} className="py-8 text-zinc-500">Seçili Aralıkta İşlem Yok</td></tr>
           )}
           {trades.map((t) => {
             const r = rOf(t);
-            const setup = [t.trend, t.session].filter(Boolean).join(', ');
             return (
               <tr key={t.id} className="align-baseline [&>td]:py-2 [&>td]:pr-3">
                 <td className="text-zinc-400 whitespace-nowrap">
                   {day(t.createdAt)}
                   {t.entryNy && <span className="@xl:hidden block text-label text-zinc-500">{t.entryNy}</span>}
                 </td>
-                {clocks && <td className={`text-zinc-300 ${wide}`}>{t.entryNy || '—'}</td>}
                 <td className="font-medium text-zinc-100 break-words">
                   {t.asset}
-                  {setup && <span lang="en" className="@xl:hidden block text-label font-normal text-zinc-500">{setup}</span>}
+                  {t.trend && <span lang="en" className="@xl:hidden block text-label font-normal text-zinc-500">{t.trend}</span>}
                 </td>
                 <td className={t.type === 'LONG' ? 'text-emerald-300' : 'text-rose-300'}>{t.type === 'LONG' ? 'Long' : 'Short'}</td>
                 <td lang="en" className={`text-zinc-300 break-words ${wide}`}>{t.trend || '—'}</td>
-                <td lang="en" className={`text-zinc-300 ${wide}`}>{t.session || '—'}</td>
-                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${tone(r)}`}>{r === 0 ? 'BE' : formatR(r)}</td>
+                {/* Eski kayıtlarda giriş saati yok */}
+                <td className={wide + (t.entryNy ? ' text-zinc-300' : ' text-zinc-500')}>{t.entryNy || '—'}</td>
+                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${rTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
               </tr>
             );
           })}

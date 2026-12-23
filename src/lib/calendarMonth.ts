@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { netROf } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 /** Takvimin bir ayı: haftalar, günler ve toplamlar. Ekrandaki takvim ile indirilen görsel aynı hesabı kullanır. Saf fonksiyon. */
@@ -40,9 +41,6 @@ export interface CalendarMonth {
 }
 
 const pad = (n: number) => String(n).padStart(2, '0');
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-/** Toplam; kayan nokta artığı ve eksi sıfır olmadan */
-const sum = (list: readonly Trade[]) => Math.round(list.reduce((s, t) => s + rOf(t), 0) * 1e6) / 1e6 || 0;
 
 export function calendarMonth(trades: readonly Trade[], year: number, month: number): CalendarMonth {
   const monthKey = `${year}-${pad(month + 1)}`;
@@ -60,7 +58,7 @@ export function calendarMonth(trades: readonly Trade[], year: number, month: num
   for (let day = 1; day <= total; day++) {
     const key = `${monthKey}-${pad(day)}`;
     const list = byDay.get(key) ?? [];
-    cells.push({ day, key, trades: list, netR: sum(list) });
+    cells.push({ day, key, trades: list, netR: netROf(list) });
   }
   while (cells.length % 7) cells.push(null);
 
@@ -70,19 +68,21 @@ export function calendarMonth(trades: readonly Trade[], year: number, month: num
     const inMonth = days.filter((d): d is CalendarDay => d !== null);
     const list = inMonth.flatMap((d) => d.trades);
     const [from, to] = [inMonth[0].day, inMonth[inMonth.length - 1].day];
-    weeks.push({ days, label: `${from === to ? from : `${from}–${to}`} ${MONTH_NAMES[month]}`, trades: list, netR: sum(list) });
+    weeks.push({ days, label: `${from === to ? from : `${from}–${to}`} ${MONTH_NAMES[month]}`, trades: list, netR: netROf(list) });
   }
   const traded = [...byDay.values()];
+  const columns = weeks.some((w) => w.days.slice(5).some((d) => d?.trades.length)) ? 7 : 5;
   return {
     key: monthKey,
     year,
     month,
     title: `${MONTH_NAMES[month]} ${year}`,
-    weeks,
-    netR: sum(traded.flat()),
+    // Hafta sonu sütunları yokken yalnızca Cumartesi / Pazar'ı bu aya düşen hafta boş bir satır olurdu (ör. 1 Ağustos 2026 Cumartesi)
+    weeks: weeks.filter((w) => w.days.slice(0, columns).some((d) => d !== null)),
+    netR: netROf(traded.flat()),
     tradingDays: traded.length,
-    columns: weeks.some((w) => w.days.slice(5).some((d) => d?.trades.length)) ? 7 : 5,
-    peak: Math.max(1, ...traded.map((list) => Math.abs(sum(list)))),
+    columns,
+    peak: Math.max(1, ...traded.map((list) => Math.abs(netROf(list)))),
   };
 }
 

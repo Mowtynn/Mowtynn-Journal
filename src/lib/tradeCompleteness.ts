@@ -1,6 +1,6 @@
 /**
- * Kurulum alanlarının doluluğu: analizlerin dayandığı form girdileri (formdaki sırayla).
- * Veri eksiği panosu (Asia Edge Lab) tüm listeyi, Ana Panel'deki boş alan hatırlatması yalnızca zorunlu alanları kullanır.
+ * Kurulum alanlarının doluluğu: analizlerin dayandığı form girdileri (formdaki sırayla). Ana Panel'deki boş alan hatırlatması
+ * bunlardan yalnızca zorunlu olanlara bakar.
  */
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString } from '../constants/constants';

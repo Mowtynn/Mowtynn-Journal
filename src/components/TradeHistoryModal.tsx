@@ -1,15 +1,18 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import type { DefinitionTitles, Trade } from "../types";
-import { TradeTable, rTone } from "./tradeList/TradeTable";
+import { TradeTable } from "./tradeList/TradeTable";
 import { peekHide } from "./tradeList/ChartPeek";
 import { PrintReportModal } from "./report/PrintReportModal";
 import { ExportMenu } from "./common/ExportMenu";
 import { Dialog, DialogHead } from "./ui/Dialog";
 import TradeDetailModal from "./TradeDetailModal";
 import { summarizeDays } from "../lib/dayContext";
-import { formatR } from "../lib/format";
+import { formatPct, formatR } from "../lib/format";
 import { useAllTrades } from "../lib/allTradesContext";
+import { byCreatedDesc } from "../lib/recordStore";
+import { rTone } from "../lib/tone";
+import { netROf } from "../lib/tradeModel";
 import { exportTradesToExcel, exportTradesToCSV, fileSlug } from "../utils/exportTrades";
 import { localDateKey } from "../utils/math";
 
@@ -43,7 +46,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
   const sorted = useMemo(() => {
     const byId = live ? new Map(live.map((t) => [t.id, t])) : null;
     const list = byId ? base.map((t) => byId.get(t.id)).filter((t): t is Trade => !!t) : base;
-    return [...list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    return [...list].sort(byCreatedDesc);
   }, [base, live]);
 
   useEffect(() => {
@@ -60,8 +63,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
 
   const total = sorted.length;
   const wins = sorted.filter((t) => t.status === "WIN").length;
-  const net = sorted.reduce((acc, t) => acc + (typeof t.rr === "number" && Number.isFinite(t.rr) ? t.rr : 0), 0);
-  const netR = Math.abs(net) < 1e-9 ? 0 : net;
+  const netR = netROf(sorted);
   const days = useMemo(() => summarizeDays(sorted), [sorted]);
 
   const exportList = (kind: "excel" | "csv") => {
@@ -93,7 +95,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
               {total} İşlem
               {total > 0 && (
                 <>
-                  , %{((wins / total) * 100).toFixed(0)} Kazanma, <b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b>
+                  , {formatPct((wins / total) * 100)} Kazanma, <b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b>
                 </>
               )}
             </>

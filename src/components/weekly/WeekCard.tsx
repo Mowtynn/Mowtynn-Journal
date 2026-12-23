@@ -1,21 +1,21 @@
 import React, { Suspense, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../../types';
-import { formatR, rsigned } from '../../lib/format';
+import { DAY_NAMES } from '../../lib/calendarMonth';
+import { formatPct, formatR, rsigned } from '../../lib/format';
+import { rTone } from '../../lib/tone';
 import { nyDateKey, shiftDay, trToday } from '../../lib/tradingTime';
 import { computeWeekReview, currentWeekStart, planStats, weekdayIndex, type WeekRow } from '../../lib/weeklyReview';
 import { weekObservations } from '../../lib/weekObservations';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
 import { usePaneMotion } from '../../hooks/usePaneMotion';
 import { useSwipe } from '../../hooks/useSwipe';
-import { rTone } from '../tradeList/TradeTable';
 import { PlanCheck } from './PlanCheck';
 import { OldAnswers } from './OldAnswers';
 
 // İşlem listesi penceresi yalnızca bir güne / haftanın işlemlerine tıklanınca indirilir
 const TradeHistoryModal = lazyWithPreload(() => named(import('../TradeHistoryModal'), 'TradeHistoryModal'));
 
-const DAY_SHORT = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
 const DAY_FULL = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi', 'Pazar'];
 const MONTHS = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
 const dayTitle = (key: string, index: number) => {
@@ -99,7 +99,7 @@ export const WeekCard = React.memo(function WeekCard({
                 </div>
                 <div className="text-right">
                   <button type="button" onClick={() => openList(review.label, review.trades)} aria-label={`Haftanın ${t.n} İşlemini Listele`} className="text-base font-medium text-zinc-100 underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400 cursor-pointer">{t.n} İşlem</button>
-                  <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">%{t.winRate.toFixed(0)} Kazanma<span className="max-sm:hidden">, </span><span className="max-sm:block">İşlem Başı {formatR(t.expectancy)}</span></p>
+                  <p className="mt-1 text-label text-zinc-500 whitespace-nowrap">{formatPct(t.winRate)} Kazanma<span className="max-sm:hidden">, </span><span className="max-sm:block">İşlem Başı {formatR(t.expectancy)}</span></p>
                 </div>
               </div>
               <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${shownDays.length}, minmax(0, 1fr))` }}>
@@ -115,12 +115,12 @@ export const WeekCard = React.memo(function WeekCard({
                     {/* Sıfır çizgisi ortada: kazanç yukarı, kayıp aşağı */}
                     <span className="relative block h-12 mb-2" aria-hidden>
                       <span className="absolute inset-x-2 top-1/2 h-px bg-zinc-800" />
-                      {d.n > 0 && <span className={`absolute left-1/2 -translate-x-1/2 w-5 rounded-sm ${d.netR >= 0 ? 'bottom-1/2 bg-emerald-400/80' : 'top-1/2 bg-rose-400/80'}`} style={{ height: `${Math.max(3, (Math.abs(d.netR) / maxAbs) * 24)}px` }} />}
+                      {d.n > 0 && <span className={`absolute left-1/2 -translate-x-1/2 w-5 rounded-sm ${d.netR > 0 ? 'bottom-1/2 bg-emerald-400/80' : d.netR < 0 ? 'top-1/2 bg-rose-400/80' : 'top-1/2 -translate-y-1/2 bg-zinc-500'}`} style={{ height: `${Math.max(3, (Math.abs(d.netR) / maxAbs) * 24)}px` }} />}
                     </span>
                     <span className={`block text-sm font-medium whitespace-nowrap ${d.n ? rTone(d.netR) : 'text-zinc-600'}`}>
                       {d.n ? <><span className="sm:hidden">{rsigned(d.netR, 1)}</span><span className="max-sm:hidden">{formatR(d.netR)}</span></> : '—'}
                     </span>
-                    <span className="block text-label text-zinc-500">{DAY_SHORT[d.index]}</span>
+                    <span className="block text-label text-zinc-500">{DAY_NAMES[d.index]}</span>
                   </button>
                 ))}
               </div>

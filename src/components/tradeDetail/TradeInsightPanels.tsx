@@ -1,15 +1,11 @@
-import { formatR } from '../../lib/format';
+import { formatR, rnum, roundTo } from '../../lib/format';
+import { rTone } from '../../lib/tone';
 import type { Expectancy } from '../../lib/tradeInsight';
 
 /**
  * İşlem detayı · sonuç kartı (R ve hesabın ortalama beklentisiyle kıyası).
  */
 
-const fmt = (v: number, d = 2) => v.toLocaleString('en-US', { maximumFractionDigits: d });
-const tone = (v: number) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-zinc-300');
-
-
-/* ---------------- Sonuç ---------------- */
 const RESULT_WORD = (r: number) => (r > 0 ? 'Kazanç' : r < 0 ? 'Kayıp' : 'Başabaş');
 
 /**
@@ -64,17 +60,17 @@ function RRuler({ r, avg }: { r: number; avg: number | null }) {
  */
 export function ResultPanel({ realizedR, expectancy = null, dense = 0, className }: { realizedR: number; expectancy?: Expectancy | null; dense?: number; className?: string }) {
   const avg = expectancy ? expectancy.avgR : null;
-  const diff = avg === null ? 0 : Math.round((realizedR - avg) * 100) / 100;
+  const diff = avg === null ? 0 : roundTo(realizedR - avg);
   return (
     <section className={className}>
       <div className="flex items-baseline justify-between gap-4">
         <p className="flex items-baseline gap-3">
-          <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold ${tone(realizedR)}`}>{formatR(realizedR)}</span>
+          <span className={`${dense ? 'text-3xl' : 'text-4xl'} font-semibold ${rTone(realizedR)}`}>{formatR(realizedR)}</span>
           <span className="text-sm text-zinc-400">{RESULT_WORD(realizedR)}</span>
         </p>
         {avg !== null && dense < 3 && (
           <span className="text-label text-zinc-500 text-right">
-            {Math.abs(diff) < 0.005 ? 'Ortalamada' : <>Ortalamanın <span className="text-zinc-300">{fmt(Math.abs(diff))}R</span> {diff > 0 ? 'Üstünde' : 'Altında'}</>}
+            {Math.abs(diff) < 0.005 ? 'Ortalamada' : <>Ortalamanın <span className="text-zinc-300">{rnum(Math.abs(diff))}R</span> {diff > 0 ? 'Üstünde' : 'Altında'}</>}
           </span>
         )}
       </div>

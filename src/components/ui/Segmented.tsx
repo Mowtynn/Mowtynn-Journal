@@ -31,11 +31,11 @@ export function Segmented<T extends string>({
 }) {
   return (
     <div role="group" aria-label={label} className={`seg ${className}`}>
-      <SlideMark at={value} tone={options.find((o) => o.value === value)?.tone} />
+      <SlideMark at={value} />
       {options.map((o) => {
         const on = o.value === value;
         return (
-          <button key={o.value} type="button" lang={lang} aria-pressed={on} data-on={on ? '' : undefined} onClick={() => onChange(o.value)} className={`seg-item min-w-0 ${itemClassName}`}>
+          <button key={o.value} type="button" lang={lang} aria-pressed={on} data-on={on ? '' : undefined} data-tone={o.tone} onClick={() => onChange(o.value)} className={`seg-item slide-item min-w-0 ${itemClassName}`}>
             <span className={`relative inline-flex items-center gap-1.5 min-w-0 ${on && o.tone ? TEXT[o.tone] : ''}`}>
               {o.icon}
               <span className="truncate">{o.label}</span>

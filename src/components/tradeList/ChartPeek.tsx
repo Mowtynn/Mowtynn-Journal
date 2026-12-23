@@ -12,7 +12,7 @@ import {
   isHttpLink } from '../../lib/chartLink';
 import { chartRatio, DEFAULT_CHART_RATIO, rememberChartRatio } from '../../lib/chartRatio';
 import { isImageRef } from '../../lib/imageStore';
-import { formatR } from '../../lib/format';
+import { rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
 
 /**
@@ -365,7 +365,7 @@ export function ChartPeekLayer() {
             <span className={`font-semibold ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
             {date && <span className="text-zinc-500">{date}</span>}
           </span>
-          <b className={`font-semibold text-label ${t.rr > 0 ? 'text-emerald-400' : t.rr < 0 ? 'text-rose-400' : 'text-zinc-300'}`}>{t.rr === 0 ? 'BE' : formatR(t.rr)}</b>
+          <b className={`font-semibold text-label ${rTone(t.rr)}`}>{rText(t.rr)}</b>
         </div>
       </div>
     </div>,

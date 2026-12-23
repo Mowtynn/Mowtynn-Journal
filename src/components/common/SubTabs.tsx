@@ -42,7 +42,7 @@ export function SubTabs<T extends string>({
         const Icon = t.icon;
         const on = active === t.id;
         return (
-          <button key={t.id} type="button" role="tab" aria-selected={on} data-on={on ? '' : undefined} aria-controls={t.controls} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)} className="seg-item min-w-0 sm:px-5 select-none">
+          <button key={t.id} type="button" role="tab" aria-selected={on} data-on={on ? '' : undefined} aria-controls={t.controls} tabIndex={on ? 0 : -1} onClick={() => onChange(t.id)} className="seg-item slide-item min-w-0 sm:px-5">
             <span className="relative flex items-center justify-center gap-2 min-w-0">
               <Icon size={16} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />
               <span className={`truncate ${t.short ? 'max-sm:hidden' : ''}`}>{t.label}</span>

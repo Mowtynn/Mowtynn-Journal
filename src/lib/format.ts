@@ -3,11 +3,22 @@
  * R değeri: işaretli, gereksiz sıfırsız, birim bitişik → "+2R", "+2.1R", "-0.5R", "0R".
  */
 
-/** Sabit ondalık; yuvarlanınca sıfır olan değer işaret taşımaz ("-0.00" yazılmaz). Geçersiz sayı 0 sayılır. */
-export const fixed = (v: number, d = 2): string => {
-  const s = (Number.isFinite(v) ? v : 0).toFixed(d);
-  return Number(s) === 0 ? (0).toFixed(d) : s;
+/**
+ * Ondalığa yuvarlama, hesap makinesindeki gibi: yarım sıfırdan uzağa gider (1.005 → 1.01, −0.125 → −0.13). `toFixed` ve düz
+ * `Math.round` sayının ikilik karşılığını yuvarlar ve 1.005'i 1.00 yazar; 20 ya da 40 işlemlik ortalamalarda bu sık olur.
+ * Bütün ekranlar ve dosyalar buradan yuvarlar. Eksi sıfır dönmez; geçersiz sayı 0 sayılır.
+ */
+export const roundTo = (v: number, d = 2): number => {
+  if (!Number.isFinite(v)) return 0;
+  const m = 10 ** d;
+  return (Math.sign(v) * Math.round(Math.abs(v) * m + 1e-9)) / m || 0;
 };
+
+/** Sabit ondalık; yuvarlanınca sıfır olan değer işaret taşımaz ("-0.00" yazılmaz). Geçersiz sayı 0 sayılır. */
+export const fixed = (v: number, d = 2): string => roundTo(v, d).toFixed(d);
+
+/** Yüzde, Türkçe yazımla: "%92", "%91.7" */
+export const formatPct = (v: number, d = 0): string => `%${fixed(v, d)}`;
 
 /** İşaretli sabit ondalık: "+1.85", "-0.50", "0.00" */
 export const signed = (v: number, d = 2): string => {

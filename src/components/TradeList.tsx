@@ -12,7 +12,8 @@ import { useListMotion } from '../hooks/useListMotion';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { entryRank, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
-import { tradeConfirmations } from '../lib/tradeModel';
+import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
+import { byCreatedDesc } from '../lib/recordStore';
 import { summarizeDays } from '../lib/dayContext';
 
 const TR_COLLATOR = new Intl.Collator('tr', { sensitivity: 'base' });
@@ -120,29 +121,28 @@ const TradeList = React.memo(function TradeList({
         return true;
       })
       .sort((a, b) => {
+        // Eşitlikte yeni işlem önce
         switch (filter.sortBy) {
-          case 'dateDes':
-            return b.createdAt - a.createdAt;
           case 'dateAsc':
-            return a.createdAt - b.createdAt;
+            return byEntryTime(a, b);
           case 'assetAsc':
-            return TR_COLLATOR.compare(a.asset, b.asset);
+            return TR_COLLATOR.compare(a.asset, b.asset) || byCreatedDesc(a, b);
           case 'assetDes':
-            return TR_COLLATOR.compare(b.asset, a.asset);
+            return TR_COLLATOR.compare(b.asset, a.asset) || byCreatedDesc(a, b);
           case 'typeAsc':
-            return TR_COLLATOR.compare(a.type, b.type);
+            return TR_COLLATOR.compare(a.type, b.type) || byCreatedDesc(a, b);
           case 'typeDes':
-            return TR_COLLATOR.compare(b.type, a.type);
+            return TR_COLLATOR.compare(b.type, a.type) || byCreatedDesc(a, b);
           case 'rrAsc':
-            return (a.rr || 0) - (b.rr || 0);
+            return (a.rr || 0) - (b.rr || 0) || byCreatedDesc(a, b);
           case 'rrDes':
-            return (b.rr || 0) - (a.rr || 0);
-          // Giriş saati: boşlar en sonda, eşitlikte yeni işlem önce
+            return (b.rr || 0) - (a.rr || 0) || byCreatedDesc(a, b);
+          // Giriş saati: boşlar en sonda
           case 'timeAsc':
           case 'timeDes':
-            return byEntryClock(a, b, filter.sortBy === 'timeAsc') || b.createdAt - a.createdAt;
+            return byEntryClock(a, b, filter.sortBy === 'timeAsc') || byCreatedDesc(a, b);
           default:
-            return b.createdAt - a.createdAt;
+            return byCreatedDesc(a, b);
         }
       });
   }, [trades, filter]);

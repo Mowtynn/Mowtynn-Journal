@@ -1,14 +1,5 @@
-/**
- * Projenin TEK örneklem eşiği: bir grup (kurulum, seans, hedef, kategori…) hakkında hüküm / sıralama / kural
- * üretmek için gereken en az işlem sayısı. Kurulum karnesi, Edge özeti ve Strateji laboratuvarı aynı
- * değeri kullanır; aynı kurulum bir ekranda "hüküm var", başka ekranda "az örneklem" görünmez.
- * Hükümler ayrıca %95 güven aralığına dayanır; küçük örneklemde aralık geniş kalır ve "kanıtlı" denmez.
- */
+/** Bir grubun (session, parite, plana uyan işlemler…) sayısı bundan azsa sonucu soluk yazılır: karar verdirmez */
 export const MIN_SAMPLE = 5;
 
-/**
- * "Kanıtlı edge" demek için gereken en az işlem. Güven aralığı az işlemde (ör. 8) yanıltıcı biçimde sıfırın
- * üstünde kalabilir; bu sayıya kadar pozitif sonuç "Umut verici" olarak gösterilir. Uyarılar (kayıp / sızıntı)
- * bu eşiği beklemez: zarar sinyali erken gösterilir.
- */
+/** "Kanıtlandı" demek için gereken en az işlem: güven aralığı az işlemde (ör. 8) yanıltıcı biçimde sıfırın üstünde kalabilir */
 export const EDGE_PROOF_MIN = 30;

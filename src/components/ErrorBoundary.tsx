@@ -38,7 +38,7 @@ export class ErrorBoundary extends Component<Props, State> {
           <div role="alert" className="card p-8 max-w-md w-full flex flex-col gap-3">
             <h1 className="text-xl font-semibold text-zinc-100">Beklenmedik Bir Hata Oluştu</h1>
             <p className="text-sm text-zinc-400">Kayıtların duruyor. Uygulamayı yeniden başlat.</p>
-            <p className="text-label text-zinc-500 break-words overflow-auto max-h-32">{this.state.errorMsg || "Bilinmeyen bir hata."}</p>
+            <p className="selectable text-label text-zinc-500 break-words overflow-auto max-h-32">{this.state.errorMsg || "Bilinmeyen bir hata."}</p>
             <button type="button" onClick={this.handleReset} className="btn-primary mt-3 self-start"><RefreshCcw size={16} /> Yeniden Başlat</button>
           </div>
         </div>

@@ -2,9 +2,10 @@ import React, { useMemo } from 'react';
 import type { DefinitionTitles, Trade } from '../../types';
 import { avgROf, computeBreakdowns, winRateOf, type Breakdown, type BreakdownKey, type BreakdownRow } from '../../lib/performance';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
-import { formatR } from '../../lib/format';
+import { formatPct, formatR } from '../../lib/format';
 import { shortHour } from '../../lib/tradingTime';
-import { RBar, rTone } from '../tradeList/TradeTable';
+import { rTone } from '../../lib/tone';
+import { RBar } from '../tradeList/TradeTable';
 
 /**
  * Kırılımlar: formdaki her girdi için bir tablo (işlem tipi, yön, session, parite, giriş saati). Satıra tıklayınca o işlemler
@@ -23,14 +24,14 @@ function Row({ row, lo, hi, hour, onOpen }: { row: BreakdownRow; lo: number; hi:
         <span className="min-w-0 truncate" lang={hour ? undefined : 'en'}>
           <span className="font-medium text-zinc-100 tabular-nums">{name}</span>
           <span className="sm:hidden block mt-0.5 text-label text-zinc-500">
-            {row.n} İşlem, %{winRateOf(row).toFixed(0)} Kazanma, Ort. {formatR(avg)}
+            {row.n} İşlem, {formatPct(winRateOf(row))} Kazanma, Ort. {formatR(avg)}
           </span>
         </span>
         <span className="max-sm:order-last max-sm:col-span-2 max-sm:mt-2">
           <RBar r={row.netR} lo={lo} max={hi} />
         </span>
         <span className={`max-sm:hidden text-right tabular-nums ${soft}`}>{row.n}</span>
-        <span className={`max-sm:hidden text-right tabular-nums ${soft}`}>%{winRateOf(row).toFixed(0)}</span>
+        <span className={`max-sm:hidden text-right tabular-nums ${soft}`}>{formatPct(winRateOf(row))}</span>
         <span className={`max-sm:hidden text-right tabular-nums ${soft}`}>{formatR(avg)}</span>
         <b className={`text-right font-semibold tabular-nums ${rTone(row.netR)}`}>{formatR(row.netR)}</b>
       </button>

@@ -8,7 +8,7 @@ import { PasswordGate } from './components/PasswordGate.tsx';
 import App from './App.tsx';
 import { reloadForNewVersion } from './lib/chunkReload.ts';
 import { watchAppUpdate } from './lib/appUpdate.ts';
-import './lib/firebase.ts'; // Eagerly initialize Firebase auth in the background
+import './lib/firebase.ts'; // Oturum arka planda erkenden açılır
 
 // Yeni sürüm yayınlandıktan sonra eski sekmede eksik parça: bir kez yenile
 window.addEventListener('vite:preloadError', (event) => {

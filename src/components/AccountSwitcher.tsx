@@ -15,12 +15,12 @@ const OPTIONS: { id: AccountCategory; label: string; on: string; count: string }
 ];
 
 export const AccountSwitcher: React.FC<AccountSwitcherProps> = React.memo(({ activeCategory, onSelect, counts }) => (
-  <div role="radiogroup" aria-label="Hesap Türü" className="seg shrink-0 select-none">
+  <div role="radiogroup" aria-label="Hesap Türü" className="seg shrink-0">
     <SlideMark at={activeCategory} />
     {OPTIONS.map((o) => {
       const sel = activeCategory === o.id;
       return (
-        <button key={o.id} type="button" role="radio" aria-checked={sel} data-on={sel ? '' : undefined} onClick={() => onSelect(o.id)} className={`seg-item h-8 px-3 ${sel ? o.on : ''}`}>
+        <button key={o.id} type="button" role="radio" aria-checked={sel} data-on={sel ? '' : undefined} onClick={() => onSelect(o.id)} className={`seg-item slide-item h-8 px-3 ${sel ? o.on : ''}`}>
           <span className="relative flex items-baseline gap-2">
             {o.label}
             <span className={`text-label ${sel ? o.count : 'text-zinc-500'}`}>{counts[o.id]}</span>

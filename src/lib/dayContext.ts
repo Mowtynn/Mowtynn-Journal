@@ -1,9 +1,9 @@
 import type { Trade } from '../types';
-import { byEntryTime } from './tradeModel';
+import { byEntryTime, netROf } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
 
 /**
- * Gün bağlamı: aynı gün açılan işlemler (NY günü × hesap türü — projedeki karar birimi).
+ * Gün bağlamı: aynı gün açılan işlemler (işlem günü × hesap türü).
  * İşlem listesinde aynı günün satırları birbirine bağlanır; işlem detayında o günün diğer işlemleri gösterilir.
  * Saf fonksiyonlar.
  */
@@ -13,10 +13,7 @@ export interface DaySummary {
   netR: number;
 }
 
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-const round = (v: number) => Math.round(v * 1e6) / 1e6;
-
-const summarize = (list: Trade[]): DaySummary => ({ n: list.length, netR: round(list.reduce((sum, t) => sum + rOf(t), 0)) });
+const summarize = (list: Trade[]): DaySummary => ({ n: list.length, netR: netROf(list) });
 
 /** Gün anahtarı → günün özeti (yalnızca geçerli tarihli işlemler; tarihsiz işlem kendi başına bir gündür) */
 export function summarizeDays(trades: Trade[]): Map<string, DaySummary> {

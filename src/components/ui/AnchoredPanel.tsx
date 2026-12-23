@@ -39,12 +39,12 @@ export function AnchoredPanel({
     return (
       <Dialog open={open} onClose={close} label={label} layer={99999}>
         <DialogHead title={label} onClose={close} />
-        <div className="dlg-body select-none">{children}</div>
+        <div className="dlg-body">{children}</div>
       </Dialog>
     );
   }
   return createPortal(
-    <Popover ref={popupRef} open={open && !!pos} role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', ...pos, zIndex: 99999 }} className={`menu select-none ${className}`}>
+    <Popover ref={popupRef} open={open && !!pos} role="dialog" aria-label={label} onClick={(e) => e.stopPropagation()} style={{ position: 'fixed', ...pos, zIndex: 99999 }} className={`menu ${className}`}>
       {children}
     </Popover>,
     document.body,

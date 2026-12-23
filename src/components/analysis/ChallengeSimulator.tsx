@@ -1,6 +1,7 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import type { Trade } from '../../types';
 import { EDGE_PROOF_MIN } from '../../lib/sampleSize';
+import { formatPct, rnum } from '../../lib/format';
 import { daysFromTrades, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
 import { Segmented } from '../ui/Segmented';
 
@@ -34,9 +35,7 @@ const num = (s: string): number | null => {
   const v = Number(String(s).replace(',', '.').trim());
   return s.trim() !== '' && Number.isFinite(v) && v > 0 ? v : null;
 };
-const pctTxt = (v: number) => `%${(v * 100).toFixed(v > 0 && v < 0.01 ? 1 : 0)}`;
-/** Ondalık ayırıcı uygulamanın kalanıyla aynı: nokta (%0.25, +2.1R) */
-const fmtNum = (v: number) => String(Math.round(v * 100) / 100);
+const pctTxt = (v: number) => formatPct(v * 100, v > 0 && v < 0.01 ? 1 : 0);
 
 function Field({ label, value, onChange, placeholder, suffix }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; suffix?: string }) {
   return (
@@ -162,7 +161,7 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
             <dl className="grid grid-cols-3 gap-5 content-center [&>div]:flex [&>div]:flex-col">
               <Fact label="İşlem Günü">{res.medianDays ?? '—'}</Fact>
               <Fact label="İşlem">{res.medianTrades ?? '—'}</Fact>
-              <Fact label="En Derin Düşüş">%{fmtNum(res.ddP95)}</Fact>
+              <Fact label="En Derin Düşüş">%{rnum(res.ddP95)}</Fact>
             </dl>
           </div>
 
@@ -171,11 +170,13 @@ export function ChallengeSimulator({ trades, scopeName }: { trades: Trade[]; sco
             <p className="text-label text-zinc-500 mb-2">İşlem Başı Riske Göre Geçme Oranı</p>
             {/* Kutular iki yana 0.75rem taşar: yazıları üstteki yazılarla aynı hizada */}
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 -mx-3">
-              {sensitivity.map(({ r, res: s }: { r: number; res: SimResult | null }) => {
+              {sensitivity.map(({ r, res: sample }: { r: number; res: SimResult | null }) => {
                 const active = plan.riskPct === r;
+                // Seçili risk yukarıdaki oranın kendisidir: iki yerde iki farklı sayı görünmez
+                const s = deferredPlan?.riskPct === r ? res : sample;
                 return (
                   <button key={r} type="button" aria-pressed={active} onClick={() => setForm({ risk: String(r) })} className={`rounded-xl px-3 py-3 text-left cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}>
-                    <span className="block text-label text-zinc-500">%{fmtNum(r)}</span>
+                    <span className="block text-label text-zinc-500">%{rnum(r)}</span>
                     <span className={`block text-base font-semibold ${active ? 'text-zinc-50' : 'text-zinc-300'}`}>{s ? pctTxt(s.pass) : '—'}</span>
                     <span className="mt-2 block h-1 rounded-full bg-zinc-700/70 overflow-hidden" aria-hidden><span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${(s?.pass || 0) * 100}%` }} /></span>
                   </button>

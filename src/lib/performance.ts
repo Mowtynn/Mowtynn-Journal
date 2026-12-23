@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { byEntryTime } from './tradeModel';
+import { byEntryTime, cleanR, rOf } from './tradeModel';
 import { normalizePair } from './tradingTime';
 import { hourBucket1h, hourBucketOrder } from './edgeStats';
 
@@ -7,8 +7,6 @@ import { hourBucket1h, hourBucketOrder } from './edgeStats';
  * Performans sayfasının hesapları: kümülatif R eğrisi ve kırılımlar. Kırılımlar formdaki girdilerle birebir: işlem tipi, yön,
  * session, parite, giriş saati. Hepsi tek geçişte; saf fonksiyonlar.
  */
-
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
 
 export interface CurvePoint {
   trade: Trade;
@@ -24,9 +22,9 @@ export function equityCurve(trades: readonly Trade[]): CurvePoint[] {
   let peak = 0;
   return [...trades].sort(byEntryTime).map((trade) => {
     // Kayan nokta artığı birikmesin (0,1 + 0,2 …): 6 basamakta tutulur
-    cum = Math.round((cum + rOf(trade)) * 1e6) / 1e6;
+    cum = cleanR(cum + rOf(trade));
     peak = Math.max(peak, cum);
-    return { trade, cum, drawdown: Math.round((cum - peak) * 1e6) / 1e6 };
+    return { trade, cum, drawdown: cleanR(cum - peak) };
   });
 }
 
@@ -73,7 +71,7 @@ export function computeBreakdowns(trades: readonly Trade[]): Record<BreakdownKey
       row.n++;
       if (t.status === 'WIN') row.wins++;
       else if (t.status === 'LOSS') row.losses++;
-      row.netR = Math.round((row.netR + rOf(t)) * 1e6) / 1e6;
+      row.netR = cleanR(row.netR + rOf(t));
       row.trades.push(t);
     }
   }

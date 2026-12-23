@@ -5,6 +5,7 @@ import { getTradeAccountName } from '../constants/constants';
 import { breakevenWinRateOf } from '../lib/stats';
 import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
+import { roundTo } from '../lib/format';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -223,7 +224,6 @@ export const tradeSummaryRows = (trades: Trade[], title?: string) => {
   const sorted = [...trades].sort(byEntryTime);
   const e = edgeOfTrades(sorted);
   const be = breakevenWinRateOf(sorted);
-  const round = (v: number, d = 2) => Number(v.toFixed(d));
   const range = sorted.length ? `${tradeDay(sorted[0].createdAt)} – ${tradeDay(sorted[sorted.length - 1].createdAt)}` : '-';
   return [
     { Metrik: 'Rapor Başlığı', Değer: title || 'İşlem Geçmişi Raporu' },
@@ -233,14 +233,14 @@ export const tradeSummaryRows = (trades: Trade[], title?: string) => {
     { Metrik: 'Kazanç', Değer: e.wins },
     { Metrik: 'Kayıp', Değer: e.losses },
     { Metrik: 'Başabaş', Değer: e.breakevens },
-    { Metrik: 'Net R', Değer: round(e.netR) },
-    { Metrik: 'İşlem Başı R', Değer: round(e.expectancy, 3) },
-    { Metrik: 'Kazanma Oranı (%)', Değer: round(e.winRate, 1) },
-    { Metrik: 'Başabaş Kazanma Oranı (%)', Değer: be === null ? '-' : round(be, 1) },
-    { Metrik: 'Ortalama Kazanç (R)', Değer: round(e.avgWin) },
-    { Metrik: 'Ortalama Kayıp (R)', Değer: round(e.avgLoss) },
-    { Metrik: 'Kazanç / Kayıp (Profit Factor)', Değer: e.profitFactor === null ? '-' : round(e.profitFactor) },
-    { Metrik: 'En Derin Düşüş (R)', Değer: e.maxDrawdownR ? -round(e.maxDrawdownR) : 0 },
+    { Metrik: 'Net R', Değer: roundTo(e.netR) },
+    { Metrik: 'İşlem Başı R', Değer: roundTo(e.expectancy, 3) },
+    { Metrik: 'Kazanma Oranı (%)', Değer: roundTo(e.winRate, 1) },
+    { Metrik: 'Başabaş Kazanma Oranı (%)', Değer: be === null ? '-' : roundTo(be, 1) },
+    { Metrik: 'Ortalama Kazanç (R)', Değer: roundTo(e.avgWin) },
+    { Metrik: 'Ortalama Kayıp (R)', Değer: roundTo(e.avgLoss) },
+    { Metrik: 'Kazanç / Kayıp (Profit Factor)', Değer: e.profitFactor === null ? '-' : roundTo(e.profitFactor) },
+    { Metrik: 'En Derin Düşüş (R)', Değer: e.maxDrawdownR ? -roundTo(e.maxDrawdownR) : 0 },
   ];
 };
 
@@ -270,9 +270,9 @@ export const prepareWeeklyExportRows = (weeks: WeekRow[]) => {
     'Hafta': weekLabel(r.weekStart),
     'Hafta Başı (Pzt)': r.weekStart.split('-').reverse().join('.'),
     'İşlem': r.totals.n,
-    'Net R': Number(r.totals.netR.toFixed(2)),
-    'İşlem Başı R': r.totals.n ? Number(r.totals.expectancy.toFixed(2)) : '-',
-    'Kazanma (%)': r.totals.n ? Number(r.totals.winRate.toFixed(1)) : '-',
+    'Net R': roundTo(r.totals.netR),
+    'İşlem Başı R': r.totals.n ? roundTo(r.totals.expectancy) : '-',
+    'Kazanma (%)': r.totals.n ? roundTo(r.totals.winRate, 1) : '-',
     'Plana Uyan': r.plan.on.n,
     'Uymayan': r.plan.off.n,
     'İşaretlenmemiş': r.plan.open,

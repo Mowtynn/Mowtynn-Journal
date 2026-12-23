@@ -1,7 +1,7 @@
 import type { Trade } from '../types';
 import { nyDateKey, normalizePair } from './tradingTime';
 import { formatR, trPossessive } from './format';
-import { byEntryTime } from './tradeModel';
+import { byEntryTime, cleanR, rOf } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
 import { weekdayIndex } from './weeklyReview';
 import { titleCase } from '../constants/constants';
@@ -19,25 +19,22 @@ const countWord = (n: number) => COUNT_WORD[n] || String(n);
 /** n'in iyeliği: "6'sı", "5'i", "3'ü" */
 const ofN = (n: number) => `${n}'${trPossessive(n)}`;
 
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-const round = (v: number) => Math.round(v * 1e6) / 1e6;
-
 function daySentence(list: Trade[]): string | null {
   const days = new Map<string, { key: string; n: number; r: number }>();
   for (const t of list) {
     const k = dayClusterKey(t);
     const d = days.get(k) || { key: nyDateKey(t.createdAt), n: 0, r: 0 };
     d.n++;
-    d.r += rOf(t);
+    d.r = cleanR(d.r + rOf(t));
     days.set(k, d);
   }
   const multi = [...days.values()].filter((d) => d.n >= 2).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   if (!multi.length) return null;
   const name = (d: { key: string }) => DAY_FULL[weekdayIndex(d.key)];
-  if (days.size === 1) return `${list.length} işlem tek günde: ${name(multi[0])}, toplam ${formatR(round(multi[0].r))}`;
-  if (multi.length === 1) return `${multi[0].n} işlem aynı günde: ${name(multi[0])}, gün toplamı ${formatR(round(multi[0].r))}`;
+  if (days.size === 1) return `${list.length} işlem tek günde: ${name(multi[0])}, toplam ${formatR(multi[0].r)}`;
+  if (multi.length === 1) return `${multi[0].n} işlem aynı günde: ${name(multi[0])}, gün toplamı ${formatR(multi[0].r)}`;
   const total = multi.reduce((s, d) => s + d.n, 0);
-  return `${total} işlem ${countWord(multi.length)} günde: ${multi.map((d) => `${name(d)} ${d.n} (${formatR(round(d.r))})`).join(', ')}`;
+  return `${total} işlem ${countWord(multi.length)} günde: ${multi.map((d) => `${name(d)} ${d.n} (${formatR(d.r)})`).join(', ')}`;
 }
 
 function resultSentence(list: Trade[]): string | null {
@@ -47,42 +44,42 @@ function resultSentence(list: Trade[]): string | null {
   let lossR = 0;
   for (const t of list) {
     const p = normalizePair(t.asset);
-    byPair.set(p, (byPair.get(p) || 0) + rOf(t));
+    byPair.set(p, cleanR((byPair.get(p) || 0) + rOf(t)));
     if (t.status !== 'LOSS') continue;
     lossN++;
-    lossR += rOf(t);
+    lossR = cleanR(lossR + rOf(t));
     const g = lossByPair.get(p) || { n: 0, r: 0 };
     g.n++;
-    g.r += rOf(t);
+    g.r = cleanR(g.r + rOf(t));
     lossByPair.set(p, g);
   }
   let loss: string;
   if (!lossN) loss = 'Kayıp yok';
   else if (lossN === 1) {
     const [pair, g] = [...lossByPair.entries()][0];
-    loss = `Tek kayıp ${pair} işleminde (${formatR(round(g.r))})`;
+    loss = `Tek kayıp ${pair} işleminde (${formatR(g.r)})`;
   } else if (lossByPair.size === 1) {
-    loss = `${lossN} kaybın hepsi ${[...lossByPair.keys()][0]} işlemlerinde (${formatR(round(lossR))})`;
+    loss = `${lossN} kaybın hepsi ${[...lossByPair.keys()][0]} işlemlerinde (${formatR(lossR)})`;
   } else {
     // En çok kaybın olduğu parite (eşitlikte daha çok R kaybettiren); kayıplar dağınıksa yalnızca parite sayısı
     const [pair, top] = [...lossByPair.entries()].sort((a, b) => b[1].n - a[1].n || a[1].r - b[1].r)[0];
     loss =
       top.n >= 2
         ? `${lossN} kaybın ${ofN(top.n)} ${pair} işlemlerinde`
-        : `${lossN} kayıp ${countWord(lossByPair.size)} farklı paritede (${formatR(round(lossR))})`;
+        : `${lossN} kayıp ${countWord(lossByPair.size)} farklı paritede (${formatR(lossR)})`;
   }
   // Tek paritelik haftada "en büyük katkı" söylenmez (karşılaştırma yok)
   let bestPair = '';
   let bestR = 0;
   if (byPair.size >= 2) {
     for (const [p, r] of byPair) {
-      if (r > 1e-9 && r > bestR) {
+      if (r > bestR) {
         bestPair = p;
         bestR = r;
       }
     }
   }
-  const contrib = bestPair ? `en büyük katkı ${bestPair} ${formatR(round(bestR))}` : '';
+  const contrib = bestPair ? `en büyük katkı ${bestPair} ${formatR(bestR)}` : '';
   return [loss, contrib].filter(Boolean).join(', ');
 }
 

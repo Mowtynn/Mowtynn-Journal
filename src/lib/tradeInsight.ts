@@ -1,5 +1,6 @@
 import type { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
+import { roundTo } from './format';
 
 /** Aynı hesap türündeki diğer işlemlerin ortalama R'si (işlem detayındaki kıyas) */
 export interface Expectancy {
@@ -19,5 +20,5 @@ export function expectancyWithout(trade: Trade, all: readonly Trade[]): Expectan
     sum += t.rr;
     n++;
   }
-  return n < EXPECTANCY_MIN_N ? null : { avgR: Math.round((sum / n) * 100) / 100, n };
+  return n < EXPECTANCY_MIN_N ? null : { avgR: roundTo(sum / n), n };
 }

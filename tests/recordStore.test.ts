@@ -121,3 +121,13 @@ test('düzenlemede Confirmations tamamen boşaltılınca eski tek değer geri ge
   assert.equal('premiumDiscount' in saved, false);
   assert.equal('confirmationTags' in saved, false);
 });
+
+test('aynı saate girilmiş işlemler: sonra kaydedilen önde; buluttan hangi sırayla gelirse gelsin satırlar yer değiştirmez', () => {
+  const at = Date.UTC(2026, 11, 22, 10);
+  const first = trade({ id: 'trade-1766400000000-aaaa', status: 'WIN', rr: 2, createdAt: at });
+  const second = trade({ id: 'trade-1766400099999-bbbb', status: 'LOSS', rr: -1, createdAt: at });
+  const local = upsertById([first], second, byCreatedDesc);
+  assert.deepEqual(local.map((x) => x.id), [second.id, first.id]);
+  // Bulut belgeleri kimlik sırasıyla döner
+  assert.deepEqual([first, second].sort(byCreatedDesc).map((x) => x.id), local.map((x) => x.id));
+});

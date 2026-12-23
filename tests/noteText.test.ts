@@ -41,6 +41,8 @@ test('hızlı satır: tarih Türkiye takviminden; notun tarih sırası korunur',
   assert.equal(appendDatedLine('Majörler\n3 Ara: GBPUSD\n2 Ara: USDCHF', '4 Ara', 'XAUUSD'), 'Majörler\n4 Ara: XAUUSD\n3 Ara: GBPUSD\n2 Ara: USDCHF');
   // Yıl dönümü (Ara → Oca) ileri sayılır
   assert.equal(appendDatedLine('30 Ara: a\n2 Oca: b', '3 Oca', 'c'), '30 Ara: a\n2 Oca: b\n3 Oca: c');
+  // Yeniden eskiye sıralı notta yıl dönümü: yeni satır yine en üste
+  assert.equal(appendDatedLine('2 Oca: b\n30 Ara: a', '3 Oca', 'c'), '3 Oca: c\n2 Oca: b\n30 Ara: a');
 });
 
 test('önizleme: günlük düzeninde en yeni satır, değilse ilk dolu satır', () => {

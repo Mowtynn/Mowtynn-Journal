@@ -5,6 +5,7 @@
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
 import { EDGE_PROOF_MIN } from './sampleSize';
+import { byEntryTime, rOf } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 const T_CRIT_95 = [
@@ -148,7 +149,7 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
   };
 }
 
-/** Bağımsız karar birimi: NY takvim günü × hesap türü (aynı gün Prop ve Demo işlemleri ayrı kararlar) */
+/** Bağımsız karar birimi: işlem günü × hesap türü (aynı gün Prop ve Demo işlemleri ayrı kararlar) */
 const dayKeyCache = new WeakMap<Trade, string>();
 export function dayClusterKey(t: Trade): string {
   let k = dayKeyCache.get(t);
@@ -159,10 +160,10 @@ export function dayClusterKey(t: Trade): string {
   return k;
 }
 
-const rValue = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-/** İşlem listesinin edge'i, gün kümesi düzeltmesiyle (liste sırası korunur; drawdown için kronolojik ver) */
-export function edgeOfTrades(list: Trade[]): EdgeStats {
-  return edgeFromR(list.map(rValue), list.map((t) => t.status), list.map(dayClusterKey));
+/** İşlem listesinin istatistiği, gün kümesi düzeltmesiyle. Liste hangi sırayla gelirse gelsin en derin düşüş giriş sırasıyla hesaplanır */
+export function edgeOfTrades(trades: readonly Trade[]): EdgeStats {
+  const list = [...trades].sort(byEntryTime);
+  return edgeFromR(list.map(rOf), list.map((t) => t.status), list.map(dayClusterKey));
 }
 
 /** Giriş saati "HH:mm" 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */

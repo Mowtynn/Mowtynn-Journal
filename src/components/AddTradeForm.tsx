@@ -16,6 +16,7 @@ import { PairField } from './tradeForm/PairField';
 import { ResultField } from './tradeForm/ResultField';
 import { EntryTimePicker } from './tradeForm/EntryTimePicker';
 import { ChartField } from './tradeForm/ChartField';
+import { Collapse } from './ui/Collapse';
 import { DialogHead } from './ui/Dialog';
 import { Segmented } from './ui/Segmented';
 import { TurkishDatePicker } from './TurkishDatePicker';
@@ -156,7 +157,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   // Kaydı engelleyen boş alanlar, formdaki sırayla. Kaydetme denenince hepsi birden gösterilir, doldukça kalkar.
   const rr = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
-  const setupBlanks = isQuick ? [] : missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryNy: entryClock }, requiredFields);
+  const setupMissing = missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryNy: entryClock }, requiredFields);
+  const setupBlanks = isQuick ? [] : setupMissing;
   const blanks = [
     { name: "asset", label: titles.H("assets", "Parite"), blank: !asset.trim() },
     { name: "direction", label: titles.T("direction"), blank: !type },
@@ -168,7 +170,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const rrOutOfRange = rr !== null && (rr > 100 || rr < -20);
   const [tried, setTried] = useState(false);
   const failed = (name: string) => tried && (blanks.some((x) => x.name === name) || (name === "rr" && rrOutOfRange));
-  const warning = !tried ? null : blanks.length ? `Eksik: ${blanks.map((x) => x.label).join(", ")}` : rrOutOfRange ? "Sonuç −20R ile +100R Arasında Olmalı" : null;
+  const warning = !tried ? null : blanks.length ? `Eksik: ${blanks.map((x) => x.label).join(", ")}` : rrOutOfRange ? "Sonuç -20R ile +100R Arasında Olmalı" : null;
   const goTo = (name: string) => {
     const field = formRef.current?.querySelector<HTMLElement>(`[data-field="${name}"]`);
     field?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -216,8 +218,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
       // Hesap türü: Prop ya da Demo
       prop: accountKind === "PROP" ? true : undefined,
       accountCategory: accountKind === "DEMO" ? "DEMO" : undefined,
-      // Hızlı kayıt işareti; tam formla kaydedilince kalkar. Hızlı kayıtta girilmeyen alanlar düzenlemede korunur.
-      quickEntry: isQuick ? true : undefined,
+      // Hızlı kayıt işareti ("sonra tamamla"): yalnızca kurulumda boş alan kaldıysa; tam formla kaydedilince kalkar
+      quickEntry: isQuick && setupMissing.length > 0 ? true : undefined,
     };
     submitLockRef.current = true;
     // Kayıt başarısız olup form açık kalırsa kilit kendiliğinden kalkar
@@ -307,9 +309,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
       </DialogHead>
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 min-h-0">
-        <div className="dlg-body tf-body flex flex-col gap-6 max-sm:gap-5 custom-scrollbar">
-          {/* Bütün satırlar aynı ızgarada: masaüstünde dört, telefonda iki eşit sütun; alanların kenarları alt alta gelir */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-x-4 max-sm:gap-x-3 gap-y-6 max-sm:gap-y-5">
+        <div className="dlg-body tf-body custom-scrollbar">
+          {/* Bütün satırlar aynı sütunlarda: masaüstünde dört, telefonda iki eşit sütun; alanların kenarları alt alta gelir.
+              Hızlı kayıtta kurulum ve grafik / not satırları yerinde kapanır, kalan alanlar durduğu yerde kalır */}
+          <div className="tf-row">
             <Field name="asset" label={titles.H("assets", "Parite")} error={failed("asset")}>
               <PairField
                 assets={assets}
@@ -346,10 +349,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
             <Field label={titles.T("tradeDate")}>
               <TurkishDatePicker value={tradeDate.slice(0, 10)} onChange={(val) => { if (val) setTradeDate(val + (tradeDate.slice(10) || "T12:00")); }} className="w-full" />
             </Field>
+          </div>
 
-            {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
-            {!isQuick && (
-            <>
+          {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
+          <Collapse open={!isQuick} gap="var(--tf-gap)">
+            <div className="tf-row">
               <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} error={failed("trend")} className="col-span-2">
                 <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
@@ -359,18 +363,17 @@ const AddTradeForm = React.memo(function AddTradeForm({
               <Field label={titles.H("sessions", "Session")}>
                 <Segmented lang="en" label={titles.H("sessions", "Session")} value={session} onChange={pickSession} className="h-11" itemClassName="h-full px-1.5" options={sessionOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
-            </>
-            )}
-          </div>
+            </div>
+          </Collapse>
 
-          <div className="tf-result py-6 max-sm:py-5 border-y border-zinc-800">
+          <div className="tf-part">
             <Field name="rr" label={titles.T("rr")} error={failed("rr")}>
               <ResultField value={rrValue} onChange={setRrValue} label={titles.T("rr")} error={failed("rr")} />
             </Field>
           </div>
 
-          {!isQuick && (
-            <div className="grid lg:grid-cols-2 gap-x-4 gap-y-5">
+          <Collapse open={!isQuick} gap="var(--tf-gap)">
+            <div className="tf-part grid lg:grid-cols-2 gap-x-4 gap-y-(--tf-gap)">
               <Field label={titles.T("chartLink")}>
                 <ChartField value={screenshot} onChange={setScreenshot} label={titles.T("chartLink")} />
               </Field>
@@ -378,7 +381,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden Girdin, Plana Uydun mu?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
               </Field>
             </div>
-          )}
+          </Collapse>
         </div>
 
         <div className="dlg-foot tf-foot max-md:flex-col">

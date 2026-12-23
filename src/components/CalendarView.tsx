@@ -9,6 +9,7 @@ import { CalendarSheet, CALENDAR_SHEET_WIDTH } from './calendar/CalendarSheet';
 import { calendarMonth, DAY_NAMES, dayTint, MONTH_NAMES, type CalendarDay, type CalendarWeek } from '../lib/calendarMonth';
 import { trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
+import { rTone } from '../lib/tone';
 import { saveSheet } from '../lib/sheetImage';
 import { fileSlug } from '../utils/exportTrades';
 import { localDateKey } from '../utils/math';
@@ -16,7 +17,6 @@ import { localDateKey } from '../utils/math';
 const CELL = 'min-h-[60px] sm:min-h-[84px] lg:min-h-[clamp(58px,calc((100dvh_-_360px)/6),104px)]';
 /** Bugün: mavi yuvarlak yazının arkasında durur, sayı diğer günlerin sayısıyla aynı hizada kalır */
 const TODAY = "relative isolate self-start font-semibold text-white before:absolute before:-z-1 before:top-1/2 before:left-1/2 before:size-6 before:-translate-1/2 before:rounded-full before:bg-blue-500";
-const tone = (r: number) => (r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-zinc-300');
 
 /** R; dar hücrede taşmasın diye telefonda birimsiz ve tek ondalık (|R| ≥ 10 ise tam sayı) */
 const R = ({ v }: { v: number }) => (
@@ -104,7 +104,7 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
         onClick={() => setOpenKey(w.label)}
         className={`min-w-0 rounded-xl p-2 sm:px-4 sm:py-3 ${CELL} flex flex-col items-end justify-end text-right cursor-pointer hover:bg-zinc-800/60`}
       >
-        <span className={`text-sm sm:text-lg font-semibold leading-tight whitespace-nowrap ${tone(w.netR)}`}><R v={w.netR} /></span>
+        <span className={`text-sm sm:text-lg font-semibold leading-tight whitespace-nowrap ${rTone(w.netR)}`}><R v={w.netR} /></span>
         <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap max-sm:hidden">{w.trades.length} İşlem</span>
       </button>
     ) : (
@@ -116,10 +116,10 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
       <section aria-label="Takvim" className="card overflow-hidden" {...swipe}>
         <div className="card-head">
           <div className="min-w-0">
-            <h3 className="heading-1 select-none">{month.title}</h3>
+            <h3 className="heading-1">{month.title}</h3>
             <p className="text-label text-zinc-500">
               {month.tradingDays ? (
-                <><b className={`font-semibold ${tone(month.netR)}`}>{formatR(month.netR)}</b>, {month.tradingDays} İşlem Günü</>
+                <><b className={`font-semibold ${rTone(month.netR)}`}>{formatR(month.netR)}</b>, {month.tradingDays} İşlem Günü</>
               ) : 'Bu Ay İşlem Yok'}
             </p>
           </div>

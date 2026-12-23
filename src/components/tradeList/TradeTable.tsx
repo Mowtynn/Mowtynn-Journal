@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Pencil, Trash2 } from 'lucide-react';
 import type { DefinitionTitles, Trade, TradeFilter } from '../../types';
 import { formatR } from '../../lib/format';
+import { rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
 import { asksEntryClock } from '../../lib/tradeModel';
 import { prefetchChart } from '../../lib/chartLink';
@@ -21,8 +22,6 @@ const DAY_YEAR = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'shor
 const WEEKDAY = new Intl.DateTimeFormat('tr-TR', { weekday: 'short' });
 
 const rOf = (t: Trade): number | null => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : null);
-export const rText = (r: number | null) => (r === null ? '—' : r === 0 ? 'BE' : formatR(r));
-export const rTone = (r: number | null) => (r === null ? 'text-zinc-500' : r > 1e-9 ? 'text-emerald-400' : r < -1e-9 ? 'text-rose-400' : 'text-zinc-300');
 
 /** Yıl yalnızca bu yılın aynı ayıyla karışabilecek kadar eski işlemde yazılır (Ocak'ta Aralık işlemleri yılsız kalır) */
 const YEAR_SHOWN_AFTER = 330 * 86_400_000;
@@ -127,7 +126,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, onOpe
       onPointerLeave={peekLeave}
       onPointerMove={(e) => peekMove(t, e)}
       onPointerDown={peekHide}
-      className="group cursor-pointer select-none"
+      className="group cursor-pointer"
     >
       <td>
         <span className="flex items-baseline gap-2">
@@ -184,7 +183,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, onOpen }: { row
         data-fresh={fresh ? '' : undefined}
         onClick={() => onOpen(t)}
         onPointerDown={() => prefetchChart(t.screenshot)}
-        className="trade-card w-full text-left grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 card-x py-3.5 active:scale-100! active:bg-zinc-800/50 cursor-pointer select-none"
+        className="trade-card w-full text-left grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1 card-x py-3.5 active:scale-100! active:bg-zinc-800/50 cursor-pointer"
       >
         <span className="flex items-baseline gap-2.5 min-w-0">
           <b className="text-base font-semibold text-zinc-100">{t.asset || '—'}</b>

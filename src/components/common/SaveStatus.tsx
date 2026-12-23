@@ -1,7 +1,8 @@
 import { Check } from 'lucide-react';
 import type { AutosaveStatus } from '../../hooks/useAutosave';
+import { trInput } from '../../lib/tradingTime';
 
-const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+const timeOf = (ms: number) => trInput(ms).slice(11);
 
 /** Otomatik kaydın durumu: yazarken "Kaydediliyor", sonra "Kaydedildi, 10:42"; henüz değişiklik yoksa idle metni */
 export function SaveStatus({ status, savedAt, idle }: { status: AutosaveStatus; savedAt: number | null; idle?: string }) {

@@ -22,7 +22,7 @@ export function OldAnswers({ row }: { row: WeekRow }) {
       {answers.map((a) => (
         <span key={a.label} className="min-w-0 block">
           <span className="block text-label text-zinc-500">{a.label}</span>
-          <span className="mt-0.5 block text-sm text-zinc-300 whitespace-pre-wrap break-words">{a.text}</span>
+          <span className="selectable mt-0.5 block text-sm text-zinc-300 whitespace-pre-wrap break-words">{a.text}</span>
         </span>
       ))}
       {kept && (

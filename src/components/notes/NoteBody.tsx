@@ -58,7 +58,7 @@ export function NoteBody({
           onEditAt(null);
         }
       }}
-      className="note-body cursor-text rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 text-base leading-7 text-zinc-200 break-words"
+      className="note-body selectable cursor-text rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 text-base leading-7 text-zinc-200 break-words"
     >
       {lines.map((l) => {
         switch (l.kind) {

@@ -2,13 +2,13 @@ import React, { useMemo, useRef, useState } from 'react';
 import { FileText } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { DefinitionTitles, JournalEntry, Trade } from '../../types';
-import { formatR } from '../../lib/format';
+import { formatPct, formatR } from '../../lib/format';
+import { rTone } from '../../lib/tone';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { currentWeekStart, planQuestion, planStats, weekLabel, weekRows, type PlanGroup, type PlanStats, type WeekRow } from '../../lib/weeklyReview';
 import { exportWeeklyToCSV, exportWeeklyToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
 import { ExportMenu } from '../common/ExportMenu';
-import { rTone } from '../tradeList/TradeTable';
 import { WeekCard } from './WeekCard';
 
 const PAGE = 12;
@@ -139,8 +139,8 @@ function PastWeeks({ rows, selected, onOpen }: { rows: WeekRow[]; selected: stri
                   </span>
                   <b className={`text-right font-semibold tabular-nums ${r.totals.n ? rTone(r.totals.netR) : 'text-zinc-600'}`}>{r.totals.n ? formatR(r.totals.netR) : '—'}</b>
                   <span className="max-sm:hidden text-right tabular-nums text-zinc-300">{r.totals.n || '—'}</span>
-                  <span className="max-sm:hidden text-right tabular-nums text-zinc-300">{r.totals.n ? `%${r.totals.winRate.toFixed(0)}` : '—'}</span>
-                  <span className="sm:hidden text-label text-zinc-500">{r.totals.n ? `${r.totals.n} İşlem, %${r.totals.winRate.toFixed(0)} Kazanma` : 'İşlem Yok'}</span>
+                  <span className="max-sm:hidden text-right tabular-nums text-zinc-300">{r.totals.n ? formatPct(r.totals.winRate) : '—'}</span>
+                  <span className="sm:hidden text-label text-zinc-500">{r.totals.n ? `${r.totals.n} İşlem, ${formatPct(r.totals.winRate)} Kazanma` : 'İşlem Yok'}</span>
                   <span className={`text-right max-sm:text-label ${plan.cls}`}>{plan.text}</span>
                 </span>
               </button>

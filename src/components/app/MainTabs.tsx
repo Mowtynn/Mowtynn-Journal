@@ -44,7 +44,7 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd,
       const on = current === tab.id;
       const Icon = tab.icon;
       return (
-        <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`relative flex flex-col items-center justify-center gap-1.5 h-full cursor-pointer select-none ${on ? 'text-blue-200' : 'text-zinc-500'}`}>
+        <button key={tab.id} type="button" role="tab" aria-selected={on} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`relative flex flex-col items-center justify-center gap-1.5 h-full cursor-pointer ${on ? 'text-blue-200' : 'text-zinc-500'}`}>
           <Icon size={20} strokeWidth={on ? 2.1 : 1.8} />
           <span className="text-[11.5px] leading-none font-medium">{tab.short}</span>
         </button>
@@ -72,12 +72,12 @@ export const MainTabs = React.memo(function MainTabs({ current, onChange, onAdd,
   return (
     <div className="shell pt-5 flex flex-col xl:flex-row xl:items-center gap-x-8 gap-y-3">
       <div id="navigation-tabs" role="tablist" aria-label="Ana Bölümler" onKeyDown={onArrow} className="relative flex items-center gap-1 w-fit max-w-full">
-        <SlideMark at={current} className="rounded-xl" />
+        <SlideMark at={current} />
         {TABS.map((tab) => {
           const Icon = tab.icon;
           const on = current === tab.id;
           return (
-            <button key={tab.id} type="button" role="tab" aria-selected={on} data-on={on ? '' : undefined} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`relative h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap cursor-pointer select-none ${on ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
+            <button key={tab.id} type="button" role="tab" aria-selected={on} data-on={on ? '' : undefined} aria-label={tab.label} tabIndex={on ? 0 : -1} onClick={() => onChange(tab.id)} className={`slide-item relative h-10 px-4 rounded-xl text-sm font-medium whitespace-nowrap cursor-pointer ${on ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
               <span className="relative flex items-center gap-2.5">
                 <Icon size={17} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />
                 {tab.label}

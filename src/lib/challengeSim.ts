@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { byEntryTime } from './tradeModel';
+import { byEntryTime, rOf } from './tradeModel';
 import { dayClusterKey } from './edgeStats';
 
 /**
@@ -45,8 +45,6 @@ export interface SimResult {
   basis: { trades: number; days: number; avgR: number; tradesPerDay: number };
 }
 
-const rOf = (t: Trade) => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
-
 /** İşlem günleri: her gün, giriş sırasıyla R listesi */
 export function daysFromTrades(trades: Trade[]): number[][] {
   const map = new Map<string, number[]>();
@@ -80,7 +78,7 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
   const usable = days.filter((d) => d.length > 0);
   const trades = usable.reduce((s, d) => s + d.length, 0);
   if (!usable.length || !(plan.riskPct > 0) || !(plan.target1 > 0) || !(plan.maxDd > 0)) return null;
-  const rand = mulberry32(seed ^ (trades * 2654435761));
+  const base = seed ^ (trades * 2654435761);
   const targets = plan.target2 && plan.target2 > 0 ? [plan.target1, plan.target2] : [plan.target1];
   const daily = plan.dailyDd && plan.dailyDd > 0 ? plan.dailyDd : null;
   const maxDays = Math.max(1, Math.floor(plan.maxDays));
@@ -90,6 +88,8 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
   const deepest: number[] = [];
 
   for (let run = 0; run < runs; run++) {
+    // Her denemenin kendi gün dizisi var: yan yana duran riskler aynı günleri yaşar, aradaki fark yalnızca riskten gelir
+    const rand = mulberry32(base + Math.imul(run, 0x9e3779b9));
     let phase = 0, equity = 0, peak = 0, dayN = 0, tradeN = 0, worst = 0;
     let outcome: 'pass' | 'max' | 'daily' | 'time' = 'time';
     dayLoop: while (dayN < maxDays) {

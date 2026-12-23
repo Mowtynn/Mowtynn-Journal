@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { cleanR, rOf } from './tradeModel';
 import { recentSince } from './tradingTime';
 
 /** Bugün dahil son `days` günün işlemleri (Türkiye takvimi): toplam R ve adet */
@@ -8,10 +9,10 @@ export function recentR(trades: readonly Trade[], days: number, now: number = Da
   let n = 0;
   for (const t of trades) {
     if (!(t.createdAt >= since)) continue;
-    r += typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0;
+    r += rOf(t);
     n++;
   }
-  return { r: Math.round(r * 1e6) / 1e6 || 0, n }; // "|| 0": eksi sıfır olmasın
+  return { r: cleanR(r), n };
 }
 
 /**
@@ -32,7 +33,7 @@ export function breakevenWinRateOf(list: readonly Trade[]): number | null {
   let wR = 0;
   let lR = 0;
   for (const t of list) {
-    const r = typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0;
+    const r = rOf(t);
     if (t.status === 'WIN') {
       w++;
       wR += r;

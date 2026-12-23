@@ -20,7 +20,10 @@ test('takvim ayı: haftalar Pazartesiden, toplamlar gün ve haftaya doğru dağ�
 test('takvim ayı: hafta sonu sütunları yalnızca o günlerde işlem varsa; boş ay sıfırdır', () => {
   assert.equal(calendarMonth([at('2026-12-05', 1)], 2026, 11).columns, 7);
   const bos = calendarMonth([], 2026, 1);
-  assert.deepEqual([bos.columns, bos.tradingDays, bos.netR, bos.peak, bos.weeks.length], [5, 0, 0, 1, 5]);
+  // 1 Şubat 2026 Pazar: hafta sonu sütunu yokken yalnızca o günü taşıyan ilk hafta boş satır olarak çizilmez
+  assert.deepEqual([bos.columns, bos.tradingDays, bos.netR, bos.peak, bos.weeks.length], [5, 0, 0, 1, 4]);
+  assert.equal(bos.weeks[0].days[0]?.day, 2);
+  assert.equal(calendarMonth([at('2026-02-01', 1)], 2026, 1).weeks.length, 5);
   // Şubat 2027 Pazartesi başlar ve 28 gün sürer: tam dört hafta
   assert.equal(calendarMonth([], 2027, 1).weeks.length, 4);
 });

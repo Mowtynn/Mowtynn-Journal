@@ -7,6 +7,7 @@ import { AnchoredPanel } from '../ui/AnchoredPanel';
 import { Segmented } from '../ui/Segmented';
 import { exportTradesToCSV, exportTradesToExcel } from '../../utils/exportTrades';
 import { localDateKey } from '../../utils/math';
+import { byCreatedDesc } from '../../lib/recordStore';
 
 type Format = 'excel' | 'csv' | 'pdf';
 
@@ -16,13 +17,12 @@ const FORMATS: { id: Format; label: string; icon: React.ComponentType<{ size?: n
   { id: 'pdf', label: 'PDF', icon: Printer },
 ];
 
-/** "Son N işlem": geçersiz / negatif / aşırı değer güvenli aralığa çekilir (boş → 7) */
+const LAST_DEFAULT = 5;
+/** "Son N işlem": geçersiz / negatif / aşırı değer güvenli aralığa çekilir (boş → ilk açılıştaki sayı) */
 const lastCount = (v: string): number => {
   const n = parseInt(v, 10);
-  return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : 7;
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 5000) : LAST_DEFAULT;
 };
-/** En yeni önce; aynı zamanlı kayıtlar id ile kararlı sırada */
-const byEntryTimeDesc = (a: Trade, b: Trade) => b.createdAt - a.createdAt || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
 /** Rapor aralığının yanına açık filtre de yazılır */
 const within = (range: string, filterText: string) => (filterText ? `${range}, Filtre: ${filterText}` : range);
@@ -33,7 +33,7 @@ const nyStart = (y: number, m: number, d: number) => {
   return nyInputToTs(`${wall.getFullYear()}-${pad(wall.getMonth() + 1)}-${pad(wall.getDate())}T00:00`) ?? 0;
 };
 /** Bu hafta / bu ay: Türkiye takvimiyle. Üst sınır: ileri tarihli kayıt girmesin */
-const between = (trades: Trade[], from: number, to: number) => trades.filter((t) => t.createdAt >= from && t.createdAt < to).sort(byEntryTimeDesc);
+const between = (trades: Trade[], from: number, to: number) => trades.filter((t) => t.createdAt >= from && t.createdAt < to).sort(byCreatedDesc);
 const thisWeek = (trades: Trade[]) => {
   const n = trNow();
   const monday = n.getDate() - (n.getDay() === 0 ? 6 : n.getDay() - 1);
@@ -78,7 +78,7 @@ export function TradeExportMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [format, setFormat] = useState<Format>('excel');
-  const [last, setLast] = useState('5');
+  const [last, setLast] = useState(String(LAST_DEFAULT));
   const ref = useRef<HTMLDivElement>(null);
 
   const close = useCallback(() => setOpen(false), []);
@@ -129,7 +129,7 @@ export function TradeExportMenu({
 
   const runLast = () => {
     const n = lastCount(last);
-    const list = [...trades].sort(byEntryTimeDesc).slice(0, n);
+    const list = [...trades].sort(byCreatedDesc).slice(0, n);
     run({ file: `Son_${n}_Islem`, title: `Son ${n} İşlem Raporu`, range: within(`Son ${n} İşlem`, filterText), trades: list });
   };
 

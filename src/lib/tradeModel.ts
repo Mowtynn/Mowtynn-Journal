@@ -1,16 +1,20 @@
 import { ASIA_RANGE_TYPES, Trade } from '../types';
+import { titleCase, renameValue } from '../constants/constants';
+import { roundTo } from './format';
+import { canonicalSession } from './sessions';
+import { canonicalAsset, nyDateKey, trClockToNy } from './tradingTime';
+
+/** R tek ondalığa yuvarlanır (2.08 → 2.1, 2.04 → 2, -1.25 → -1.3): kayıt, hesap ve görünüm aynı sayıyı kullanır */
+export const roundR = (v: number): number => roundTo(v, 1);
+
+/** İşlemin R'si; bozuk kayıtta 0 */
+export const rOf = (t: Pick<Trade, 'rr'>): number => (typeof t.rr === 'number' && Number.isFinite(t.rr) ? t.rr : 0);
+/** Toplamdaki kayan nokta artığını (1.2 − 1 − 0.2 = −5.5e−17) ve eksi sıfırı temizler: 0R'lik toplam yeşil ya da kırmızı görünmez */
+export const cleanR = (v: number): number => Math.round(v * 1e6) / 1e6 || 0;
+/** İşlemlerin toplam R'si: ekranlar, rapor ve cümleler aynı toplamı kullanır */
+export const netROf = (list: readonly Pick<Trade, 'rr'>[]): number => cleanR(list.reduce((s, t) => s + rOf(t), 0));
 
 /** İşlem durumu R'nin işaretinden gelir (formda ayrıca seçilmez): artı kazanç, eksi kayıp, 0 başabaş */
-/**
- * R tek ondalığa yuvarlanır (2.08 → 2.1, 2.04 → 2, -1.25 → -1.3): kayıt, hesap ve görünüm aynı sayıyı kullanır.
- * Yarım değerler sıfırdan uzağa gider (işaretten bağımsız); kayan nokta hatası (2.05 → 20.4999…) küçük payla düzeltilir.
- */
-export const roundR = (v: number): number => {
-  if (!Number.isFinite(v)) return 0;
-  const r = (Math.sign(v) * Math.round(Math.abs(v) * 10 + 1e-9)) / 10;
-  return r === 0 ? 0 : r;
-};
-
 export const statusOfR = (r: number): Trade['status'] => (r > 0 ? 'WIN' : r < 0 ? 'LOSS' : 'BREAKEVEN');
 
 /** Kaldırılmış "İşlem Yönetimi" alanının eski kayıtlardaki geçerli değerleri (Firestore kuralı bu listeyi denetler) */
@@ -23,9 +27,6 @@ const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Ka
  */
 export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
   a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
-import { canonicalAsset, nyDateKey, trClockToNy } from './tradingTime';
-import { canonicalSession } from './sessions';
-import { titleCase, renameValue } from '../constants/constants';
 
 /**
  * Tek işlem modeli. Eski sürümlerden kalan alanlar (Liquidity Sweep, `entry` metni, 1H bias, spread, çıkış nedeni)

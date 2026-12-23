@@ -9,11 +9,13 @@ import { useSwipe } from "../hooks/useSwipe";
 import { chartAsData, isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
-import { Direction, rText, rTone } from "./tradeList/TradeTable";
+import { Direction } from "./tradeList/TradeTable";
+import { rText, rTone } from "../lib/tone";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
 import { ChartZoom } from "./tradeDetail/ChartZoom";
+import { PaneLoader } from "./common/PaneLoader";
 import { Dialog } from "./ui/Dialog";
 import { tradeFacts } from "../lib/tradeFacts";
 import { expectancyWithout } from "../lib/tradeInsight";
@@ -117,10 +119,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   }
   // Görseli gösterilen link: geç gelen kurtarma sonucu başka işleme geçildiyse uygulanmaz
   const shotRef = useRef('');
+  // Pencere kapanırken link değişmez: grafik sönüp yeniden yüklenmeden pencereyle birlikte gider
+  const screenshot = currentTrade?.screenshot;
   React.useEffect(() => {
     setImageError(false);
     setNoCors(false);
-    const screenshot = trade?.screenshot || (!trade ? displayedTrade?.screenshot : undefined);
     shotRef.current = screenshot || '';
     const known = chartRatio(screenshot);
     setImgAspect(known === null ? null : clampAspect(known));
@@ -129,7 +132,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       setIsImageLoading(false);
       return;
     }
-    
     setIsImageLoading(true);
     let alive = true;
     resolveChartImage(screenshot).then((url) => {
@@ -148,7 +150,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     return () => {
       alive = false;
     };
-  }, [trade?.screenshot, displayedTrade?.screenshot]);
+  }, [screenshot]);
 
   const contentRef = React.useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLDivElement>(null);
@@ -452,7 +454,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   <>
                     <h3 className="text-sm text-zinc-400 shrink-0">{T(definitionTitles.notesCard, "Not")}</h3>
                     <div className="mt-1.5 overflow-x-hidden max-h-[260px] lg:max-h-none flex-1 min-h-0 overflow-y-auto custom-scrollbar">
-                      <p className="text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{currentTrade.notes}</p>
+                      <p className="selectable text-zinc-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{currentTrade.notes}</p>
                     </div>
                   </>
                 ) : (
@@ -472,13 +474,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               }`}>
               {currentTrade.screenshot ? (
                 <>
-                  {/* Consistent Loading Overlay - Prevents container shrinking/jumping */}
+                  {/* Kutunun ortasında durur, boyunu değiştirmez; hazır bekleyen grafikte hiç görünmez */}
                   {isImageLoading && !imageError && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center p-8 text-center text-zinc-400 bg-zinc-950/60 z-10">
-                      <div className="w-8 h-8 border-2 border-zinc-700 border-t-blue-400 rounded-full animate-spin mb-3"></div>
-                      <p className="text-xs text-zinc-400 font-sans">
-                        {isChartShareLink(currentTrade.screenshot) && !resolvedImageUrl ? 'Grafik Aranıyor' : 'Grafik Yükleniyor'}
-                      </p>
+                    <div className="absolute inset-0 z-10 grid place-items-center pointer-events-none">
+                      <PaneLoader key={currentTrade.id} minHeight={0} label={isChartShareLink(currentTrade.screenshot) && !resolvedImageUrl ? 'Grafik Aranıyor' : 'Grafik Yükleniyor'} />
                     </div>
                   )}
 
@@ -489,12 +488,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       <p className="text-label text-zinc-400 mt-1.5 max-w-xs">Link silinmiş ya da kapalı olabilir. Düzenleyip linki yeniden yapıştır.</p>
                     </div>
                   ) : resolvedImageUrl ? (
-                    <img decoding="async" 
+                    <img
+                      decoding="async"
                       fetchPriority="high"
-                      loading="eager"
                       key={noCors ? 'plain' : 'cors'}
-                      src={resolvedImageUrl} 
-                      alt="Trading chart" 
+                      src={resolvedImageUrl}
+                      alt={`${currentTrade.asset} Grafiği`}
                       onClick={() => { if (!isImageLoading) setZoomOpen(true); }}
                       style={fit?.cw ? { padding: 0 } : phoneChart ? { position: 'absolute', inset: 0, width: '100%', height: '100%', maxHeight: 'none', borderRadius: 0 } : undefined}
                       className={`object-contain rounded-lg transition-opacity duration-200 cursor-zoom-in w-auto h-auto max-w-full max-h-[min(420px,43vh)] lg:absolute lg:inset-0 lg:m-auto lg:w-full lg:h-full lg:max-h-none lg:p-2 ${isImageLoading ? 'opacity-0' : 'opacity-100'}`}

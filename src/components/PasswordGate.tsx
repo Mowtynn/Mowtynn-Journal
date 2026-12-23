@@ -239,7 +239,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
   const isLockedOut = lockoutTime > Date.now();
 
   return (
-    <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-4 text-zinc-100 font-sans selection:bg-blue-500/30 relative overflow-hidden">
+    <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center p-4 text-zinc-100 font-sans relative overflow-hidden">
       <div className="pane-content-in w-full max-w-sm">
         <h1 className="text-2xl font-semibold text-zinc-100">Trading Journal</h1>
         <p className="mt-1.5 mb-7 text-sm text-zinc-400">Devam Etmek İçin Erişim Şifreni Gir</p>
@@ -268,7 +268,7 @@ export function PasswordGate({ children }: PasswordGateProps) {
               <p role="alert" className="pt-2 text-sm text-rose-300">{errorMessage || `Hatalı Şifre, Kalan Hak: ${Math.max(0, MAX_ATTEMPTS - attempts)}`}</p>
             </Collapse>
           </div>
-          <label className="flex items-center gap-3 py-1 text-sm text-zinc-300 cursor-pointer select-none">
+          <label className="flex items-center gap-3 py-1 text-sm text-zinc-300 cursor-pointer">
             <input type="checkbox" checked={rememberMe} disabled={isLockedOut || isProcessing} onChange={(e) => setRememberMe(e.target.checked)} className="w-4.5 h-4.5 accent-blue-500 cursor-pointer" />
             Bu Cihazda Beni Hatırla
           </label>

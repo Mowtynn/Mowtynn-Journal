@@ -3,7 +3,8 @@ import { Check, X } from 'lucide-react';
 import type { Trade } from '../../types';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Collapse } from '../ui/Collapse';
-import { Direction, rText, rTone } from '../tradeList/TradeTable';
+import { rText, rTone } from '../../lib/tone';
+import { Direction } from '../tradeList/TradeTable';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
 

@@ -1,6 +1,5 @@
 import { AllTradesContext } from "./lib/allTradesContext";
 import { useState, useEffect, useMemo, useCallback, useRef, Suspense, startTransition, type Dispatch, type SetStateAction } from "react";
-import { flushSync } from "react-dom";
 import { toast } from "react-hot-toast";
 import { collection, query, where, onSnapshot, doc, deleteDoc, writeBatch, getDocs, waitForPendingWrites, type QuerySnapshot } from "firebase/firestore";
 import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
@@ -262,7 +261,7 @@ export default function App() {
     [trades, activeAccountCategory],
   );
   // "Son kurulumu kopyala": dizi sırasına güvenmeden en son girilen işlem
-  const latestTrade = useMemo(() => trades.reduce<Trade | null>((m, t) => (!m || t.createdAt > m.createdAt ? t : m), null), [trades]);
+  const latestTrade = useMemo(() => trades.reduce<Trade | null>((m, t) => (!m || byCreatedDesc(t, m) < 0 ? t : m), null), [trades]);
   // Düzenlenen / detayı açık işlem
   const [editingTrade, setEditingTrade] = useState<Trade | null>(null);
   const editingTradeRef = useRef(editingTrade);
@@ -286,47 +285,7 @@ export default function App() {
       localStorage.setItem("trading_form_quick_mode", v ? "1" : "0");
     } catch (e) {}
   }, []);
-  // Hızlı Kayıt aç / kapa geçişi: içerik çok kısa solar, düzen görünmezken tek seferde değişir, pencere eski boyutundan
-  // yenisine (FLIP: yalnızca transform) yumuşakça oturur ve içerik yeniden belirir. Eskiden genişlik 300 ms boyunca
-  // animasyonla değişiyor, form her karede yeniden diziliyordu (takılma + yavaşlık).
   const formPanelRef = useRef<HTMLDivElement>(null);
-  const quickSwapBusy = useRef(false);
-  const swapFormQuickMode = useCallback((next: boolean) => {
-    const panel = formPanelRef.current;
-    const content = panel?.querySelector<HTMLElement>(".trade-form-root");
-    const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (!panel || !content || reduce || typeof panel.animate !== "function") {
-      setFormQuickMode(next);
-      return;
-    }
-    if (quickSwapBusy.current) return;
-    quickSwapBusy.current = true;
-    const first = panel.getBoundingClientRect();
-    // Telefonda pencere alttan açılır: boyu değişirken alt kenarı yerinde durur
-    const transformOrigin = window.matchMedia("(max-width: 639px)").matches ? "50% 100%" : "50% 50%";
-    const fadeOut = content.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 70, easing: "cubic-bezier(0.4, 0, 1, 1)", fill: "forwards" });
-    let done = false;
-    const run = () => {
-      if (done) return;
-      done = true;
-      flushSync(() => setFormQuickMode(next));
-      const last = panel.getBoundingClientRect();
-      fadeOut.cancel();
-      if (last.width > 0 && last.height > 0) {
-        panel.animate(
-          [{ transform: `scale(${first.width / last.width}, ${first.height / last.height})`, transformOrigin }, { transform: "none", transformOrigin }],
-          { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
-        );
-      }
-      const fadeIn = content.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 140, delay: 60, easing: "ease-out", fill: "backwards" });
-      fadeIn.finished.catch(() => {}).finally(() => { quickSwapBusy.current = false; });
-      // Sekme arka plandaysa animasyon ilerlemeyebilir: kilit her durumda kısa süre sonra açılır
-      window.setTimeout(() => { quickSwapBusy.current = false; }, 400);
-    };
-    fadeOut.finished.then(run, run);
-    // Güvence: animasyon zamanlayıcısı durmuşsa (gizli sekme) mod yine de değişir
-    window.setTimeout(run, 140);
-  }, [setFormQuickMode]);
   const [isLoading, setIsLoading] = useState(false);
 
   // İşlem formu HAZIR bekler: yeni işlem formu açılıştan kısa süre sonra arka planda (gizli) kurulur,
@@ -458,8 +417,6 @@ export default function App() {
             batchWrite(renamed.filter((t) => isValidTrade(t)), (batch, t) => batch.set(doc(db, "trades", t.id), cleanForFirestore({ ...t, userId: user.uid })))
               .catch((e) => reportCloudError("işlem değerlerini yeni adlara güncelleme", e));
           }
-          cloudTrades.sort((a, b) => b.createdAt - a.createdAt);
-
           if (isClearingRef.current) {
             setTrades([]);
             return;
@@ -778,7 +735,8 @@ export default function App() {
       if (!link || !isHttpLink(link)) return;
       if (detailedTrade) {
         e.preventDefault();
-        const t = detailedTrade;
+        // Kaydın güncel hali: detay açıkken başka cihazda değişmiş olabilir
+        const t = tradesRef.current.find((x) => x.id === detailedTrade.id) ?? detailedTrade;
         const had = !!t.screenshot;
         void handleSaveTrade({ ...t, screenshot: link }, { successMessage: had ? "Grafik Linki Değiştirildi" : "Grafik Linki İşleme Eklendi" });
         setDetailedTrade((cur: Trade | null) => (cur && cur.id === t.id ? { ...cur, screenshot: link } : cur));
@@ -1036,7 +994,7 @@ export default function App() {
         if (importedTrades.length > 0) {
           setTrades((prev) => {
             const existingIds = new Set(importedTrades.map((t) => t.id));
-            return [...importedTrades, ...prev.filter((t) => !existingIds.has(t.id))].sort((a, b) => b.createdAt - a.createdAt);
+            return [...importedTrades, ...prev.filter((t) => !existingIds.has(t.id))].sort(byCreatedDesc);
           });
         }
 
@@ -1203,8 +1161,6 @@ export default function App() {
     handleAccountScopeChange,
   ]);
 
-  // "Günün kaçıncı işlemi" ve Asia Range büyüklüğü hesaplardan bağımsız, tüm işlemler üzerinden bir kez indekslenir.
-  // Filtreden ÖNCE kurulur: Günün İşlemi / Gün İçi Önceki İşlem filtreleri yeni eklenen işlemi de doğru görsün.
   // Kayan zaman pencereleri ("Son 7 / 30 gün", tarih filtresi "Son 1 hafta" …) uygulama günlerce açık kalsa da
   // ilerlesin: saat başı yenilenir (aynı saat içinde değer değişmez, gereksiz yeniden hesap olmaz).
   const [hourTick, setHourTick] = useState(() => Math.floor(Date.now() / 3_600_000));
@@ -1391,7 +1347,7 @@ export default function App() {
 
   return (
     <AllTradesContext.Provider value={trades}>
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased selection:bg-blue-400/30 selection:text-white">
+    <div className="min-h-screen bg-zinc-950 text-zinc-100 font-sans antialiased">
       <AppToaster />
       <UndoBar />
       {/* İşlem listelerinde satırın üzerine gelince grafik önizlemesi (masaüstü) */}
@@ -1525,7 +1481,7 @@ export default function App() {
                 lastTrade={latestTrade}
                 defaultAccountKind={defaultAccountKind}
                 quickMode={formQuickMode}
-                onQuickModeChange={swapFormQuickMode}
+                onQuickModeChange={setFormQuickMode}
                 active={isFormOpen}
                 pendingChart={pendingChart}
                 onPendingChartUsed={clearPendingChart}

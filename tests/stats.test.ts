@@ -19,6 +19,14 @@ test('son 7 / 30 gün: bugün dahil takvim günleri, günün başından', () => 
   assert.deepEqual(recentR([t(0.7, { createdAt: NOW }), t(-0.4, { createdAt: NOW }), t(-0.3, { createdAt: NOW }), t(Number.NaN, { createdAt: NOW })], 7, NOW), { r: 0, n: 4 });
 });
 
+test('en derin düşüş listenin sırasına bağlı değil: hep giriş sırasıyla', () => {
+  const list = [3, -1, -1, 4, -1].map((rr, i) => t(rr, { createdAt: NOW + i * 60_000 }));
+  for (const order of [list, [...list].reverse(), [list[2], list[0], list[4], list[1], list[3]]]) {
+    assert.equal(edgeOfTrades(order).maxDrawdownR, 2);
+    assert.equal(edgeOfTrades(order).netR, 4);
+  }
+});
+
 test('başabaş kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eşit', () => {
   // 2 kazanç (3R), 4 kayıp (-1R), 2 BE: 1 ÷ (3 + 1) × 6/8 = %18.75
   assert.equal(breakevenWinRateOf([t(3), t(3), t(-1), t(-1), t(-1), t(-1), t(0), t(0)])!.toFixed(2), '18.75');

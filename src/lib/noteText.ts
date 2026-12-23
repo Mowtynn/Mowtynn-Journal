@@ -106,8 +106,8 @@ function datedKey(line: string): number | null {
 }
 
 /**
- * Notun tarihli satırları yeniden eskiye mi sıralı? Ardışık satırların çoğunluğuna bakılır;
- * Ara → Oca geçişi (yıl dönümü) ileri sayılır.
+ * Notun tarihli satırları yeniden eskiye mi sıralı? Ardışık satırların çoğunluğuna bakılır. Satırlarda yıl yazmaz: aylar arası
+ * büyük sıçrama yıl dönümüdür (Ara → Oca ileri, Oca → Ara geri).
  */
 function isNewestFirst(lines: string[]): boolean {
   const keys = lines.map(datedKey).filter((k): k is number => k !== null);
@@ -115,8 +115,9 @@ function isNewestFirst(lines: string[]): boolean {
   let down = 0;
   for (let i = 1; i < keys.length; i++) {
     const diff = keys[i] - keys[i - 1];
-    if (diff > 0 || diff < -300) up++;
-    else if (diff < 0) down++;
+    if (!diff) continue;
+    if (Math.abs(diff) > 300 ? diff < 0 : diff > 0) up++;
+    else down++;
   }
   return down > up;
 }

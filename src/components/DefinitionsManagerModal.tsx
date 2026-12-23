@@ -427,7 +427,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
 
       <div className="flex flex-col md:flex-row flex-1 min-h-0">
         <div className="relative flex md:flex-col gap-1 px-(--card-x) md:px-3 py-3 md:w-56 shrink-0 border-b md:border-b-0 md:border-r border-zinc-800">
-          <SlideMark at={activeTab} className="rounded-xl" />
+          <SlideMark at={activeTab} />
           {tabs.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -444,7 +444,7 @@ export const DefinitionsManagerModal: React.FC<DefinitionsManagerModalProps> = (
                   setEditingIndex(null);
                   setIsEditingTitle(false);
                 }}
-                className={`relative h-10 px-3.5 max-md:px-2 max-md:grow text-sm font-medium rounded-xl flex items-center justify-between max-md:justify-center gap-4 cursor-pointer whitespace-nowrap ${isActive ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}
+                className={`slide-item relative h-10 px-3.5 max-md:px-2 max-md:grow text-sm font-medium rounded-xl flex items-center justify-between max-md:justify-center gap-4 cursor-pointer whitespace-nowrap ${isActive ? 'text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}
               >
                 <span className={tab.short ? 'max-sm:hidden' : ''}>{tab.label}</span>
                 {tab.short && <span className="sm:hidden">{tab.short}</span>}

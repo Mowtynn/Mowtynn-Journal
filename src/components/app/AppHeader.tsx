@@ -25,7 +25,7 @@ function Avatar({ url, name }: { url: string | null; name: string }) {
   if (!url || failed) {
     return <span className="w-full h-full rounded-full grid place-items-center bg-zinc-800 text-label font-medium text-zinc-200">{name.slice(0, 2).toLocaleUpperCase('tr-TR')}</span>;
   }
-  return <img decoding="async" src={url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="w-full h-full rounded-full object-cover select-none" />;
+  return <img decoding="async" src={url} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="w-full h-full rounded-full object-cover" />;
 }
 
 export interface AppHeaderProps {
@@ -66,13 +66,14 @@ export const AppHeader = React.memo(function AppHeader({
   onLogin,
   onLogout,
 }: AppHeaderProps) {
-  // Çubuk yüksekliği: pencere katmanları bunun altından başlar, çubuk hep görünür kalır (index.css: --nav-h)
+  // Çubuk yüksekliği: pencere katmanları bunun altından başlar, çubuk hep görünür kalır (index.css: --nav-h). Yuvarlanmaz:
+  // %125 / %150 ekran ölçeğinde çubukla karartma arasında karartılmamış ince bir çizgi kalırdı
   const headerRef = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const el = headerRef.current;
     if (!el) return;
     const root = document.documentElement;
-    const sync = () => root.style.setProperty('--nav-h', `${Math.round(el.getBoundingClientRect().height)}px`);
+    const sync = () => root.style.setProperty('--nav-h', `${el.getBoundingClientRect().height}px`);
     sync();
     if (typeof ResizeObserver === 'undefined') {
       window.addEventListener('resize', sync);
@@ -116,10 +117,10 @@ export const AppHeader = React.memo(function AppHeader({
 
   const cloudName = displayName || user?.email || 'Bağlı Hesap';
   return (
-    <header ref={headerRef} className="app-header sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950 sm:bg-zinc-950/90 sm:backdrop-blur-md">
+    <header ref={headerRef} className="app-header sticky top-0 z-40 border-b border-zinc-800/80 bg-zinc-950">
       <div className="shell h-14 sm:h-16 flex items-center justify-between gap-3">
         {/* Marka: ana panele döner / sayfanın başına kayar */}
-        <button type="button" onClick={onHome} aria-label="Trading Journal, Ana Panel" className="flex items-center gap-3 min-w-0 cursor-pointer select-none">
+        <button type="button" onClick={onHome} aria-label="Trading Journal, Ana Panel" className="flex items-center gap-3 min-w-0 cursor-pointer">
           <span className="grid place-items-center w-9 h-9 shrink-0 rounded-xl text-sm font-semibold" style={{ color: '#F1F5FD', background: 'linear-gradient(145deg, #5482E6, #2E55AD)' }} aria-hidden>
             TJ
           </span>
@@ -166,11 +167,12 @@ export const AppHeader = React.memo(function AppHeader({
             </Popover>
           </div>
 
-          <div ref={profileRef} className="relative">
+          {/* Fotoğraf kartların sağ kenarında biter; oturum yokken simge kendi boşluğu kadar sağa alınır */}
+          <div ref={profileRef} className={`relative ${user ? '' : '-mr-2'}`}>
             <button type="button" aria-label="Hesap" aria-expanded={profileOpen} onClick={() => setProfileOpen((o) => !o)} className={`${iconButton(profileOpen)} rounded-full`}>
               {user ? <Avatar url={user.photoURL} name={cloudName} /> : <UserIcon size={18} />}
             </button>
-            <Popover open={profileOpen} className={MENU_PANEL}>
+            <Popover open={profileOpen} className={`${MENU_PANEL} ${user ? '' : 'mr-2'}`}>
               {!user ? (
                 <>
                   <p className="px-3 pt-2 pb-3 text-sm text-zinc-400">Kayıtların yalnızca bu cihazda. Giriş yapınca bulutla eşitlenir.</p>

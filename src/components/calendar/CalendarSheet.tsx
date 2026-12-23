@@ -1,10 +1,10 @@
 import { DAY_NAMES, dayTint, type CalendarMonth } from '../../lib/calendarMonth';
 import { formatR } from '../../lib/format';
+import { rTone } from '../../lib/tone';
 
 /** İndirilen takvim görselinin genişliği (px) */
 export const CALENDAR_SHEET_WIDTH = 1240;
 
-const tone = (r: number) => (r > 0 ? 'text-emerald-400' : r < 0 ? 'text-rose-400' : 'text-zinc-300');
 
 /** Takvimin indirilen hali: ay adı ilk sütunla, ayın toplamı hafta sütunuyla aynı hizada */
 export function CalendarSheet({ month }: { month: CalendarMonth }) {
@@ -14,7 +14,7 @@ export function CalendarSheet({ month }: { month: CalendarMonth }) {
       <header className="flex items-baseline justify-between px-4 pb-6">
         <h1 className="text-2xl font-semibold text-zinc-50">{month.title}</h1>
         <p className="text-base text-right text-zinc-400">
-          {month.tradingDays} İşlem Günü <b className={`ml-3 text-2xl font-semibold ${tone(month.netR)}`}>{formatR(month.netR)}</b>
+          {month.tradingDays} İşlem Günü <b className={`ml-3 text-2xl font-semibold ${rTone(month.netR)}`}>{formatR(month.netR)}</b>
         </p>
       </header>
       <div className="grid gap-1.5 pb-2 text-label text-zinc-500" style={grid}>
@@ -37,7 +37,7 @@ export function CalendarSheet({ month }: { month: CalendarMonth }) {
           <div key={`${w}-w`} className="h-26 min-w-0 px-4 py-3 flex flex-col justify-end text-right">
             {week.trades.length > 0 && (
               <>
-                <b className={`text-lg font-semibold leading-tight ${tone(week.netR)}`}>{formatR(week.netR)}</b>
+                <b className={`text-lg font-semibold leading-tight ${rTone(week.netR)}`}>{formatR(week.netR)}</b>
                 <span className="text-label text-zinc-500">{week.trades.length} İşlem</span>
               </>
             )}

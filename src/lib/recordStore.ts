@@ -10,7 +10,9 @@ import { titleCase } from '../constants/constants';
 
 type WithId = { id: string };
 
-export const byCreatedDesc = <T extends Pick<Trade, 'createdAt'>>(a: T, b: T) => (b.createdAt || 0) - (a.createdAt || 0);
+/** En yeni önce. Aynı saate girilmiş işlemlerde sonra kaydedilen önce gelir: buluttan geri gelen liste satırların yerini değiştirmez */
+export const byCreatedDesc = <T extends Pick<Trade, 'createdAt' | 'id'>>(a: T, b: T) =>
+  (b.createdAt || 0) - (a.createdAt || 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 export const byUpdatedDesc = <T extends Pick<Note, 'updatedAt'>>(a: T, b: T) => (b.updatedAt || 0) - (a.updatedAt || 0);
 /** Günlük: YYYY-MM-DD metin sırası tarih sırasıdır (saat dilimine bağlı Date ayrıştırması yok); aynı günde son güncellenen önce */
 export const byJournalDateDesc = <T extends Pick<JournalEntry, 'date' | 'updatedAt'>>(a: T, b: T) =>
