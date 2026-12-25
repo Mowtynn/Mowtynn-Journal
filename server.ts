@@ -9,7 +9,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import type { Candle } from "./src/lib/market/levels";
 import { readMarket, type LoadCandles } from "./src/lib/market/read";
-import { matchRows, readMatchRows } from "./src/lib/market/match";
+import { checkRows, matchRows, readCheckRows, readMatchRows } from "./src/lib/market/match";
 import { readMarketQuery } from "./src/lib/market/query";
 
 // Yerel çalıştırmada .env.local / .env dosyalarını yükle (README bunu söylüyordu ama sunucu hiç okumuyordu;
@@ -458,6 +458,17 @@ async function startServer() {
     if (!rows) return res.status(400).json({ error: "Geçersiz istek." });
     try {
       res.json(await matchRows(rows, loadCandles, Date.now()));
+    } catch (e) {
+      res.status(502).json({ error: e instanceof Error ? e.message : "Fiyat alınamadı" });
+    }
+  });
+
+  // Bilinen platformların okunan işlemleri: giriş ve çıkış fiyatı o dakikaların mumunda mı
+  app.post("/api/market/check", priceRateLimiter, requireSiteAuth, express.json({ limit: "160kb" }), async (req, res) => {
+    const query = readCheckRows(req.body);
+    if (!query) return res.status(400).json({ error: "Geçersiz istek." });
+    try {
+      res.json(await checkRows(query.rows, query.zone, loadCandles, Date.now()));
     } catch (e) {
       res.status(502).json({ error: e instanceof Error ? e.message : "Fiyat alınamadı" });
     }

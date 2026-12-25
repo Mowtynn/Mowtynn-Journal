@@ -6,9 +6,9 @@ import type { Trade } from '../../types';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
 import type { Candle } from '../../lib/market/levels';
 import type { MarketRecord } from '../../lib/market/read';
-import { marketOf } from '../../lib/market/sources';
+import { digitsOf, marketOf } from '../../lib/market/sources';
 import { CHART_FONT } from './chartDrawing';
-import { CHART_GROUND, digitsOf, DOWN, drawChart, naturalMinutes, UP, type Minutes } from './chartEngine';
+import { CHART_GROUND, DOWN, drawChart, naturalMinutes, UP, type Minutes } from './chartEngine';
 
 /** Grafik kutusunda ne görünüyor: kendi TradingView görseli ya da fiyat grafiği (mum süresiyle) */
 export type ChartView = 'shot' | Minutes;
@@ -44,6 +44,8 @@ interface TradeChartProps {
   asset: string;
   type: Trade['type'];
   target?: number;
+  /** Giriş sebebi: grafikte yalnızca onun bölgesi çizilir */
+  reason?: string | null;
   /** Mum süresi; seçilmediyse işlemin süresine ve ekrana göre */
   minutes?: Minutes | null;
   onView?: (v: ChartView) => void;
@@ -59,10 +61,10 @@ interface TradeChartProps {
 }
 
 /**
- * İşlemin grafiği: mumlar, 3M indikatörünün seviyeleri, değilen FVG ve pozisyon. Mumlar işlemle birlikte saklanır; açılması için internet
+ * İşlemin grafiği: mumlar, 3M indikatörünün seviyeleri, girişe sebep olan FVG ve pozisyon. Mumlar işlemle birlikte saklanır; açılması için internet
  * gerekmez.
  */
-export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, minutes: picked = null, onView, shot, after = false, onAfter, bare = false, onReady }: TradeChartProps) {
+export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, reason, minutes: picked = null, onView, shot, after = false, onAfter, bare = false, onReady }: TradeChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const legendRef = useRef<HTMLSpanElement>(null);
   const readyRef = useRef(onReady);
@@ -79,7 +81,7 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
     void import('lightweight-charts').then((lw) => {
       const el = host.current;
       if (gone || !el) return;
-      const drawn = drawChart(lw, el, { record, asset, type, target, minutes, after, full });
+      const drawn = drawChart(lw, el, { record, asset, type, target, reason, minutes, after, full });
       if (!drawn) return;
       chart = drawn.chart;
       const { bars } = drawn;
@@ -95,7 +97,7 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
       requestAnimationFrame(() => requestAnimationFrame(() => { if (!gone) readyRef.current?.(); }));
     });
     return () => { gone = true; chart?.remove(); };
-  }, [record, asset, type, target, minutes, after, full, digits]);
+  }, [record, asset, type, target, reason, minutes, after, full, digits]);
 
   const body = (
     <div data-no-drag className={`flex flex-col ${full ? 'fixed inset-0 z-[3000] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]' : 'absolute inset-0'}`} style={{ background: CHART_GROUND }}>

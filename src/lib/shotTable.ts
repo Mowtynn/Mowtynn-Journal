@@ -1,7 +1,7 @@
 import type { Trade } from '../types';
 import type { MatchResult, MatchRow } from './market/match';
-import { assetByPrice, linesOf, near, p2, stampAt, symbolIn, tokens } from './shotBasics';
-import type { ShotPosition } from './shotText';
+import { assetByPrice, linesOf, near, p2, placeOf, stampAt, symbolIn, tokens, type Place, type ShotText } from './shotBasics';
+import type { ShotPosition, ShotResult } from './shotText';
 
 /**
  * Tanınmayan platformların işlem geçmişi (cTrader, DXtrade, Match-Trader, TradeLocker, MT5 masaüstü…): sütunların sırası ve saatin dilimi
@@ -10,6 +10,7 @@ import type { ShotPosition } from './shotText';
  */
 export interface TableRow extends MatchRow {
   type: Trade['type'];
+  place: Place;
 }
 
 const MONTHS: readonly (readonly string[])[] = [['jan', 'oca'], ['feb', 'şub', 'sub'], ['mar'], ['apr', 'nis'], ['may'], ['jun', 'haz'], ['jul', 'tem'], ['aug', 'ağu', 'agu'], ['sep', 'eyl'], ['oct', 'eki'], ['nov', 'kas'], ['dec', 'ara']];
@@ -71,19 +72,19 @@ const sideIn = (line: string): Trade['type'] | null => (/\b([b8]uy|long)\b/i.tes
 const pricesIn = (rest: string): number[][] => tokens(rest).filter((t) => t.digits >= 4 && !(t.whole && t.digits > 6)).map((t) => t.values);
 const alike = (list: readonly number[][]): boolean => list.some((a, i) => list.slice(i + 1).some((b) => a.some((x) => b.some((y) => near(x, y)))));
 
-/** Yazıdaki işlem satırları. `lost`: işleme benzeyen ama iki saati okunamayan satır sayısı */
-export function parseTable(text: string, now: number = Date.now()): { rows: TableRow[]; lost: number } {
+/** Yazıdaki işlem satırları. `lost`: işleme benzeyen ama iki saati okunamayan satırlar */
+export function parseTable(text: ShotText, now: number = Date.now()): { rows: TableRow[]; lost: Place[] } {
   const lines = linesOf(text);
-  let lost = 0;
-  const found = lines.flatMap((line, i) => {
+  const lost: Place[] = [];
+  const found = lines.flatMap(({ text: line, ...at }, i) => {
     const type = sideIn(line);
     if (!type) return [];
-    const { stamps, rest } = stampsIn(line, lines[i + 1] ?? '');
+    const { stamps, rest } = stampsIn(line, lines[i + 1]?.text ?? '');
     const numbers = pricesIn(rest);
     const asset = symbolIn(rest) || assetByPrice(numbers.flat().find((v) => assetByPrice(v)) ?? 0);
     if (!asset || !alike(numbers)) return [];
-    if (stamps.length < 2) { lost++; return []; }
-    return [{ type, asset, numbers, stamps: stamps.slice(0, 2) }];
+    if (stamps.length < 2) { lost.push(placeOf(at)); return []; }
+    return [{ type, asset, numbers, stamps: stamps.slice(0, 2), place: placeOf(at) }];
   });
   // 03/12: gün mü ay mı önce? Tablonun bir yerinde 12'den büyük bir sayı söyler; söylemiyorsa ikisi de denenir
   const loose = found.flatMap((r) => r.stamps.map((s) => s.day)).filter((d) => !d.sure);
@@ -102,35 +103,24 @@ export function parseTable(text: string, now: number = Date.now()): { rows: Tabl
 /** Stop ve hedef girişten en çok bu kadar uzakta olabilir; daha uzaktaki sayı bakiye ya da başka bir şeydir */
 const REACH = 0.015;
 
-/**
- * Fiyatla eşleşen satırlar → pozisyonlar. Girişin zarar tarafında kalan sayı stop, kâr tarafındaki hedeftir. Aynı görüntü iki kez okunur
- * (`passes`: her okumanın satırları): iki okuma aynı fiyatı söylüyorsa kesindir, birinde kaçan satır ötekinden gelir.
- */
-export function tablePositions(passes: readonly (readonly TableRow[])[], { rows, sure }: MatchResult): ShotPosition[] {
+/** Fiyatla eşleşen satırlar → pozisyonlar, her okuma için ayrı. Girişin zarar tarafında kalan sayı stop, kâr tarafındaki hedeftir */
+export function tablePositions(passes: readonly (readonly TableRow[])[], { rows, sure }: MatchResult): ShotResult[] {
   let k = 0;
-  const reads = passes.map((list) => list.flatMap((row) => {
-    const m = rows[k++];
-    if (!m) return [];
-    const dir = row.type === 'LONG' ? 1 : -1;
-    const rest = row.numbers.filter((_, i) => !m.used.includes(i)).flatMap((v) => v.filter((x) => Math.abs(x / m.entry - 1) <= REACH).slice(0, 1));
-    return [{
-      zone: 'table' as const, symbol: row.asset, type: row.type, lots: null, entry: m.entry, exit: m.exit,
-      stop: rest.find((x) => (m.entry - x) * dir > 0) ?? null, target: rest.find((x) => (x - m.entry) * dir > 0) ?? null,
-      profit: null, openedAt: row.stamps[m.order][0], closedAt: row.stamps[m.order][1], ticket: null, at: { open: m.open, close: m.close },
-      ...(sure ? {} : { unsure: true }),
-    } satisfies ShotPosition];
-  })).sort((a, b) => b.length - a.length);
-  const [first = [], ...others] = reads;
-  const out: ShotPosition[] = [...first];
-  for (const list of others) {
-    const free = new Set(out);
-    for (const p of list) {
-      const same = [...free].find((o) => o.symbol === p.symbol && o.at!.open === p.at!.open && o.at!.close === p.at!.close);
-      if (!same) { out.push(p); continue; }
-      free.delete(same);
-      const agree = same.entry === p.entry && same.exit === p.exit && (same.stop === p.stop || same.stop === null || p.stop === null);
-      out[out.indexOf(same)] = { ...same, stop: same.stop ?? p.stop, target: same.target ?? p.target, ...(agree ? {} : { unsure: true }) };
+  return passes.map((list) => {
+    const positions: ShotPosition[] = [];
+    const lost: Place[] = [];
+    for (const row of list) {
+      const m = rows[k++];
+      if (!m) { lost.push(row.place); continue; }
+      const dir = row.type === 'LONG' ? 1 : -1;
+      const rest = row.numbers.filter((_, i) => !m.used.includes(i)).flatMap((v) => v.filter((x) => Math.abs(x / m.entry - 1) <= REACH).slice(0, 1));
+      const [openedAt, closedAt] = row.stamps[Math.min(m.order, row.stamps.length - 1)];
+      positions.push({
+        zone: 'table', symbol: row.asset, type: row.type, lots: null, entry: m.entry, exit: m.exit,
+        stop: rest.find((x) => (m.entry - x) * dir > 0) ?? null, target: rest.find((x) => (x - m.entry) * dir > 0) ?? null,
+        profit: null, openedAt, closedAt, ticket: null, at: { open: m.open, close: m.close }, place: row.place, ...(sure ? {} : { unsure: 'look' as const }),
+      });
     }
-  }
-  return out;
+    return { positions, lost };
+  });
 }

@@ -1,11 +1,7 @@
 import { HOUR, MIN, type Candle } from './levels';
 import type { MarketSource } from './sources';
 
-/** Fiyat kaynağından gelen satır: saniye, açılış, yüksek, düşük, kapanış */
-export type PriceRow = [number, number, number, number, number];
 export const M5 = 5 * MIN;
-
-export const toCandles = (rows: readonly PriceRow[]): Candle[] => rows.map(([t, o, h, l, c]) => ({ t: t * 1000, o, h, l, c }));
 
 const median = (list: readonly number[]): number => {
   if (!list.length) return NaN;

@@ -3,7 +3,7 @@ import { CalendarDays, ImageUp, LineChart } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
-import { edgeOfTrades, withoutBest } from '../lib/edgeStats';
+import { edgeOfTrades } from '../lib/edgeStats';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR, rnum } from '../lib/format';
@@ -97,7 +97,6 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const curve = useMemo(() => equityCurve(sorted), [sorted]);
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
-  const rest = useMemo(() => withoutBest(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
   const tested = useMemo(() => !!exitTest(sorted, 'hold'), [sorted]);
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
@@ -148,12 +147,11 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               {curve.length < 2 ? (
                 <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri İkinci İşlemle Birlikte Çizilir</p>
               ) : (
-                <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px] lg:flex-1 lg:flex lg:flex-col lg:[&>div:first-child]:h-auto lg:[&>div:first-child]:min-h-[270px] lg:[&>div:first-child]:flex-1" />
+                <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px]" />
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
               <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= MIN_SAMPLE ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
-              {rest && <Metric label={`En İyi ${rest.dropped} İşlem Çıkınca`} value={formatR(rest.avg)} cls={tone(rest.avg)} note="İşlem Başı" />}
               <Metric label="Kazanma Oranı" value={formatPct(edge.winRate, 1)} note={be !== null ? `Breakeven ${formatPct(be)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
@@ -173,7 +171,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
                 <p className="text-sm font-medium text-zinc-200">{bare} İşlemin Grafiği Eksik</p>
                 <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. Platformundaki işlem geçmişinin ekran görüntülerini seç, saatler ve fiyatlar kendiliğinden tamamlanır. Fiyatlar en çok 60 gün geriye alınabiliyor.</p>
               </div>
-              <button type="button" onClick={onPickShot} className="btn-secondary shrink-0"><ImageUp size={16} /> Görüntü Seç</button>
+              <button type="button" onClick={onPickShot} className="btn-secondary shrink-0"><ImageUp size={16} /> İşlem Geçmişi</button>
             </div>
           )}
           <Breakdowns trades={sorted} titles={definitionTitles} onOpen={openList} />

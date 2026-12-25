@@ -58,7 +58,7 @@ interface AddTradeFormProps {
   onPendingChartUsed?: () => void;
   /** Ekran görüntüsünden okunan işlem: yeni işlem formu bu değerlerle dolu açılır */
   prefill?: Partial<Trade> | null;
-  /** "Görüntüden": ekran görüntüsünden kayıt penceresini açar */
+  /** "İşlem Geçmişi": platformun ekran görüntüsünden kayıt penceresini açar */
   onPickShot?: () => void;
 }
 
@@ -305,8 +305,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
     >
       <DialogHead title={editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"} onClose={onCancelEdit}>
         {!editingTrade && onPickShot && (
-          <button type="button" aria-label="Görüntüden Kayıt" onClick={onPickShot} className="btn-icon w-auto px-3 gap-2 text-sm">
-            <ImageUp size={16} /> <span className="max-sm:hidden">Görüntüden</span>
+          <button type="button" aria-label="İşlem Geçmişi" onClick={onPickShot} className="btn-icon w-auto px-3 gap-2 text-sm">
+            <ImageUp size={16} /> <span className="max-sm:hidden">İşlem Geçmişi</span>
           </button>
         )}
         {!editingTrade && lastTrade && (

@@ -3,7 +3,6 @@ import { rnum } from '../format';
 import { nyDateKey } from '../tradingTime';
 import { levelName, nyClock } from './levels';
 import type { Early } from './model';
-import { gapNames } from './reason';
 import { dueMarket, marketRecord, reasonOf } from './stored';
 
 /**
@@ -11,11 +10,11 @@ import { dueMarket, marketRecord, reasonOf } from './stored';
  * fonksiyonlar; kayıt yoksa null döner.
  */
 
-/** Giriş sebebinin yazısı: değilen bölgelerin hepsi ya da SMT'nin eşi. Elle düzeltildiyse seçilen */
+/** Giriş sebebinin yazısı: "4H FVG" ya da eşiyle "SMT Sweep, DXY" */
 export function reasonText(t: Trade): string {
-  const r = marketRecord(t);
-  if (t.reason || !r?.reason) return reasonOf(t) ?? '';
-  return r.gaps.length ? gapNames(r.gaps) : `SMT Sweep${r.smt ? `, ${r.smt.against}` : ''}`;
+  const reason = reasonOf(t) ?? '';
+  const smt = reason === 'SMT Sweep' ? marketRecord(t)?.smt : null;
+  return smt ? `${reason}, ${smt.against}` : reason;
 }
 
 export interface Step { key: 'sweep' | 'reason' | 'turn'; label: string; ok: boolean; value: string }

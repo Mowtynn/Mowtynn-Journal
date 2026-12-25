@@ -37,7 +37,7 @@ test('Journal’da araç tek adla durur: tanımlı pariteler arasındaki adıyla
 
 const shot = (symbol: string, exit = '26 550.00') => `${symbol}, buy 2.00 2026.12.21 17:20:10\n26 500.00 → ${exit} 100.00\n#10000001 Açılış: 2026.12.21 15:12:05\nS/L: 26 475.00 Swap: 0.00\nT/P: 26 550.00 Komisyon: 0.00`;
 
-test('Görüntüden kayıt: ad ne yazarsa yazsın aynı araca kaydedilir ve iki kez eklenmez', () => {
+test('İşlem Geçmişi: ad ne yazarsa yazsın aynı araca kaydedilir ve iki kez eklenmez', () => {
   for (const symbol of ['US100', 'US100.cash', 'USTEC', 'NAS100.i']) {
     const [d] = toDrafts(parseShot(shot(symbol)).positions, [], ['EURUSD', 'NAS100']);
     assert.deepEqual([d.trade.asset, d.r, d.suspect], ['NAS100', 2, false], symbol);

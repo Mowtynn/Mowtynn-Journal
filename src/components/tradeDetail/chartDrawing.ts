@@ -2,9 +2,10 @@ import type { IChartApi, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, Logic
 import type { Trade } from '../../types';
 import { levelName, priceRange, type Candle, type GapBox, type LevelGroup } from '../../lib/market/levels';
 import type { MarketRecord } from '../../lib/market/read';
+import { gapName } from '../../lib/market/reason';
 
 /**
- * TradingView motorunun üstüne çizilenler, kendi grafiğindeki renklerle: Asia kutusu, girişten önce değilen FVG'ler, pozisyon, on seviye,
+ * TradingView motorunun üstüne çizilenler, kendi grafiğindeki renklerle: Asia kutusu, girişe sebep olan FVG, pozisyon, on seviye,
  * SMT. Seviyenin adı indikatördeki gibi çizginin sağ ucunun yanındadır.
  */
 const LEVEL: Record<LevelGroup, string> = { AS: '#8A8A8A', CRT: '#7A8696', PD: '#8A7B55', PW: '#968259', PM: '#B39A66' };
@@ -18,13 +19,14 @@ export interface DrawingData {
   record: MarketRecord;
   type: Trade['type'];
   target?: number;
+  /** Girişe sebep olan FVG */
+  gap: GapBox | null;
   /** Devamı görünürken işlemin kapandığı an: ince dikey çizgi */
   closedAt?: number;
 }
 
 type Scope = { c: CanvasRenderingContext2D; w: number; h: number; r: number };
 
-const gapName = (g: GapBox) => `${g.tf} FVG`;
 /** Bölgenin adına ayrılan genişlik (px) */
 const gapRoom = (g: GapBox) => (g.tf === '4H' ? 50 : g.tf === 'Daily' ? 60 : 70);
 
@@ -56,9 +58,9 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
 
   paneViews() { return this.views; }
 
-  /** Görünen mumlara göre dikey ölçek: işlem ve 4H FVG hep sığar; alınmamış seviye ve geniş bölgenin değilen kenarı yakınsa */
+  /** Görünen mumlara göre dikey ölçek: işlem ve 4H FVG hep sığar; alınmamış seviye ve Daily ya da Weekly bölgenin değilen kenarı yakınsa */
   autoscaleInfo(start: Logical, end: Logical) {
-    const { bars, barMs, type, target, record: { at, out, entry, exit, stop, gaps, levels } } = this.d;
+    const { bars, barMs, type, target, gap, record: { at, out, entry, exit, stop, levels } } = this.d;
     const shown = bars.slice(Math.max(0, Math.floor(start)), Math.min(bars.length, Math.ceil(end) + 1));
     if (!shown.length) return null;
     const last = shown[shown.length - 1].t + barMs;
@@ -66,8 +68,8 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
     const inView = (a: number, b: number) => a < last && b > shown[0].t;
     const extra = inView(at, until + barMs) ? [entry, exit, stop, target].filter((p): p is number => !!p) : [];
     const trading = inView(at, until + barMs);
-    if (trading) for (const g of gaps) if (g.tf === '4H') extra.push(g.high, g.low);
-    const edges = trading ? gaps.filter((g) => g.tf !== '4H').map((g) => (type === 'SHORT' ? g.low : g.high)) : [];
+    if (trading && gap?.tf === '4H') extra.push(gap.high, gap.low);
+    const edges = trading && gap && gap.tf !== '4H' ? [type === 'SHORT' ? gap.low : gap.high] : [];
     const { lo, hi } = priceRange(shown, extra, [...levels.filter((l) => l.from < last && l.takenAt === null).map((l) => l.price), ...edges]);
     return { priceRange: { minValue: lo, maxValue: hi } };
   }
@@ -116,7 +118,7 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
   /** Mumların altındaki kutular */
   private boxes(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { target, record: { asia, gaps, entry, exit, stop } } = this.d;
+    const { target, gap, record: { asia, entry, exit, stop } } = this.d;
     if (asia) {
       const [a, b] = [this.x(asia.from, s.r), this.x(asia.to, s.r)];
       const [top, bottom] = this.rect(s, a, b, asia.high, asia.low, 'rgba(154,154,154,0.08)');
@@ -126,14 +128,12 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       const mid = this.y((asia.high + asia.low) / 2, s.r);
       this.line(s, a, mid, b, mid, '#6A6A6A', 1, [5, 4]);
     }
-    // Büyükten küçüğe: 4H bölge, içinde durduğu Daily'nin üstünde kalır. Yalnızca giriş sebebi olanın orta çizgisi vardır
-    for (const [k, gap] of [...gaps.entries()].reverse()) {
-      const [a, b] = [this.x(gap.from, s.r), this.gapEnd(s)];
-      const [top, bottom] = this.rect(s, a, b, gap.high, gap.low, `rgba(140,130,190,${k ? 0.06 : 0.1})`);
-      const edge = `rgba(150,132,200,${k ? 0.32 : 0.43})`;
+    if (gap) {
+      const [a, b] = [this.x(gap.from, s.r), this.gapEnd(s, gap)];
+      const [top, bottom] = this.rect(s, a, b, gap.high, gap.low, 'rgba(140,130,190,0.1)');
+      const edge = 'rgba(150,132,200,0.43)';
       for (const y of [top, bottom]) this.line(s, a, y, b, y, edge);
       this.line(s, b, top, b, bottom, edge);
-      if (k) continue;
       // Orta çizgi yazıdan önce biter, içinden geçmez
       const mid = Math.round((top + bottom) / 2);
       this.line(s, a, mid, b - Math.round(gapRoom(gap) * s.r), mid, 'rgba(156,148,190,0.5)', 1, [6, 5]);
@@ -154,10 +154,10 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
     return [x1, Math.max(this.x(out ?? at, s.r), x1 + Math.round(12 * s.r))];
   }
 
-  /** FVG kutularının sağ kenarı: son mumdan biraz sonra, en uzun yazı sığacak kadar */
-  private gapEnd(s: Scope) {
-    const { bars, barMs, record: { gaps } } = this.d;
-    return Math.min(this.x(bars[bars.length - 1].t + barMs, s.r) + Math.round((Math.max(...gaps.map(gapRoom)) - 4) * s.r), s.w - 2);
+  /** FVG kutusunun sağ kenarı: son mumdan biraz sonra, adı sığacak kadar */
+  private gapEnd(s: Scope, gap: GapBox) {
+    const { bars, barMs } = this.d;
+    return Math.min(this.x(bars[bars.length - 1].t + barMs, s.r) + Math.round((gapRoom(gap) - 4) * s.r), s.w - 2);
   }
 
   /** Çizilecek seviyeler: pencere açılmadan alınmış ya da silinmiş olanın çizgisi yoktur */
@@ -198,7 +198,7 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
   /** Yazılar mumların üstünde: arkalarındaki ince koyu kenar, mumun üstüne gelince de okutur */
   private names(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { closedAt, record: { gaps, smt } } = this.d;
+    const { closedAt, gap, record: { smt } } = this.d;
     // Üstteki değer satırının altında
     if (closedAt) this.text(s, 'Çıkış', this.x(closedAt, s.r) + 6 * s.r, 40 * s.r, '#9C9C9C', 'left');
     const put: { x: number; y: number }[] = [];
@@ -219,23 +219,10 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       const out = smt.toPrice >= smt.fromPrice ? -1 : 1;
       this.text(s, `SMT ${smt.against}`, (a + b) / 2 - (Math.abs(q - p) / long) * away, (p + q) / 2 + out * ((b - a) / long) * away, LAVENDER, 'center', 600);
     }
-    // Bölgenin adı, kutunun ekranda görünen kısmının ortasında; iç içe bölgelerin adları üst üste binmez
-    const rows: number[] = [];
-    for (const g of gaps) {
-      const [top, bottom] = [Math.max(0, this.y(g.high, s.r)), Math.min(s.h, this.y(g.low, s.r))];
-      if (bottom < 0 || top > s.h) continue;
-      const step = 13 * s.r;
-      let y = (top + bottom) / 2 + s.r * 0.5;
-      // Yazı önce aşağı, orada bölge bitiyorsa yukarı kayar
-      for (const [dir, stop] of [[1, bottom], [-1, top]] as const) {
-        let at = y;
-        while (rows.some((r) => Math.abs(r - at) < step)) at += dir;
-        if ((stop - at) * dir < 7 * s.r && dir > 0) continue;
-        y = at;
-        break;
-      }
-      rows.push(y);
-      this.text(s, gapName(g), this.gapEnd(s) - 5 * s.r, y, LAVENDER, 'right', 600);
+    // Bölgenin adı, kutunun ekranda görünen kısmının ortasında
+    if (gap) {
+      const [top, bottom] = [Math.max(0, this.y(gap.high, s.r)), Math.min(s.h, this.y(gap.low, s.r))];
+      if (bottom >= 0 && top <= s.h) this.text(s, gapName(gap), this.gapEnd(s, gap) - 5 * s.r, (top + bottom) / 2 + s.r * 0.5, LAVENDER, 'right', 600);
     }
   }
 

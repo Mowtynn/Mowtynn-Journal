@@ -2,7 +2,8 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
 import { fillPatch, guessR, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
-import { matchTables } from '../../lib/shotMatch';
+import { checkShots, wakeServer } from '../../lib/shotMatch';
+import { priceText } from '../../lib/market/sources';
 import type { ShotResult } from '../../lib/shotText';
 import { roundR, statusOfR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
@@ -37,7 +38,7 @@ interface ShotImportProps {
   onEdit: (draft: Partial<Trade>) => void;
 }
 
-/** 'match': tanınmayan tablonun satırları fiyatla eşleniyor */
+/** 'match': okunan işlemler gerçek fiyatla sınanıyor */
 type Step = ReadStep | 'match';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' });
@@ -77,7 +78,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     setTyped({});
     setTried(false);
     (async () => {
-      const all: ShotResult = { positions: [], skipped: 0 };
+      wakeServer();
+      const reads: ShotResult[] = [];
       for (const [i, file] of files.entries()) {
         if (src) URL.revokeObjectURL(src);
         src = URL.createObjectURL(file);
@@ -89,13 +91,11 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
           return { step, p: old.step === step ? Math.max(old.p, whole) : whole };
         }));
         if (!live) return;
-        if (read.tables) setProgress((old) => ({ ...old, step: 'match' }));
-        const res = await matchTables(read);
-        all.positions.push(...res.positions);
-        all.skipped += res.skipped;
-        all.unmatched ||= res.unmatched;
+        reads.push(read);
       }
-      if (live) setResult(all);
+      if (reads.some((r) => r.tables || r.positions.length)) setProgress((old) => ({ ...old, step: 'match' }));
+      const checked = await checkShots(reads);
+      if (live) setResult(checked);
     })().catch(() => live && setFailed(true));
     return () => {
       live = false;
@@ -104,11 +104,12 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   }, [open, files, round]);
 
   const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets) : []), [result, trades, assets]);
-  const unread = result ? result.skipped + unknownPairs(result.positions) : 0;
+  const unread = result ? result.lost.length + unknownPairs(result.positions) : 0;
   const fresh = drafts.filter((d) => !d.existing);
   const due = drafts.filter((d) => fillPatch(d));
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
-  const preset = (d: ShotDraft) => !!d.existing || !(complete && due.length > 0);
+  // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
+  const preset = (d: ShotDraft) => !d.suspect && !d.similar && (!!d.existing || !(complete && due.length > 0));
   const isOn = (d: ShotDraft) => preset(d) !== flipped.has(d.key);
   const picked = fresh.filter(isOn);
   const patches = due.filter(isOn).flatMap((d) => fillPatch(d) ?? []);
@@ -204,8 +205,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const empty = failed || (result !== null && drafts.length === 0);
 
   return (
-    <Dialog open={open} onClose={onClose} label="Görüntüden Kayıt" width="sm:max-w-md" panelClass="max-sm:h-full" layer={2600}>
-      <DialogHead title="Görüntüden Kayıt" onClose={onClose} />
+    <Dialog open={open} onClose={onClose} label="İşlem Geçmişi" width="sm:max-w-md" panelClass="max-sm:h-full" layer={2600}>
+      <DialogHead title="İşlem Geçmişi" onClose={onClose} />
       {reading ? (
         <Reading url={url} {...progress} count={files && files.length > 1 ? `${at + 1} / ${files.length}` : ''} />
       ) : empty ? (
@@ -278,6 +279,13 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
   );
 }
 
+/** Kaydetmeden önce bakılacaklar */
+const warnings = (d: ShotDraft): string[] => [
+  ...(d.similar ? [`Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
+  ...(d.suspect ? [`Kontrol Et: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.fill.stop]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
+  ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
+];
+
 /** Fiyat işlemin yönünde mi gitti */
 const signOf = (d: ShotDraft) => ((d.trade.type === 'LONG' ? 1 : -1) * (d.fill.exit - d.fill.entry) < 0 ? -1 : 1);
 
@@ -305,7 +313,7 @@ function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: R
   /** Kayıtlı sonuç ekrandakinden farklı: yanlış işlemle eşleşmiş olabilir */
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
   return (
-    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${!known && !on ? 'opacity-45' : ''}`}>
+    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : d.suspect || d.similar ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (
         <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} ${patch ? 'Tamamlansın' : 'Kaydedilsin'}`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
           <span className={`grid place-items-center w-[1.35rem] h-[1.35rem] rounded-md border transition-ui ${on ? 'border-blue-400/70 bg-blue-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={14} strokeWidth={3} /></span>
@@ -327,13 +335,11 @@ function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: R
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
         {d.existing ? (
-          <span className="text-label text-zinc-400 tabular-nums">{differs ? `Görüntüde ${rText(d.r)}` : ''}</span>
+          <span className="text-label text-zinc-400 tabular-nums">{differs ? `Platformda ${rText(d.r)}` : ''}</span>
         ) : type ? (
           <button type="button" onClick={onType} aria-label={`İşlem Tipi: ${type}, Değiştir`} className="relative inline-flex items-center gap-1.5 text-label text-zinc-300 cursor-pointer after:absolute after:-inset-2.5"><span lang="en">{type}</span> <ArrowLeftRight size={12} className="text-zinc-500" /></button>
         ) : <span />}
-        {d.suspect && !known && (
-          <span className="col-span-2 text-label text-amber-300 tabular-nums">Kontrol Et: Giriş {d.fill.entry}, Çıkış {d.fill.exit}{d.fill.stop ? `, Stop ${d.fill.stop}` : ''}</span>
-        )}
+        {(known ? [] : warnings(d)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>
     </li>
   );

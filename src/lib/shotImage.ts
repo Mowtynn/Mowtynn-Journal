@@ -12,11 +12,16 @@ const TARGET_WIDTH = { tall: 1440, wide: 3840 };
 /** Her okumanın büyütme çarpanı ve yazının zeminden en az, en çok kaç kat ayrılacağı. Birinde kaçan rakam ötekinde okunur */
 const PASSES: [number, number, number][] = [[1, 2, 2], [1.25, 1.5, 3], [0.75, 1.5, 3], [1.5, 2, 2]];
 
-/** Görüntünün okunma planı, sırayla. Çoğu görüntüde ilk bir iki okuma yeter */
-export const readPlan = (w: number, h: number): ReadPass[] => {
+/** Kuşkulu satırın yakından okunduğu büyütmeler: tek satır küçüktür, büyük ölçekte de hızlı okunur */
+const CLOSE_UPS: [number, number, number][] = [[1.5, 2, 2], [2, 1.5, 3], [1.75, 2, 3], [2.5, 2, 2]];
+
+const planned = (list: typeof PASSES, w: number, h: number, most: number): ReadPass[] => {
   const base = Math.min(2, Math.max(1, TARGET_WIDTH[w > h ? 'wide' : 'tall'] / w));
-  return PASSES.map(([k, lo, hi]) => ({ scale: Math.min(3, Math.max(1, Math.round(base * k * 4) / 4)), lo, hi }));
+  return list.map(([k, lo, hi]) => ({ scale: Math.min(most, Math.max(1, Math.round(base * k * 4) / 4)), lo, hi }));
 };
+/** Görüntünün okunma planı, sırayla. Çoğu görüntüde ilk iki okuma yeter */
+export const readPlan = (w: number, h: number): ReadPass[] => planned(PASSES, w, h, 3);
+export const closeUps = (w: number, h: number): ReadPass[] => planned(CLOSE_UPS, w, h, 4);
 
 /** Bloğun en sık rengi (zemin). Yazı, zeminden her zaman daha az yer kaplar */
 function blockColor(px: ArrayLike<number>, w: number, x0: number, y0: number, x1: number, y1: number, bins: Uint16Array): [number, number, number] {
@@ -163,14 +168,39 @@ export function splitBands({ ink, w, h }: InkMap, count: number): [number, numbe
   return [0, ...cuts].map((y, i) => [y, cuts[i] ?? h]);
 }
 
-/** Haritanın bir şeridi; blok hizası bozulmasın diye başlangıç 16'nın katına çekilir */
+/** Şeridin haritadaki başlangıcı: blok hizası bozulmasın diye 16'nın katına çekilir */
+export const bandStart = (y0: number): number => Math.floor(y0 / BLOCK) * BLOCK;
+/** Haritanın bir şeridi */
 export function cutBand(m: InkMap, [y0, y1]: [number, number]): InkMap {
   if (y0 === 0 && y1 === m.h) return m;
-  const r0 = Math.floor(y0 / BLOCK), from = r0 * BLOCK, rows = Math.ceil((y1 - from) / BLOCK);
+  const from = bandStart(y0), r0 = from / BLOCK, rows = Math.ceil((y1 - from) / BLOCK);
   const ink = m.ink.slice(from * m.w, y1 * m.w);
   // Hizalama için alınan fazladan satırlar öteki şeridin yazısını taşımasın
   ink.fill(0, 0, (y0 - from) * m.w);
   return { ink, peak: m.peak.slice(r0 * m.cols, (r0 + rows) * m.cols), w: m.w, h: y1 - from, cols: m.cols, rows };
+}
+
+/**
+ * Yazının rengi, kutunun içindeki en koyu yazı piksellerinden: yeşil ve mavi kazanç, kırmızı kayıp. Zemin renkli olabilir (seçili satır),
+ * bu yüzden yalnızca zeminden en çok ayrılan pikseller sayılır. Renksiz (beyaz, gri, siyah) yazıda null.
+ */
+export function toneIn(px: ArrayLike<number>, { ink, w, h }: InkMap, { x0, y0, x1, y1 }: { x0: number; y0: number; x1: number; y1: number }): 'up' | 'down' | null {
+  const [a, b, c, d] = [Math.max(0, Math.floor(x0)), Math.max(0, Math.floor(y0)), Math.min(w, Math.ceil(x1)), Math.min(h, Math.ceil(y1))];
+  let top = 0;
+  for (let y = b; y < d; y++) for (let x = a; x < c; x++) top = Math.max(top, ink[y * w + x]);
+  if (top < 40) return null;
+  const sum = [0, 0, 0];
+  let n = 0;
+  for (let y = b; y < d; y++) for (let x = a; x < c; x++) {
+    if (ink[y * w + x] < top * 0.7) continue;
+    for (let k = 0; k < 3; k++) sum[k] += px[(y * w + x) * 4 + k];
+    n++;
+  }
+  const [r, g, u] = sum.map((v) => v / n);
+  const clear = 0.22 * Math.max(r, g, u, 90);
+  if (r - Math.max(g, u) > clear) return 'down';
+  if (g - r > clear && g - u > clear / 3) return 'up';
+  return u - r > 1.5 * clear && u - g > clear / 2 ? 'up' : null;
 }
 
 /** Adımları ara vermeden sonuna kadar yürütür */
@@ -180,6 +210,3 @@ export function finish<T>(steps: Generator<void, T>): T {
     if (r.done) return r.value;
   }
 }
-
-/** Tek seferde: pikseller → okunacak görsel */
-export const inkImage = (px: ArrayLike<number>, w: number, h: number, pass: ReadPass) => finish(inkRender(finish(inkMap(px, w, h)), pass));

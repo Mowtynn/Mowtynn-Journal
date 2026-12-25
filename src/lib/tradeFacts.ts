@@ -1,6 +1,6 @@
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString, DEFAULT_DEFINITION_TITLES } from '../constants/constants';
-import { marketOf } from './market/sources';
+import { priceText } from './market/sources';
 import { reasonText, stepsOf } from './market/steps';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
@@ -10,9 +10,6 @@ export interface TradeFact {
   /** Girilmemişse boş */
   value: string;
 }
-
-/** Fiyat, paritenin yazıldığı basamakla: 1.20500, 4120.50 */
-const priceText = (asset: string, v: number): string => v.toFixed(marketOf(asset)?.source.digits ?? 5);
 
 /**
  * İşlemin girdileri, formdaki sırayla (detay penceresi ve indirilen görsel). Formdan kalkan alanlar yalnızca değeri olan eski

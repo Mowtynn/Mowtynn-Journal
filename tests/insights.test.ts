@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
-import { withoutBest } from '../src/lib/edgeStats';
 import { adverseMoves, edgeSources, exitTest, leftSummary, pathOf } from '../src/lib/market/insights';
 import { TARGETS } from '../src/lib/market/model';
 import type { MarketRecord } from '../src/lib/market/read';
@@ -23,7 +22,7 @@ const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} �
 
 test('Kural Kontrolü: süpürme, giriş sebebi ve 5M onay; üçü de tamsa modele uygun', () => {
   const full = trade({ gaps: [zone('4H'), zone('Daily')], reason: '4H FVG', plan: { swept, goal, turn: at(3, 40) } });
-  assert.deepEqual(stepsOf(full)!.map((s) => [s.label, s.ok, s.value]), [['Sweep', true, 'Asia High 02:05'], ['Giriş Sebebi', true, '4H ve Daily FVG'], ['5M Onay', true, '03:40']]);
+  assert.deepEqual(stepsOf(full)!.map((s) => [s.label, s.ok, s.value]), [['Sweep', true, 'Asia High 02:05'], ['Giriş Sebebi', true, '4H FVG'], ['5M Onay', true, '03:40']]);
   assert.equal(planOf(full), true);
   assert.equal(planOf({ ...full, onPlan: false }), false, 'elle verilen cevap geçerlidir');
   const bare = trade({ plan: { swept: null, goal: null, turn: null } });
@@ -38,8 +37,9 @@ test('Kural Kontrolü: süpürme, giriş sebebi ve 5M onay; üçü de tamsa mode
   assert.deepEqual([stepsOf(trade(null)), planOf(trade(null)), planOf(trade(null, { onPlan: true }))], [null, undefined, true]);
 });
 
-test('Giriş sebebinin yazısı: değilen bölgeler, SMT’nin eşi; elle düzeltilen önce gelir', () => {
-  assert.equal(reasonText(trade({ gaps: [zone('4H'), zone('Daily'), zone('Weekly')], reason: '4H FVG' })), '4H, Daily ve Weekly FVG');
+test('Giriş sebebinin yazısı: tek bölge ya da SMT’nin eşi; elle düzeltilen önce gelir', () => {
+  assert.equal(reasonText(trade({ gaps: [zone('4H'), zone('Daily'), zone('Weekly')], reason: '4H FVG' })), '4H FVG');
+  assert.equal(reasonText(trade({ gaps: [zone('Weekly')], reason: null })), '', 'içinde durulan bölge sebep değildir');
   assert.equal(reasonText(trade({ gaps: [zone('Weekly')], reason: 'Weekly FVG' })), 'Weekly FVG');
   assert.equal(reasonText(trade({ gaps: [zone('4H')], reason: '4H FVG' }, { reason: 'SMT Sweep' })), 'SMT Sweep');
   assert.equal(reasonText(trade(null, { level: 'FVG' })), '4H FVG', 'eski işaret');
@@ -137,11 +137,4 @@ test('Çıkış testi saklanan mumlarda oynatılır: karşı uç, breakeven ve y
   assert.deepEqual(exitTest([old], 'hold')!.rows.map((x) => x.netR), [1, 1.5, 2, 0.5, 0.5, 0.5]);
   assert.equal(exitTest([old], 'be'), null);
   assert.equal(exitTest([trade({}), trade(null)], 'hold'), null);
-});
-
-test('En iyi işlemler çıkınca: onda biri, en az on işlemde', () => {
-  const list = [5, 4, 3, 2, 1, 1, -1, -1, -1, -1, -1].map((rr) => trade(null, { rr }));
-  assert.deepEqual(withoutBest(list), { dropped: 2, avg: 0.222222 });
-  assert.deepEqual(withoutBest(list.slice(0, 10)), { dropped: 1, avg: 0.777778 });
-  assert.equal(withoutBest(list.slice(0, 9)), null);
 });

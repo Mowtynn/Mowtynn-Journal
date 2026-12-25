@@ -1,6 +1,8 @@
 import type { Worker } from 'tesseract.js';
-import { cutBand, inkMap, inkRender, readPlan, splitBands, type InkMap } from './shotImage';
-import { isConsistent, mergeShots, parseShot, type ShotResult } from './shotText';
+import { readPicture } from './shotFlow';
+import { inkMap } from './shotImage';
+import type { ReadBlock } from './shotLines';
+import type { ShotResult } from './shotText';
 
 /**
  * Ekran görüntüsündeki yazıyı telefonun ya da bilgisayarın içinde okur; görüntü hiçbir yere gönderilmez. Okuyucu (~4 MB) yalnızca ilk görüntüde
@@ -143,49 +145,22 @@ async function pixels(file: Blob): Promise<{ data: Uint8ClampedArray; w: number;
   return { data: ctx.getImageData(0, 0, w, h).data, w, h };
 }
 
-/** Görüntü → işlemler. Okunan satırlar kâr / zararla tutana kadar görüntü başka büyütmeyle yeniden okunur ve birleştirilir */
+/** Görüntü → işlemler (lib/shotFlow). Okuyucular ayrı iş parçacıklarında çalışır, aynı anda okunabilen şeritler onlara dağıtılır */
 export async function readShot(file: Blob, progress: OnProgress = () => {}, paths: ReaderPaths = defaults()): Promise<ShotResult> {
   window.clearTimeout(idle);
   onLoad = (p) => progress(p, 'load');
   const first = slot(0, paths).ready;
-  const img = await pixels(file);
-  // Web tablosu en az iki kez okunur (saat ve stop ancak böyle sınanır): yeri varsa ikisi aynı anda, şeritlere bölünerek
-  const lanes = img.w > img.h ? laneCount() : 1;
-  const atOnce = Math.min(2, lanes);
-  const map: InkMap = await smoothly(inkMap(img.data, img.w, img.h));
-  const bands = splitBands(map, lanes / atOnce);
+  const { data, w, h } = await pixels(file);
+  const map = await smoothly(inkMap(data, w, h));
   await first;
-
-  const plan = readPlan(img.w, img.h);
-  let result: ShotResult = { positions: [], skipped: 0 };
-  let done = 0;
   try {
-    for (let i = 0; i < plan.length; i += atOnce) {
-      const jobs = plan.slice(i, i + atOnce).flatMap((pass) => bands.map((band) => ({ pass, band })));
-      const part = jobs.map(() => 0);
-      // Kaç tur gerekeceği baştan bilinmez: çizgi her turda kalan yolun yarısını alır
-      const tell = () => progress(1 - 0.5 ** (i / atOnce) * (1 - part.reduce((a, b) => a + b, 0) / part.length / 2), 'read');
-      tell();
-      const texts = await Promise.all(jobs.map(async ({ pass, band }, lane) => {
-        const s = slot(lane, paths);
-        const w = await s.ready;
-        s.at = (p) => { part[lane] = p; tell(); };
-        const ink = await smoothly(inkRender(cutBand(map, band), pass));
-        return (await w.recognize(ink.bytes as never)).data.text;
-      }));
-      for (let k = 0; k < texts.length; k += bands.length) {
-        const next = parseShot(texts.slice(k, k + bands.length).join('\n'));
-        result = done++ ? mergeShots(result, next) : next;
-      }
-      const clean = result.positions.length > 0 && !result.skipped && result.positions.every(isConsistent);
-      // MT5'in yazısı iridir, bir okuma yeter
-      if (clean && (done > 1 || result.positions.every((p) => p.zone === 'mt5'))) break;
-      // Tanınmayan platformun satırlarını fiyat doğrular; işlem ekranı olmayan görüntüde de dört kez denemenin anlamı yok
-      if (done >= 2 && !result.positions.length && (result.tables || !result.skipped)) break;
-    }
+    return await readPicture({ px: data, map }, w > h ? laneCount() : 1, async (bytes, lane, at) => {
+      const s = slot(lane, paths);
+      const worker = await s.ready;
+      s.at = at;
+      return (await worker.recognize(bytes as never, {}, { text: false, blocks: true })).data.blocks as ReadBlock[] | null;
+    }, (p) => progress(p, 'read'), smoothly);
   } finally {
     rest();
   }
-  progress(1, 'read');
-  return result;
 }

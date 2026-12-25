@@ -2,8 +2,9 @@ import type { IChartApi, UTCTimestamp } from 'lightweight-charts';
 import type { Trade } from '../../types';
 import { HOUR, MIN, nyClock, toBars, type Candle } from '../../lib/market/levels';
 import type { MarketRecord } from '../../lib/market/read';
+import { gapOf } from '../../lib/market/reason';
 import { unpackCandles } from '../../lib/market/series';
-import { marketOf } from '../../lib/market/sources';
+import { digitsOf } from '../../lib/market/sources';
 import { getNyParts } from '../../lib/tradingTime';
 import { CHART_FONT, TradeDrawing } from './chartDrawing';
 
@@ -24,14 +25,14 @@ export interface ChartSpec {
   asset: string;
   type: Trade['type'];
   target?: number;
+  /** Giriş sebebi: bölgelerden yalnızca o çizilir */
+  reason?: string | null;
   minutes: Minutes;
   /** İşlemden sonrası da görünsün: saklanan bütün mumlar */
   after?: boolean;
   /** Tam ekranda parmak grafiği dikey de kaydırır; pencerede dikey kaydırma sayfanındır */
   full?: boolean;
 }
-
-export const digitsOf = (asset: string): number => marketOf(asset)?.source.digits ?? 5;
 
 /** Açılışta görünen ilk an: Asia'nın biraz öncesi */
 const firstSeen = ({ at, asia }: MarketRecord): number => (asia && asia.from < at ? asia.from - 45 * MIN : at - 5 * HOUR);
@@ -50,7 +51,7 @@ const toNy = (ts: number): UTCTimestamp => (Date.parse(`${getNyParts(ts)!.date}T
 
 export interface DrawnChart { chart: IChartApi; bars: Candle[] }
 
-export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record: stored, asset, type, target, minutes, after = false, full = false }: ChartSpec): DrawnChart | null {
+export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record: stored, asset, type, target, reason = stored.reason, minutes, after = false, full = false }: ChartSpec): DrawnChart | null {
   const until = after ? Infinity : lastSeen(stored);
   const candles = unpackCandles(stored.bars).filter((b) => b.t <= until);
   const bars = toBars(candles, minutes);
@@ -87,7 +88,7 @@ export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLEleme
 
   const series = chart.addSeries(lw.CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false, lastValueVisible: false, priceLineVisible: false, priceFormat });
   series.setData(bars.map((b) => ({ time: toNy(b.t), open: b.o, high: b.h, low: b.l, close: b.c })));
-  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target, ...(after && record.out ? { closedAt: record.out } : {}) }));
+  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target, gap: gapOf(stored.gaps, reason), ...(after && record.out ? { closedAt: record.out } : {}) }));
   const tag = (price: number | null | undefined, color: string, text: string) => price && series.createPriceLine({ price, color, lineVisible: false, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: text, title: '' });
   tag(target, '#2A7270', '#F8FAFA');
   tag(record.stop, '#8A4F6A', '#F8F5F6');

@@ -53,5 +53,7 @@ export function marketOf(asset: unknown): { name: string; source: MarketSource }
   return name && MARKETS[name] ? { name, source: MARKETS[name] } : null;
 }
 
-/** Sunucunun sorabileceği semboller */
-export const PRICE_SYMBOLS: ReadonlySet<string> = new Set(Object.values(MARKETS).flatMap((m) => [m.series, ...(m.spot ? [m.spot] : [])]));
+/** Paritenin fiyatı kaç basamakla yazılır */
+export const digitsOf = (asset: unknown): number => marketOf(asset)?.source.digits ?? 5;
+/** Fiyat, paritenin yazıldığı basamakla: 1.20500, 4120.50 */
+export const priceText = (asset: unknown, v: number): string => v.toFixed(digitsOf(asset));

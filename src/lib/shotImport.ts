@@ -3,7 +3,7 @@ import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
 import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
-import { assetByPrice, SYMBOL } from './shotBasics';
+import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
 import { isConsistent, resultR, type ShotPosition, type ShotZone } from './shotText';
 
 /** Ekran görüntüsünden okunan pozisyonların journal kaydına çevrilmesi. Saf fonksiyonlar. */
@@ -42,11 +42,13 @@ export interface ShotDraft {
   suspect: boolean;
   /** Journal'da zaten olan aynı işlem */
   existing: Trade | null;
+  /** Aynı günün benzer kaydı, saati başka: elle yanlış yazılmış aynı işlem olabilir. Kendiliğinden eklenmez, sorulur */
+  similar: Trade | null;
   /** Aynı fikrin kaç pozisyonu var (iki hesap, parça parça giriş) */
   count: number;
 }
 
-type Read = Omit<ShotDraft, 'existing' | 'count'>;
+type Read = Omit<ShotDraft, 'existing' | 'similar' | 'count'>;
 
 /** Elle girilmiş işlemde saat birkaç dakika farklı yazılmış olabilir */
 const SAME_ENTRY_MIN = 10;
@@ -116,8 +118,13 @@ function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[],
   return out;
 }
 
-/** İşlemin paritesi; ekranda görünmüyor ve fiyattan da anlaşılmıyorsa boş */
-const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbol || assetByPrice(p.entry), names);
+/** Elle girilmiş (fiyatı olmayan) aynı parite, yön, gün ve sonuç; giriş saati tutmuyor */
+const looksLike = (d: Read, t: Trade): boolean =>
+  !t.fill && !!t.entryNy && instrumentKey(t.asset) === instrumentKey(d.trade.asset) && t.type === d.trade.type && !dayGap(t.createdAt, d.trade.createdAt)
+  && (d.r === null ? outcome(d) : Math.sign(d.r)) === Math.sign(t.rr) && (d.r === null || Math.abs(d.r - t.rr) <= 2 * SAME_RESULT_R);
+
+/** İşlemin paritesi; ekranda görünmüyor ve fiyattan da anlaşılmıyorsa boş. Fiyatı o paritenin olamayacak ad yanlış okunmuştur ("CADUSD", 3647) */
+const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbol && priceFits(p.symbol, p.entry) ? p.symbol : assetByPrice(p.entry) || p.symbol, names);
 /** Paritesi anlaşılmayan satır listeye giremez: "okunamadı" sayılır */
 export const unknownPairs = (positions: readonly ShotPosition[]): number => positions.filter((p) => !pairOf(p, [])).length;
 
@@ -155,12 +162,14 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
   }
   const found = new Map(groups.map((g) => [g, g.map((d) => findExisting(d, trades)).find(Boolean) ?? null] as const));
   const old = matchClockless(groups.filter((g) => !found.get(g)), trades);
+  const taken = new Set([...found.values(), ...old.values()].map((t) => t?.id));
   return groups.map((g) => {
     const existing = found.get(g) ?? old.get(g) ?? null;
     // Sayıları tutan, stopu bilinen (kayıtlı işlemde sonucu en yakın olan) pozisyon; yoksa ilk açılan
     const score = (d: Read) => (d.suspect ? 100 : 0) + (d.r === null ? 50 : existing ? Math.min(20, Math.abs(d.r - existing.rr)) : 0);
     const lead = [...g].reverse().sort((a, b) => score(a) - score(b))[0];
-    return { ...lead, existing, count: g.length };
+    const similar = existing ? null : trades.find((t) => !taken.has(t.id) && g.some((d) => looksLike(d, t))) ?? null;
+    return { ...lead, existing, similar, count: g.length };
   });
 }
 

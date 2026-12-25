@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daily, dayStart, tradingDaysBefore, weekly, weeksBefore } from '../src/lib/market/history';
+import { daily, dayStart, weekly } from '../src/lib/market/history';
 import { HOUR, MIN, levelName, priceRange, toBars, type Candle, type ChartLevel, type LevelGroup } from '../src/lib/market/levels';
 import { endOf, goalOf, leftOn, playOut, scanTurn, swingBefore, walk, type LeftQuery } from '../src/lib/market/model';
-import { entryReason, findGaps, smtLevel, touchedGap, zoneAt } from '../src/lib/market/reason';
+import { entryReason, findGaps, freshGap, gapOf, smtLevel, touchedGap, zoneAt, type Approach } from '../src/lib/market/reason';
 
 const level = (group: LevelGroup, side: 'high' | 'low', price: number, takenAt: number | null = null): ChartLevel => ({ group, side, price, from: 0, takenAt });
 const candle = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c });
@@ -41,14 +41,23 @@ test('Giriş sebebi: süpürmeden sonra 4H FVG’ye değildiyse FVG, değilmediy
   const c = (i: number, h: number, l: number) => candle(t + i * 5 * MIN, l, h, l, h);
   const entered = t + 40 * MIN;
   const swept = { price: 1.0838, at: t + 10 * MIN };
-  const touched = touchedGap(gaps, 'SHORT', swept, [c(0, 1.0837, 1.083), c(2, 1.0839, 1.0835), c(4, 1.0842, 1.0837)], entered);
+  const a: Approach = { side: 'SHORT', at: entered, entry: 1.0838, leg: 0, swept, slack: 0, over: 9 };
+  const touched = touchedGap(gaps, a, [c(0, 1.0837, 1.083), c(2, 1.0839, 1.0835), c(4, 1.0842, 1.0837)]);
   assert.deepEqual([touched?.low, touched?.touchedAt], [1.084, t + 20 * MIN]);
   // Temas girişten sonraysa ya da boşluk girişe kadar bozulduysa sayılmaz
-  assert.equal(touchedGap(gaps, 'SHORT', swept, [c(9, 1.0842, 1.0837)], entered), null);
-  assert.equal(touchedGap([{ ...gaps[0], until: entered }], 'SHORT', swept, [c(4, 1.0842, 1.0837)], entered), null);
+  assert.equal(touchedGap(gaps, a, [c(9, 1.0842, 1.0837)]), null);
+  assert.equal(touchedGap([{ ...gaps[0], until: entered }], a, [c(4, 1.0842, 1.0837)]), null);
   // Süpürme yoksa (trend yönünde geri çekilme) son 12 saatteki temas yeter
-  assert.equal(touchedGap(gaps, 'SHORT', null, [c(4, 1.0842, 1.0837)], entered)?.low, 1.084);
-  assert.equal(touchedGap(gaps, 'SHORT', null, [c(4, 1.0842, 1.0837)], entered + 13 * HOUR), null);
+  const plain = { ...a, swept: null };
+  assert.equal(touchedGap(gaps, plain, [c(4, 1.0842, 1.0837)])?.low, 1.084);
+  assert.equal(touchedGap(gaps, { ...plain, at: entered + 13 * HOUR }, [c(4, 1.0842, 1.0837)]), null);
+  // Kenara aracı kurum farkı kadar yaklaşan değmiştir; bölgenin öte yanında kalan giriş ondan değildir
+  assert.equal(touchedGap(gaps, plain, [c(4, 1.08394, 1.0837)]), null);
+  assert.equal(touchedGap(gaps, { ...plain, slack: 0.0001 }, [c(4, 1.08394, 1.0837)])?.low, 1.084);
+  assert.equal(touchedGap(gaps, { ...plain, entry: 1.0849 }, [c(4, 1.0852, 1.0842)]), null);
+  // Bölgeyi geçip giden fiyat geri dönse de dönüş oradan değildir
+  assert.equal(touchedGap(gaps, plain, [c(4, 1.0858, 1.0837)])?.low, 1.084);
+  assert.equal(touchedGap(gaps, { ...plain, over: 0.001 }, [c(4, 1.0858, 1.0837)]), null);
 
   const own = [level('AS', 'high', 1.0838, t + 10 * MIN)];
   // DXY ters gider: euro tepeyi alırken DXY dibini almalıydı
@@ -56,43 +65,58 @@ test('Giriş sebebi: süpürmeden sonra 4H FVG’ye değildiyse FVG, değilmediy
   assert.equal(missed?.group, 'AS');
   assert.equal(smtLevel(own, [level('AS', 'low', 106, t + 20 * MIN)], true, 'SHORT', entered), null, '10 dakika geç alınan eş alınmış sayılır');
   assert.equal(smtLevel(own, [level('AS', 'high', 30, null)], false, 'SHORT', entered)?.group, 'AS', 'altın ile gümüş aynı yöne bakar');
-  assert.equal(touched?.tf, '4H');
-  assert.equal(entryReason([touched!], missed), '4H FVG');
-  assert.equal(entryReason([], missed), 'SMT Sweep');
-  assert.equal(entryReason([], null), null);
+  assert.equal(entryReason(touched, missed), '4H FVG');
+  assert.equal(entryReason(null, missed), 'SMT Sweep');
+  assert.equal(entryReason(null, null), null);
+});
+
+test('4H FVG: stopun koruduğu harekette değilen bölge, daha önce geçilen üstteki bölgeden önce gelir', () => {
+  const t = 10 * H4;
+  const gaps = [{ side: 'SHORT' as const, low: 100, high: 102, from: 0, until: Infinity }, { side: 'SHORT' as const, low: 96, high: 98, from: 0, until: Infinity }];
+  const c = (i: number, h: number) => candle(t + i * 5 * MIN, h - 1, h, h - 1, h - 0.5);
+  // Önce üst bölge, sonra düşüş; ikinci tepe alttaki bölgeden. Stop ikinci tepenin üstünde
+  const path = [c(0, 101), c(1, 97), c(2, 95), c(3, 97.5), c(4, 95)];
+  const a: Approach = { side: 'SHORT', at: t + 22 * MIN, entry: 94.5, leg: 0, swept: null, slack: 0, over: 9 };
+  assert.equal(touchedGap(gaps, a, path)?.low, 100);
+  assert.equal(touchedGap(gaps, { ...a, leg: t + 5 * MIN }, path)?.low, 96);
+  assert.equal(touchedGap(gaps.slice(0, 1), { ...a, leg: t + 5 * MIN }, path)?.low, 100, 'harekette bölge yoksa önceki temas kalır');
 });
 
 /* ---------- Daily ve Weekly FVG ---------- */
 /** İşlem gününün (17:00) başından `n` saat sonra; 4 Ocak 2027 Pazartesi 1. gün */
 const hour = (day: number, h: number) => dayStart(`2027-01-${String(day).padStart(2, '0')}`) + h * HOUR;
 
-test('Daily ve Weekly mumlar 17:00’den toplanır; işlem günü ve haftası geriye sayılır', () => {
+test('Daily ve Weekly mumlar 17:00’den toplanır', () => {
   const bars = [candle(hour(8, 22), 5, 6, 4, 5), candle(hour(11, 0), 5, 9, 5, 8), candle(hour(11, 23), 8, 8, 2, 3), candle(hour(12, 1), 3, 4, 3, 4)];
   assert.deepEqual(daily(bars).map((b) => [b.t, b.o, b.h, b.l, b.c]), [[hour(8, 22), 5, 6, 4, 5], [hour(11, 0), 5, 9, 2, 3], [hour(12, 1), 3, 4, 3, 4]]);
   assert.deepEqual(weekly(bars).map((b) => [b.t, b.o, b.h, b.l, b.c]), [[hour(8, 22), 5, 6, 4, 5], [hour(11, 0), 5, 9, 2, 4]]);
-  // Salıdan iki işlem günü önce cumadır; hafta pazartesinin işlem gününden başlar
-  assert.equal(tradingDaysBefore(hour(12, 5), 2), hour(8, 0));
-  assert.equal(weeksBefore(hour(13, 5), 1), hour(4, 0));
 });
 
-test('Daily FVG: dönüşün ucu bölgeye ulaşmış, giriş öte yanda değil, temas yeni; en yakın bölge seçilir', () => {
+test('Daily FVG: yalnızca o harekette dışarıdan girilen ve ilk kez bu kadar derine gidilen bölge sebeptir', () => {
   const day = (d: number, h: number, l: number, c: number) => candle(hour(d, 0), l, h, l, c);
   // 4–6 Ocak düşüşü 90–94, 6–8 Ocak düşüşü 80–84 arasında boşluk bırakır
   const gaps = findGaps([day(4, 100, 94, 95), day(5, 95, 88, 89), day(6, 90, 84, 85), day(7, 89, 79, 80), day(8, 80, 76, 77)], 0.5, 'Daily');
   assert.deepEqual(gaps.map((g) => [g.low, g.high, g.from, g.until]), [[90, 94, hour(7, 0), Infinity], [80, 84, hour(9, 0), Infinity]]);
-  const path = [candle(hour(11, 1), 77, 78, 76, 78), candle(hour(11, 2), 78, 81, 78, 81), candle(hour(11, 3), 81, 82, 79.5, 80), candle(hour(11, 4), 80, 80, 78, 78.5)];
-  const at = hour(11, 5), since = hour(7, 0);
-  const reach = { tip: 82, entry: 78.5, at, since };
-  assert.deepEqual(zoneAt('Daily', gaps, 'SHORT', null, path, reach), { tf: 'Daily', from: hour(9, 0), high: 84, low: 80, touchedAt: hour(11, 2) });
-  assert.equal(zoneAt('Daily', gaps, 'LONG', null, path, reach), null, 'öteki yön');
-  assert.equal(zoneAt('Daily', gaps, 'SHORT', null, path, { ...reach, tip: 79.9 }), null, 'uç bölgeye varmadı');
-  assert.equal(zoneAt('Daily', gaps, 'SHORT', null, path, { ...reach, tip: 86, entry: 85 }), null, 'giriş bölgenin üstünde: bölge tutmadı');
-  assert.equal(zoneAt('Daily', gaps, 'SHORT', { price: 84.5, at }, path, reach), null, 'süpürülen seviye bölgenin ötesinde');
-  assert.equal(zoneAt('Daily', gaps, 'SHORT', null, path, { ...reach, since: hour(11, 3) }), null, 'temas eski');
+  const path = [candle(hour(11, 1), 77, 78, 76, 78), candle(hour(11, 2), 78, 81, 78, 81), candle(hour(11, 3), 81, 82, 79.5, 80), candle(hour(11, 4), 79, 79, 78, 78.5)];
+  const a: Approach = { side: 'SHORT', at: hour(11, 5), entry: 78.5, leg: 0, swept: null, slack: 0, over: 9 };
+  const box = { tf: 'Daily', from: hour(9, 0), high: 84, low: 80, touchedAt: hour(11, 2) } as const;
+  assert.deepEqual(freshGap('Daily', gaps, a, path), box);
+  assert.equal(freshGap('Daily', gaps, { ...a, side: 'LONG' }, path), null, 'öteki yön');
+  assert.equal(freshGap('Daily', gaps, a, path.map((c) => ({ ...c, h: Math.min(c.h, 79.9), l: Math.min(c.l, 79) }))), null, 'uç bölgeye varmadı');
+  assert.equal(freshGap('Daily', gaps, { ...a, entry: 85 }, path), null, 'giriş bölgenin üstünde: bölge tutmadı');
+  // Bölgenin bu derinliğine daha önce gidilmiş: fiyat içinde geziyor, dönüşün sebebi o değil
+  assert.equal(freshGap('Daily', gaps, a, [candle(hour(9, 3), 78, 82.5, 78, 79), ...path]), null);
+  assert.equal(freshGap('Daily', gaps, a, [candle(hour(9, 3), 78, 81, 78, 79), ...path])?.low, 80, 'daha sığ değinildiyse derini yenidir');
+  // Dünden beri içinde duran fiyat
+  assert.equal(freshGap('Daily', gaps, { ...a, at: hour(11, 22), entry: 80.5 }, [...path.slice(0, 2), ...[12, 16, 21].map((h) => candle(hour(11, h), 81, 81.5, 80.2, 81))]), null, 'temas eski');
   // İki bölgeye de girildiyse uca en yakını
   const deep = [...path.slice(0, 3), candle(hour(11, 3.5), 82, 91, 82, 90)];
-  assert.equal(zoneAt('Daily', gaps, 'SHORT', null, deep, { ...reach, tip: 91, entry: 83 })?.low, 90);
-  assert.equal(entryReason([zoneAt('Daily', gaps, 'SHORT', null, path, reach)!], null), 'Daily FVG');
+  assert.equal(freshGap('Daily', gaps, { ...a, entry: 83 }, deep)?.low, 90);
+  assert.equal(entryReason(freshGap('Daily', gaps, a, path), null), 'Daily FVG');
+  // Sebep olmasa da ucun içinde durduğu bölge bilinir: sebep elle değiştirilirse o çizilir
+  assert.deepEqual(zoneAt('Daily', gaps, a, 82, hour(11, 3)), { ...box, touchedAt: hour(11, 3) });
+  assert.equal(zoneAt('Daily', gaps, a, 79, hour(11, 3)), null);
+  assert.deepEqual([gapOf([box], 'Daily FVG'), gapOf([box], '4H FVG'), gapOf([box], 'SMT Sweep'), gapOf([box], null)], [box, null, null, null]);
 });
 
 /* ---------- stratejinin adımları ve masada kalan R ---------- */

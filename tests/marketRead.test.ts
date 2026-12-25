@@ -6,8 +6,9 @@ import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
 import { readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
+import { gapOf } from '../src/lib/market/reason';
 import { alignByCarry, alignToSpot, continuous, fillShift, M5, packCandles, unpackCandles, withoutStrays } from '../src/lib/market/series';
-import { marketOf, MARKETS, PRICE_SYMBOLS } from '../src/lib/market/sources';
+import { marketOf, MARKETS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, reasonOf } from '../src/lib/market/stored';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
 import { at, candle, DAY, euro, gold, load, open } from './feed';
@@ -160,8 +161,9 @@ test('Uçtan uca: süpürülen seviye, 4H ve Daily FVG, dönüş onayı, hedef v
   assert.deepEqual(m.plan!.swept, { group: 'AS', side: 'high', at: at(12, 9, 2, 5) });
   assert.deepEqual(m.plan!.goal, { group: 'AS', side: 'low', price: 95_000 });
   assert.equal(m.plan!.turn, null, 'girişte onay yoktu');
-  // Aynı düşüş 4H mumlarda da boşluk bırakır: ikisi de görünür, sebep küçük olanıdır
-  assert.deepEqual(m.gaps.map((g) => [g.tf, g.touchedAt]), [['4H', at(12, 9, 3, 10)], ['Daily', at(12, 9, 3, 10)]]);
+  // Aynı düşüş 4H mumlarda da boşluk bırakır: sebep odur, grafikte yalnızca o çizilir. Daily, sebep elle değiştirilirse diye durur
+  assert.deepEqual(m.gaps.map((g) => g.tf), ['4H', 'Daily']);
+  assert.equal(gapOf(m.gaps, m.reason)!.touchedAt, at(12, 9, 3, 10));
   const wide = m.gaps[1];
   assert.ok(wide.low > 95_900 && wide.low < 96_100 && wide.high > 99_500, JSON.stringify(wide));
   assert.equal(m.reason, '4H FVG');
@@ -236,7 +238,6 @@ test('İşlem → fiyat sorusu: Türkiye günü ile New York saati gerçek ana �
   assert.equal(marketOf('eur/usd')?.name, 'EURUSD');
   assert.equal(marketOf('XAUUSD.r')?.name, 'XAUUSD');
   assert.equal(marketOf('US100')?.name, 'NAS100');
-  assert.ok(PRICE_SYMBOLS.has('6E=F') && !PRICE_SYMBOLS.has('AAPL'));
 });
 
 test('Sunucuya gelen soru denetlenir', () => {

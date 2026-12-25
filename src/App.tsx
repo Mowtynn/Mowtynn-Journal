@@ -687,7 +687,7 @@ export default function App() {
     });
   }, [user, setTrades]);
 
-  // Görüntüden kayıt: sayfaya yapıştırılan / bırakılan, "Görüntüden" ile seçilen ya da telefonda paylaşılan ekran görüntüleri
+  // İşlem Geçmişi: sayfaya yapıştırılan / bırakılan, Yeni İşlem'deki düğmeyle seçilen ya da telefonda paylaşılan ekran görüntüleri
   const [shots, setShots] = useState<Blob[] | null>(null);
   const shotsMounted = useExitMount(!!shots);
   const [shownShots, setShownShots] = useState<Blob[] | null>(null);
@@ -728,7 +728,7 @@ export default function App() {
     if (user) {
       list.forEach(({ trade, isNew, previous }) => {
         saveRecord(user.uid, "trades", trade.id, trade, { isNew }).catch((err) => {
-          reportWriteError("görüntüden kayıt", err, "Bazı işlemler buluta kaydedilemedi.");
+          reportWriteError("işlem geçmişi", err, "Bazı işlemler buluta kaydedilemedi.");
           if (!isOnlyOnDevice(trade.id)) setTrades((cur) => rollbackUpsert(cur, trade.id, previous));
         });
       });
@@ -1610,7 +1610,7 @@ export default function App() {
         </Dialog>
       )}
 
-        {/* Görüntüden kayıt */}
+        {/* İşlem Geçmişi: ekran görüntüsünden kayıt */}
         <input
           ref={shotInputRef}
           type="file"
@@ -1623,7 +1623,7 @@ export default function App() {
           }}
         />
         {shotsMounted && (
-          <SectionErrorBoundary sectionName="Görüntüden Kayıt" fallback={null} notify>
+          <SectionErrorBoundary sectionName="İşlem Geçmişi" fallback={null} notify>
           <Suspense fallback={null}>
             <ShotImport
               open={!!shots}

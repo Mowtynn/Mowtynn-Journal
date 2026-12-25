@@ -10,6 +10,8 @@ const DAY = 86_400_000;
 export const RECORD_VERSION = 4;
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
+/** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */
+export const MAX_CHECKS = 240;
 
 /** İşlemin gerçek giriş anı: Türkiye günündeki New York saati (o gün iki New York gününe yayılır). Saat yoksa null */
 export function entryInstant(t: Pick<Trade, 'createdAt' | 'entryNy' | 'fill'>): number | null {

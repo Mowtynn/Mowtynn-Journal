@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Trade } from '../src/types';
-import { cutBand, inkImage, readPlan, splitBands } from '../src/lib/shotImage';
-import { isConsistent, mergeShots, parseAtlas, parseHub, parseShot, resultR, type ShotPosition } from '../src/lib/shotText';
+import { closeUps, cutBand, finish, inkMap, inkRender, readPlan, splitBands, toneIn } from '../src/lib/shotImage';
+import { isConsistent, parseAtlas, parseHub, parseShot, resultR, soundness, type ShotPosition, type ShotResult } from '../src/lib/shotText';
+import { voteShots } from '../src/lib/shotVote';
+import { linesFrom, type Tone, type Word } from '../src/lib/shotLines';
 import { fillPatch, guessR, toDrafts, unknownPairs } from '../src/lib/shotImport';
 import { nyDateKey } from '../src/lib/tradingTime';
 
@@ -30,7 +32,7 @@ S/L: Swap: 0.00`;
 test('MT5 geçmişi: üç pozisyon, özet satırları karışmaz', () => {
   const p = parseShot(TEXT).positions;
   assert.equal(p.length, 3);
-  assert.deepEqual(p[0], { zone: 'mt5', symbol: 'EURUSD', type: 'SHORT', lots: 1, entry: 1.20500, exit: 1.20570, stop: 1.20570, target: 1.20320, profit: -70, openedAt: '2026-03-03T15:12:05', closedAt: '2026-03-03T16:20:10', ticket: '10000001' });
+  assert.deepEqual({ ...p[0], place: null }, { place: null, zone: 'mt5', symbol: 'EURUSD', type: 'SHORT', lots: 1, entry: 1.20500, exit: 1.20570, stop: 1.20570, target: 1.20320, profit: -70, openedAt: '2026-03-03T15:12:05', closedAt: '2026-03-03T16:20:10', ticket: '10000001' });
   assert.equal(p[1].entry, 4120.5);
   assert.equal(p[1].stop, 4110.5);
   // Stop yazmıyorsa yandaki Swap değeri stop sanılmaz
@@ -39,7 +41,7 @@ test('MT5 geçmişi: üç pozisyon, özet satırları karışmaz', () => {
 });
 
 test('MT5: başlığı ya da fiyatı okunamayan pozisyon sayılır, ekranın kenarında yarım kalan sayılmaz', () => {
-  const count = (text: string) => { const r = parseShot(text); return [r.positions.length, r.skipped]; };
+  const count = (text: string) => { const r = parseShot(text); return [r.positions.length, r.lost.length]; };
   assert.deepEqual(count(TEXT), [3, 0]);
   assert.deepEqual(count(TEXT.replace('XAUUSD, buy 0.10', 'XAUUSD, bvy 0.10')), [2, 1]);
   assert.deepEqual(count(TEXT.replace('sell 1.00 2026.03.03 16:20:10', 'sell 1.00 2026.O3.O3 l6:2O:1O')), [2, 1]);
@@ -92,8 +94,11 @@ test('Journal’da olan işlem ikinci kez eklenmez', () => {
   const again = toDrafts(parseShot(TEXT).positions, [typed], ['EURUSD']);
   assert.equal(again.find((d) => d.trade.asset === 'EURUSD')!.existing?.id, 'a');
   assert.equal(again.find((d) => d.trade.asset === 'XAUUSD')!.existing, null);
-  // Aynı gün, başka saatteki işlem ayrı sayılır
-  assert.equal(toDrafts(parseShot(TEXT).positions, [{ ...typed, entryNy: '09:32' }], ['EURUSD']).find((d) => d.trade.asset === 'EURUSD')!.existing, null);
+  // Aynı gün, başka saatteki işlem ayrı sayılır ama sorulur: saati elle yanlış yazılmış aynı işlem olabilir
+  const near = (t: Partial<Trade>) => toDrafts(parseShot(TEXT).positions, [{ ...typed, entryNy: '09:32', ...t }], ['EURUSD']).find((d) => d.trade.asset === 'EURUSD')!;
+  assert.deepEqual([near({}).existing, near({}).similar?.id], [null, 'a']);
+  assert.equal(near({ rr: 2, status: 'WIN' }).similar, null, 'sonucu ters');
+  assert.equal(near({ fill: { ...eur.fill, openedAt: eur.fill.openedAt! + 80 * 60_000, closedAt: eur.fill.closedAt + 90 * 60_000 } }).similar, null, 'fiyatları kayıtlı, başka işlem');
 });
 
 test('Saatsiz eski işlem gün ve sonuçtan tanınır; giriş saati ve fiyatları tamamlanır, gerisi olduğu gibi kalır', () => {
@@ -114,7 +119,7 @@ test('Saatsiz eski işlem gün ve sonuçtan tanınır; giriş saati ve fiyatlar�
 
 /** Stop yazmayan tablodan bir satır; saatler Türkiye, 2 Mart 2027 */
 const row = (open: string, close: string, entry: number, exit: number, o: Partial<ShotPosition> = {}): ShotPosition => ({
-  zone: 'tr', symbol: entry > 1000 ? 'XAUUSD' : 'EURUSD', type: 'SHORT', lots: 0.5, entry, exit, stop: null, target: null, profit: null, openedAt: `2027-03-02T${open}:00`, closedAt: `2027-03-02T${close}:00`, ticket: null, ...o,
+  zone: 'tr', symbol: entry > 1000 ? 'XAUUSD' : 'EURUSD', type: 'SHORT', lots: 0.5, entry, exit, stop: null, target: null, profit: null, openedAt: `2027-03-02T${open}:00`, closedAt: `2027-03-02T${close}:00`, ticket: null, place: { y: 0, h: 6, top: -3, bottom: 3 }, ...o,
 });
 
 test('Aynı fikrin pozisyonları tek işlemdir: iki hesap, sonradan ekleme; kapandıktan sonra açılan ayrıdır', () => {
@@ -170,8 +175,8 @@ EURUSD Sell 0.40 1.19200 1.19280 ge Dec g - 10:27:07 UTC Dec 9-13:31:04UTC = —
 1.19280`;
 
 test('Atlas tablosu: stop alttaki satırdan, yön kâr / zarardan, parite fiyattan, yıl bugünden', () => {
-  const { positions: p, skipped } = parseAtlas(ATLAS, Date.UTC(2027, 1, 10));
-  assert.equal(skipped, 0);
+  const { positions: p, lost } = parseAtlas(ATLAS, Date.UTC(2027, 1, 10));
+  assert.equal(lost.length, 0);
   assert.equal(p.length, 3);
   assert.deepEqual(p.map((x) => [x.type, x.entry, x.exit, x.stop, x.profit]), [['SHORT', 4120.5, 4070.5, 4159.4, 100.5], ['LONG', 1.225, 1.227, 1.224, 58.5], ['SHORT', 1.192, 1.1928, 1.1928, -34]]);
   assert.equal(p[0].target, 4070.55);
@@ -193,6 +198,20 @@ XAUUS0 01.02.27 13:20 01.02.27 14:52 $4,120.5 $4,135.5 0.03 -$0.22. $0 -$45.22`)
   assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.entryNy, x.r]), [['EURUSD', '06:35', null], ['XAUUSD', '05:20', null]]);
 });
 
+test('Kaybolan noktalar ve büyük tutarlar: tarih, fiyat ve binlik yine doğru okunur', () => {
+  const now = Date.UTC(2027, 1, 10);
+  const hub = (line: string) => { const [p] = parseHub(line, now).positions; return p && [p.type, p.entry, p.exit, p.profit, p.openedAt, p.closedAt]; };
+  const days = ['2027-02-03T14:35:00', '2027-02-03T16:20:00'];
+  assert.deepEqual(hub('EURUSD 0302271435 0302.27 1620 $120500 $120330 0.5 -$2 $0 +$83'), ['SHORT', 1.205, 1.2033, 83, ...days]);
+  // Fiyatı bilinen paritenin yerinden bölünür: 161.293, 1.61293 değil
+  assert.deepEqual(hub('USDJPY 03.02.27 14:35 03.02.27 16:20 $161293 $161382 0.31 -$1.24 $0 -$18.34')?.slice(0, 3), ['SHORT', 161.293, 161.382]);
+  assert.deepEqual(hub('XAGUSD 03.02.27 14:35 03.02.27 16:20 $44198 $44143 0.2 -$0.88 $0 +$54.12')?.slice(0, 3), ['SHORT', 44.198, 44.143]);
+  assert.deepEqual(hub('XAGUSD 03.02.27 14:35 03.02.27 16:20 $43791 $4376 0.02 -$0.09 $0 +$3.01')?.slice(0, 3), ['SHORT', 43.791, 43.76]);
+  // Gelecek yılı söyleyen on rakam tarih değildir
+  assert.equal(hub('EURUSD 0302281435 0302281620 $1.20500 $1.20330 0.5 -$2 $0 +$83'), undefined);
+  for (const money of ['+$1,248.00', '+$1.248.00', '+$1 248.00', '+$1248,00']) assert.equal(hub(`GBPUSD 03.02.27 14:35 03.02.27 16:20 $1.32500 $1.32000 2.5 -$10 $0 ${money}`)?.[3], 1248, money);
+});
+
 test('Stop girişe yaklaştırılmışsa R hesaplanmaz, stop saklanmaz', () => {
   const [p] = parseShot(TEXT).positions;
   assert.equal(resultR({ ...p, exit: 1.2030, stop: 1.20510 }), null);
@@ -207,7 +226,7 @@ test('Görüntü hazırlama: her büyütmede ölçü tam sayıdır ve veri başl
   const px = new Uint8Array(w * h * 4).fill(20);
   for (const y of [5, 6, 7]) px.fill(220, (y * w + 9) * 4, (y * w + 12) * 4);
   for (const scale of [1, 1.25, 1.5, 1.75, 2]) {
-    const im = inkImage(px, w, h, { scale, lo: 2, hi: 2 });
+    const im = finish(inkRender(finish(inkMap(px, w, h)), { scale, lo: 2, hi: 2 }));
     const head = `P5\n${im.w} ${im.h}\n255\n`;
     assert.ok(Number.isInteger(im.w) && Number.isInteger(im.h));
     assert.equal(new TextDecoder().decode(im.bytes.slice(0, head.length)), head);
@@ -222,21 +241,87 @@ test('Okuma planı: telefon 2 kat büyür, 4K ekran olduğu gibi kalır, büyüt
   assert.equal(readPlan(720, 1612)[0].scale, 2);
   assert.equal(readPlan(3840, 2400)[0].scale, 1);
   assert.equal(readPlan(2520, 1985)[0].scale, 1.5);
-  for (const [w, h] of [[400, 900], [1080, 2400], [1920, 1200], [7680, 4320]]) assert.ok(readPlan(w, h).every((p) => p.scale >= 1 && p.scale <= 3));
+  for (const [w, h] of [[400, 900], [1080, 2400], [1920, 1200], [7680, 4320]]) {
+    assert.ok(readPlan(w, h).every((p) => p.scale >= 1 && p.scale <= 3));
+    assert.ok(closeUps(w, h).every((p) => p.scale > readPlan(w, h)[0].scale && p.scale <= 4), 'yakından okuma daha büyüktür');
+  }
 });
 
-test('İki okuma birleşir: kaçan satır ötekinden gelir, ayrı okunan saat işaretlenir', () => {
+test('Okumalar oylanır: kaçan satır ötekinden gelir, çoğunluğun söylediği alınır, eşitlikte satır işaretlenir', () => {
   const now = Date.UTC(2027, 1, 10);
   const all = parseAtlas(ATLAS, now);
-  const missing = { positions: all.positions.slice(1), skipped: 1 };
-  const m = mergeShots(missing, all);
-  assert.equal(m.positions.length, 3);
-  assert.equal(m.skipped, 0);
+  const vote = (...list: ShotResult[]) => voteShots(list).result;
+  const missing: ShotResult = { positions: all.positions.slice(1), lost: [all.positions[0].place] };
+  assert.deepEqual([vote(missing, all).positions.length, vote(missing, all).lost.length], [3, 0]);
+  // İki okuma ayrı söylüyor: hangisinin doğru olduğu bilinmez, öteki değer saklanır. Üçüncü okuma karar verir
   const other = parseAtlas(ATLAS.replace('15:41:07', '15:14:07'), now);
-  assert.deepEqual(mergeShots(all, other).positions.map(isConsistent), [false, false, true]);
-  // Fiyatı bir okumada çok az farklı çıkan işlem iki kez listelenmez, işaretlenir
-  const near = { positions: all.positions.map((p) => (p.entry === 4120.5 ? { ...p, entry: 4120.54, exit: 4070.51 } : p)), skipped: 0 };
-  assert.deepEqual(mergeShots(all, near).positions.map(isConsistent), [false, false, true]);
+  const tie = vote(all, other).positions[0];
+  assert.deepEqual([tie.unsure, tie.rivals?.openedAt.length], ['price', 1]);
+  assert.deepEqual([vote(all, other, all).positions[0].openedAt, vote(other, all, all).positions[0].unsure], ['2027-02-03T15:41:07', undefined]);
+  // Kapanış saati de oylanır
+  assert.equal(vote(all, parseAtlas(ATLAS.replace('01:12:48', '07:12:48'), now)).positions[0].unsure, 'price');
+  // Stopu yalnızca göz ayırır
+  assert.equal(vote(all, parseAtlas(ATLAS.replace('4,159.40', '4,156.40'), now)).positions[0].unsure, 'look');
+  // Sonu kesilmiş sayı uzununa tamamlanır; sağlaması tutmayan okuma tutana yenilir
+  const cut = parseAtlas(ATLAS.replaceAll('4,070.50', '4,07'), now);
+  assert.equal(vote(cut, all).positions[0].exit, 4070.5);
+  assert.equal(vote(parseAtlas(ATLAS.replace('4,120.50', '4,126.50'), now), all).positions[0].entry, 4120.5);
+});
+
+test('Yeniden okunacak satırlar: tek okumaya dayanan, ayrı okunan, çözülemeyen ve aradaki boşluktan belli olan', () => {
+  const hub = (n: number, entry = '1.20500') => `EURUSD (Sell) ${String(28 - n).padStart(2, '0')}.01.27 14:35 ${String(28 - n).padStart(2, '0')}.01.27 16:20 $${entry} $1.20330 0.5 -$2 $0 +$83`;
+  const text = (skip: number[]) => Array.from({ length: 6 }, (_, i) => (skip.includes(i) ? '' : hub(i))).join('\n');
+  const full = parseHub(text([]));
+  assert.deepEqual([voteShots([full, full]).open.length, voteShots([full]).open.length], [0, 6]);
+  assert.deepEqual(voteShots([full, parseHub(text([2]))]).open.map((p) => p.y), [20]);
+  // Hiçbir okumanın görmediği satır: aralık bir kat genişse oradadır
+  assert.deepEqual(voteShots([parseHub(text([3])), parseHub(text([3]))]).open.map((p) => p.y), [30]);
+  const blind: ShotResult = { positions: [], lost: [full.positions[0].place] };
+  assert.equal(voteShots([blind]).result.lost.length, 1);
+  assert.equal(voteShots([blind, { positions: [], lost: [] }]).result.lost.length, 0, 'tek okumanın gördüğü leke satır sayılmaz');
+});
+
+test('Sırasına uymayan gün: komşu günler aday olur, fiyat söyleyene kadar satır işaretlidir', () => {
+  const hub = (open: string, close: string) => `EURUSD (Sell) ${open} 14:35 ${close} 16:20 $1.20500 $1.20330 0.5 -$2 $0 +$83`;
+  const read = parseHub([hub('28.01.27', '28.01.27'), hub('26.01.27', '26.01.27'), hub('25.07.27', '25.07.27'), hub('22.01.27', '22.01.27')].join('\n'));
+  const p = voteShots([read, read]).result.positions.find((x) => x.place.y === 20)!;
+  assert.equal(p.unsure, 'price');
+  assert.ok(p.closedAt <= '2027-01-26T16:20:00' && p.rivals!.closedAt.length > 0, p.closedAt);
+  // Aylar önce açılmış görünen işlem: açılışın ayı yanlış okunmuştur
+  const long = parseHub(hub('28.07.26', '28.01.27'));
+  assert.equal(voteShots([long, long]).result.positions[0].openedAt, '2027-01-28T14:35:00');
+});
+
+test('Kâr / zararın işareti renginden: silik ya da kayıp + ve − yerine konur, lot ve komisyona dokunulmaz', () => {
+  const words = (text: string): Word[] => text.split(' ').map((t, i) => ({ text: t, bbox: { x0: i * 40, y0: 0, x1: i * 40 + 30, y1: 12 } }));
+  const line = (text: string, tone: Tone, at: number) => linesFrom([{ paragraphs: [{ lines: [{ words: words(text) }] }] }], 2, 100, (box) => (box.x0 === at * 20 ? tone : null))[0];
+  const hub = 'EURUSD 03.02.27 14:35 03.02.27 16:20 $1.20500 $1.20330 0.5 -$2 $0 ';
+  assert.equal(line(`${hub}-$83 Win`, 'up', 10).text, `${hub}+$83 Win`);
+  assert.equal(line(`${hub}= $83 1 Win`, 'up', 11).text.replace(/\s+/g, ' '), `${hub}+$83 1 Win`);
+  // İşareti ve rengi bilinmeyen tutarda komisyonun eksisi alınmaz: yön ters çıkardı
+  assert.equal(parseHub(`${hub}$83`).positions.length, 0);
+  assert.equal(parseHub(line(`${hub}$83`, 'up', 10).text).positions[0].type, 'SHORT');
+  // MT5'te "sell 1.00" kırmızıdır: o sayı lottur
+  assert.equal(line('EURUSD, sell 1.00 2027.03.02 16:20:00', 'down', 2).text, 'EURUSD, sell 1.00 2027.03.02 16:20:00');
+  // Binliği boşlukla ayrılan tutarda işaret binliğin önüne gelir, yandaki fiyata uzanmaz
+  const money = (text: string, tone: Tone, from: number) => linesFrom([{ paragraphs: [{ lines: [{ words: words(text) }] }] }], 2, 100, (box) => (box.x0 >= from * 20 ? tone : null))[0].text;
+  assert.equal(money('3 662.15 — 3 686.28 3 619.50', 'up', 5), '3 662.15 — 3 686.28 +3 619.50');
+  assert.equal(money('3 662.15 — 3 641.93 -3 033.00', 'down', 5), '3 662.15 — 3 641.93 -3 033.00');
+  assert.equal(money('21 497.0 — 21 472.3 370.50', 'down', 5), '21 497.0 — 21 472.3 -370.50');
+  assert.deepEqual([line('x 12', null, 0).y, line('x 12', null, 0).h], [103, 6]);
+});
+
+test('Yazının rengi: yeşil ve mavi kazanç, kırmızı kayıp; beyaz, gri ve renkli zemindeki beyaz renksizdir', () => {
+  const [w, h] = [32, 32];
+  const tone = (ground: number[], ink: number[]) => {
+    const px = new Uint8Array(w * h * 4);
+    for (let i = 0; i < w * h; i++) px.set([...ground, 255], i * 4);
+    for (let y = 12; y < 20; y++) for (let x = 10; x < 13; x++) px.set([...ink, 255], (y * w + x) * 4);
+    return toneIn(px, finish(inkMap(px, w, h)), { x0: 6, y0: 8, x1: 20, y1: 24 });
+  };
+  const dark = [33, 33, 45];
+  assert.deepEqual([[0, 128, 0], [80, 220, 130], [64, 140, 255], [255, 80, 80], [240, 240, 240], [130, 130, 130]].map((c) => tone(dark, c)), ['up', 'up', 'up', 'down', null, null]);
+  assert.deepEqual([tone([96, 84, 160], [250, 250, 250]), tone([96, 84, 160], [10, 130, 20]), tone([255, 255, 255], [20, 20, 20]), tone([255, 255, 255], [200, 30, 30])], [null, 'up', null, 'down']);
 });
 
 test('Şeritlere bölme: kesim satır arasındadır, bütün satırlar bir şeritte kalır', () => {
@@ -256,6 +341,16 @@ test('Şeritlere bölme: kesim satır arasındadır, bütün satırlar bir şeri
     const cut = cutBand(m, bands[n - 1]);
     assert.equal(cut.ink.length, cut.w * cut.h);
   }
+});
+
+test('Sağlama: kuruşu kuruşuna tutmalı; lot görünmüyorsa akla yatkınlık yeter', () => {
+  const [p] = parseHub('XAUUSD (Sell) 01.02.27 13:20 01.02.27 14:52 $4,120.5 $4,135.61 0.03 -$0.24 $0 -$45.57').positions;
+  assert.equal(soundness(p), 2);
+  assert.equal(soundness({ ...p, exit: 4135.5 }), 0, 'sonu kesilmiş fiyat');
+  assert.equal(soundness({ ...p, lots: null }), 1);
+  // Fiyatları hem okumalar hem gerçek mumlar doğruluyorsa yanlış okunan kâr / zarar satırı düşürmez
+  const off = { ...p, profit: -95.57 };
+  assert.deepEqual([isConsistent(off), isConsistent({ ...off, priced: true, agreed: true }), isConsistent({ ...p, priced: false })], [false, true, false]);
 });
 
 test('Yuvarlak fiyat da fiyattır: 1.20000 → 1.21000, 41.200 → 41.900', () => {

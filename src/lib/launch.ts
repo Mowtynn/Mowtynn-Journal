@@ -2,7 +2,7 @@ import { isHttpLink, normalizeChartLink } from './chartUrls';
 
 /**
  * Uygulamanın dışarıdan açılışı: telefonda simgeye uzun basınca çıkan kısayollar (`/?ac=islem`) ve "Paylaş" (`share_target`, vite.config).
- * Paylaşılan grafik linkiyle yeni işlem formu, ekran görüntüsüyle Görüntüden Kayıt açılır.
+ * Paylaşılan grafik linkiyle yeni işlem formu, ekran görüntüsüyle İşlem Geçmişi açılır.
  */
 export type LaunchTab = 'deep-analysis' | 'notes' | 'prop';
 export type Launch = { trade: true; chart: string | null } | { tab: LaunchTab } | { shots: true };

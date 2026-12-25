@@ -1,9 +1,9 @@
 import { getNyParts } from '../tradingTime';
-import { daily, dayOf, dayStart, fourHour, levelsAt, tradingDaysBefore, weekly, weeksBefore } from './history';
-import { HOUR, type Candle, type ChartLevel, type GapBox, type RangeBox, type SmtLine } from './levels';
+import { daily, dayOf, dayStart, fourHour, levelsAt, weekly } from './history';
+import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type RangeBox, type SmtLine } from './levels';
 import { RECORD_VERSION } from './query';
 import { DAY_BARS, endOf, EXIT_RULES, goalOf, leftOn, scanTurn, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Left, type LevelRef, type Path } from './model';
-import { entryReason, findGaps, smtLevel, touchedGap, zoneAt, type Reach, type Reason, type Side, type Swept } from './reason';
+import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, zoneAt, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, packCandles, shifted, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
 
@@ -41,7 +41,7 @@ export interface MarketRecord {
   ema: [number, number];
   levels: ChartLevel[];
   asia: RangeBox | null;
-  /** Girişten önce değilen FVG'ler, küçük mumdan büyüğe; ilki giriş sebebidir */
+  /** Bölgeler, her mumdan en çok bir tane. Grafikte giriş sebebi olan (`reason`) çizilir; ötekiler sebep elle değiştirilirse */
   gaps: GapBox[];
   smt: SmtLine | null;
   reason: Reason | null;
@@ -162,10 +162,20 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const today = dayStart(dayOf(q.at));
   const taken = levels.filter((l) => l.side === (short ? 'high' : 'low') && l.takenAt !== null && l.takenAt <= q.at && l.takenAt >= today).sort((a, b) => a.takenAt! - b.takenAt!);
   const swept: Swept | null = taken.length ? { price: taken[0].price, at: taken[0].takenAt! } : null;
-  const four = touchedGap(findGaps(fourHour(all, source.opensAt), m5[i].c * (source.carry ? 4e-4 : 1.2e-4)), q.side, swept, m5, q.at);
 
-  // Dönüş: süpürmeden (yoksa 4H bölgeye değilmesinden) girişe kadar gidilen en uzak nokta, stop oraya konur; ve onu izleyen 5M onayı
-  const since = Math.max(swept?.at ?? four?.touchedAt ?? 0, q.at - 12 * HOUR);
+  // Giriş sebebi: önce değilen 4H FVG, yoksa bu harekette ilk kez değilen Daily, sonra Weekly
+  const fourBars = fourHour(all, source.opensAt);
+  const span = spanOf(fourBars.filter((b) => b.t <= q.at));
+  const slack = SLACK * span;
+  const entered = q.entry ?? m5[i].c;
+  const approach: Approach = { side: q.side, at: q.at, entry: entered, leg: legStart(m5, i, short, entered, knownStop(q), slack), swept, slack, over: OVER * span };
+  const past = [...own.old, ...all.filter((b) => b.t <= q.at)];
+  const wide = ([['Daily', daily(past)], ['Weekly', weekly(past)]] as const).map(([tf, bars]) => [tf, wideGaps(tf, bars)] as const);
+  const fours = wideGaps('4H', fourBars, q.at);
+  const cause = touchedGap(fours, approach, m5) ?? wide.reduce<GapBox | null>((found, [tf, gaps]) => found ?? freshGap(tf, gaps, approach, past), null);
+
+  // Dönüş: süpürmeden (yoksa bölgeye değilmesinden) girişe kadar gidilen en uzak nokta, stop oraya konur; ve onu izleyen 5M onayı
+  const since = Math.max(swept?.at ?? cause?.touchedAt ?? 0, q.at - TOUCH_WINDOW);
   const turn = scanTurn(m5, m5.findIndex((b) => b.t >= since), i, short) ?? { tip: i, done: null };
   const tip = m5[turn.tip];
   const wall = short ? tip.h : tip.l;
@@ -183,7 +193,8 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const { entry, exit, stop, out } = prices;
   const risk = stop === null ? null : Math.abs(entry - stop);
 
-  const gaps = [...(four ? [four] : []), ...wideZones([...own.old, ...all.filter((b) => b.t <= q.at)], q.side, swept, { tip: wall, entry, at: q.at })];
+  const spare = ([['4H', fours], ...wide] as const).flatMap(([tf, gaps]) => (tf === cause?.tf ? [] : zoneAt(tf, gaps, approach, wall, tip.t) ?? []));
+  const gaps = [...(cause ? [cause] : []), ...spare];
   const goal = goalOf(taken, levels, entry, risk, q.at, q.side);
 
   // Girişten 12 saat sonrası ve aynı günlerde rastgele girişin oranı
@@ -225,11 +236,11 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
     asia: asia && { ...asia, high: px(asia.high), low: px(asia.low) },
     gaps: gaps.map((g) => ({ ...g, high: px(g.high), low: px(g.low) })),
     smt,
-    reason: entryReason(gaps, smt),
+    reason: entryReason(cause, smt),
     plan: {
       swept: swept && { group: taken[0].group, side: taken[0].side, at: swept.at },
       goal: goal && { ...goal, price: px(goal.price) },
-      turn: turn.done === null || !(swept || gaps.length) ? null : m5[turn.done].t + M5,
+      turn: turn.done === null || !(swept || cause) ? null : m5[turn.done].t + M5,
     },
     dir: ahead,
     run,
@@ -237,19 +248,34 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   };
 }
 
-/** Son yirmi mumun ortalama boyunun bu kadarından dar Daily ya da Weekly boşluk grafikte seçilmez, sayılmaz */
-const THIN = 0.08;
+/** Son yirmi mumun ortalama boyunun bu kadarından dar boşluk grafikte seçilmez, sayılmaz */
+const THIN = 0.12;
+/** 4H mumun ortalama boyunun bu kadarı, iki aracı kurumun fiyatı arasındaki farktır (EURUSD'de ~1.3 pip, altında ~2 dolar) */
+const SLACK = 0.05;
+/** Bölgeden, 4H mumun ortalama boyunun üçte birinden çok taşan fiyat onu geçmiş sayılır (EURUSD'de ~9 pip, altında ~15 dolar) */
+const OVER = 1 / 3;
+/** Son yirmi kapanmış mumun ortalama boyu */
+const spanOf = (bars: readonly Candle[]): number => { const last = bars.slice(-21, -1); return last.reduce((s, b) => s + b.h - b.l, 0) / Math.max(1, last.length); };
+const wideGaps = (tf: GapFrame, bars: readonly Candle[], at = Infinity) => findGaps(bars, THIN * spanOf(bars.filter((b) => b.t <= at)), tf);
 
-/** Dönüşün ucunun ulaştığı Daily ve Weekly FVG: temas o mumun son üçünün içinde olmalı (iki gün ya da iki hafta öncesinin başından beri) */
-function wideZones(bars: readonly Candle[], side: Side, swept: Swept | null, reach: Omit<Reach, 'since'>): GapBox[] {
-  const { at } = reach;
-  return (['Daily', 'Weekly'] as const).flatMap((tf) => {
-    const wide = tf === 'Daily' ? daily(bars) : weekly(bars);
-    const last = wide.slice(-21, -1);
-    if (!last.length) return [];
-    const min = (THIN * last.reduce((s, b) => s + b.h - b.l, 0)) / last.length;
-    return zoneAt(tf, findGaps(wide, min, tf), side, swept, bars, { ...reach, since: tf === 'Daily' ? tradingDaysBefore(at, 2) : weeksBefore(at, 2) }) ?? [];
-  });
+/** İşlemin yazılı stopu; ekranda yazmıyorsa sonuçtan bulunur: çıkış kaç R ise stop girişe o kadar yakındır */
+function knownStop(q: MarketQuery): number | null {
+  if (q.entry === undefined) return null;
+  const sign = q.side === 'SHORT' ? -1 : 1;
+  if (q.stop !== undefined) return (q.entry - q.stop) * sign > 0 ? q.stop : null;
+  const won = q.exit === undefined ? 0 : (q.exit - q.entry) * sign;
+  return q.r !== 0 && won / q.r > 0 ? q.entry - (sign * won) / q.r : null;
+}
+
+/** Girişi doğuran hareketin başı: stop hareketin ucuna konur, fiyatın stopun ötesinde kaldığı son mum o hareketten değildir */
+function legStart(m5: readonly Candle[], i: number, short: boolean, entry: number, stop: number | null, slack: number): number {
+  const from = m5[i].t - TOUCH_WINDOW;
+  if (stop === null) return from;
+  // Kaynağın ucu aracı kurumunkinden biraz ileride olabilir
+  const past = stop + (short ? 1 : -1) * Math.max(slack, 0.1 * Math.abs(entry - stop));
+  let k = i;
+  while (k > 0 && m5[k].t > from && (short ? m5[k].h <= past : m5[k].l >= past)) k--;
+  return k === i ? from : m5[k + 1].t;
 }
 
 /** Asia seviyesinin çizgisi seansın başından uzar; SMT ise tepeyi yapan mumdan başlar */
@@ -275,10 +301,7 @@ function pricesOfTrade(q: MarketQuery, m5: readonly Candle[], i: number, tip: nu
   const sign = q.side === 'SHORT' ? -1 : 1;
   const b = m5[i];
   if (q.entry !== undefined) {
-    // Stop yazmayan ekranda (The5ers) uzaklığı sonuçtan bulunur: çıkış kaç R ise stop girişe o kadar yakındır
-    const won = q.exit === undefined ? 0 : (q.exit - q.entry) * sign;
-    const stop = q.stop !== undefined && (q.entry - q.stop) * sign > 0 ? q.stop : q.stop === undefined && q.r !== 0 && won / q.r > 0 ? q.entry - (sign * won) / q.r : null;
-    return { entry: q.entry, exit: q.exit ?? null, stop, out: q.out ?? null, est: false };
+    return { entry: q.entry, exit: q.exit ?? null, stop: knownStop(q), out: q.out ?? null, est: false };
   }
   const entry = b.o + ((b.c - b.o) * (q.at - b.t)) / M5;
   const none = { entry, exit: null, stop: null, out: q.out ?? null, est: true };
