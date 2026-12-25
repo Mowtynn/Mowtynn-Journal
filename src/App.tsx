@@ -666,7 +666,10 @@ export default function App() {
   const shotsMounted = useExitMount(!!shots);
   const [shownShots, setShownShots] = useState<Blob[] | null>(null);
   const shotInputRef = useRef<HTMLInputElement>(null);
-  const openShots = useCallback((files: Blob[]) => {
+  /** Seçilen görüntüler kayıtlı işlemleri tamamlamak için mi (Detaylı Analiz'deki "Görüntü Seç") */
+  const completing = useRef(false);
+  const [shotsComplete, setShotsComplete] = useState(false);
+  const openShots = useCallback((files: Blob[], complete = false) => {
     if (!files.length) return;
     // Yarım kalan form silinmez
     if (formPanelRef.current?.querySelector("[data-dirty]") && isFormOpenRef.current) {
@@ -675,16 +678,20 @@ export default function App() {
     }
     setDetailedTrade(null);
     setIsFormOpen(false);
+    setShotsComplete(complete);
     setShownShots(files);
     setShots(files);
   }, []);
   const closeShots = useCallback(() => setShots(null), []);
-  const pickShots = useCallback(() => {
+  const pickShots = useCallback((complete: boolean) => {
+    completing.current = complete;
     // Okuyucu, görüntü seçilirken iner
     void import("./lib/shotReader").then((m) => m.warmReader());
     ShotImport.preload();
     shotInputRef.current?.click();
   }, []);
+  const pickNewShots = useCallback(() => pickShots(false), [pickShots]);
+  const pickMissingShots = useCallback(() => pickShots(true), [pickShots]);
   const draggingShot = useShotInput(openShots);
 
   const handleImportShots = useCallback((fresh: Partial<Trade>[], patches: Partial<Trade>[]) => {
@@ -708,7 +715,11 @@ export default function App() {
     }
     const shown = list.find((p) => p.isNew)?.trade;
     if (shown && !inScope(shown, scopeRef.current)) toast.success(`${fresh.length} işlem kaydedildi. Görmek için üstten ${getTradeAccountName(shown)} seç.`, { duration: 5000 });
-    else toast.success(fresh.length > 1 ? `${fresh.length} İşlem Kaydedildi` : fresh.length ? "İşlem Kaydedildi" : `${patches.length} İşlem Tamamlandı`);
+    else {
+      const saved = fresh.length > 1 ? `${fresh.length} İşlem Kaydedildi` : "İşlem Kaydedildi";
+      const completed = `${patches.length} İşlem Tamamlandı`;
+      toast.success(!patches.length ? saved : fresh.length ? `${saved}, ${completed}` : completed);
+    }
     setShots(null);
   }, [user, setTrades, learnFromTrade]);
 
@@ -849,7 +860,7 @@ export default function App() {
       }
       // Telefonda galeriden ya da MT5'ten "Paylaş" ile gelen ekran görüntüsü
       if ("shots" in l) {
-        void takeSharedShots().then(openShots);
+        void takeSharedShots().then((files) => openShots(files));
         return;
       }
       setDetailedTrade(null);
@@ -1378,7 +1389,7 @@ export default function App() {
                         onEdit={handleStartEdit}
                         onDelete={handleDeleteTrade}
                         definitionTitles={definitionTitles}
-                        onPickShot={pickShots}
+                        onPickShot={pickMissingShots}
                       />
                     </SectionErrorBoundary>
                   </TabPane>
@@ -1566,7 +1577,7 @@ export default function App() {
                 pendingChart={pendingChart}
                 onPendingChartUsed={clearPendingChart}
                 prefill={prefill}
-                onPickShot={pickShots}
+                onPickShot={pickNewShots}
               />
             </Suspense>
           </SectionErrorBoundary>
@@ -1581,7 +1592,7 @@ export default function App() {
           multiple
           hidden
           onChange={(e) => {
-            openShots(Array.from(e.target.files ?? []));
+            openShots(Array.from(e.target.files ?? []), completing.current);
             e.target.value = "";
           }}
         />
@@ -1592,7 +1603,8 @@ export default function App() {
               open={!!shots}
               onClose={closeShots}
               files={shownShots}
-              onPick={pickShots}
+              complete={shotsComplete}
+              onPick={shotsComplete ? pickMissingShots : pickNewShots}
               trades={trades}
               assets={assets}
               trendTypes={trendTypes}

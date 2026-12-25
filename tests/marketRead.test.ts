@@ -159,6 +159,27 @@ test('Fiyatsız işlemde stop dönüşün ucundadır ve yalnızca sonuçla tutuy
   assert.equal((await readMarket({ ...bare, r: -0.4 }, load, now))!.stop, null, 'erken kapatılan kayıpta tahmin yok');
 });
 
+test('Stop, platformdaki kapanıştan önce değmiş sayılmaz; stop olan işlemde o an değmiştir', async () => {
+  // Fiyatın önce işleme karşı en az 6 pip, sonra işlem yönünde en az 15 pip gittiği bir an
+  const steps = Array.from({ length: 72 }, (_, k) => k * M5);
+  const from = Array.from({ length: 500 }, (_, k) => at(12, 7, 20) + k * M5).find((t) => {
+    const path = steps.map((d) => euro(t + d) - euro(t)), top = path.indexOf(Math.max(...path));
+    return path[top] > 6e-4 && Math.min(...path.slice(top)) < -15e-4;
+  })!;
+  const path = steps.map((d) => euro(from + d) - euro(from)), top = path.indexOf(Math.max(...path)), low = path.indexOf(Math.min(...path));
+  const entry = euro(from), base = { asset: 'EURUSD', side: 'SHORT' as const, at: from, entry };
+  const ask = async (q: Partial<MarketQuery>) => (await readMarket({ ...base, r: 1, ...q }, load, at(12, 11, 9)))!.run!;
+  // Kaynağa göre fiyat stopu bir pip geçmiş ama işlem kazançla kapanmış
+  const stop = entry + path[top] - 1e-4;
+  const won = await ask({ stop, exit: euro(from + low * M5), out: from + low * M5, r: 2 });
+  assert.ok(won.best >= (-path[low] / (stop - entry)) * 0.97, `${won.best}`);
+  assert.equal((await ask({ stop })).end, null, 'kapanış bilinmiyorsa stop değdiği yerdedir');
+  // Kaynağa göre fiyat stopa bir pip kala dönmüş ama işlem stop olmuş
+  const lost = await ask({ stop: entry + path[top] + 1e-4, exit: entry + path[top] + 1e-4, out: from + top * M5, r: -1 });
+  assert.equal(lost.end, null);
+  assert.ok(lost.best < 0.5);
+});
+
 const trade = (o: Partial<Trade>): Trade => ({ id: 'a', asset: 'EURUSD', type: 'SHORT', rr: -1, status: 'LOSS', notes: '', screenshot: null, createdAt: entryTimestamp('2026-12-09', '07:24')!, ...o });
 
 test('İşlem → fiyat sorusu: Türkiye günü ile New York saati gerçek ana çevrilir; saati olmayan sorulmaz', () => {

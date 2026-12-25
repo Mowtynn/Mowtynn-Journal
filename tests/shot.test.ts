@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Trade } from '../src/types';
 import { cutBand, inkImage, readPlan, splitBands } from '../src/lib/shotImage';
-import { isConsistent, mergeShots, parseAtlas, parseHub, parseShot, resultR } from '../src/lib/shotText';
-import { fillPatch, toDrafts, unknownPairs } from '../src/lib/shotImport';
+import { isConsistent, mergeShots, parseAtlas, parseHub, parseShot, resultR, type ShotPosition } from '../src/lib/shotText';
+import { fillPatch, guessR, toDrafts, unknownPairs } from '../src/lib/shotImport';
 import { nyDateKey } from '../src/lib/tradingTime';
 
 /** Telefondan okunan yazının biçimi (sayılar uydurma): üstte özet, ok yerine farklı işaretler, son pozisyon yarım */
@@ -112,6 +112,48 @@ test('Saatsiz eski işlem gün ve sonuçtan tanınır; giriş saati ve fiyatlar�
   assert.equal(fillPatch(again([{ ...old, entryNy: xau.trade.entryNy, fill: xau.fill }])), null);
 });
 
+/** Stop yazmayan tablodan bir satır; saatler Türkiye, 2 Mart 2027 */
+const row = (open: string, close: string, entry: number, exit: number, o: Partial<ShotPosition> = {}): ShotPosition => ({
+  zone: 'tr', symbol: entry > 1000 ? 'XAUUSD' : 'EURUSD', type: 'SHORT', lots: 0.5, entry, exit, stop: null, target: null, profit: null, openedAt: `2027-03-02T${open}:00`, closedAt: `2027-03-02T${close}:00`, ticket: null, ...o,
+});
+
+test('Aynı fikrin pozisyonları tek işlemdir: iki hesap, sonradan ekleme; kapandıktan sonra açılan ayrıdır', () => {
+  const list = [
+    row('14:35', '16:20', 1.205, 1.2033), row('14:41', '16:24', 1.2051, 1.2034),
+    row('16:30', '17:10', 1.2036, 1.2041), row('14:36', '16:20', 1.205, 1.2067, { type: 'LONG' }),
+    row('10:00', '15:00', 4120.5, 4080.5), row('10:50', '15:01', 4115.5, 4080), row('12:00', '14:00', 4110, 4100),
+  ];
+  const d = toDrafts(list, [], ['EURUSD', 'XAUUSD']);
+  assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.type, x.fill.entry, x.count]), [
+    ['EURUSD', 'SHORT', 1.2036, 1], ['EURUSD', 'SHORT', 1.205, 2], ['EURUSD', 'LONG', 1.205, 1], ['XAUUSD', 'SHORT', 4110, 1], ['XAUUSD', 'SHORT', 4120.5, 2],
+  ]);
+  // Stopu bilinen pozisyon öne geçer: sonuç elle yazılmaz
+  const [one] = toDrafts([list[0], { ...list[1], stop: 1.2059 }], [], ['EURUSD']);
+  assert.deepEqual([one.count, one.fill.entry, one.r], [2, 1.2051, 2.1]);
+  // İlk hesaptan kaydedilmişse ikinci hesabın görüntüsünde yeni işlem çıkmaz; sonraki giriş çıkar
+  const saved = { ...d[1].trade, id: 'a', fill: d[1].fill, rr: 2, notes: '', screenshot: null } as Trade;
+  assert.deepEqual(toDrafts([list[1], list[2]], [saved], ['EURUSD']).map((x) => x.existing?.id ?? null), [null, 'a']);
+});
+
+test('Saatsiz kayıt o günün aynı yönlü işlemiyle, R farklı yazılmış olsa da kazancı ve kaybıyla eşleşir', () => {
+  const [win, loss] = [row('14:35', '16:20', 1.205, 1.2022, { stop: 1.2059 }), row('17:35', '18:20', 1.203, 1.2041)];
+  const saved = (id: string, rr: number, day = '2027-03-02') => ({ id, asset: 'EURUSD', type: 'SHORT', rr, createdAt: Date.parse(`${day}T17:00:00Z`), notes: '', screenshot: null }) as unknown as Trade;
+  const ids = (list: Trade[]) => toDrafts([win, loss], list, ['EURUSD']).map((d) => d.existing?.id ?? null);
+  assert.deepEqual(ids([saved('kayıp', -1), saved('kazanç', 2.1)]), ['kayıp', 'kazanç']);
+  assert.deepEqual(ids([saved('kazanç', 2.1)]), [null, 'kazanç']);
+  // Komşu günde yalnızca R de tutuyorsa
+  assert.deepEqual(ids([saved('dün', 2.1, '2027-03-01')]), [null, null]);
+  assert.deepEqual(ids([saved('dün', 3.2, '2027-03-01')]), [null, 'dün']);
+});
+
+test('Stop yazmayan satırda öneri: zarar -1R, yerinde kapanan 0, kazanç boş', () => {
+  const guess = (p: ShotPosition) => guessR(toDrafts([p], [], ['EURUSD'])[0]);
+  assert.equal(guess(row('14:35', '16:20', 1.203, 1.2041)), -1);
+  assert.equal(guess(row('14:35', '16:20', 1.203, 1.2031)), 0);
+  assert.equal(guess(row('14:35', '16:20', 1.203, 1.201)), null);
+  assert.equal(guess(row('14:35', '16:20', 1.203, 1.2041, { stop: 1.2041 })), null, 'sonuç zaten hesaplandı');
+});
+
 /** Atlas Funded tablosunun okunmuş hali (sayılar uydurma): sol menü karışır, etiket yanlış okunur, stop alttaki satırdadır */
 const ATLAS = `TRADE Trade history | 3
 6) Home Side Size Open Close TP/SL Opened Closed Flagged Commission Fee Swap P&L
@@ -151,9 +193,12 @@ XAUUS0 01.02.27 13:20 01.02.27 14:52 $4,120.5 $4,135.5 0.03 -$0.22. $0 -$45.22`)
   assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.entryNy, x.r]), [['EURUSD', '06:35', null], ['XAUUSD', '05:20', null]]);
 });
 
-test('Stop girişe yaklaştırılmışsa R hesaplanmaz', () => {
+test('Stop girişe yaklaştırılmışsa R hesaplanmaz, stop saklanmaz', () => {
   const [p] = parseShot(TEXT).positions;
   assert.equal(resultR({ ...p, exit: 1.2030, stop: 1.20510 }), null);
+  // O stop saklanmaz da: grafikteki stopun yeri sonuçtan bulunur
+  const [d] = toDrafts([{ ...p, exit: 1.2030, stop: 1.20510 }], [], ['EURUSD']);
+  assert.deepEqual([d.r, d.fill.stop], [null, undefined]);
 });
 
 test('Görüntü hazırlama: her büyütmede ölçü tam sayıdır ve veri başlıkla tutar', () => {

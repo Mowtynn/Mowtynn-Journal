@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
-import { fillPatch, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { fillPatch, guessR, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
 import type { ShotResult } from '../../lib/shotText';
 import { roundR, statusOfR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
@@ -14,14 +14,17 @@ import { EmptyState } from '../ui/EmptyState';
 
 /**
  * Ekran görüntüsünden kayıt (telefonda MT5, bilgisayarda Atlas ve The5ers tablosu): görüntülerdeki işlemler okunur, listelenir ve
- * birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda sonuç da satırda yazılır. Journal'da zaten olan işlem
- * yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve analizleri bununla çıkar).
+ * birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
+ * açılan aynı işlem tek satırdır. Journal'da zaten olan işlem yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve
+ * analizleri bununla çıkar).
  */
 interface ShotImportProps {
   open: boolean;
   onClose: () => void;
   /** Paylaşılan, yapıştırılan ya da seçilen görüntüler; sırayla okunur */
   files: Blob[] | null;
+  /** Kayıtlı işlemleri tamamlamak için açıldı: önce onlar gelir, yeni işlemler kendiliğinden seçilmez */
+  complete?: boolean;
   onPick: () => void;
   trades: Trade[];
   assets: string[];
@@ -40,7 +43,7 @@ const dayText = (ts: number) => {
   return `${get('day')} ${get('month')} ${get('weekday')}`;
 };
 
-export default function ShotImport({ open, onClose, files, onPick, trades, assets, trendTypes, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
+export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, trendTypes, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
   const [result, setResult] = useState<ShotResult | null>(null);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<{ p: number; step: ReadStep }>({ p: 0, step: 'read' });
@@ -48,7 +51,8 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
   const [url, setUrl] = useState<string | null>(null);
   /** Okunan görüntünün sırası */
   const [at, setAt] = useState(0);
-  const [off, setOff] = useState<Set<string>>(new Set());
+  /** Varsayılan seçimi değiştirilen satırlar */
+  const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const [kind, setKind] = useState<AccountCategory | ''>(defaultAccountKind ?? '');
   const [type, setType] = useState('');
   const [own, setOwn] = useState<Record<string, string>>({});
@@ -64,7 +68,7 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
     setResult(null);
     setFailed(false);
     setProgress({ p: 0, step: 'read' });
-    setOff(new Set());
+    setFlipped(new Set());
     setOwn({});
     setTyped({});
     setTried(false);
@@ -94,12 +98,19 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
   const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets) : []), [result, trades, assets]);
   const unread = result ? result.skipped + unknownPairs(result.positions) : 0;
   const fresh = drafts.filter((d) => !d.existing);
-  const picked = fresh.filter((d) => !off.has(d.key));
-  const patches = drafts.flatMap((d) => fillPatch(d) ?? []);
+  const due = drafts.filter((d) => fillPatch(d));
+  const known = drafts.filter((d) => d.existing && !fillPatch(d));
+  const preset = (d: ShotDraft) => !!d.existing || !(complete && due.length > 0);
+  const isOn = (d: ShotDraft) => preset(d) !== flipped.has(d.key);
+  const picked = fresh.filter(isOn);
+  const patches = due.filter(isOn).flatMap((d) => fillPatch(d) ?? []);
   const typeOf = (d: ShotDraft) => own[d.key] ?? type;
+  /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
+  const typedOf = (d: ShotDraft) => { const g = guessR(d); return typed[d.key] ?? (g === null ? '' : String(Math.abs(g))); };
   const rOf = (d: ShotDraft): number | null => {
+    if (d.existing) return d.existing.rr;
     if (d.r !== null) return d.r;
-    const v = parseFloat((typed[d.key] ?? '').replace(',', '.'));
+    const v = parseFloat(typedOf(d).replace(',', '.'));
     return Number.isFinite(v) ? roundR(signOf(d) * v) : null;
   };
   const missing = [
@@ -120,15 +131,66 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
     } as Partial<Trade>;
   };
 
-  const toggle = (key: string) => setOff((s) => {
+  const toggle = (key: string) => setFlipped((s) => {
     const next = new Set(s);
     if (!next.delete(key)) next.add(key);
+    return next;
+  });
+  const pickAll = (on: boolean) => setFlipped((s) => {
+    const next = new Set(s);
+    for (const d of fresh) if (preset(d) === on) next.delete(d.key); else next.add(d.key);
     return next;
   });
   const save = () => {
     if (picked.length && missing.length) return setTried(true);
     onSave(picked.map(record), patches);
   };
+
+  const list = (rows: ShotDraft[]) => (
+    <ul className="mt-3 -mx-(--card-x) border-y border-zinc-800 divide-y divide-zinc-800/80">
+      {rows.map((d) => (
+        <Row
+          key={d.key}
+          d={d}
+          on={isOn(d)}
+          type={typeOf(d)}
+          r={rOf(d)}
+          typed={typedOf(d)}
+          wanted={tried && !d.existing && isOn(d) && rOf(d) === null}
+          onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
+          onToggle={() => toggle(d.key)}
+          onType={() => setOwn((o) => ({ ...o, [d.key]: trendTypes[(trendTypes.indexOf(typeOf(d)) + 1) % trendTypes.length] }))}
+          onOpen={() => onEdit(record(d))}
+        />
+      ))}
+    </ul>
+  );
+  const missed = unread > 0 && <p className="mt-1 text-sm text-amber-300">{unread} Satır Okunamadı, Elle Ekle</p>;
+  const completing = due.length > 0 && (
+    <section className="not-first:mt-7">
+      <h3 className="text-lg font-semibold text-zinc-50">{due.length} Kayıtlı İşlem Tamamlanacak</h3>
+      <p className="mt-0.5 text-sm text-zinc-400">Giriş saatleri ve fiyatları eklenir, grafikleri kendiliğinden çizilir.</p>
+      {list(due)}
+    </section>
+  );
+  const adding = fresh.length > 0 && (
+    <section className="not-first:mt-7">
+      <div className="flex items-baseline justify-between gap-4">
+        <h3 className="text-lg font-semibold text-zinc-50">{fresh.length} Yeni İşlem</h3>
+        {fresh.length > 1 && <button type="button" onClick={() => pickAll(!picked.length)} className="relative text-sm font-medium text-blue-300 hover:text-blue-200 transition-ui cursor-pointer after:absolute after:-inset-3">{picked.length ? 'Seçimi Kaldır' : 'Hepsini Seç'}</button>}
+      </div>
+      {missed}
+      <div inert={!picked.length} className={`mt-4 grid gap-4 transition-opacity duration-200 ${picked.length ? '' : 'opacity-40'}`}>
+        <Pick label="Hesap" error={tried && !kind}>
+          <Segmented<AccountCategory> label="Hesap" value={kind} onChange={setKind} className={tried && !kind ? 'border-rose-400/70!' : ''} options={[{ value: 'PROP', label: 'Prop' }, { value: 'DEMO', label: 'Demo' }]} />
+        </Pick>
+        <Pick label="İşlem Tipi" error={tried && missing.includes('İşlem Tipi')}>
+          <Segmented lang="en" label="İşlem Tipi" value={type} onChange={(v) => { setType(v); setOwn({}); }} className={tried && missing.includes('İşlem Tipi') ? 'border-rose-400/70!' : ''} options={trendTypes.map((v) => ({ value: v, label: v }))} />
+        </Pick>
+      </div>
+      {list(fresh)}
+    </section>
+  );
 
   const reading = !result && !failed;
   const empty = failed || (result !== null && drafts.length === 0);
@@ -153,43 +215,20 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
       ) : (
         <>
           <div className="dlg-body pane-content-in custom-scrollbar">
-            <p className="text-xl font-semibold text-zinc-50">{fresh.length ? `${fresh.length} Yeni İşlem` : 'Hepsi Zaten Kayıtlı'}</p>
-            {fresh.length < drafts.length && fresh.length > 0 && <p className="text-sm text-zinc-400">{drafts.length - fresh.length} İşlem Zaten Kayıtlı</p>}
-            {patches.length > 0 && <p className="mt-1 text-sm text-blue-300">{patches.length} Kayıtlı İşlemin Giriş Saati ve Fiyatları Tamamlanacak</p>}
-            {unread > 0 && <p className="text-sm text-amber-300">{unread} Satır Okunamadı, Elle Ekle</p>}
-            {fresh.length > 0 && (
-              <div className="mt-5 grid gap-4">
-                <Pick label="Hesap" error={tried && !kind}>
-                  <Segmented<AccountCategory> label="Hesap" value={kind} onChange={setKind} className={tried && !kind ? 'border-rose-400/70!' : ''} options={[{ value: 'PROP', label: 'Prop' }, { value: 'DEMO', label: 'Demo' }]} />
-                </Pick>
-                <Pick label="İşlem Tipi" error={tried && missing.includes('İşlem Tipi')}>
-                  <Segmented lang="en" label="İşlem Tipi" value={type} onChange={(v) => { setType(v); setOwn({}); }} className={tried && missing.includes('İşlem Tipi') ? 'border-rose-400/70!' : ''} options={trendTypes.map((v) => ({ value: v, label: v }))} />
-                </Pick>
-              </div>
+            {!fresh.length && missed}
+            {complete ? <>{completing}{adding}</> : <>{adding}{completing}</>}
+            {known.length > 0 && (
+              <section className="not-first:mt-7">
+                <h3 className={fresh.length + due.length ? 'text-sm text-zinc-400' : 'text-lg font-semibold text-zinc-50'}>{fresh.length + due.length ? `${known.length} İşlem Zaten Kayıtlı` : 'Hepsi Zaten Kayıtlı'}</h3>
+                {list(known)}
+              </section>
             )}
-            <ul className="mt-5 -mx-(--card-x) border-t border-zinc-800 divide-y divide-zinc-800/80">
-              {drafts.map((d) => (
-                <Row
-                  key={d.key}
-                  d={d}
-                  on={!off.has(d.key)}
-                  type={typeOf(d)}
-                  r={rOf(d)}
-                  typed={typed[d.key] ?? ''}
-                  wanted={tried && !off.has(d.key) && rOf(d) === null}
-                  onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
-                  onToggle={() => toggle(d.key)}
-                  onType={() => setOwn((o) => ({ ...o, [d.key]: trendTypes[(trendTypes.indexOf(typeOf(d)) + 1) % trendTypes.length] }))}
-                  onOpen={() => onEdit(record(d))}
-                />
-              ))}
-            </ul>
           </div>
           <div className="dlg-foot flex-col items-stretch!">
-            {tried && missing.length > 0 && <p role="alert" className="text-sm text-rose-300">Eksik: {missing.join(', ')}</p>}
-            {fresh.length || patches.length ? (
+            {tried && picked.length > 0 && missing.length > 0 && <p role="alert" className="text-sm text-rose-300">Eksik: {missing.join(', ')}</p>}
+            {fresh.length || due.length ? (
               <button type="button" onClick={save} disabled={!picked.length && !patches.length} className="btn-primary h-12 text-base">
-                <Check size={18} /> {picked.length > 1 ? `${picked.length} İşlemi Kaydet` : picked.length ? 'İşlemi Kaydet' : `${patches.length} İşlemi Tamamla`}
+                <Check size={18} /> {saveText(picked.length, patches.length)}
               </button>
             ) : (
               <button type="button" onClick={onClose} className="btn-secondary h-12">Kapat</button>
@@ -200,6 +239,10 @@ export default function ShotImport({ open, onClose, files, onPick, trades, asset
     </Dialog>
   );
 }
+
+/** Kaydet düğmesinin yazısı: yeni işlemler, tamamlanacaklar ya da ikisi birden */
+const saveText = (added: number, completed: number): string =>
+  added && completed ? `${added} İşlemi Kaydet, ${completed} İşlemi Tamamla` : completed ? `${completed} İşlemi Tamamla` : added > 1 ? `${added} İşlemi Kaydet` : 'İşlemi Kaydet';
 
 const Pick = ({ label, error, children }: { label: string; error: boolean; children: React.ReactNode }) => (
   <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-3">
@@ -246,33 +289,37 @@ interface RowProps {
 
 function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: RowProps) {
   const t = d.trade;
-  const known = !!d.existing;
+  const patch = !!fillPatch(d);
+  const known = !!d.existing && !patch;
   const name = `${t.asset} ${t.type === 'LONG' ? 'Long' : 'Short'}`;
   const lost = signOf(d) < 0;
+  const flat = !Number(typed.replace(',', '.'));
+  /** Kayıtlı sonuç ekrandakinden farklı: yanlış işlemle eşleşmiş olabilir */
+  const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
   return (
-    <li className={`flex items-center pr-(--card-x) ${known ? `${fillPatch(d) ? '' : 'opacity-55'} pl-(--card-x)` : 'pl-[calc(var(--card-x)-0.7rem)]'} ${!known && !on ? 'opacity-45' : ''}`}>
+    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${!known && !on ? 'opacity-45' : ''}`}>
       {!known && (
-        <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} Kaydedilsin`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
+        <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} ${patch ? 'Tamamlansın' : 'Kaydedilsin'}`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
           <span className={`grid place-items-center w-[1.35rem] h-[1.35rem] rounded-md border transition-ui ${on ? 'border-blue-400/70 bg-blue-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={14} strokeWidth={3} /></span>
         </button>
       )}
       <div className="flex-1 min-w-0 grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5 py-3">
-        <button type="button" disabled={known} onClick={onOpen} aria-label={`${name} Formda Aç`} className="flex items-baseline gap-2.5 min-w-0 text-left">
+        <button type="button" disabled={!!d.existing} onClick={onOpen} aria-label={`${name} Formda Aç`} className="flex items-baseline gap-2.5 min-w-0 text-left">
           <b className="text-base font-semibold text-zinc-100">{t.asset}</b>
           <span className="text-sm"><Direction type={t.type} /></span>
         </button>
-        {d.r === null && !known ? (
-          <label className={`flex items-baseline justify-end gap-0.5 border-b text-lg font-semibold leading-none tabular-nums transition-ui ${wanted ? 'border-rose-400/70' : 'border-zinc-700 focus-within:border-blue-400/70'} ${typed ? (lost ? 'text-rose-300' : 'text-emerald-300') : 'text-zinc-500'}`}>
-            <span aria-hidden>{lost ? '-' : '+'}</span>
-            <input type="text" inputMode="decimal" value={typed} placeholder="0.0" aria-label={`${name} Sonuç, R`} onChange={(e) => onR(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5))} style={{ width: `${Math.max(3, typed.length)}ch` }} className="bg-transparent text-right outline-none py-0.5 placeholder:text-zinc-600" />
+        {d.r === null && !d.existing ? (
+          <label className={`relative flex items-baseline justify-end gap-0.5 min-w-16 border-b text-lg font-semibold leading-none tabular-nums transition-ui after:absolute after:-inset-x-2 after:-inset-y-3 ${wanted ? 'border-rose-400/70' : 'border-zinc-700 focus-within:border-blue-400/70'} ${flat ? 'text-zinc-500' : lost ? 'text-rose-300' : 'text-emerald-300'}`}>
+            {!(typed && flat) && <span aria-hidden>{lost ? '-' : '+'}</span>}
+            <input type="text" inputMode="decimal" value={typed} placeholder="0.0" aria-label={`${name} Sonuç, R`} onChange={(e) => onR(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5))} style={{ width: `${typed.length || 3}ch` }} className="min-h-0! bg-transparent text-right outline-none py-0.5 placeholder:text-zinc-600" />
             <span aria-hidden>R</span>
           </label>
         ) : (
           <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         )}
-        <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}</span>
-        {known ? (
-          <span className="text-label text-zinc-400">{fillPatch(d) ? 'Fiyatı Eklenecek' : 'Zaten Kayıtlı'}</span>
+        <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
+        {d.existing ? (
+          <span className="text-label text-zinc-400 tabular-nums">{differs ? `Görüntüde ${rText(d.r)}` : ''}</span>
         ) : type ? (
           <button type="button" onClick={onType} aria-label={`İşlem Tipi: ${type}, Değiştir`} className="relative inline-flex items-center gap-1.5 text-label text-zinc-300 cursor-pointer after:absolute after:-inset-2.5"><span lang="en">{type}</span> <ArrowLeftRight size={12} className="text-zinc-500" /></button>
         ) : <span />}

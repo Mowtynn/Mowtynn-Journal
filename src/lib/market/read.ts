@@ -144,7 +144,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const later = m5[i + AFTER_BARS];
   const ahead = later ? { ok: (later.c - entry) * sign > 0, ...randomShares(own.h1, q.at, sign, stop === null ? null : Math.abs(entry - stop)) } : null;
 
-  const run = stop !== null ? runOf(m5, i, entry, stop, sign) : null;
+  const run = stop !== null ? runOf(m5, i, entry, stop, sign, prices.est ? null : prices.out, q.r <= STOPPED_R) : null;
 
   // Grafikte saklanan mumlar: önceki günün öğleninden çıkıştan üç saat sonrasına
   const out = prices.out;
@@ -191,6 +191,9 @@ function afterTrading(at: number, ms: number): number {
   return crossed ? end + 2 * DAY : end;
 }
 
+/** Bundan büyük kayıp stoptur; daha küçüğü elle kapatılmıştır */
+const STOPPED_R = -0.85;
+
 interface TradePrices { entry: number; exit: number | null; stop: number | null; out: number | null; est: boolean }
 
 /**
@@ -215,7 +218,7 @@ function pricesOfTrade(q: MarketQuery, m5: readonly Candle[], i: number, tip: nu
     const c = m5[k];
     const stopped = sign > 0 ? c.l <= tip : c.h >= tip;
     // Sonuç −0.9R ile −1.1R arasıysa stop işlemin stopudur; daha küçük kayıp ve kazançta çıkış fiyatı R'den bulunur
-    if (stopped) return q.r <= -0.85 ? { entry, exit: tip, stop: tip, out: c.t, est: true } : none;
+    if (stopped) return q.r <= STOPPED_R ? { entry, exit: tip, stop: tip, out: c.t, est: true } : none;
     if (q.r > 0 && (sign > 0 ? c.h >= goal : c.l <= goal)) return { entry, exit: goal, stop: tip, out: c.t, est: true };
   }
   return none;
@@ -238,15 +241,21 @@ function randomShares(h1: readonly Candle[], at: number, sign: number, risk: num
   return { rand: all.total ? share(all) : 0.5, ...(hit.total >= 20 ? { stopped: share(hit) } : {}) };
 }
 
-/** Girişten sonra bir işlem günü: stop değene kadar en uzak yer. Aynı mumda ikisi de olduysa önce stop sayılır. Gün dolmadıysa null */
-function runOf(m5: readonly Candle[], i: number, entry: number, stop: number, sign: number): MarketRecord['run'] {
+/**
+ * Girişten sonra bir işlem günü: stop değene kadar en uzak yer. Aynı mumda ikisi de olduysa önce stop sayılır. Gün dolmadıysa null.
+ * `out`: platformdaki kapanış. İşlem o ana kadar açıktı, stop daha önce değmiş olamaz (kaynağın mumu bir iki pip farklı olabilir);
+ * stop olan işlemde de stop o an değmiştir.
+ */
+function runOf(m5: readonly Candle[], i: number, entry: number, stop: number, sign: number, out: number | null, stopped: boolean): MarketRecord['run'] {
   const risk = Math.abs(entry - stop);
   const r = (p: number) => Math.round((((p - entry) * sign) / risk) * 100) / 100;
   let best = 0;
   const end = i + RUN_BARS;
   for (let k = i + 1; k <= end && k < m5.length; k++) {
-    if (sign > 0 ? m5[k].l <= stop : m5[k].h >= stop) return { best, end: null };
-    best = Math.max(best, r(sign > 0 ? m5[k].h : m5[k].l));
+    const b = m5[k];
+    const open = out !== null && b.t + M5 <= out;
+    if (!open && ((stopped && out !== null) || (sign > 0 ? b.l <= stop : b.h >= stop))) return { best, end: null };
+    best = Math.max(best, r(sign > 0 ? b.h : b.l));
   }
   return m5[end] ? { best, end: r(m5[end].c) } : null;
 }

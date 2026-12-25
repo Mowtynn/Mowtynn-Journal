@@ -45,47 +45,75 @@ export interface ShotDraft {
   suspect: boolean;
   /** Journal'da zaten olan aynı işlem */
   existing: Trade | null;
+  /** Aynı fikrin kaç pozisyonu var (iki hesap, parça parça giriş) */
+  count: number;
 }
 
-/** Elle girilmiş işlemde saat birkaç dakika farklı yazılmış olabilir; iki hesapta birden açılan işlemde saatler neredeyse aynıdır */
+type Read = Omit<ShotDraft, 'existing' | 'count'>;
+
+/** Elle girilmiş işlemde saat birkaç dakika farklı yazılmış olabilir */
 const SAME_ENTRY_MIN = 10;
-const SAME_ACCOUNTS_MIN = 2;
-/** Saati girilmemiş eski işlem sonucundan tanınır: elle yazılan R bu kadar farklı olabilir */
+/** Saati girilmemiş eski işlem komşu günde aranırken elle yazılan R en çok bu kadar farklı olabilir */
 const SAME_RESULT_R = 0.3;
 
-type Read = Omit<ShotDraft, 'existing' | 'key'>;
 const dayGap = (a: number, b: number) => Math.abs(Date.parse(nyDateKey(a)) - Date.parse(nyDateKey(b))) / 86_400_000;
+const within = (a: number, b: number, min: number) => Math.abs(a - b) <= min * 60_000;
 
-/** Journal'daki aynı işlem: işlem numarasından, yoksa parite, yön, gün ve giriş saatinden */
+/**
+ * İki pozisyon aynı fikir mi: aynı anda açık ve ya girişleri 15 dakika içinde (iki hesap, parça parça giriş) ya da birlikte kapatılmış
+ * (sonradan ekleme). Biri kapandıktan sonra açılan, yeni bir işlemdir.
+ */
+function sameIdea(a: TradeFill, b: TradeFill): boolean {
+  const closed = within(a.closedAt, b.closedAt, 3);
+  if (!a.openedAt || !b.openedAt) return closed;
+  const together = a.openedAt < b.closedAt && b.openedAt < a.closedAt;
+  return together && (within(a.openedAt, b.openedAt, 15) || (closed && within(a.openedAt, b.openedAt, 90)));
+}
+
+/** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) işlem yerinde kapanmıştır */
+const FLAT = 1.5e-4;
+/** Fiyatın işleme göre gittiği yer: 1 kâr, -1 zarar, 0 yerinde */
+const outcome = ({ trade, fill }: Pick<ShotDraft, 'trade' | 'fill'>): number => {
+  const move = ((fill.exit - fill.entry) / fill.entry) * (trade.type === 'LONG' ? 1 : -1);
+  return Math.abs(move) < FLAT ? 0 : Math.sign(move);
+};
+/** Stop yazmayan ekranda sonuç önerisi: zarar stoptur, yerinde kapanan breakeven'dır; kazancın kaç R olduğu bilinemez. Elle değiştirilebilir */
+export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | null => (d.r !== null || outcome(d) > 0 ? null : outcome(d));
+
+/** Journal'daki aynı işlem: işlem numarasından, okunmuş fiyatlarından ya da parite, yön, gün ve giriş saatinden */
 function findExisting(d: Read, trades: readonly Trade[]): Trade | null {
   const rank = entryRank(d.trade.entryNy);
   const same = trades.filter((t) => canonicalAsset(t.asset) === d.trade.asset && t.type === d.trade.type);
   const byNumber = d.fill.ticket ? same.find((t) => t.fill?.ticket === d.fill.ticket) : undefined;
-  if (byNumber) return byNumber;
-  return same.find((t) => {
-    if (dayGap(t.createdAt, d.trade.createdAt)) return false;
+  return byNumber ?? same.find((t) => {
+    if (t.fill) return sameIdea(t.fill, d.fill);
     const other = entryRank(t.entryNy);
-    return rank !== null && other !== null && Math.abs(rank - other) <= (d.fill.ticket && t.fill?.ticket ? SAME_ACCOUNTS_MIN : SAME_ENTRY_MIN);
+    return !dayGap(t.createdAt, d.trade.createdAt) && rank !== null && other !== null && Math.abs(rank - other) <= SAME_ENTRY_MIN;
   }) ?? null;
 }
 
 /**
- * Giriş saatinin sorulmadığı dönemin (23 Aralık 2026 öncesi) işlemleri: aynı gün, aynı parite ve yön, sonucu en yakın olan. Gece açılan
- * işlem bir gün farkla yazılmış olabilir. Her kayıt en çok bir satırla eşleşir.
+ * Giriş saatinin sorulmadığı dönemin (23 Aralık 2026 öncesi) işlemleri: aynı parite ve yön, aynı gün, ikisi de kazanç ya da ikisi de kayıp;
+ * birden çoksa R'si en yakın olan. Gece açılan işlem bir gün farkla yazılmış olabilir, o zaman R de tutmalıdır. Her kayıt en çok bir
+ * satırla eşleşir.
  */
-function matchClockless(drafts: Read[], trades: readonly Trade[]): Map<Read, Trade> {
-  const pairs = drafts.flatMap((d) => trades.flatMap((t) => {
-    if (t.entryNy || t.fill || canonicalAsset(t.asset) !== d.trade.asset || t.type !== d.trade.type) return [];
-    const days = dayGap(t.createdAt, d.trade.createdAt);
-    const moved = (d.fill.exit - d.fill.entry) * (d.trade.type === 'LONG' ? 1 : -1);
-    const off = d.r !== null ? Math.abs(d.r - t.rr) : Math.sign(moved) === Math.sign(t.rr) || t.rr === 0 ? SAME_RESULT_R / 2 : Infinity;
-    return days <= 1 && off <= SAME_RESULT_R ? [{ d, t, cost: days + off }] : [];
+function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[], Trade> {
+  const pairs = groups.flatMap((g) => trades.flatMap((t) => {
+    if (t.entryNy || t.fill || canonicalAsset(t.asset) !== g[0].trade.asset || t.type !== g[0].trade.type) return [];
+    const costs = g.flatMap((d) => {
+      const days = dayGap(t.createdAt, d.trade.createdAt);
+      const off = d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr);
+      const won = d.r === null ? outcome(d) : Math.sign(d.r);
+      const alike = won === Math.sign(t.rr) || (off <= SAME_RESULT_R && (!won || !t.rr));
+      return days > 1 || !alike || (days && off > SAME_RESULT_R) ? [] : [days * 10 + off];
+    });
+    return costs.length ? [{ g, t, cost: Math.min(...costs) }] : [];
   })).sort((a, b) => a.cost - b.cost);
-  const out = new Map<Read, Trade>();
+  const out = new Map<Read[], Trade>();
   const used = new Set<string>();
-  for (const { d, t } of pairs) {
-    if (out.has(d) || used.has(t.id)) continue;
-    out.set(d, t);
+  for (const { g, t } of pairs) {
+    if (out.has(g) || used.has(t.id)) continue;
+    out.set(g, t);
     used.add(t.id);
   }
   return out;
@@ -110,20 +138,33 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
     const day = trInput(at).slice(0, 10);
     const createdAt = (entryNy && entryTimestamp(day, entryNy)) || nyInputToTs(trInput(at)) || at;
     const exact = resultR(p);
+    // Girişe çekilmiş stop, işlemin stopu değildir: saklanmaz, yeri sonuçtan bulunur (lib/market/read)
     const r = exact === null ? null : roundR(exact);
-    const base: Read = {
+    return [{
+      key: p.ticket ?? `${asset}-${p.type}-${p.closedAt}-${p.entry}`,
       trade: { asset, type: p.type, createdAt, entryNy, session: sessionForEntry(entryNy) || undefined, ...(r === null ? {} : { rr: r, status: statusOfR(r) }) },
-      fill: { entry: p.entry, exit: p.exit, stop: p.stop ?? undefined, target: p.target ?? undefined, openedAt: openedAt ?? undefined, closedAt, ticket: p.ticket ?? undefined },
+      fill: { entry: p.entry, exit: p.exit, stop: r === null ? undefined : p.stop ?? undefined, target: p.target ?? undefined, openedAt: openedAt ?? undefined, closedAt, ticket: p.ticket ?? undefined },
       r,
       suspect: !isConsistent(p),
-    };
-    return [{ ...base, key: p.ticket ?? `${asset}-${p.closedAt}-${p.entry}` }];
+    } satisfies Read];
   });
-  // Aynı pozisyon iki görüntüde de varsa bir kez
+  // Aynı pozisyon iki görüntüde de varsa bir kez; aynı fikrin pozisyonları (iki hesap) tek işlemdir
   const once = [...new Map(drafts.map((d) => [d.key, d])).values()].sort((a, b) => (b.fill.openedAt ?? b.fill.closedAt) - (a.fill.openedAt ?? a.fill.closedAt));
-  const found = new Map(once.map((d) => [d, findExisting(d, trades)] as const));
-  const old = matchClockless(once.filter((d) => !found.get(d)), trades);
-  return once.map((d) => ({ ...d, existing: found.get(d) ?? old.get(d) ?? null }));
+  const groups: Read[][] = [];
+  for (const d of once) {
+    const g = groups.find((x) => x.some((m) => m.trade.asset === d.trade.asset && m.trade.type === d.trade.type && sameIdea(m.fill, d.fill)));
+    if (g) g.push(d);
+    else groups.push([d]);
+  }
+  const found = new Map(groups.map((g) => [g, g.map((d) => findExisting(d, trades)).find(Boolean) ?? null] as const));
+  const old = matchClockless(groups.filter((g) => !found.get(g)), trades);
+  return groups.map((g) => {
+    const existing = found.get(g) ?? old.get(g) ?? null;
+    // Sayıları tutan, stopu bilinen (kayıtlı işlemde sonucu en yakın olan) pozisyon; yoksa ilk açılan
+    const score = (d: Read) => (d.suspect ? 100 : 0) + (d.r === null ? 50 : existing ? Math.min(20, Math.abs(d.r - existing.rr)) : 0);
+    const lead = [...g].reverse().sort((a, b) => score(a) - score(b))[0];
+    return { ...lead, existing, count: g.length };
+  });
 }
 
 /** Kayıtlı işleme ekranın bildikleri: gerçek giriş saati ve fiyatlar. İşlemin geri kalanı olduğu gibi durur */
