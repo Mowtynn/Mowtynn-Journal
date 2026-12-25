@@ -1,7 +1,7 @@
 import { nyInputToTs } from '../tradingTime';
 import { HOUR, MIN, type Candle } from './levels';
 import { MAX_CHECKS, PRICES_KEPT } from './query';
-import type { LoadCandles } from './read';
+import { contractsFor, type LoadCandles } from './read';
 import { fitted, M5 } from './series';
 import { marketOf, type MarketSource } from './sources';
 
@@ -42,17 +42,17 @@ const fixed = (h: number): Zone => (wall) => wall - h * HOUR;
 const COMMON: readonly Zone[] = [fromNy(7), fixed(0), fixed(3), fromNy(0)];
 const ZONES: readonly Zone[] = [...COMMON, ...Array.from({ length: 27 }, (_, i) => fixed(i - 12))];
 
-interface Prices { m5: Candle[]; h1: Candle[]; /** Aracı kurumun fiyatı kaynağın mumundan bu kadar taşabilir (oran): dövizde ~2 pip, vadeliden çevrilen altında ~4 dolar */ slack: number }
+interface Prices { m5: Candle[]; h1: Candle[]; /** Fiyatın mumdan taşabileceği oran (`MarketSource.stray`) */ slack: number }
 async function pricesFor(source: MarketSource, load: LoadCandles, from: number, to: number, now: number): Promise<Prices> {
   const recent = Math.max(from, now - PRICES_KEPT);
   const get = async (step: '5m' | '1h', since: number) => {
     if (since >= to) return [];
-    const [own, spot] = await Promise.all([load(source.series, step, since, to), source.spot ? load(source.spot, step, since, to) : null]);
-    return fitted(source, own, spot, step === '5m' ? M5 : HOUR);
+    const [own, spot, contracts] = await Promise.all([load(source.series, step, since, to), source.spot ? load(source.spot, step, since, to) : null, contractsFor(source, load, step, since, to, now)]);
+    return fitted(source, own, spot, step === '5m' ? M5 : HOUR, contracts);
   };
   // 1 saatlikler yalnızca 5M'nin yetişmediği eski günler için indirilir
   const [m5, h1] = await Promise.all([get('5m', recent), from < recent ? get('1h', from) : []]);
-  return { m5, h1, slack: source.carry || source.pip === 1 ? 1e-3 : 2e-4 };
+  return { m5, h1, slack: source.stray };
 }
 
 /** O anda ya da ondan önce başlayan son mumun sırası; yoksa -1 */

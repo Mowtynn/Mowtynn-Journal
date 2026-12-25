@@ -6,8 +6,11 @@ import { marketOf } from './sources';
 /** İşlem ↔ fiyat sorusu: hangi işlem sorulur, ne zaman yeniden sorulur, sunucuya gelen istek geçerli mi. Saf fonksiyonlar. */
 
 const DAY = 86_400_000;
-/** Fiyat kaydının sürümü: eskisiyle yazılmış kayıt, fiyatı hâlâ alınabiliyorsa yeniden hesaplanır. 4: mumlar iki işlem günü sonrasına uzadı, geç giriş */
-export const RECORD_VERSION = 4;
+/**
+ * Fiyat kaydının sürümü: eskisiyle yazılmış kayıt, fiyatı hâlâ alınabiliyorsa yeniden hesaplanır. 4: mumlar iki işlem günü sonrasına uzadı,
+ * geç giriş. 5: altın, gümüş ve endekslerde sözleşme değişiminin anı kesin (yeni sözleşmenin kendi mumlarından)
+ */
+export const RECORD_VERSION = 5;
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */

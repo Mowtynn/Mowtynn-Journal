@@ -29,6 +29,8 @@ export const FEED: Record<string, (t: number) => number> = {
   '6B=F': (t) => 1.31 + wave(t) * 0.8,
   'GBPUSD=X': (t) => 1.31 + wave(t) * 0.8,
   'GC=F': (t) => gold(t) + carry(t),
+  // Yeni sözleşmenin kendisi: değişimden önce de kendi fiyatındadır
+  'GCG27.CMX': (t) => gold(t) * (1 + (0.04 * (Date.UTC(2027, 1, 1) - t)) / (365 * DAY)),
   'SI=F': (t) => 48 + wave(t) * 90,
   'BTC-USD': (t) => story(t),
 };

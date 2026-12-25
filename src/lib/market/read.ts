@@ -4,7 +4,7 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { DAY_BARS, endOf, EXIT_RULES, goalOf, leftOn, scanTurn, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Left, type LevelRef, type Path } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, zoneAt, type Approach, type Reason, type Side, type Swept } from './reason';
-import { M5, continuous, fillShift, fitted, packCandles, shifted, type KnownPrice, type PackedCandles } from './series';
+import { M5, continuous, fillShift, fitted, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
 
 /**
@@ -105,19 +105,23 @@ interface Prices {
   old: Candle[];
 }
 
+/** Vadelinin bu aralıkta geçtiği yeni sözleşmelerin kendi mumları; alınamayan atlanır */
+export async function contractsFor(source: MarketSource, load: LoadCandles, step: '5m' | '1h', from: number, to: number, now: number): Promise<Contracts> {
+  return new Map(await Promise.all(rollsIn(source, from, to, now).map(async (r) => [r.symbol, await load(r.symbol, step, r.from, r.to).catch(() => [])] as const)));
+}
+
 /** Paritenin mumları, aracı kurumun fiyatına oturtulmuş. `mate`: SMT'de bakılan eş, yalnızca işlemin çevresi gerekir */
 export async function pricesOf(source: MarketSource, load: LoadCandles, at: number, now: number, known: readonly KnownPrice[], mate = false): Promise<Prices> {
+  const [since, until] = [at - (mate ? 6 * DAY : AROUND), Math.min(now, at + (mate ? DAY : AROUND + DAY))];
   const get = async (symbol: string) => {
-    const [m5, h1, old] = await Promise.all([
-      load(symbol, '5m', at - (mate ? 6 * DAY : AROUND), Math.min(now, at + (mate ? DAY : AROUND + DAY))),
-      load(symbol, '1h', at - RECENT, Math.min(now, at + (mate ? DAY : AROUND + DAY))),
-      mate ? [] : load(symbol, '1h', at - HISTORY, at - RECENT),
-    ]);
+    const [m5, h1, old] = await Promise.all([load(symbol, '5m', since, until), load(symbol, '1h', at - RECENT, until), mate ? [] : load(symbol, '1h', at - HISTORY, at - RECENT)]);
     return { m5: clean(m5), h1: clean([...old, ...h1]) };
   };
-  const [own, spot] = await Promise.all([get(source.series), source.spot ? get(source.spot) : null]);
-  const m5 = fitted(source, own.m5, spot && spot.m5, M5);
-  const h1 = fitted(source, own.h1, spot && spot.h1, HOUR);
+  const [own, spot, soon, hourly] = await Promise.all([
+    get(source.series), source.spot ? get(source.spot) : null, contractsFor(source, load, '5m', since, until, now), contractsFor(source, load, '1h', at - RECENT, until, now),
+  ]);
+  const m5 = fitted(source, own.m5, spot && spot.m5, M5, soon);
+  const h1 = fitted(source, own.h1, spot && spot.h1, HOUR, hourly);
   // Dövizde en çok ~3 pip, taşıma maliyetiyle bulunan fiyatta (altın) ~5 dolar
   const d = known.length ? fillShift(m5, known, known[0].price * (source.carry ? 0.0015 : 0.0003)) : 0;
   const hours = shifted(h1, d);

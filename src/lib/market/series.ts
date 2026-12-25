@@ -84,7 +84,7 @@ export function alignToSpot(bars: readonly Candle[], spot: readonly Candle[], bi
 const DAY = 24 * HOUR;
 type Carry = NonNullable<MarketSource['carry']>;
 
-/** Sözleşmelerin bittiği günler, `t`'nin çevresinde */
+/** Sözleşmelerin bittiği günler, `from`'un ayından `to`'nun ötesine */
 function expiries({ months, day }: Carry, from: number, to: number): number[] {
   const out: number[] = [];
   const d = new Date(from);
@@ -97,20 +97,56 @@ function expiries({ months, day }: Carry, from: number, to: number): number[] {
   }
 }
 
+/** Kaynak yeni sözleşmeye, eskisinin bitişinden önceki bu süre içinde geçer */
+const ROLL_DAYS = 12 * DAY;
+/** Ay harfleri: G şubat, Z aralık */
+const MONTH_CODES = 'FGHJKMNQUVXZ';
+/** Sözleşmenin kaynaktaki adı, bittiği aydan: "GCG27.CMX" */
+const contractOf = ({ root, exchange }: Carry, end: number): string => {
+  const d = new Date(end);
+  return `${root}${MONTH_CODES[d.getUTCMonth()]}${String(d.getUTCFullYear() % 100).padStart(2, '0')}.${exchange}`;
+};
+
+/** Sürekli serinin geçtiği sözleşmelerin kendi mumları, adlarıyla */
+export type Contracts = ReadonlyMap<string, readonly Candle[]>;
+/** Aralığa değen sözleşme değişimleri: yenisinin adı ve mumlarının gerektiği günler. Süresi dolan sözleşme kaynakta bulunmaz */
+export function rollsIn({ carry }: MarketSource, from: number, to: number, now: number): { symbol: string; from: number; to: number }[] {
+  if (!carry) return [];
+  const ends = expiries(carry, from, to);
+  return ends.slice(0, -1).flatMap((end, k) =>
+    end > from && end - ROLL_DAYS < to && ends[k + 1] > now ? [{ symbol: contractOf(carry, ends[k + 1]), from: Math.max(from, end - ROLL_DAYS), to: Math.min(to, end + DAY) }] : []);
+}
+
+/** `t`: yeni sözleşmenin ilk mumu; `mixed`: o mum eski sözleşmeyle açılmış */
+interface Roll { t: number; mixed: boolean }
+/** İki sözleşmenin fiyatı en az bu kadar ayrıdır (oran); aynı sözleşmenin iki yazılışı arasındaki fark binde biri geçmez */
+const APART = 0.0025;
+/** Değişim, yeni sözleşmenin kendi mumlarından: sürekli serinin kapanışı ondan son kez ayrıldıktan sonra aynıdır */
+function seenRoll(bars: readonly Candle[], next: readonly Candle[] | undefined, end: number): Roll | null {
+  const at = new Map(next?.map((b) => [b.t, b.c]));
+  const both = bars.filter((b) => at.has(b.t) && b.t > end - ROLL_DAYS);
+  if (!both.length) return null;
+  let k = both.length;
+  while (k > 0 && Math.abs(at.get(both[k - 1].t)! / both[k - 1].c - 1) <= APART) k--;
+  // Hepsi aynıysa değişim bu mumlardan önce olmuştur, hiçbiri değilse henüz olmamıştır
+  return k === both.length ? { t: Infinity, mixed: false } : { t: both[k].t, mixed: k > 0 };
+}
+
 /**
- * Spotu olmayan vadeli (altın, gümüş, endeksler): sözleşmenin bitişine kalan günün taşıma maliyeti düşülür. Kaynak yeni sözleşmeye
- * bitişten birkaç gün önce, yarım saatlik bir anda geçer; o mum, gövdesi beklenen atlamaya en yakın olandır.
+ * Spotu olmayan vadeli (altın, gümüş, endeksler): sözleşmenin bitişine kalan günün taşıma maliyeti düşülür. Değişimin anını yeni
+ * sözleşmenin kendi mumları söyler; onlar yoksa (iki yıllık geçmiş) gövdesi beklenen atlamaya en yakın mum alınır.
  */
-export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carry): Candle[] {
+export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carry, contracts?: Contracts): Candle[] {
   if (!bars.length) return [];
   const ends = expiries(carry, bars[0].t - 40 * DAY, bars[bars.length - 1].t);
   const rate = (end: number, t: number) => (carry.rate * Math.max(0, end - t)) / (365 * DAY);
-  const rolls = ends.slice(0, -1).map((end, k) => {
-    const want = rate(ends[k + 1], end);
-    const near = bars.filter((b) => b.t > end - 12 * DAY && b.t < end && (barMs >= HOUR || b.t % (30 * MIN) === 0))
+  const likely = (end: number, next: number): Roll => {
+    const want = rate(next, end);
+    const near = bars.filter((b) => b.t > end - ROLL_DAYS && b.t < end && (barMs >= HOUR || b.t % (30 * MIN) === 0))
       .map((b) => ({ t: b.t, off: Math.abs((b.c - b.o) / b.o / want - 1) })).filter((x) => x.off < 0.5).sort((a, b) => a.off - b.off)[0];
     return { t: near?.t ?? end - 5 * DAY, mixed: !!near };
-  });
+  };
+  const rolls = ends.slice(0, -1).map((end, k) => seenRoll(bars, contracts?.get(contractOf(carry, ends[k + 1])), end) ?? likely(end, ends[k + 1]));
   return bars.map((b) => {
     const k = rolls.findIndex((r) => b.t < r.t + (r.mixed ? barMs : 0));
     const f = 1 - rate(ends[k < 0 ? ends.length - 1 : k], b.t);
@@ -123,9 +159,9 @@ export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carr
 }
 
 /** Kaynağın mumları, aracı kurumun fiyatına oturtulmuş */
-export function fitted({ carry, bias }: MarketSource, own: readonly Candle[], spot: readonly Candle[] | null, barMs: number): Candle[] {
+export function fitted({ carry, bias }: MarketSource, own: readonly Candle[], spot: readonly Candle[] | null, barMs: number, contracts?: Contracts): Candle[] {
   const clean = withoutStrays(own, barMs);
-  return spot ? alignToSpot(clean, spot, bias) : carry ? alignByCarry(clean, barMs, carry) : clean;
+  return spot ? alignToSpot(clean, spot, bias) : carry ? alignByCarry(clean, barMs, carry, contracts) : clean;
 }
 
 /** İşlemin bilinen fiyatı: o an fiyat mumun içindeydi */

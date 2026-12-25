@@ -5,9 +5,9 @@ import { levelsAt } from '../src/lib/market/history';
 import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
-import { readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
+import { contractsFor, readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
 import { gapOf } from '../src/lib/market/reason';
-import { alignByCarry, alignToSpot, continuous, fillShift, M5, packCandles, unpackCandles, withoutStrays } from '../src/lib/market/series';
+import { alignByCarry, alignToSpot, continuous, fillShift, fitted, M5, packCandles, rollsIn, unpackCandles, withoutStrays } from '../src/lib/market/series';
 import { marketOf, MARKETS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, reasonOf } from '../src/lib/market/stored';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
@@ -29,6 +29,23 @@ test('Altın: taşıma maliyeti düşülür, sözleşme değişimi bulunur; işl
     const worst = Math.max(...out.map((b) => Math.abs(b.c - candle(b.t, size, gold).c)));
     assert.ok(worst < 1.5, `${step}: en büyük fark ${worst.toFixed(2)} dolar`);
   }
+  // Haber mumu da beklenen atlama kadar yürüyebilir: değişimin anını yeni sözleşmenin kendi mumları söyler
+  const { XAUUSD } = MARKETS;
+  const news = Date.UTC(2026, 10, 25, 15, 30);
+  const own = (await load('GC=F', '5m', from, to)).map((b) => (b.t === news ? { ...b, o: b.c * (1 - 0.0068), l: b.c * (1 - 0.0068) } : b));
+  const contracts = await contractsFor(XAUUSD, load, '5m', from, to, at(12, 20, 0));
+  assert.deepEqual([...contracts.keys()], ['GCG27.CMX']);
+  const off = (bars: { t: number; c: number }[]) => Math.max(...bars.map((b) => Math.abs(b.c - candle(b.t, M5, gold).c)));
+  assert.ok(off(fitted(XAUUSD, own, null, M5)) > 20, 'mumlardan tahminle yanlış gün seçilir');
+  assert.ok(off(fitted(XAUUSD, own, null, M5, contracts)) < 1.5);
+  // Aralık değişimden sonra başlıyor ya da önce bitiyorsa da doğru sözleşme alınır
+  for (const [a, b] of [[at(11, 26, 0), at(11, 30, 12)], [at(11, 20, 0), at(11, 24, 12)]]) {
+    const part = own.filter((x) => x.t >= a && x.t < b);
+    assert.ok(off(fitted(XAUUSD, part, null, M5, await contractsFor(XAUUSD, load, '5m', a, b, at(12, 20, 0)))) < 1.5);
+  }
+  assert.deepEqual([rollsIn(XAUUSD, at(12, 3, 0), at(12, 9, 0), at(12, 20, 0)), rollsIn(MARKETS.EURUSD, from, to, to)], [[], []]);
+  assert.deepEqual(rollsIn(MARKETS.NAS100, at(12, 10, 0), at(12, 20, 0), at(12, 20, 0)).map((r) => r.symbol), ['NQH27.CME']);
+  assert.deepEqual(rollsIn(XAUUSD, from, to, at(12, 20, 0) + 60 * DAY), [], 'süresi dolan sözleşme sorulmaz');
   const bars = [{ t: 0, o: 100, h: 101, l: 99, c: 100 }];
   assert.equal(fillShift(bars, [{ t: MIN, price: 100.4 }], 5), 0, 'fiyat zaten mumun içinde');
   assert.equal(fillShift(bars, [{ t: MIN, price: 103 }], 5), 2);
