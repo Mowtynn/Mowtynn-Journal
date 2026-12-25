@@ -58,6 +58,12 @@ test('eksik hızlı kayıt filtresi; kaldırılan filtrelerin kayıtlı seçimle
   const run = (globalExtra: GlobalTradeFilters['globalExtra']) => ids(applyGlobalFilters([a, b], f({ activeAccountCategory: 'DEMO', globalExtra }), NOW));
   assert.deepEqual(run(EMPTY_EXTRA_FILTERS), ['fa', 'fb']);
   assert.deepEqual(run({ ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true }), ['fb']);
+  // Giriş sebebi: elle düzeltilen ya da eski işaretten bilinen; bilinmeyen işlem seçim varken düşer
+  const smt = { ...a, id: 'smt', reason: 'SMT Sweep' };
+  const run2 = (reasons: string[]) => ids(applyGlobalFilters([smt, b], f({ activeAccountCategory: 'DEMO', globalExtra: { ...EMPTY_EXTRA_FILTERS, reasons } }), NOW));
+  assert.deepEqual([run2(['SMT Sweep']), run2(['4H FVG']), run2(['4H FVG', 'SMT Sweep'])], [['smt'], [], ['smt']]);
+  assert.deepEqual(sanitizeExtraFilters({ reasons: ['SMT Sweep', 'Order Block', 3] }), { reasons: ['SMT Sweep'], onlyIncomplete: false });
+  assert.deepEqual(sanitizeExtraFilters({ reasons: 'SMT' }), EMPTY_EXTRA_FILTERS);
   assert.equal(countExtraFilters({ ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true }), 1);
   const eski = sanitizeExtraFilters({ asiaRanges: ['Swept'], newsDay: 'YES', tpTargets: ['PDH / PDL'], dims: { weekday: ['Salı'], entryHour1h: ['02:00–03:00'], management: ['x'] } });
   assert.deepEqual(eski, EMPTY_EXTRA_FILTERS);
@@ -84,6 +90,6 @@ test('describeFilters: açık filtreler kısa metne döner, filtre yoksa boş', 
         globalExtra: { ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true },
       }),
     ),
-    ['Son 3 Ay', 'EURUSD / XAUUSD', 'Short', 'Kazanç / Breakeven', 'London', 'Tamamlanmamış Hızlı Kayıtlar'],
+    ['Son 3 Ay', 'EURUSD / XAUUSD', 'Short', 'London', 'Kazanç / Breakeven', 'Tamamlanmamış Hızlı Kayıtlar'],
   );
 });

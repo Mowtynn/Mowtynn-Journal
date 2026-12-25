@@ -5,6 +5,7 @@ import { DAY_FULL_NAMES, DAY_NAMES, MONTH_SHORT } from '../../lib/calendarMonth'
 import { formatPct, formatR, rsigned } from '../../lib/format';
 import { rTone } from '../../lib/tone';
 import { nyDateKey, shiftDay, trToday } from '../../lib/tradingTime';
+import { asksPlan, missedSteps } from '../../lib/market/steps';
 import { computeWeekReview, currentWeekStart, planStats, weekdayIndex, type WeekRow } from '../../lib/weeklyReview';
 import { weekObservations } from '../../lib/weekObservations';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
@@ -145,12 +146,20 @@ export const WeekCard = React.memo(function WeekCard({
   );
 });
 
-/** Haftanın plana uygunluğu: işaretsiz işlem varsa soru (süren haftada hafta sonuna kadar sorulmaz), yoksa sonuç ve değiştirme */
+/** "5M Onay (2), Sweep (1)": uymayan işlemlerde eksik kalan adımlar, çoktan aza */
+function missedText(trades: readonly Trade[]): string {
+  const count = new Map<string, number>();
+  for (const step of trades.flatMap(missedSteps)) count.set(step, (count.get(step) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1]).map(([step, n]) => `${step} (${n})`).join(', ');
+}
+
+/** Haftanın plana uygunluğu, fiyattan. Bulunamayan işlem varsa hafta bitince sorulur; cevap elle değiştirilebilir */
 function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade[]; ended: boolean; onMark: (marks: Map<string, boolean>) => void }) {
   const [editing, setEditing] = useState(false);
   const { on, off, open } = planStats(trades);
-  const asked = editing ? trades : ended ? trades.filter((t) => t.onPlan === undefined) : [];
+  const asked = editing ? trades : ended ? trades.filter((t) => asksPlan(t, Date.now())) : [];
   if (!asked.length && !on.n && !off.n) return null;
+  const missed = missedText(trades);
   return (
     <div className="card-body border-t border-zinc-800">
       {asked.length > 0 ? (
@@ -158,10 +167,10 @@ function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade
           key={editing ? 'edit' : 'ask'}
           when={when}
           trades={asked}
-          added={!editing && open < trades.length}
+          rest={!editing && asked.length < trades.length}
           editing={editing}
           onMark={(marks) => {
-            onMark(marks);
+            if (marks.size) onMark(marks);
             setEditing(false);
           }}
           onCancel={() => setEditing(false)}
@@ -171,8 +180,14 @@ function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade
           <p className="text-sm text-zinc-400">
             Plana Uygunluk
             <b className="block text-base font-semibold text-zinc-100">
-              {off.n === 0 ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : on.n === 0 ? (off.n > 1 ? 'Hiçbiri Uymadı' : 'Uymadı') : <>{on.n} Uydu, <span className="text-rose-300">{off.n} Uymadı</span></>}
+              {!open && !off.n ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : <>{on.n > 0 && `${on.n} Uydu`}{on.n > 0 && off.n > 0 && ', '}{off.n > 0 && <span className="text-rose-300">{off.n} Uymadı</span>}</>}
             </b>
+            {(missed || open > 0) && (
+              <span className="mt-0.5 flex flex-wrap gap-x-5 text-label text-zinc-500">
+                {missed && <span>Eksik Adım: {missed}</span>}
+                {open > 0 && <span>{open} İşlem İşaretlenmedi</span>}
+              </span>
+            )}
           </p>
           <button type="button" onClick={() => setEditing(true)} className="btn-secondary">Değiştir</button>
         </div>

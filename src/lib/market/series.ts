@@ -103,6 +103,10 @@ export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carr
   });
 }
 
+/** Kaynağın mumları, aracı kurumun fiyatına oturtulmuş */
+export const fitted = ({ carry, bias }: MarketSource, own: readonly Candle[], spot: readonly Candle[] | null, barMs: number): Candle[] =>
+  spot ? alignToSpot(own, spot, bias) : carry ? alignByCarry(own, barMs, carry) : [...own];
+
 /** İşlemin bilinen fiyatı: o an fiyat mumun içindeydi */
 export interface KnownPrice { t: number; price: number }
 

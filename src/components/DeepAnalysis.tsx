@@ -7,12 +7,13 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR, rnum } from '../lib/format';
-import { MIN_SAMPLE } from '../lib/sampleSize';
+import { EDGE_PROOF_MIN, MIN_SAMPLE } from '../lib/sampleSize';
 import { rTone } from '../lib/tone';
 import { useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
-import { directionReading, targetTest } from '../lib/market/insights';
+import { adverseMoves, directionReading, edgeSources, leftSummary, targetTest } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
+import type { LeftKey } from '../lib/market/steps';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
 import { SubTabs, type SubTab } from './common/SubTabs';
@@ -20,13 +21,15 @@ import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
 import { Breakdowns } from './deepAnalysis/Breakdowns';
 import { DirectionCard } from './deepAnalysis/DirectionCard';
+import { LeftCard } from './deepAnalysis/LeftCard';
+import { SourceCard } from './deepAnalysis/SourceCard';
 import { TargetCard } from './deepAnalysis/TargetCard';
 import { CalendarView } from './CalendarView';
 import { TradeHistoryModal } from './TradeHistoryModal';
 
 /**
- * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, fiyattan çıkan yön okuması ve hedef testi, girdilere göre
- * kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
+ * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, fiyattan çıkan dört analiz: masada kalan R, edge'in kaynağı, yön
+ * okuması, hedef testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
  */
 
 type View = 'overview' | 'calendar';
@@ -86,8 +89,8 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
     }
   };
 
-  const [list, setList] = useState<{ title: string; trades: Trade[] } | null>(null);
-  const openList = useCallback((title: string, items: Trade[]) => setList({ title, trades: items }), []);
+  const [list, setList] = useState<{ title: string; trades: Trade[]; left?: LeftKey } | null>(null);
+  const openList = useCallback((title: string, items: Trade[], left?: LeftKey) => setList({ title, trades: items, left }), []);
 
   // Performans başlangıç gününden bu yana sayar; takvim bütün işlemleri gösterir
   const sorted = useMemo(() => [...sinceStart(trades, statsStart)].sort(byEntryTime), [trades, statsStart]);
@@ -96,7 +99,17 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
   const targets = useMemo(() => targetTest(sorted), [sorted]);
-  const directed = direction.short.total + direction.long.total > 0;
+  const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
+  const left = useMemo(() => leftSummary(sorted), [sorted]);
+  const sources = useMemo(() => edgeSources(sorted), [sorted]);
+  const directed = direction.short.total + direction.long.total;
+  // Fiyattan çıkan analizler; biri eksikse kalanlar yan yana kayar, tek kalan satırı doldurur
+  const cards = [
+    left && <LeftCard key="left" data={left} onOpen={openList} />,
+    sources && <SourceCard key="source" data={sources} />,
+    directed > 0 && <DirectionCard key="direction" data={direction} adverse={adverse} />,
+    targets && <TargetCard key="target" data={targets} />,
+  ].filter((x) => !!x);
   const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
   const openTrade = useCallback((t: Trade) => onViewDetails?.(t, sorted), [onViewDetails, sorted]);
 
@@ -146,17 +159,17 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
             </dl>
           </section>
-          {(directed || targets) && (
-            <div className={`grid gap-[inherit] ${directed && targets ? 'xl:grid-cols-2' : ''}`}>
-              {directed && <DirectionCard data={direction} />}
-              {targets && <TargetCard data={targets} />}
-            </div>
+          {cards.length > 0 && (
+            <div className={`grid gap-[inherit] xl:grid-cols-2 ${cards.length % 2 ? 'xl:[&>:last-child]:col-span-2' : ''}`}>{cards}</div>
+          )}
+          {cards.length > 0 && directed < EDGE_PROOF_MIN && (
+            <p className="-mt-1 text-center text-label text-zinc-500">Bu analizler fiyatı bilinen {directed} işlemden çıkıyor. {EDGE_PROOF_MIN} işleme kadar yalnızca fikir verir, aradaki fark şans olabilir.</p>
           )}
           {bare > 0 && onPickShot && (
             <div className="card card-x py-4 flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
               <div>
                 <p className="text-sm font-medium text-zinc-200">{bare} İşlemin Grafiği Eksik</p>
-                <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. MT5, Atlas ya da The5ers geçmişinin ekran görüntülerini seç; saatler ve fiyatlar kendiliğinden tamamlanır. Fiyatlar en çok 60 gün geriye alınabiliyor.</p>
+                <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. Platformundaki işlem geçmişinin ekran görüntülerini seç, saatler ve fiyatlar kendiliğinden tamamlanır. Fiyatlar en çok 60 gün geriye alınabiliyor.</p>
               </div>
               <button type="button" onClick={onPickShot} className="btn-secondary shrink-0"><ImageUp size={16} /> Görüntü Seç</button>
             </div>
@@ -179,6 +192,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
         onClose={() => setList(null)}
         title={list?.title || ''}
         trades={list?.trades || []}
+        left={list?.left}
         onEdit={onEdit}
         onDelete={onDelete}
         definitionTitles={definitionTitles}

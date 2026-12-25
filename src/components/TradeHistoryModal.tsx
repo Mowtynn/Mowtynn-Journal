@@ -8,6 +8,7 @@ import { ExportMenu } from "./common/ExportMenu";
 import { Dialog, DialogHead } from "./ui/Dialog";
 import TradeDetailModal from "./TradeDetailModal";
 import { summarizeDays } from "../lib/dayContext";
+import type { LeftKey } from "../lib/market/steps";
 import { formatPct, formatR } from "../lib/format";
 import { useAllTrades } from "../lib/allTradesContext";
 import { byCreatedDesc } from "../lib/recordStore";
@@ -21,6 +22,8 @@ interface TradeHistoryModalProps {
   onClose: () => void;
   title: string;
   trades: Trade[];
+  /** Masada kalan R'den açıldı: her işlemde ne kadar kaldığı da yazar */
+  left?: LeftKey;
   onEdit?: (trade: Trade) => void;
   onDelete?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
@@ -32,14 +35,14 @@ const PAGE = 100;
  * Bir kırılımın, günün ya da haftanın işlemleri. Pencere işlemlerin güncel halini gösterir: buradan açılan detayda düzenlenen ya
  * da silinen işlem listede hemen değişir, pencere açık kalır.
  */
-export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen, onClose, title, trades, onEdit, onDelete, definitionTitles }: TradeHistoryModalProps) {
+export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen, onClose, title, trades, left, onEdit, onDelete, definitionTitles }: TradeHistoryModalProps) {
   const [selectedTrade, setSelectedTrade] = useState<Trade | null>(null);
   // Uzun dönemlerde liste parça parça açılır (ilk 100); tüm işlemler "daha göster" ile görülebilir
   const [visibleCount, setVisibleCount] = useState(PAGE);
   const [reportOpen, setReportOpen] = useState(false);
   // Kapanırken son görünen liste durur
-  const shown = useRef({ title, trades });
-  if (isOpen) shown.current = { title, trades };
+  const shown = useRef({ title, trades, left });
+  if (isOpen) shown.current = { title, trades, left };
   const heading = shown.current.title;
   const base = shown.current.trades;
   const live = useAllTrades();
@@ -108,7 +111,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
           {total === 0 ? (
             <p className="py-12 text-center text-sm text-zinc-500">Bu Dönemde İşlem Yok</p>
           ) : (
-            <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} titles={definitionTitles} />
+            <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} left={shown.current.left} titles={definitionTitles} />
           )}
           {total > visibleCount && (
             <div className="p-4 text-center">

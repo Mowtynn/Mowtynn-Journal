@@ -48,8 +48,8 @@ test('kapsam anahtarı ve adı', () => {
 });
 
 test('haftanın sorusu kapsam başına ayrıdır', () => {
-  const sat = Date.parse('2026-10-24T12:00:00Z');
-  const wk = [trade({ id: 'w', status: 'WIN', rr: 1, prop: true, createdAt: nyInputToTs('2026-10-20T09:30')! }), trade({ id: 'd', status: 'WIN', rr: 1, accountCategory: 'DEMO', onPlan: true, createdAt: nyInputToTs('2026-10-20T09:30')! })];
+  const sat = Date.parse('2027-01-09T12:00:00Z');
+  const wk = [trade({ id: 'w', status: 'WIN', rr: 1, prop: true, createdAt: nyInputToTs('2027-01-05T09:30')! }), trade({ id: 'd', status: 'WIN', rr: 1, accountCategory: 'DEMO', onPlan: true, createdAt: nyInputToTs('2027-01-05T09:30')! })];
   assert.deepEqual(planQuestion(scopeTrades(wk, 'PROP'), sat)?.open.map((t) => t.id), ['w']);
   assert.equal(planQuestion(scopeTrades(wk, 'DEMO'), sat), null);
 });

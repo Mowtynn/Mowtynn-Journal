@@ -1,6 +1,8 @@
 import { Trade, AccountCategory } from '../types';
 import { inScope } from './accountScope';
 import { normalizeSearchString } from '../constants/constants';
+import { REASONS } from './market/reason';
+import { reasonOf } from './market/stored';
 import { canonicalAsset } from './tradeModel';
 import { recentSince } from './tradingTime';
 
@@ -11,21 +13,23 @@ const LIMIT_DAYS: Record<string, number> = { '1w': 7, '1m': 30, '3m': 90, '6m': 
 /** Tarih filtresinin alt sınırı: bugün dahil son N gün, Türkiye takvimiyle ("all" → 0). Ana Panel'deki "Son 7 / 30 Gün" ile aynı ölçü */
 export const getMinTimestamp = (limit: string, now: number = Date.now()): number => (LIMIT_DAYS[limit] ? recentSince(LIMIT_DAYS[limit], now) : 0);
 
-/** Alan filtrelerinin dışındaki ek süzgeç. Kaldırılan analizlerin kayıtlı filtreleri (gün, saat, sıra, Asia Range) okunurken düşer: gizli filtre kalmaz */
+/** Form alanlarının dışındaki ek süzgeçler. Kaldırılan analizlerin kayıtlı filtreleri (gün, saat, sıra, Asia Range) okunurken düşer: gizli filtre kalmaz */
 export interface ExtraTradeFilters {
+  /** Fiyattan bulunan (ya da elle düzeltilen) giriş sebepleri; boşsa süzülmez */
+  reasons: string[];
   /** Yalnızca hızlı kayıtla girilip ayrıntısı tamamlanmamış işlemler */
   onlyIncomplete: boolean;
 }
 
-export const EMPTY_EXTRA_FILTERS: ExtraTradeFilters = { onlyIncomplete: false };
+export const EMPTY_EXTRA_FILTERS: ExtraTradeFilters = { reasons: [], onlyIncomplete: false };
 
 /** Kalıcı depodan gelen değeri güvenli hale getirir */
 export function sanitizeExtraFilters(v: any): ExtraTradeFilters {
-  return { onlyIncomplete: v?.onlyIncomplete === true };
+  return { reasons: Array.isArray(v?.reasons) ? REASONS.filter((r) => v.reasons.includes(r)) : [], onlyIncomplete: v?.onlyIncomplete === true };
 }
 
 /** Kaç ek filtre etkin (rozet sayısı için) */
-export const countExtraFilters = (e: ExtraTradeFilters | undefined): number => (e?.onlyIncomplete ? 1 : 0);
+export const countExtraFilters = (e: ExtraTradeFilters | undefined): number => (e?.reasons.length ?? 0) + (e?.onlyIncomplete ? 1 : 0);
 
 const DATE_LIMIT_LABELS: Record<string, string> = { '1w': 'Son 1 Hafta', '1m': 'Son 1 Ay', '3m': 'Son 3 Ay', '6m': 'Son 6 Ay', '1y': 'Son 1 Yıl' };
 const VALUE_LABELS: Record<string, string> = { LONG: 'Long', SHORT: 'Short', WIN: 'Kazanç', LOSS: 'Kayıp', BREAKEVEN: 'Breakeven' };
@@ -38,8 +42,9 @@ export function describeFilters(f: Omit<GlobalTradeFilters, 'activeAccountCatego
     f.globalSelectedAssets,
     f.globalSelectedTypes,
     f.globalSelectedTrendTypes,
-    f.globalSelectedStatuses,
+    extra.reasons,
     f.globalSelectedSessions,
+    f.globalSelectedStatuses,
     extra.onlyIncomplete ? ['Tamamlanmamış Hızlı Kayıtlar'] : [],
   ];
   return groups.filter((g) => g.length).map((g) => g.map((v) => VALUE_LABELS[v] || v).join(' / '));
@@ -90,6 +95,7 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
   const statusSet = setOf(globalSelectedStatuses, normalizeSearchString);
   const typeSet = setOf(globalSelectedTypes, normalizeSearchString);
   const trendSet = setOf(globalSelectedTrendTypes, normalizeSearchString);
+  const reasonSet = extra.reasons.length ? new Set(extra.reasons) : null;
 
   return timed.filter((t: Trade) => {
     if (minTime > 0 && t.createdAt < minTime) return false;
@@ -100,6 +106,7 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
     if (assetSet && !assetSet.has(canonicalAsset(t.asset))) return false;
     if (sessionSet && (!t.session || !sessionSet.has(normalizeSearchString(t.session)))) return false;
     if (trendSet && (!t.trend || !trendSet.has(normalizeSearchString(t.trend)))) return false;
+    if (reasonSet && !reasonSet.has(reasonOf(t) ?? '')) return false;
     if (extra.onlyIncomplete && t.quickEntry !== true) return false;
     return true;
   });

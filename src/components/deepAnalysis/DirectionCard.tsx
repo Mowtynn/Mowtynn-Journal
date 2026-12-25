@@ -1,13 +1,14 @@
-import { formatPct } from '../../lib/format';
-import type { DirectionReading, DirectionStat } from '../../lib/market/insights';
+import { formatPct, rnum } from '../../lib/format';
+import type { Adverse, DirectionReading, DirectionStat } from '../../lib/market/insights';
+import { MIN_SAMPLE } from '../../lib/sampleSize';
 
 /** Çubuğun üstündeki beyaz çizgi: rastgele girişin oranı */
 const Mark = ({ at }: { at: number }) => <span className="absolute -inset-y-1 w-0.5 -ml-px rounded-full bg-zinc-100 ring-2 ring-zinc-900" style={{ left: `${at}%` }} />;
 
 /**
- * Yön okuması: girişten 12 saat sonra fiyat işlemin yönünde miydi? Yanındaki çizgi, aynı günlerde rastgele girilseydi çıkacak
+ * Yön ve stop: girişten 12 saat sonra fiyat işlemin yönünde miydi? Yanındaki çizgi, aynı günlerde rastgele girilseydi çıkacak
  * orandır; trendin payı böyle ayrılır. Stoplar da ikiye ayrılır: yön doğruysa giriş erkendi, değilse yön yanlıştı;
- * rastgele girip aynı uzaklıkta stop olanların oranı orada da yazar.
+ * rastgele girip aynı uzaklıkta stop olanların oranı orada da yazar. En altta kazananların ters gidişi: stop dar mı, boşa mı geniş?
  */
 function Line({ name, s }: { name: string; s: DirectionStat }) {
   const pct = s.total ? (s.right / s.total) * 100 : 0;
@@ -29,13 +30,13 @@ function Line({ name, s }: { name: string; s: DirectionStat }) {
   );
 }
 
-export function DirectionCard({ data }: { data: DirectionReading }) {
+export function DirectionCard({ data, adverse }: { data: DirectionReading; adverse: Adverse | null }) {
   const { short, long, stops } = data;
   const n = stops.early + stops.wrong;
   return (
-    <section className="card overflow-hidden" aria-label="Yön Okuması">
+    <section className="card overflow-hidden" aria-label="Yön ve Stop">
       <div className="card-head">
-        <h3 className="heading-1">Yön Okuması</h3>
+        <h3 className="heading-1">Yön ve Stop</h3>
         <span className="text-label text-zinc-500">{short.total + long.total} İşlem</span>
       </div>
       <div className="card-body pt-0! grid gap-5 sm:grid-cols-2 sm:gap-10">
@@ -58,6 +59,20 @@ export function DirectionCard({ data }: { data: DirectionReading }) {
             <span><b className="font-semibold text-amber-200 tabular-nums">{stops.early}</b> Yön Doğru, Giriş Erken</span>
             <span className="text-right"><b className="font-semibold text-rose-300 tabular-nums">{stops.wrong}</b> Yön Yanlış</span>
           </div>
+        </div>
+      )}
+      {adverse && adverse.worst.length >= MIN_SAMPLE && (
+        <div className="card-body border-t border-zinc-800">
+          <p className="flex items-baseline justify-between gap-4">
+            <span className="text-sm font-medium text-zinc-200">Kazananlar Stopa Ne Kadar Yaklaştı</span>
+            <span className="text-label text-zinc-500">{adverse.worst.length} İşlem</span>
+          </p>
+          {/* Her nokta bir kazanan işlem: solda giriş, sağda stop */}
+          <span className="relative block mt-3.5 mx-[5px] h-2 before:absolute before:inset-y-0 before:-inset-x-[5px] before:rounded-full before:bg-zinc-800" aria-hidden>
+            {adverse.worst.map((w, i) => <span key={i} className="absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full bg-emerald-400/45" style={{ left: `${w * 100}%` }} />)}
+          </span>
+          <span className="mt-2 flex justify-between text-label text-zinc-500" aria-hidden><span>Giriş</span><span>Stop</span></span>
+          <p className="mt-1 text-sm text-zinc-400">Yarısı en çok {rnum(adverse.median, 1)}R, %80’i en çok {rnum(adverse.most, 1)}R ters gitti.</p>
         </div>
       )}
     </section>

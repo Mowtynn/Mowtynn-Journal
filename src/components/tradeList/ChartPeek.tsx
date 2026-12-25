@@ -12,6 +12,7 @@ import {
   isHttpLink } from '../../lib/chartLink';
 import { chartRatio, DEFAULT_CHART_RATIO, rememberChartRatio } from '../../lib/chartRatio';
 import { isImageRef } from '../../lib/imageStore';
+import { marketRecord, reasonOf } from '../../lib/market/stored';
 import { rText, rTone } from '../../lib/tone';
 import { rOrNull } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
@@ -22,6 +23,7 @@ import { nyWallDate } from '../../lib/tradingTime';
  * üzerinde durulan satırı ve solda okunan tarih / parite / R sütunlarını kapatmaz. Önizleme açıkken satırdan satıra
  * geçişte kısa bir kaymayla yeni satıra gider; yeni grafik hazır olunca içerik yumuşakça değişir (arada boş kare yok).
  * Tıklama, kaydırma, tuşa basma ya da pencereden çıkınca kapanır. Tek bir katman bütün listelere hizmet eder.
+ * İşlemin TradingView görseli varsa o, yoksa fiyattan çizilen grafiği görünür.
  */
 
 type Peek = { trade: Trade; link: string; anchor: HTMLElement };
@@ -32,6 +34,7 @@ const SHOW_DELAY = 300; // ilk açılış: satırın üzerinde bu kadar durunca 
 const HIDE_DELAY = 140; // satırlar arası boşluktan geçerken titremesin
 const WARM_MS = 500; // kapandıktan hemen sonra başka satıra gelinirse beklemeden açılır
 const SWAP_WAIT = 140; // yeni grafik bu süre içinde hazır olursa doğrudan o gösterilir (arada "yükleniyor" görünmez)
+const SETTLE = 70; // fiyat grafiği fare satırda bu kadar durunca çizilir: hızla geçilen satırlarınki çizilmez
 const GAP = 8; // satır ile önizleme arası
 const EDGE = 12; // ekran kenarı payı
 const PAD = 8; // çerçevenin iç boşluğu
@@ -58,6 +61,7 @@ const setPeek = (p: Peek | null) => {
 
 let showTimer = 0;
 let hideTimer = 0;
+let drawTimer = 0;
 // Farenin son gerçek yeri ve altına kendiliğinden kaymış satır (kaydetme, silme, pencere kapanması, kaydırma)
 let last: { x: number; y: number } | null = null;
 let waiting: Trade | null = null;
@@ -71,13 +75,21 @@ if (typeof window !== 'undefined') {
 let warmUntil = 0;
 
 /** Önizlenebilir grafik linki (kayıtlı görsel, data URL, paylaşım linki ya da düz görsel adresi); yoksa boş */
-const chartLinkOf = (t: Trade): string => {
+const shotLinkOf = (t: Trade): string => {
   const raw = (t.screenshot || '').trim();
   if (!raw) return '';
   if (raw.startsWith('data:image') || isImageRef(raw)) return raw;
   const url = normalizeChartLink(raw);
   return isChartShareLink(url) || isHttpLink(url) ? url : '';
 };
+
+/** Fiyattan çizilen grafiğin anahtarı: kayıt yenilenince değişir, görüntü baştan çizilir */
+const PRICE = 'fiyat:';
+const priceKeyOf = (t: Trade): string => {
+  const r = marketRecord(t);
+  return r ? `${PRICE}${t.id}|${r.key}|${r.v}|${r.next}` : '';
+};
+const chartLinkOf = (t: Trade): string => shotLinkOf(t) || priceKeyOf(t);
 
 export function peekEnter(trade: Trade, e: React.PointerEvent) {
   if (e.pointerType !== 'mouse') return;
@@ -89,6 +101,7 @@ export function peekEnter(trade: Trade, e: React.PointerEvent) {
 function schedule(trade: Trade, anchor: HTMLElement) {
   window.clearTimeout(hideTimer);
   window.clearTimeout(showTimer);
+  window.clearTimeout(drawTimer);
   const link = chartLinkOf(trade);
   if (!link) {
     // Grafiksiz satır: açık önizleme kapanır, bir sonraki grafikli satırda beklemeden açılır
@@ -102,6 +115,8 @@ function schedule(trade: Trade, anchor: HTMLElement) {
     return;
   }
   showTimer = window.setTimeout(() => setPeek(next), SHOW_DELAY);
+  // Fare satırda dururken grafik çizilir: önizleme hazır açılır
+  if (link.startsWith(PRICE)) drawTimer = window.setTimeout(() => void prepareChart(trade, link), SETTLE);
 }
 
 /** Farenin altına kayan satırda ilk gerçek hareket: önizleme artık açılabilir */
@@ -113,6 +128,7 @@ export function peekMove(trade: Trade, e: React.PointerEvent) {
 
 export function peekLeave() {
   waiting = null;
+  window.clearTimeout(drawTimer);
   window.clearTimeout(showTimer);
   window.clearTimeout(hideTimer);
   hideTimer = window.setTimeout(() => {
@@ -122,6 +138,7 @@ export function peekLeave() {
 }
 
 export function peekHide() {
+  window.clearTimeout(drawTimer);
   window.clearTimeout(showTimer);
   window.clearTimeout(hideTimer);
   warmUntil = 0;
@@ -133,7 +150,7 @@ export function peekHide() {
 const READY = new Map<string, Ready>();
 const READY_MAX = 150;
 const clampAspect = (a: number) => Math.min(3.2, Math.max(0.9, a));
-const aspectOf = (link: string) => clampAspect(chartRatio(link) ?? DEFAULT_CHART_RATIO);
+const aspectOf = (link: string) => (link.startsWith(PRICE) ? PRICE_W / PRICE_H : clampAspect(chartRatio(link) ?? DEFAULT_CHART_RATIO));
 
 /** Görseli bellekte hazırlar; en/boy oranını, yüklenemezse null döndürür */
 function decodeImage(src: string, co: 'anonymous' | undefined): Promise<number | null> {
@@ -169,9 +186,51 @@ async function decodeWithFallback(src: string): Promise<[number, boolean] | null
   return plain === null ? null : [plain, true];
 }
 
-async function prepareChart(link: string): Promise<Ready | null> {
+const keep = (link: string, ready: Ready): Ready => {
+  READY.set(link, ready);
+  if (READY.size > READY_MAX) {
+    const [old, { src }] = READY.entries().next().value!;
+    READY.delete(old);
+    if (old.startsWith(PRICE)) URL.revokeObjectURL(src);
+  }
+  return ready;
+};
+
+/** Fiyat grafiği önizlemenin en geniş boyunda çizilir */
+const PRICE_W = MAX_W - PAD * 2;
+const PRICE_H = 268;
+const drawing = new Map<string, Promise<Ready | null>>();
+function preparePrice(trade: Trade, link: string): Promise<Ready | null> {
+  let p = drawing.get(link);
+  if (!p) {
+    p = (async () => {
+      const record = marketRecord(trade);
+      const { chartShot } = await import('../tradeDetail/chartShot');
+      const src = record && (await chartShot(trade, record, PRICE_W, PRICE_H));
+      if (!src) return null;
+      await decodeImage(src, undefined);
+      return keep(link, { src, noCors: true, aspect: PRICE_W / PRICE_H });
+    })().catch((e) => {
+      console.error('Grafik önizlemesi çizilemedi:', e);
+      return null;
+    }).finally(() => drawing.delete(link));
+    drawing.set(link, p);
+  }
+  return p;
+}
+
+async function prepareChart(trade: Trade, link: string): Promise<Ready | null> {
   const hit = READY.get(link);
   if (hit) return hit;
+  if (link.startsWith(PRICE)) return preparePrice(trade, link);
+  const shot = await prepareShot(link);
+  if (shot) return shot;
+  // TradingView görseli açılmadı: işlemin fiyat grafiği yerine geçer
+  const own = priceKeyOf(trade);
+  return own ? READY.get(own) ?? preparePrice(trade, own) : null;
+}
+
+async function prepareShot(link: string): Promise<Ready | null> {
   const src = await resolveChartImage(link);
   if (!src) return null;
   let finalSrc = src;
@@ -185,11 +244,8 @@ async function prepareChart(link: string): Promise<Ready | null> {
     }
   }
   if (!got) return null;
-  const ready = { src: finalSrc, noCors: got[1], aspect: clampAspect(got[0]) };
   rememberChartRatio(link, got[0], 1);
-  READY.set(link, ready);
-  if (READY.size > READY_MAX) READY.delete(READY.keys().next().value as string);
-  return ready;
+  return keep(link, { src: finalSrc, noCors: got[1], aspect: clampAspect(got[0]) });
 }
 
 /* ---------- Yerleşim ---------- */
@@ -257,14 +313,17 @@ export function ChartPeekLayer() {
     const fallback = window.setTimeout(() => {
       if (alive) show({ trade, link, src: '', noCors: false, aspect: aspectOf(link), state: 'loading' });
     }, SWAP_WAIT);
-    prepareChart(link).then((r) => {
+    const open = () => void prepareChart(trade, link).then((r) => {
       if (!alive) return;
       window.clearTimeout(fallback);
       show(r ? { trade, link, ...r, state: 'ok' } : { trade, link, src: '', noCors: false, aspect: aspectOf(link), state: 'error' });
     });
+    // Açık önizlemeyle satırlar arasında hızla gezerken aradaki satırların grafiği çizilmez
+    const settle = link.startsWith(PRICE) && !READY.has(link) && !drawing.has(link) ? window.setTimeout(open, SETTLE) : (open(), 0);
     return () => {
       alive = false;
       window.clearTimeout(fallback);
+      window.clearTimeout(settle);
     };
   }, [trade, link]);
 
@@ -329,6 +388,7 @@ export function ChartPeekLayer() {
   const t = cur.trade;
   const date = Number.isFinite(t.createdAt) ? dateFmt.format(nyWallDate(t.createdAt)) : '';
   const long = t.type === 'LONG';
+  const reason = reasonOf(t);
 
   return createPortal(
     <div ref={pinRef} aria-hidden="true" className="chart-peek fixed left-0 top-0 z-[2000] pointer-events-none" style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}>
@@ -365,6 +425,7 @@ export function ChartPeekLayer() {
             <span className="font-bold text-zinc-100">{t.asset}</span>
             <span className={`font-semibold ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
             {date && <span className="text-zinc-500">{date}</span>}
+            {reason && <span className="text-zinc-500">{reason}</span>}
           </span>
           <b className={`font-semibold text-label ${rTone(rOrNull(t))}`}>{rText(rOrNull(t))}</b>
         </div>

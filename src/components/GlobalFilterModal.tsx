@@ -3,12 +3,14 @@ import { X } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { caseInsensitiveEquals, DEFAULT_DEFINITION_TITLES, DEFAULT_TREND_TYPES } from '../constants/constants';
 import { SESSIONS } from '../lib/sessions';
+import { REASONS } from '../lib/market/reason';
+import { reasonOf } from '../lib/market/stored';
 import { countExtraFilters, DEFAULT_DATE_LIMIT, EMPTY_EXTRA_FILTERS, type ExtraTradeFilters } from '../lib/tradeFilters';
 import { TurkishDatePicker } from './TurkishDatePicker';
 import { Dialog, DialogHead } from './ui/Dialog';
 
 /**
- * Filtreleme penceresi: formdaki girdiler, her biri bir satır. Seçim anında uygulanır; satırda hiçbir şey seçili değilse o
+ * Filtreleme penceresi: formdaki girdiler ve fiyattan bulunan giriş sebebi, her biri bir satır. Seçim anında uygulanır; satırda hiçbir şey seçili değilse o
  * girdi filtrelenmez. Başlangıç Tarihi bir filtre değil ayardır: listeyi daraltmaz, istatistiklerin hangi günden başlayacağını
  * söyler; "Temizle" ona dokunmaz.
  */
@@ -109,6 +111,8 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
       assets: merge(assets || [], (t) => t.asset),
       sessions: merge([...SESSIONS], (t) => t.session),
       trends: merge(trendTypes || [], (t) => t.trend),
+      // Fiyattan bulunan sebepler: yalnızca kayıtlarda görülenler
+      reasons: (() => { const seen = new Set(trades.map(reasonOf)); return REASONS.filter((r) => seen.has(r)).map((v) => ({ value: v, label: v })); })(),
       incomplete: trades.filter((t) => t.quickEntry === true).length,
     };
   }, [trades, assets, trendTypes]);
@@ -143,6 +147,9 @@ export const GlobalFilterModal: React.FC<GlobalFilterModalProps> = React.memo(({
         <Row title={definitionTitles.assets || 'Parite'}><Chips options={options.assets} selected={globalSelectedAssets} onChange={setGlobalSelectedAssets} /></Row>
         <Row title="Yön"><Chips options={TYPES} selected={globalSelectedTypes} onChange={setGlobalSelectedTypes} /></Row>
         <Row title={definitionTitles.trendTypes || 'İşlem Tipi'}><Chips options={options.trends} selected={globalSelectedTrendTypes} onChange={(v) => setGlobalSelectedTrendTypes?.(v)} /></Row>
+        {(options.reasons.length > 0 || globalExtra.reasons.length > 0) && (
+          <Row title="Giriş Sebebi"><Chips options={options.reasons} selected={globalExtra.reasons} onChange={(reasons) => setGlobalExtra?.({ ...globalExtra, reasons })} /></Row>
+        )}
         <Row title={definitionTitles.sessions || 'Session'}><Chips options={options.sessions} selected={globalSelectedSessions} onChange={setGlobalSelectedSessions} /></Row>
         <Row title="Sonuç"><Chips options={STATUSES} selected={globalSelectedStatuses} onChange={setGlobalSelectedStatuses} /></Row>
         {(options.incomplete > 0 || globalExtra.onlyIncomplete) && (

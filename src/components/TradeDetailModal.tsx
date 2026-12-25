@@ -8,11 +8,12 @@ import { useExitMount } from "../hooks/useExitMount";
 import { useSwipe } from "../hooks/useSwipe";
 import { chartAsData, isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
-import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
+import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
 import { Direction } from "./tradeList/TradeTable";
 import { rText, rTone } from "../lib/tone";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
+import { DenseCtx, FactGrid, LeftPanel, RulesPanel } from "./tradeDetail/ModelPanel";
 import { BAR_BUTTON, ChartBar, TradeChart, type ChartView } from "./tradeDetail/TradeChart";
 import { priceChartAsData } from "./tradeDetail/chartPicture";
 import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
@@ -25,7 +26,7 @@ import { expectancyWithout } from "../lib/tradeInsight";
 import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
-import { dueMarket, marketRecord, REASONS } from "../lib/market/stored";
+import { dueMarket, marketRecord } from "../lib/market/stored";
 import { retryMarket, useOpenedMarket } from "../hooks/useMarketRecords";
 import { PRICES_KEPT } from "../lib/market/query";
 import { marketOf } from "../lib/market/sources";
@@ -40,7 +41,7 @@ interface TradeDetailModalProps {
   navList?: Trade[] | null;
   onNavigate?: (trade: Trade) => void;
   /** Fiyattan bulunan giriş sebebi yanlışsa düzeltilir */
-  onReason?: (id: string, reason: string) => void;
+  onReason?: (id: string, reason: string | undefined) => void;
 }
 
 /**
@@ -48,13 +49,11 @@ interface TradeDetailModalProps {
  * Sıkı yerleşimde (dense) daha az: sol sütun hiçbir ekranda kaymasın, uzun not kendi kutusunda kayar.
  */
 const notesBoxMinH = (vh: number, dense = 0) => (dense >= 3 ? 20 : dense === 2 ? 26 : dense === 1 ? 44 : vh < 820 ? 52 : 72);
-/** Sol sütun sıkılığı: 0 normal · 1 sık satırlar · 2 daha sık (cetvel ve eksik listesi gizli) · 3 en sık (çok kısa ekran). Pencere sığmazsa kademeli artar. */
-const DenseCtx = React.createContext(0);
 /** Not bölümünün metin dışındaki yüksekliği: başlık satırı + aradaki boşluk + üst boşluk */
 const notesCardChrome = (dense = 0) => (dense ? 46 : 52);
 
-/** Sol sütunun en dolu hali (aynı gün kartı, eski kayıtların alanları, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
-const LEFT_FULL = 520;
+/** Sol sütunun en dolu hali (girdiler, Kural Kontrolü, masada kalan R, aynı gün, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
+const LEFT_FULL = 620;
 /** Fiyat kaydı varsa grafik kutusunun üstündeki satır: görsel / fiyat grafiği düğmeleri */
 const CHART_BAR = 40;
 /** Çok dar ya da çok geniş görselde kutu bu oranda kalır (görsel içine sığar, kırpılmaz) */
@@ -127,8 +126,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   // Fiyat grafiği: mumlar ve seviyeler işlemle birlikte saklanır. Kendi TradingView görseli varsa önce o görünür; seçim gezerken kalır
   const record = currentTrade ? marketRecord(currentTrade) : null;
   // Kaydı henüz hazırlanmamış işlem açılınca sıranın başına geçer
-  const preparing = !!currentTrade && !record && !!dueMarket(currentTrade, Date.now());
-  const trouble = useOpenedMarket(trade ? currentTrade?.id : undefined, preparing);
+  // Kaydı yenilenecek işlem de (yeni sürüm, devamı yaşanan işlem) açılınca sıranın başına geçer; o sırada eldeki kayıt görünür
+  const due = !!currentTrade && !!dueMarket(currentTrade, Date.now());
+  const preparing = due && !record;
+  const trouble = useOpenedMarket(trade ? currentTrade?.id : undefined, due);
   const [chartView, setChartView] = useState<ChartView | null>(null);
   const [imgAspect, setImgAspect] = useState<number | null>(null);
   // Pencerenin çerçevesi listedeki grafiklerin ortanca oranına göre, yalnızca açılışta seçilir: gezerken değişmez
@@ -271,11 +272,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       leftNeed += m + (k.dataset.notes ? notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) : k.offsetHeight);
     });
     const BORDER = 2;
-    const padX = 40;
-    const fixedR = BORDER + 40 + barH; // grafik kutusunun kenarı + panelin iç boşluğu + görünüm satırı
+    // Grafik panelinin iç boşluğu (p-5, iki yan): yazı boyuna göre büyür
+    const pad = 2.5 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+    const fixedR = BORDER + pad + barH; // grafik kutusunun kenarı + panelin iç boşluğu + görünüm satırı
     const frame = chartFrame({
       ratio: frameRatio.current,
-      maxW: maxW - leftW - padX - BORDER * 2,
+      maxW: maxW - leftW - pad - BORDER * 2,
       maxH: maxH - headerH - fixedR - BORDER,
       chrome: headerH + fixedR + BORDER,
       room: maxH,
@@ -290,7 +292,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       setFit({ h: Math.min(maxH, headerH + leftNeed + BORDER) });
       return;
     }
-    const w = leftW + frame.w + BORDER + padX + BORDER;
+    const w = leftW + frame.w + BORDER + pad + BORDER;
     // Grafik kutusu görselin kendi oranında: etrafında boşluk kalmaz (görsel yoksa ya da açılmadıysa kutu çerçeveyi doldurur)
     const { w: cw, h: ch } = fitChart(frame, hasChart ? imgAspect ?? frameRatio.current : frameRatio.current);
     // Sol sütun grafikten uzunsa en çok iki kademe sıklaşır (grafiğin altında boşluk kalmasın)
@@ -457,47 +459,40 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
               <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={rOf(currentTrade)} />
 
-              {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
-              <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!`}>
-                {tradeFacts(currentTrade, definitionTitles).map((f) => (
-                  <Fact key={f.key} label={f.label}>
-                    {f.key === 'reason' && onReason ? (
-                      <button type="button" aria-label={`Giriş Sebebi: ${f.value || 'Belirsiz'}, Değiştir`} onClick={() => onReason(currentTrade.id, REASONS[(REASONS.indexOf(f.value as never) + 1) % REASONS.length])} className="relative inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-300 after:absolute after:-inset-2">
-                        {f.value || <span className="font-normal text-zinc-500">Belirsiz</span>} <ArrowLeftRight size={13} className="text-zinc-500" />
+              {/* Girdiler, formdaki sırayla; ardından fiyattan bulunanlar. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
+              <FactGrid facts={tradeFacts(currentTrade, definitionTitles)} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
+              <RulesPanel trade={currentTrade} onReason={onReason} className="max-lg:mx-(--card-x) max-lg:px-0!" />
+              <LeftPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
+              {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
+              {dayCtx && (
+                <div className={`border-t border-zinc-800/80 max-lg:mx-(--card-x) max-lg:px-0! flex items-baseline justify-between gap-5 text-sm ${dense >= 2 ? 'mt-2 pt-2' : 'mt-3.5 pt-3.5'}`}>
+                  <span className="shrink-0 text-zinc-400">Aynı Gün</span>
+                  <span className="flex flex-wrap justify-end gap-x-4 gap-y-1 font-medium text-zinc-100">
+                    {dayCtx.others.slice(0, 3).map((o) => (
+                      <button
+                        key={o.id}
+                        type="button"
+                        disabled={!onNavigate}
+                        onClick={() => {
+                          if (!onNavigate) return;
+                          navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
+                          onNavigate(o);
+                        }}
+                        className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
+                      >
+                        {o.asset} <span className={rTone(rOrNull(o))}>{rText(rOrNull(o))}</span>
                       </button>
-                    ) : f.value}
-                  </Fact>
-                ))}
-                {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
-                {dayCtx && (
-                  <Fact label="Aynı Gün">
-                    <span className="flex flex-wrap justify-end gap-x-4 gap-y-1">
-                      {dayCtx.others.slice(0, 3).map((o) => (
-                        <button
-                          key={o.id}
-                          type="button"
-                          disabled={!onNavigate}
-                          onClick={() => {
-                            if (!onNavigate) return;
-                            navDirRef.current = o.createdAt < currentTrade.createdAt ? -1 : 1;
-                            onNavigate(o);
-                          }}
-                          className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
-                        >
-                          {o.asset} <span className={rTone(rOrNull(o))}>{rText(rOrNull(o))}</span>
-                        </button>
-                      ))}
-                      {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}
-                    </span>
-                  </Fact>
-                )}
-              </dl>
+                    ))}
+                    {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}
+                  </span>
+                </div>
+              )}
 
               {/* Not: kalan yeri doldurur, uzunsa kendi içinde kayar */}
               <section
                 data-notes="1"
                 style={{ minHeight: notesBoxMinH(viewport.h, dense) + notesCardChrome(dense) }}
-                className={`flex flex-col border-t border-zinc-800/80 ${dense ? 'pt-3' : 'pt-4'} max-lg:mx-(--card-x) max-lg:px-0! max-lg:pb-6 lg:flex-1 lg:min-h-0 overflow-hidden`}
+                className={`flex flex-col border-t border-zinc-800/80 ${dense >= 2 ? 'mt-2 pt-2' : dense ? 'mt-3 pt-3' : 'mt-4 pt-4'} max-lg:mx-(--card-x) max-lg:px-0! max-lg:pb-6 lg:flex-1 lg:min-h-0 overflow-hidden`}
               >
                 {currentTrade.notes ? (
                   <>
@@ -652,17 +647,5 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     </>
   );
 });
-
-/** Girdi satırı: ad solda, değer sağda; boşsa soluk tire */
-function Fact({ label, children }: { label: string; children?: React.ReactNode }) {
-  const dense = React.useContext(DenseCtx);
-  const empty = children === undefined || children === null || children === '';
-  return (
-    <div className={`flex items-center justify-between gap-5 ${dense >= 3 ? 'min-h-[28px]' : dense === 2 ? 'min-h-[33px]' : dense ? 'min-h-[38px] py-1' : 'min-h-[46px] py-1.5'}`}>
-      <dt className="text-sm text-zinc-400 shrink-0">{label}</dt>
-      <dd lang="en" className={`min-w-0 text-sm text-right break-words ${empty ? 'text-zinc-600' : 'font-medium text-zinc-100'}`}>{empty ? '—' : children}</dd>
-    </div>
-  );
-}
 
 export default TradeDetailModal;

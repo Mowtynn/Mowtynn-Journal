@@ -391,7 +391,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                 <ChartField value={screenshot} onChange={setScreenshot} label={titles.T("chartLink")} />
               </Field>
               <Field label={titles.T("notesCard")}>
-                <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden Girdin, Plana Uydun mu?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
+                <textarea rows={1} aria-label={titles.T("notesCard")} placeholder="Neden Girdin, Ne Fark Ettin?" value={notes} onChange={(e) => setNotes(e.target.value)} className="tf-notes field h-auto min-h-11 py-2.5 resize-none leading-relaxed custom-scrollbar" />
               </Field>
             </div>
           </Collapse>

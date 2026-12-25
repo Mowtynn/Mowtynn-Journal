@@ -554,6 +554,7 @@ html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 /* Çubuklar sekme ilk açıldığında bir kez soldan dolar, sonra yalnızca değer değişince yeni yerine kayar */
 @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .bar-grow { transform-origin: 0 50%; animation: barGrow 700ms var(--ease-out-expo) backwards; transition: width 650ms var(--ease-out-expo); }
+.bar-grow.bar-left { transform-origin: 100% 50%; }
 .tab-pane[data-seen] .bar-grow { animation: none; }
 
 /* ==========================================================================

@@ -675,8 +675,8 @@ export default function App() {
   }, [user, setTrades]);
   useMarketRecords(trades, saveMarketRecords);
 
-  // Fiyattan bulunan giriş sebebinin elle düzeltilmesi
-  const handleReason = useCallback((id: string, reason: string) => {
+  // Fiyattan bulunan giriş sebebinin elle düzeltilmesi; bulunana dönülünce düzeltme kalkar
+  const handleReason = useCallback((id: string, reason: string | undefined) => {
     const before = tradesRef.current.find((t) => t.id === id);
     if (!before) return;
     setTrades((prev) => prev.map((t) => (t.id === id ? { ...t, reason } : t)));
@@ -1374,7 +1374,7 @@ export default function App() {
                             key={`${planAsk.weekStart}-${planAsk.open.length}`}
                             when={planAsk.current ? "Bu Hafta" : "Geçen Hafta"}
                             trades={planAsk.open}
-                            added={planAsk.open.length < planAsk.total}
+                            rest={planAsk.open.length < planAsk.total}
                             onMark={handleMarkPlan}
                           />
                         </section>

@@ -4,6 +4,7 @@ import type { Expectancy } from '../../lib/tradeInsight';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Direction } from '../tradeList/TradeTable';
+import { FactGrid, LeftPanel, RulesPanel } from './ModelPanel';
 import { ResultPanel } from './TradeInsightPanels';
 
 const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
@@ -11,7 +12,7 @@ const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', y
 /** Sayfanın genişliği (px): grafik varsa yanında yer ayrılır */
 export const tradeSheetWidth = (hasChart: boolean) => (hasChart ? 1380 : 620);
 
-/** İşlemin indirilen hali: solda sonuç ve girdiler, sağda grafik, altta not. Boş alan yazılmaz */
+/** İşlemin indirilen hali: solda sonuç, girdiler, Kural Kontrolü ve masada kalan R, sağda grafik, altta not. Boş alan yazılmaz */
 export function TradeSheet({ trade, chart, expectancy, titles }: { trade: Trade; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null; titles: DefinitionTitles }) {
   const facts = tradeFacts(trade, titles).filter((f) => f.value);
   return (
@@ -26,16 +27,9 @@ export function TradeSheet({ trade, chart, expectancy, titles }: { trade: Trade;
       <div className={chart ? 'grid grid-cols-[400px_minmax(0,1fr)] gap-11 items-start' : ''}>
         <div>
           <ResultPanel realizedR={rOf(trade)} expectancy={expectancy} />
-          {facts.length > 0 && (
-            <dl className="mt-6 divide-y divide-zinc-800 border-t border-zinc-800">
-              {facts.map((f) => (
-                <div key={f.key} className="flex items-center justify-between gap-6 min-h-12 py-2">
-                  <dt className="shrink-0 text-sm text-zinc-400">{f.label}</dt>
-                  <dd lang="en" className="min-w-0 text-sm font-medium text-right text-zinc-100 break-words">{f.value}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          <FactGrid facts={facts} />
+          <RulesPanel trade={trade} />
+          <LeftPanel trade={trade} />
         </div>
         {chart && <img src={chart} alt="" className="block w-full h-auto rounded-xl" />}
       </div>

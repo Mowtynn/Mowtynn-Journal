@@ -180,8 +180,8 @@ export async function readShot(file: Blob, progress: OnProgress = () => {}, path
       const clean = result.positions.length > 0 && !result.skipped && result.positions.every(isConsistent);
       // MT5'in yazısı iridir, bir okuma yeter
       if (clean && (done > 1 || result.positions.every((p) => p.zone === 'mt5'))) break;
-      // İşlem ekranı olmayan görüntüde dört kez denemenin anlamı yok
-      if (done >= 2 && !result.positions.length && !result.skipped) break;
+      // Tanınmayan platformun satırlarını fiyat doğrular; işlem ekranı olmayan görüntüde de dört kez denemenin anlamı yok
+      if (done >= 2 && !result.positions.length && (result.tables || !result.skipped)) break;
     }
   } finally {
     rest();

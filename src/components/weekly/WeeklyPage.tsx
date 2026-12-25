@@ -17,7 +17,7 @@ import { WeekCard } from './WeekCard';
 const PAGE = 12;
 
 /**
- * Haftalık: seçili haftanın sonucu ve tek sorusu, plana uyan ve uymayan işlemlerin birikmiş karşılaştırması, geçmiş haftalar.
+ * Haftalık: seçili haftanın sonucu ve plana uygunluğu, plana uyan ve uymayan işlemlerin birikmiş karşılaştırması, geçmiş haftalar.
  * Yazı istenmez; her sayı işlemlerden hesaplanır.
  */
 export const WeeklyPage = React.memo(function WeeklyPage({
@@ -95,7 +95,7 @@ function PlanSummary({ plan, since }: { plan: PlanStats; /** Başlangıç günü
 const planText = (r: WeekRow): { text: string; cls: string } => {
   const { on, off } = r.plan;
   if (!r.totals.n) return { text: '', cls: '' };
-  if (!on.n && !off.n) return { text: 'İşaretlenmedi', cls: 'text-zinc-500' };
+  if (!on.n && !off.n) return { text: '—', cls: 'text-zinc-600' };
   if (!off.n) return { text: r.plan.open ? `${on.n} Uydu` : 'Hepsi Uydu', cls: 'text-zinc-300' };
   return { text: on.n ? `${on.n} Uydu, ${off.n} Uymadı` : `${off.n} Uymadı`, cls: 'text-rose-300' };
 };

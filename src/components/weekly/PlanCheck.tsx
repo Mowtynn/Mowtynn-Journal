@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, X } from 'lucide-react';
 import type { Trade } from '../../types';
+import { missedSteps, planOf } from '../../lib/market/steps';
 import { rOrNull } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Collapse } from '../ui/Collapse';
@@ -10,13 +11,13 @@ import { Direction } from '../tradeList/TradeTable';
 const DAY = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
 
 /**
- * Haftanın tek sorusu: işlemler plana uygun muydu? "Evet" haftayı tek dokunuşla bitirir; "Hayır" işlemleri açar, uymayanlara
- * dokunulur. Ana Panel ve Haftalık sayfası aynı bileşeni kullanır.
+ * Fiyattan cevaplanamayan işlemler plana uygun muydu? "Evet" haftayı tek dokunuşla bitirir; "Hayır" işlemleri açar, uymayanlara
+ * dokunulur. Ana Panel ve Haftalık sayfası aynı bileşeni kullanır; Haftalık'ta bulunmuş cevaplar da buradan değiştirilir.
  */
 export const PlanCheck = React.memo(function PlanCheck({
   when,
   trades,
-  added = false,
+  rest = false,
   editing = false,
   onMark,
   onCancel,
@@ -25,17 +26,18 @@ export const PlanCheck = React.memo(function PlanCheck({
   when: string;
   /** Sorulan işlemler, giriş sırasıyla */
   trades: Trade[];
-  /** Haftanın diğer işlemleri daha önce işaretlendi: yalnızca sonradan eklenenler soruluyor */
-  added?: boolean;
+  /** Haftanın diğer işlemlerinin cevabı belli: yalnızca kalanlar soruluyor */
+  rest?: boolean;
   /** Verilmiş cevabı değiştirme: doğrudan listeyle açılır */
   editing?: boolean;
   onMark: (marks: Map<string, boolean>) => void;
   onCancel?: () => void;
 }) {
   const [picking, setPicking] = useState(editing);
-  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set(trades.filter((t) => t.onPlan === false).map((t) => t.id)));
+  const [off, setOff] = useState<ReadonlySet<string>>(() => new Set(trades.filter((t) => planOf(t) === false).map((t) => t.id)));
   const n = trades.length;
-  const save = (isOff: (id: string) => boolean) => onMark(new Map(trades.map((t) => [t.id, !isOff(t.id)])));
+  // Bulunan cevapla aynı olan işaret yazılmaz: kayıt yenilenirse cevap da yenilenir
+  const save = (isOff: (id: string) => boolean) => onMark(new Map(trades.filter((t) => planOf(t) !== !isOff(t.id)).map((t) => [t.id, !isOff(t.id)])));
   const toggle = (id: string) =>
     setOff((prev) => {
       const next = new Set(prev);
@@ -52,7 +54,7 @@ export const PlanCheck = React.memo(function PlanCheck({
     <div>
       <div className="flex items-center justify-between gap-x-5 gap-y-3.5 max-sm:flex-col max-sm:items-stretch sm:min-h-10">
         <p className="min-w-0 text-sm">
-          <span className="text-zinc-400">{when}{/\d$/.test(when) ? ',' : ''} {n} {added ? 'Yeni İşlem' : 'İşlem'}</span>
+          <span className="text-zinc-400">{when}{/\d$/.test(when) ? ',' : ''} {rest ? 'Kalan ' : ''}{n} İşlem</span>
           <b className="block text-base font-semibold text-zinc-100">{picking ? 'Uymayan İşlemlere Dokun' : n > 1 ? 'Hepsi Planına Uygun muydu?' : 'Planına Uygun muydu?'}</b>
         </p>
         <div className="flex gap-2.5 shrink-0 max-sm:[&>*]:flex-1 max-sm:[&>*]:h-11">
@@ -75,6 +77,7 @@ export const PlanCheck = React.memo(function PlanCheck({
           {trades.map((t) => {
             const bad = off.has(t.id);
             const r = rOrNull(t);
+            const missed = missedSteps(t).join(', ');
             return (
               <li key={t.id}>
                 <button
@@ -85,8 +88,11 @@ export const PlanCheck = React.memo(function PlanCheck({
                 >
                   <span className="max-sm:hidden text-zinc-400 tabular-nums">{DAY.format(nyWallDate(t.createdAt))}</span>
                   <span className="min-w-0">
-                    <span className="flex items-center gap-2.5"><b className="font-semibold text-zinc-100">{t.asset}</b><Direction type={t.type} /></span>
-                    <span className="sm:hidden block text-label text-zinc-500">{DAY.format(nyWallDate(t.createdAt))}</span>
+                    <span className="flex items-baseline gap-2.5">
+                      <b className="font-semibold text-zinc-100">{t.asset}</b><Direction type={t.type} />
+                      {missed && <span className="max-sm:hidden truncate text-label text-zinc-500">{missed} Yok</span>}
+                    </span>
+                    <span className="sm:hidden block text-label text-zinc-500">{DAY.format(nyWallDate(t.createdAt))}{missed && `, ${missed} Yok`}</span>
                   </span>
                   <b className={`text-right font-semibold tabular-nums ${rTone(r)}`}>{rText(r)}</b>
                   <span className={`text-right font-medium ${bad ? 'text-rose-300' : 'text-zinc-500'}`}>{bad ? 'Uymadı' : 'Uydu'}</span>

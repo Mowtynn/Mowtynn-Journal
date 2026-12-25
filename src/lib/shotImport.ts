@@ -3,7 +3,8 @@ import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
 import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
-import { isConsistent, resultR, SYMBOL, type ShotPosition, type ShotZone } from './shotText';
+import { assetByPrice, SYMBOL } from './shotBasics';
+import { isConsistent, resultR, type ShotPosition, type ShotZone } from './shotText';
 
 /** Ekran görüntüsünden okunan pozisyonların journal kaydına çevrilmesi. Saf fonksiyonlar. */
 
@@ -19,13 +20,6 @@ function toTs(stamp: string, zone: ShotZone): number | null {
   if (zone === 'tr') return wall - 3 * 3_600_000;
   return nyInputToTs(new Date(wall - SERVER_AHEAD_H * 3_600_000).toISOString().slice(0, 16));
 }
-
-/** Parite ekranda görünmüyorsa (yana kaydırılmış tablo) fiyattan: 2026–27 fiyat bantları, birbirine karışmayan pariteler */
-const BANDS: [string, number, number][] = [
-  ['EURUSD', 0.95, 1.24], ['GBPUSD', 1.24, 1.5], ['USDCHF', 0.75, 0.92], ['AUDUSD', 0.6, 0.75], ['USDJPY', 120, 190], ['XAGUSD', 20, 95],
-  ['XAUUSD', 2200, 5600], ['SPX500', 5600, 9000], ['NAS100', 17000, 40000],
-];
-const assetByPrice = (price: number): string => BANDS.find(([, lo, hi]) => price >= lo && price < hi)?.[0] ?? '';
 
 /** Aracın journal'daki adı ("US100.cash" → "NAS100"). Bir harfi yanlış okunan parite de tanımlı pariteye oturtulur ("XAUUS0" → "XAUUSD") */
 function matchAsset(raw: string, names: readonly string[]): string {
@@ -131,8 +125,8 @@ export const unknownPairs = (positions: readonly ShotPosition[]): number => posi
 export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[]): ShotDraft[] {
   const names = assets.map((a) => canonicalAsset(a)).filter(Boolean);
   const drafts = positions.flatMap((p) => {
-    const closedAt = toTs(p.closedAt, p.zone);
-    const openedAt = p.openedAt ? toTs(p.openedAt, p.zone) : null;
+    const closedAt = p.at?.close ?? toTs(p.closedAt, p.zone);
+    const openedAt = p.at?.open ?? (p.openedAt ? toTs(p.openedAt, p.zone) : null);
     if (closedAt === null) return [];
     const at = openedAt ?? closedAt;
     const asset = pairOf(p, names);

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowLeftRight, Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
 import { fillPatch, guessR, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { matchTables } from '../../lib/shotMatch';
 import type { ShotResult } from '../../lib/shotText';
 import { roundR, statusOfR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
@@ -13,8 +14,8 @@ import { Segmented } from '../ui/Segmented';
 import { EmptyState } from '../ui/EmptyState';
 
 /**
- * Ekran görüntüsünden kayıt (telefonda MT5, bilgisayarda Atlas ve The5ers tablosu): görüntülerdeki işlemler okunur, listelenir ve
- * birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
+ * Ekran görüntüsünden kayıt (MT5, Atlas, The5ers ve işlem geçmişini tablo olarak gösteren öteki platformlar): görüntülerdeki işlemler
+ * okunur, listelenir ve birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
  * açılan aynı işlem tek satırdır. Journal'da zaten olan işlem yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve
  * analizleri bununla çıkar).
  */
@@ -36,6 +37,9 @@ interface ShotImportProps {
   onEdit: (draft: Partial<Trade>) => void;
 }
 
+/** 'match': tanınmayan tablonun satırları fiyatla eşleniyor */
+type Step = ReadStep | 'match';
+
 const DAY = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', weekday: 'short' });
 const dayText = (ts: number) => {
   const parts = DAY.formatToParts(nyWallDate(ts));
@@ -46,7 +50,7 @@ const dayText = (ts: number) => {
 export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, trendTypes, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
   const [result, setResult] = useState<ShotResult | null>(null);
   const [failed, setFailed] = useState(false);
-  const [progress, setProgress] = useState<{ p: number; step: ReadStep }>({ p: 0, step: 'read' });
+  const [progress, setProgress] = useState<{ p: number; step: Step }>({ p: 0, step: 'read' });
   const [round, setRound] = useState(0);
   const [url, setUrl] = useState<string | null>(null);
   /** Okunan görüntünün sırası */
@@ -80,12 +84,16 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         if (!live) return;
         setUrl(src);
         setAt(i);
-        const res = await readShot(file, (p, step) => live && setProgress((old) => {
+        const read = await readShot(file, (p, step) => live && setProgress((old) => {
           const whole = step === 'load' ? p : (i + p) / files.length;
           return { step, p: old.step === step ? Math.max(old.p, whole) : whole };
         }));
+        if (!live) return;
+        if (read.tables) setProgress((old) => ({ ...old, step: 'match' }));
+        const res = await matchTables(read);
         all.positions.push(...res.positions);
         all.skipped += res.skipped;
+        all.unmatched ||= res.unmatched;
       }
       if (live) setResult(all);
     })().catch(() => live && setFailed(true));
@@ -204,12 +212,12 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         <div className="dlg-body grid place-items-center">
           <EmptyState
             icon={<ScanText size={22} />}
-            title={failed ? 'Görüntü Okunamadı' : 'İşlem Bulunamadı'}
+            title={failed ? 'Görüntü Okunamadı' : result?.unmatched ? 'Saat Dilimi Bulunamadı' : 'İşlem Bulunamadı'}
             action={failed
               ? <button type="button" onClick={() => setRound((n) => n + 1)} className="btn-primary"><RotateCw size={16} /> Yeniden Dene</button>
               : <button type="button" onClick={onPick} className="btn-primary"><ImageUp size={17} /> Başka Görüntü Seç</button>}
           >
-            {failed ? 'Okuyucu inmedi ya da görüntü açılmadı. Bağlantını kontrol edip yeniden dene.' : 'Telefonda MT5’in Geçmiş ekranı, bilgisayarda Atlas’ın Trade History ya da The5ers’ın Trades tablosu görünürken ekran görüntüsü al.'}
+            {failed ? 'Okuyucu inmedi, görüntü açılmadı ya da fiyat kaynağı yanıt vermedi. Bağlantını kontrol edip yeniden dene.' : result?.unmatched ? 'Satırlar okundu ama saatleri fiyatla eşleşmedi. Görüntüde birkaç işlem daha görünürse bulunur.' : 'İşlem geçmişin açıkken ekran görüntüsü al. Parite, yön, giriş ve çıkış fiyatı ile açılış ve kapanış saati görünmeli.'}
           </EmptyState>
         </div>
       ) : (
@@ -252,7 +260,7 @@ const Pick = ({ label, error, children }: { label: string; error: boolean; child
 );
 
 /** Okunurken: görüntünün kendisi, üzerinden geçen yumuşak bir ışık ve ince ilerleme çizgisi */
-function Reading({ url, p, step, count }: { url: string | null; p: number; step: ReadStep; count: string }) {
+function Reading({ url, p, step, count }: { url: string | null; p: number; step: Step; count: string }) {
   return (
     <div className="dlg-body flex flex-col items-center justify-center gap-6" aria-live="polite">
       <div className="shot-frame relative overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950">
@@ -260,9 +268,9 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
         <span className="shot-beam" aria-hidden />
       </div>
       <div className="w-44">
-        <p className="text-center text-sm text-zinc-300 tabular-nums">{step === 'load' ? 'Okuyucu İniyor' : `Okunuyor ${count}`}</p>
+        <p className="text-center text-sm text-zinc-300 tabular-nums">{step === 'load' ? 'Okuyucu İniyor' : step === 'match' ? 'Fiyatla Eşleniyor' : `Okunuyor ${count}`}</p>
         <span className="mt-2.5 block h-1 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>
-          <span key={step} className="block h-full rounded-full bg-blue-400 origin-left transition-transform duration-300" style={{ transform: `scaleX(${p})` }} />
+          <span key={step === 'load' ? 'load' : 'read'} className="block h-full rounded-full bg-blue-400 origin-left transition-transform duration-300" style={{ transform: `scaleX(${p})` }} />
         </span>
         <p className={`mt-2.5 text-center text-label text-zinc-500 ${step === 'load' ? '' : 'invisible'}`}>Yalnızca İlk Seferde</p>
       </div>

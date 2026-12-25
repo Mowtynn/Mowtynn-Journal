@@ -114,9 +114,9 @@ export function useMarketRecords(trades: readonly Trade[], onRecords: (list: Mar
         const res = await authFetch('/api/market', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q), signal: stop.signal });
         if (!res.ok && res.status !== 400) throw new Error(String(res.status));
         const record = res.ok ? ((await res.json()) as { record: MarketRecord | null }).record : null;
-        // Mumu olmayan an (tatil) ya da tanınmayan soru: bu oturumda yeniden sorulmaz
+        // Mumu olmayan an (tatil) ya da tanınmayan soru: bu oturumda yeniden sorulmaz. Alınan kayıt da hemen yeniden istenmez
         if (record) ready.push({ id: t.id, market: packMarket(q, record) });
-        else skip.set(keyOf(t, q), Infinity);
+        skip.set(keyOf(t, q), record ? now + RETRY_MS : Infinity);
         report(t.id, record ? null : 'none');
         failures = paused = 0;
         if (ready.length >= TOGETHER || t.id === opened) flush();

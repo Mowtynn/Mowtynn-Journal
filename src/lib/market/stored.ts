@@ -1,5 +1,6 @@
 import type { Trade } from '../../types';
 import { tradeConfirmations } from '../tradeModel';
+import type { GapBox } from './levels';
 import { PRICES_KEPT, queryKey, queryOf } from './query';
 import type { MarketQuery, MarketRecord } from './read';
 
@@ -11,6 +12,10 @@ export type StoredMarket = MarketRecord & { key: string };
 export const packMarket = (q: MarketQuery, record: MarketRecord): string => JSON.stringify({ key: queryKey(q), ...record });
 
 const cache = new Map<string, StoredMarket | null>();
+/** Eski kayıtta tek bölge (4H) vardı; adımlar ve masada kalan R yoktu */
+type FirstRecord = Omit<StoredMarket, 'gaps' | 'plan' | 'left'> & { gap: Omit<GapBox, 'tf'> | null };
+const upgraded = ({ gap, ...r }: FirstRecord): StoredMarket => ({ ...r, gaps: gap ? [{ ...gap, tf: '4H' }] : [], plan: null, left: null });
+
 /** İşlemin kaydı; yoksa ya da bozuksa null. Aynı metin bir kez çözülür */
 export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   if (!t.market) return null;
@@ -18,8 +23,8 @@ export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   if (known !== undefined) return known;
   let r: StoredMarket | null = null;
   try {
-    const v = JSON.parse(t.market) as StoredMarket;
-    if (v?.v === 1 && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = v;
+    const v = JSON.parse(t.market) as StoredMarket | FirstRecord;
+    if ((v?.v === 1 || v?.v === 2) && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = 'gaps' in v ? v : upgraded(v);
   } catch {
     /* bozuk kayıt: yok sayılır, yeniden hesaplanır */
   }
@@ -28,17 +33,14 @@ export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   return r;
 }
 
-/** Fiyatı hesaplanabilen, kaydı olmayan / eskimiş / devamı yaşanmış işlem */
+/** Fiyatı hesaplanabilen; kaydı olmayan, eski sürümle yazılmış, düzenlenmiş ya da devamı yaşanmış işlem */
 export function dueMarket(t: Trade, now: number): MarketQuery | null {
   if (!(now - t.createdAt < PRICES_KEPT + 2 * 86_400_000)) return null;
   const q = queryOf(t);
   if (!q || q.at > now || now - q.at > PRICES_KEPT) return null;
   const r = marketRecord(t);
-  return !r || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
+  return !r || r.v < 2 || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
-
-/** Giriş sebebi: girişten önce 4H FVG'ye değildiyse o, gap'siz seviyeye SMT ile girildiyse SMT Sweep */
-export const REASONS = ['4H FVG', 'SMT Sweep'] as const;
 
 /**
  * İşlemin giriş sebebi: elle düzeltildiyse o, yoksa fiyattan bulunan. Fiyatı artık alınamayan eski işlemde bir zamanlar formda

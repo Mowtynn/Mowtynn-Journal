@@ -69,6 +69,31 @@ export function levelsAt(bars: readonly Candle[], at: number, now: number): Hist
   return { levels, asia: asia ? { from: asiaFrom, to: asiaTo, high: asia.high, low: asia.low } : null };
 }
 
+/** Mumları işlem gününe ya da haftasına toplar */
+function gathered(bars: readonly Candle[], of: (day: string) => string): Candle[] {
+  const out: Candle[] = [];
+  let key = '';
+  for (const b of bars) {
+    const k = of(dayOf(b.t));
+    const last = out[out.length - 1];
+    if (last && k === key) { last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c; }
+    else out.push({ ...b });
+    key = k;
+  }
+  return out;
+}
+/** Daily mumlar, grafikteki gibi 17:00'den 17:00'ye */
+export const daily = (bars: readonly Candle[]): Candle[] => gathered(bars, (d) => d);
+/** Weekly mumlar: pazar 17:00'den cuma 17:00'ye */
+export const weekly = (bars: readonly Candle[]): Candle[] => gathered(bars, weekOf);
+/** `at`'ın işlem gününden `days` işlem günü, haftasından `weeks` hafta öncesinin başı */
+export const tradingDaysBefore = (at: number, days: number): number => {
+  let d = dayOf(at);
+  for (let n = 0; n < days;) { d = shiftDay(d, -1); if (new Date(`${d}T00:00:00Z`).getUTCDay() % 6) n++; }
+  return dayStart(d);
+};
+export const weeksBefore = (at: number, weeks: number): number => dayStart(shiftDay(weekOf(dayOf(at)), -7 * weeks));
+
 /** 4H mumlar grafikteki saatlerle: dövizde 17, 21, 01 … ; altın, gümüş ve endekslerde 18, 22, 02 … */
 export function fourHour(bars: readonly Candle[], opensAt: 17 | 18): Candle[] {
   const out: Candle[] = [];

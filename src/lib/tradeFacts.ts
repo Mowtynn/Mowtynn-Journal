@@ -1,7 +1,7 @@
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString, DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { marketOf } from './market/sources';
-import { reasonOf } from './market/stored';
+import { reasonText, stepsOf } from './market/steps';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
 export interface TradeFact {
@@ -16,7 +16,7 @@ const priceText = (asset: string, v: number): string => v.toFixed(marketOf(asset
 
 /**
  * İşlemin girdileri, formdaki sırayla (detay penceresi ve indirilen görsel). Formdan kalkan alanlar yalnızca değeri olan eski
- * işlemlerde bulunur.
+ * işlemlerde bulunur. Fiyat kaydı olan işlemde giriş sebebi Kural Kontrolü'nde yazar.
  */
 export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITION_TITLES): TradeFact[] {
   const fact = (key: keyof DefinitionTitles, value?: string): TradeFact => ({
@@ -31,15 +31,14 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     fact('premiumDiscounts', tradeConfirmations(t).join(', ')),
     fact('asiaRange', t.asiaRange),
   ];
-  const reason = reasonOf(t);
+  const reason = stepsOf(t) ? '' : reasonText(t);
   const f = t.fill;
   return [
     fact('trendTypes', t.trend),
-    // Fiyattan kendiliğinden bulunur; bulunamadıysa yeri boş durur, pencereden seçilir
-    ...(reason || t.market ? [{ key: 'reason', label: 'Giriş Sebebi', value: reason || '' }] : []),
     ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', t.entryNy)] : []),
     fact('sessions', t.session),
-    ...(f ? [{ key: 'prices', label: 'Giriş ve Çıkış', value: `${priceText(t.asset, f.entry)} → ${priceText(t.asset, f.exit)}` }] : []),
+    ...(reason ? [{ key: 'reason', label: 'Giriş Sebebi', value: reason }] : []),
+    ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
     ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : []),
     ...(t.onPlan === undefined ? [] : [{ key: 'onPlan', label: 'Plana Uygun', value: t.onPlan ? 'Evet' : 'Hayır' }]),
     ...old.filter((x) => x.value),

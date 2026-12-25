@@ -9,6 +9,7 @@ import dns from "node:dns/promises";
 import net from "node:net";
 import type { Candle } from "./src/lib/market/levels";
 import { readMarket, type LoadCandles } from "./src/lib/market/read";
+import { matchRows, readMatchRows } from "./src/lib/market/match";
 import { readMarketQuery } from "./src/lib/market/query";
 
 // Yerel çalıştırmada .env.local / .env dosyalarını yükle (README bunu söylüyordu ama sunucu hiç okumuyordu;
@@ -379,8 +380,9 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   const DAY_MS = 86_400_000;
   const PRICE_CHUNK = { "5m": 10 * DAY_MS, "1h": 60 * DAY_MS } as const;
-  /** Kaynak 5M mumları 60 gün tutar */
+  /** Kaynak 5M mumları 60 gün, 1 saatlikleri iki yıl tutar */
   const FIVE_MIN_KEPT = 59.9 * DAY_MS;
+  const HOURLY_KEPT = 729 * DAY_MS;
   const PRICE_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
   const PRICE_MAX_BYTES = 6 * 1024 * 1024;
   const PRICE_CACHE_MAX = 160;
@@ -406,26 +408,32 @@ async function startServer() {
     }
     throw new Error(last);
   };
+  /** Bitmiş parça bir gün, süren parça iki dakika tutulur; alınamayan parça tutulmaz */
+  const cachedPrices = (key: string, now: number, keep: number, fetch: () => Promise<Candle[]>): Promise<Candle[]> => {
+    const hit = priceCache.get(key);
+    if (hit && hit.until > now) return hit.bars;
+    const entry = { bars: fetch(), until: now + keep };
+    entry.bars.catch(() => { if (priceCache.get(key) === entry) priceCache.delete(key); });
+    priceCache.delete(key);
+    priceCache.set(key, entry);
+    while (priceCache.size > PRICE_CACHE_MAX) priceCache.delete(priceCache.keys().next().value as string);
+    return entry.bars;
+  };
   const loadCandles: LoadCandles = async (symbol, step, from, to) => {
-    const size = PRICE_CHUNK[step];
     const now = Date.now();
+    const within = (b: Candle) => b.t >= from && b.t < to;
+    // Daily ve Weekly FVG'lerin geçmişi: iki yılın 1 saatlikleri tek istekte alınır, gün boyu değişmez
+    if (step === "1h" && now - from > 200 * DAY_MS) {
+      return (await cachedPrices(`${symbol}|1h|uzun`, now, DAY_MS, () => fetchPrices(symbol, "1h", now - HOURLY_KEPT, now))).filter(within);
+    }
+    const size = PRICE_CHUNK[step];
     const since = step === "5m" ? Math.max(from, now - FIVE_MIN_KEPT) : from;
     const parts: Promise<Candle[]>[] = [];
     for (let k = Math.floor(since / size); k * size < to; k++) {
-      const key = `${symbol}|${step}|${k}`;
-      const hit = priceCache.get(key);
-      if (hit && hit.until > now) { parts.push(hit.bars); continue; }
       const end = (k + 1) * size;
-      const bars = fetchPrices(symbol, step, Math.max(k * size, step === "5m" ? now - FIVE_MIN_KEPT : 0), Math.min(end, now));
-      // Süren parça iki dakika, bitmiş parça bir gün tutulur; alınamayan parça tutulmaz
-      const entry = { bars, until: now + (end < now ? DAY_MS : 120_000) };
-      bars.catch(() => { if (priceCache.get(key) === entry) priceCache.delete(key); });
-      priceCache.delete(key);
-      priceCache.set(key, entry);
-      while (priceCache.size > PRICE_CACHE_MAX) priceCache.delete(priceCache.keys().next().value as string);
-      parts.push(bars);
+      parts.push(cachedPrices(`${symbol}|${step}|${k}`, now, end < now ? DAY_MS : 120_000, () => fetchPrices(symbol, step, Math.max(k * size, step === "5m" ? now - FIVE_MIN_KEPT : 0), Math.min(end, now))));
     }
-    return (await Promise.all(parts)).flat().filter((b) => b.t >= from && b.t < to);
+    return (await Promise.all(parts)).flat().filter(within);
   };
   const priceRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -439,6 +447,17 @@ async function startServer() {
     if (!q) return res.status(400).json({ error: "Geçersiz istek." });
     try {
       res.json({ record: await readMarket(q, loadCandles, Date.now()) });
+    } catch (e) {
+      res.status(502).json({ error: e instanceof Error ? e.message : "Fiyat alınamadı" });
+    }
+  });
+
+  // Ekran görüntüsünden okunan tablo: saat dilimi, giriş ve çıkış gerçek fiyattan bulunur
+  app.post("/api/market/match", priceRateLimiter, requireSiteAuth, express.json({ limit: "80kb" }), async (req, res) => {
+    const rows = readMatchRows(req.body);
+    if (!rows) return res.status(400).json({ error: "Geçersiz istek." });
+    try {
+      res.json(await matchRows(rows, loadCandles, Date.now()));
     } catch (e) {
       res.status(502).json({ error: e instanceof Error ? e.message : "Fiyat alınamadı" });
     }

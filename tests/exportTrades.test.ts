@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, excelDay } from '../src/utils/exportTrades';
+import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, excelDay, tableSheet } from '../src/utils/exportTrades';
 import { weekRows } from '../src/lib/weeklyReview';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
@@ -147,4 +147,19 @@ test('özet sayfası: ortalama kazanç / kayıp, breakeven oranı ve en derin d�
   assert.equal(rows['Net R'], 2);
   // Breakeven WR = 1/(2.5+1) × (2+3)/6 × 100 = 23.8
   assert.equal(rows['Breakeven Kazanma Oranı (%)'], 23.8);
+});
+
+test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işlem varsa yazılır', () => {
+  const at = nyInputToTs('2026-12-29T05:20')!;
+  const market = JSON.stringify({ v: 2, key: '', next: 0, at, out: at + 3_600_000, entry: 1.0851, exit: 1.0824, stop: 1.086, bars: { t: at, tick: 1e-5, base: 0, data: '' }, ema: [1, 1], levels: [], asia: null, gaps: [{ tf: '4H', from: 0, high: 1.09, low: 1.085, touchedAt: at }], smt: null, reason: '4H FVG', plan: { swept: { group: 'AS', side: 'high', at: nyInputToTs('2026-12-29T02:05') }, goal: { group: 'AS', side: 'low', price: 1.08 }, turn: nyInputToTs('2026-12-29T05:15') }, dir: null, run: null, left: { exit: { r: 2.04, by: 'target' }, entry: null } });
+  const priced = trade({ id: 'p', status: 'WIN', rr: 3, type: 'SHORT', createdAt: at, entryNy: '05:20', market, fill: { entry: 1.0851, exit: 1.0824, stop: 1.086, openedAt: at, closedAt: at + 3_600_000 } });
+  const bare = trade({ id: 'b', status: 'LOSS', rr: -1 });
+  const rows = prepareTradeExportRows([priced, bare]) as Record<string, unknown>[];
+  const names = ['Giriş Sebebi', 'Sweep', '5M Onay', 'Plana Uygun', 'Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Masada Kalan, Erken Kapama (R)'];
+  assert.deepEqual(names.map((k) => rows[0][k]), ['4H FVG', 'Asia High 02:05', '05:15', 'Evet', 1.0851, 1.0824, 1.086, 2]);
+  assert.deepEqual(names.map((k) => rows[1][k]), names.map(() => '-'));
+  assert.equal('Masada Kalan, Erken Giriş (R)' in rows[0], false);
+  assert.deepEqual(names.filter((k) => k in (prepareTradeExportRows([bare])[0] as Record<string, unknown>)), []);
+  // Fiyat sütununa ortak ondalık verilmez
+  assert.equal(tableSheet('x', rows as never).columns.find((c) => c.header === 'Giriş Fiyatı')?.format, undefined);
 });

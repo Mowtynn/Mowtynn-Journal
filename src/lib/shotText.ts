@@ -1,9 +1,12 @@
 import type { Trade } from '../types';
 import { instrumentName } from './market/names';
+import { linesOf, near, stampAt, symbolIn, tokens, type Token } from './shotBasics';
+import { parseTable, type TableRow } from './shotTable';
 
 /**
  * Ekran görüntüsünden okunan yazı → pozisyonlar. Üç ekran tanınır: MT5 telefon uygulamasının Geçmiş ekranı (stop, hedef ve işlem
- * numarasıyla), Atlas Funded'ın Trade History tablosu (stopla) ve The5ers Hub'ın Trades tablosu (stop yazmaz).
+ * numarasıyla), Atlas Funded'ın Trade History tablosu (stopla) ve The5ers Hub'ın Trades tablosu (stop yazmaz). Öteki platformların
+ * tablosu satır satır alınır, fiyatla eşlenir (shotTable).
  *
  * MT5'te ayrıntısı açık her pozisyon beş satırdır:
  *
@@ -15,8 +18,8 @@ import { instrumentName } from './market/names';
  *
  * Ekranın kenarında yarım kalan pozisyon da okunur; eksik alan null kalır. Saf fonksiyonlar.
  */
-/** Ekrandaki saatin dilimi: MT5 sunucusu, UTC (Atlas) ya da Türkiye (The5ers, tarayıcının saati) */
-export type ShotZone = 'mt5' | 'utc' | 'tr';
+/** Ekrandaki saatin dilimi: MT5 sunucusu, UTC (Atlas) ya da Türkiye (The5ers, tarayıcının saati); 'table': fiyattan bulundu (`at`) */
+export type ShotZone = 'mt5' | 'utc' | 'tr' | 'table';
 
 export interface ShotPosition {
   zone: ShotZone;
@@ -33,6 +36,8 @@ export interface ShotPosition {
   openedAt: string | null;
   closedAt: string;
   ticket: string | null;
+  /** Gerçek anlar; yalnızca saat dilimi fiyattan bulunan tabloda */
+  at?: { open: number; close: number };
   /** Okunamayan bir yer tahminle dolduruldu: kaydetmeden önce bakılmalı */
   unsure?: boolean;
 }
@@ -41,6 +46,10 @@ export interface ShotResult {
   positions: ShotPosition[];
   /** İşleme benzeyen ama okunamayan satır sayısı */
   skipped: number;
+  /** Tanınmayan platformun tablosu: her okumanın satırları, fiyatla eşlenmeyi bekler */
+  tables?: TableRow[][];
+  /** Tablonun satırları okundu ama hiçbiri fiyatla tutmadı: saat dilimi bulunamadı */
+  unmatched?: boolean;
 }
 
 /** Binlik boşluklu ondalık sayı: "4 120.50", "1.20500". Virgül de ondalık sayılır */
@@ -65,7 +74,6 @@ function stampOf(line: string): string | null {
 /** "S/L: 1.20560 Swap: 0.00": etiketin hemen ardındaki sayı. Stop yoksa ("S/L: Swap: 0.00") yandaki sayı alınmaz */
 const labelled = (line: string, label: RegExp): number | null => positive(new RegExp(`${label.source}\\s*[:;.]?\\s*(${NUM})`, 'i').exec(line)?.[1]);
 
-const linesOf = (text: string) => text.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
 
 /** Görüntüdeki işlemler; hangi ekran olduğu yazının biçiminden anlaşılır. `now`: yılı yazmayan tarihler (Atlas) için */
 export function parseShot(text: string, now: number = Date.now()): ShotResult {
@@ -74,7 +82,9 @@ export function parseShot(text: string, now: number = Date.now()): ShotResult {
   const atlas = parseAtlas(text, now);
   if (atlas.positions.length) return atlas;
   const hub = parseHub(text);
-  return hub.positions.length || !mt5.skipped ? hub : mt5;
+  if (hub.positions.length) return hub;
+  const { rows, lost } = parseTable(text, now);
+  return rows.length ? { positions: [], skipped: lost, tables: [rows] } : { positions: [], skipped: Math.max(mt5.skipped, hub.skipped, lost) };
 }
 
 /** Fiyat satırındaki sayılar: ok yazı olarak farklı okunabilir (→, —, =), yalnızca sayılara bakılır. İlk ikisi fiyat, sonuncusu kâr / zarar */
@@ -82,7 +92,8 @@ const amounts = (line: string) => [...line.matchAll(new RegExp(String.raw`(-\s?)
 
 export function parseMt5(text: string): ShotResult {
   const lines = linesOf(text);
-  const heads = lines.flatMap((l, i) => (HEAD.test(l) && stampOf(l) ? [i] : []));
+  // Telefon ekranında satır başına tek tarih vardır; iki tarihli satır masaüstü tablosudur
+  const heads = lines.flatMap((l, i) => { const at = HEAD.test(l) ? stampOf(l) : null; return at && !stampOf(l.slice(l.indexOf(at.slice(0, 4)) + 19)) ? [i] : []; });
   // Fiyatları okunan ama başlığı çözülemeyen pozisyon sessizce kaybolmaz, sayılır. Ekranın üstünde başlığı görünmeyen sayılmaz
   let skipped = lines.filter((l, i) => {
     const [a, b, money] = amounts(l).map((m) => positive(m[2]) ?? 0);
@@ -96,7 +107,7 @@ export function parseMt5(text: string): ShotResult {
     const values = amounts(priceLine);
     const entry = positive(values[0]?.[2]);
     const exit = positive(values[1]?.[2]);
-    if (!entry || !exit) {
+    if (!entry || !exit || !near(entry, exit)) {
       // Ekranın altında yarım kalan sayılmaz
       if (k + 1 < heads.length || rest.some((l) => /#\s?\d{5}/.test(l))) skipped++;
       return [];
@@ -125,28 +136,6 @@ export function parseMt5(text: string): ShotResult {
    Yazı küçük ve renkli etiketli: tek tük harf ve nokta yanlış okunur. Satır, birbirini doğrulayan bilgilerle toparlanır: fiyatlar kâr /
    zararla, günler tablonun yeniden eskiye sırasıyla. Toparlanamayan satır atılmaz, sayılır. */
 const MONTHS = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
-const p2 = (n: number | string) => String(n).padStart(2, '0');
-/** İki sayı aynı paritenin fiyatı olabilir mi */
-const near = (a: number, b: number) => Math.abs(a / b - 1) < 0.05;
-
-const CCY = 'EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD';
-export const SYMBOL = new RegExp(String.raw`\b((?:XAU|XAG|${CCY})(?:${CCY})|NAS100|US100|USTEC|NDX100|SPX500|US500|US30|GER40|USOIL|UKOIL|XTIUSD)\b`);
-
-/** Satırdaki parite: iki para birimi ya da bilinen bir aracın herhangi bir adı ("US Tech 100" değil "USTECH100") */
-const symbolIn = (text: string): string => SYMBOL.exec(text)?.[1] ?? text.split(/[^A-Za-z0-9.&]+/).find((w) => w.length > 3 && instrumentName(w)) ?? '';
-
-/** Yazılan sayının olası değerleri: "4,120.5" kesindir; noktası kaybolmuş "120560" 1.20560, "1420560" 1.20560 olabilir */
-function valuesOf(token: string): number[] {
-  if (/^(\d{1,3}(,\d{3})+(\.\d+)?|\d+\.\d+)$/.test(token)) return [Number(token.replace(/,/g, ''))];
-  const d = token.replace(/\D/g, '');
-  if (d.length < 5) return [Number(token.replace(/,/g, ''))].filter(Number.isFinite);
-  const forms = [`${d[0]}.${d.slice(1)}`, ...(d[1] === '4' ? [`${d[0]}.${d.slice(2)}`, `${d[0]}.1${d.slice(2)}`] : [])];
-  return [...forms.map(Number), Number(d)];
-}
-/** Bir sayı: olası değerleri ve yazıldığı basamak sayısı ("1.20000" → 1.2, 6 basamak) */
-interface Token { values: number[]; digits: number }
-const tokens = (s: string): Token[] => [...s.matchAll(/\d[\d.,]*\d|\d/g)].map((m) => ({ values: valuesOf(m[0]), digits: m[0].replace(/\D/g, '').length }));
-
 /**
  * Satırın sonundaki kâr / zararın olası değerleri: "+$99.90", "-$20.10". İşaret esastır; dolar işareti S, § ya da rakam gibi
  * okunabilir ("+8152.84"), o zaman ilk rakamı atılmış hali de adaydır.
@@ -215,12 +204,6 @@ function monthDay(chunk: string): { month: number; day: number | null } | null {
   return { month, day: day >= 1 && day <= 31 ? day : null };
 }
 
-/** Yılı yazmayan tarih: bugünden ileri düşmeyen en yakın yıl */
-function stampAt(month: number, day: number, time: string, now: number): string {
-  const year = new Date(now).getUTCFullYear();
-  const at = (y: number) => `${y}-${p2(month)}-${p2(day)}T${time}`;
-  return Date.parse(`${at(year)}Z`) <= now + 86_400_000 ? at(year) : at(year - 1);
-}
 /** Tek haneli gün, onlar basamağı kaybolmuş bir gün de olabilir: 1 → 1, 11, 21, 31 */
 const daysLike = (d: number) => (d < 10 ? [d, d + 10, d + 20, ...(d < 2 ? [d + 30] : [])] : [d]);
 
@@ -283,7 +266,7 @@ export function parseAtlas(text: string, now: number = Date.now()): ShotResult {
 
 /** The5ers Hub, Trades: "EURUSD (Sell) 02.03.27 14:35 02.03.27 16:20 $1.20500 $1.20330 0.5 -$2 $0 +$83". Stop yazmaz */
 export function parseHub(text: string): ShotResult {
-  const DATE = /(\d\d)[.,](\d\d)[.,](\d\d)\s?(\d\d):(\d\d)/g;
+  const DATE = /(?<!\d)(\d\d)[.,](\d\d)[.,](\d\d)\s?(\d\d):(\d\d)/g;
   const positions: ShotPosition[] = [];
   let skipped = 0;
   for (const line of linesOf(text)) {
@@ -327,6 +310,8 @@ export function isConsistent(p: ShotPosition): boolean {
   const { profit, zone, entry } = p;
   const web = zone !== 'mt5';
   if (p.unsure) return false;
+  // Fiyatları ve saatleri gerçek mumlarla eşlendi
+  if (zone === 'table') return true;
   if (profit === null) return !web;
   const move = (p.type === 'LONG' ? 1 : -1) * (p.exit - entry);
   if (Math.sign(move) !== Math.sign(profit) && Math.abs(profit) >= 5) return false;
@@ -373,7 +358,8 @@ export function mergeShots(a: ShotResult, b: ShotResult): ShotResult {
   });
   const positions = [...out, ...rest].sort((x, y) => y.closedAt.localeCompare(x.closedAt));
   const rows = Math.max(a.positions.length + a.skipped, b.positions.length + b.skipped);
-  return { positions, skipped: Math.max(0, rows - positions.length) };
+  const tables = [...(a.tables ?? []), ...(b.tables ?? [])];
+  return tables.length && !positions.length ? { positions, skipped: Math.min(a.skipped, b.skipped), tables } : { positions, skipped: Math.max(0, rows - positions.length) };
 }
 
 /** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */

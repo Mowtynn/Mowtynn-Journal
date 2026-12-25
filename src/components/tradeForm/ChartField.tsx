@@ -58,7 +58,7 @@ export const ChartField = React.memo(function ChartField({ value, onChange, labe
             if (embedded && !e.target.value.trim()) return; // boş kutudan çıkmak kayıtlı görseli silmez
             commit(e.target.value);
           }}
-          placeholder={embedded ? 'Kayıtlı Görsel Var' : canRead ? 'TradingView Linki' : 'TradingView Linkini Yapıştır'}
+          placeholder={embedded ? 'Kayıtlı Görsel Var' : canRead ? 'TradingView Linki' : 'TradingView Linki, İsteğe Bağlı'}
           className="min-h-0! w-0 flex-1 bg-transparent p-0 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none"
         />
         {src && (

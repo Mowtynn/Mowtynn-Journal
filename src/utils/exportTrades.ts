@@ -7,6 +7,7 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
+import { leftRows, planOf, reasonText, stepsOf } from '../lib/market/steps';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -95,6 +96,8 @@ export const decimalFormat = (values: readonly unknown[]): string | null => {
   return digits ? `0.${'0'.repeat(Math.min(digits, 3))}` : null;
 };
 
+const PRICE_COLUMNS: ReadonlySet<string> = new Set(['Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop']);
+
 /** En fazla bu kadar karakter genişlik; daha uzun metin hücrede alt satıra iner */
 const MAX_WIDTH = 60;
 
@@ -109,7 +112,8 @@ export const tableSheet = (name: string, rows: Row[]): Sheet => {
     const numeric = values.some((v) => typeof v === 'number');
     const dates = !numeric && texts.length > 0 && texts.every((v) => excelDay(v) !== null);
     const signed = numeric && /(^|[\s(])R\)?$/.test(header);
-    const decimals = decimalFormat(values) ?? (signed ? '0' : null);
+    // Fiyatlar paritesine göre farklı basamaktadır (1.0851, 3650.2): ortak biçim verilmez, yazıldığı gibi durur
+    const decimals = PRICE_COLUMNS.has(header) ? null : decimalFormat(values) ?? (signed ? '0' : null);
     const longest = values.reduce<number>((m, v) => String(v ?? '').split('\n').reduce((k, line) => Math.max(k, line.length), m), 0);
     const width = Math.min(MAX_WIDTH, Math.max(header.length + (numeric ? 7 : 5), longest + (numeric ? 6 : 3)));
     return {
@@ -166,6 +170,21 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
   { key: 'asiaRange', label: 'Asia Range', text: (t) => t.asiaRange || '-' },
 ];
 
+/** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken davranmak kazandırmıştır */
+const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = [
+  { label: 'Giriş Sebebi', value: (t) => reasonText(t) || '-' },
+  { label: 'Sweep', value: (t) => stepText(t, 'sweep') },
+  { label: '5M Onay', value: (t) => stepText(t, 'turn') },
+  { label: 'Plana Uygun', value: (t) => { const plan = planOf(t); return plan === undefined ? '-' : plan ? 'Evet' : 'Hayır'; } },
+  { label: 'Giriş Fiyatı', value: (t) => t.fill?.entry ?? '-' },
+  { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
+  { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
+  { label: 'Masada Kalan, Erken Kapama (R)', value: (t) => leftOf(t, 'exit') },
+  { label: 'Masada Kalan, Erken Giriş (R)', value: (t) => leftOf(t, 'entry') },
+];
+const stepText = (t: Trade, key: 'sweep' | 'turn'): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
+const leftOf = (t: Trade, key: 'exit' | 'entry'): string | number => { const x = leftRows(t)?.find((r) => r.key === key); return x ? roundTo(x.r, 1) : '-'; };
+
 /**
  * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").
  * Sütun adları kullanıcının Tanımlamalar'da verdiği başlıkları kullanır.
@@ -173,9 +192,9 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
 export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'Gün', 'Durum', 'Plana Uygun', 'Hızlı Kayıt']);
-  // Bu iki sütun yalnızca listede öyle bir işlem varsa yazılır
-  const anyPlan = trades.some((t) => t.onPlan !== undefined);
+  const FIXED = new Set(['Sıra', 'Gün', 'Durum', 'Hızlı Kayıt', ...PRICE_FIELDS.map((f) => f.label)]);
+  // Bu sütunlar yalnızca listede öyle bir işlem varsa yazılır
+  const priced = PRICE_FIELDS.filter((f) => trades.some((t) => f.value(t) !== '-'));
   const anyQuick = trades.some((t) => t.quickEntry);
   const removed = REMOVED_FIELDS.filter((f) => trades.some((t) => f.text(t) !== '-'));
   const usedLabels = new Map<string, string>();
@@ -207,7 +226,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
       [T('entryClock', 'Giriş Saati')]: t.entryNy || '-',
       [T('sessions', 'Session')]: t.session || '-',
-      ...(anyPlan ? { 'Plana Uygun': t.onPlan === undefined ? '-' : t.onPlan ? 'Evet' : 'Hayır' } : {}),
+      ...Object.fromEntries(priced.map((f) => [f.label, f.value(t)])),
       ...(anyQuick ? { 'Hızlı Kayıt': t.quickEntry ? 'Evet (Eksik Alan Olabilir)' : 'Hayır' } : {}),
       ...Object.fromEntries(removed.map((f) => [T(f.key, f.label), f.text(t)])),
       [T('notesCard', 'Not')]: t.notes ? t.notes : '-',

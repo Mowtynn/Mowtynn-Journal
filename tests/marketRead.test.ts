@@ -5,47 +5,12 @@ import { levelsAt } from '../src/lib/market/history';
 import { directionReading, targetTest } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery } from '../src/lib/market/query';
-import { readMarket, type LoadCandles, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
+import { readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
 import { alignByCarry, alignToSpot, continuous, fillShift, M5, packCandles, unpackCandles } from '../src/lib/market/series';
 import { marketOf, MARKETS, PRICE_SYMBOLS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, reasonOf } from '../src/lib/market/stored';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
-
-const DAY = 24 * HOUR;
-/** New York saati (kış) → an */
-const at = (month: number, day: number, h: number, m = 0) => Date.UTC(2026, month - 1, day, h + 5, m);
-
-/* ---------- uydurma ama tutarlı bir piyasa: her anın tek bir gerçek fiyatı var, kaynaklar ondan türer ---------- */
-const wave = (t: number) => { const h = t / HOUR; return Math.sin(h / 3.1) * 0.0011 + Math.sin(h / 17) * 0.0034 + Math.sin(h / 131) * 0.011 + Math.sin(h * 2.7) * 0.0004; };
-const euro = (t: number) => 1.08 + wave(t);
-const gold = (t: number) => 3600 * (1 + wave(t + 9 * HOUR) * 3);
-const open = (t: number) => { const p = getNyParts(t)!; return !(p.weekday === 6 || (p.weekday === 5 && p.hour >= 17) || (p.weekday === 0 && p.hour < 17)); };
-const candle = (t: number, size: number, price: (t: number) => number): Candle => {
-  const n = size / M5;
-  const at5 = Array.from({ length: n + 1 }, (_, i) => price(t + (i === n ? size - 1 : i * M5)));
-  return { t, o: at5[0], h: Math.max(...at5), l: Math.min(...at5), c: at5[n] };
-};
-/** Sözleşmenin değiştiği an: önceki fiyatlar `before`, sonrakiler `after` kadar yukarıda */
-const rolled = (price: (t: number) => number, when: number, before: number, after: number) => (t: number) => price(t) + (t < when ? before : after);
-const ROLL = Date.UTC(2026, 11, 11, 8, 32);
-const GOLD_ROLL = Date.UTC(2026, 10, 25, 8, 32);
-const carry = (t: number) => (gold(t) * 0.04 * (Date.UTC(2026, t < GOLD_ROLL ? 11 : 13, 1) - t)) / (365 * DAY);
-const FEED: Record<string, (t: number) => number> = {
-  '6E=F': rolled(euro, ROLL, 0.0002, 0.0046),
-  'EURUSD=X': (t) => Math.round((euro(t) + 0.00028) * 1e4) / 1e4,
-  'DX-Y.NYB': (t) => 106 - wave(t) * 90,
-  '6B=F': (t) => 1.31 + wave(t) * 0.8,
-  'GBPUSD=X': (t) => 1.31 + wave(t) * 0.8,
-  'GC=F': (t) => gold(t) + carry(t),
-  'SI=F': (t) => 48 + wave(t) * 90,
-};
-const load: LoadCandles = async (symbol, step, from, to) => {
-  const size = step === '5m' ? M5 : HOUR;
-  const out: Candle[] = [];
-  // Vadeli piyasa 17:00–18:00 arası kapalıdır
-  for (let t = Math.ceil(from / size) * size; t < to; t += size) if (open(t) && !(symbol.endsWith('=F') && getNyParts(t)!.hour === 17)) out.push(candle(t, size, FEED[symbol]));
-  return out;
-};
+import { at, candle, DAY, euro, gold, load, open } from './feed';
 
 test('Vadeli mumlar spota oturur: sözleşme mumun ortasında değişse de fiyat atlamaz, eksik saat spottan gelir', async () => {
   const [from, to] = [at(12, 9, 0), at(12, 12, 0)];
@@ -124,7 +89,7 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
   assert.ok(bars.every((b, i) => !i || b.o === bars[i - 1].c), 'boşluksuz');
   assert.ok(bars.every((b) => Math.abs(b.c - candle(b.t, M5, euro).c) < 0.00015));
   assert.equal(early.dir, null, '12 saat henüz geçmedi');
-  assert.equal(early.next, query.at + 26 * HOUR);
+  assert.equal(early.next, query.out! + 26 * HOUR);
   const later = (await readMarket(query, load, at(12, 11, 9)))!;
   assert.equal(later.dir!.ok, euro(query.at + 12 * HOUR + 5 * MIN) < query.entry!);
   assert.ok(later.dir!.rand > 0 && later.dir!.rand < 1);
@@ -144,6 +109,45 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
   assert.equal(later.dir!.stopped !== undefined, later.stop !== null);
   assert.equal(await readMarket({ ...query, asset: 'AAPL' }, load, at(12, 11, 9)), null);
   assert.equal(await readMarket({ ...query, at: at(12, 12, 12) }, load, at(12, 14, 9)), null, 'cumartesi mum yok');
+});
+
+test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, gerçek fiyattan ayrıca sayılınca da aynı', async () => {
+  const q = { ...query, stop: query.entry! + 0.0012 };
+  const run = (await readMarket(q, load, at(12, 24, 9)))!.run!;
+  assert.equal(run.rand!.length, 5);
+  const bars: Candle[] = [];
+  for (let t = Math.ceil((q.at - 10 * DAY) / M5) * M5; t < q.at + 11 * DAY; t += M5) if (open(t)) bars.push(candle(t, M5, euro));
+  const starts = bars.flatMap((b, i) => (i % 3 === 0 && i + 288 < bars.length && b.t <= q.at + 10 * DAY ? [i] : []));
+  const two = starts.map((i) => { const e = bars[i].c; for (let k = i + 1; k <= i + 288; k++) { if (bars[k].h - e >= 0.0012) return -1; if (e - bars[k].l >= 0.0024) return 2; } return (e - bars[i + 288].c) / 0.0012; });
+  assert.ok(Math.abs(run.rand![2] - two.reduce((a, b) => a + b, 0) / two.length) < 0.06, `${run.rand![2]} ${two.reduce((a, b) => a + b, 0) / two.length}`);
+  const inside = bars.filter((b) => b.t > q.at && b.t + M5 <= q.out!);
+  assert.ok(Math.abs(run.worst! - Math.max(0, ...inside.map((b) => (b.h - q.entry!) / 0.0012))) < 0.15);
+});
+
+test('Uçtan uca: süpürülen seviye, 4H ve Daily FVG, dönüş onayı, hedef ve masada kalan R', async () => {
+  const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
+  const m = (await readMarket(q, load, at(12, 11, 9)))!;
+  assert.deepEqual(m.plan!.swept, { group: 'AS', side: 'high', at: at(12, 9, 2, 5) });
+  assert.deepEqual(m.plan!.goal, { group: 'AS', side: 'low', price: 95_000 });
+  assert.equal(m.plan!.turn, null, 'girişte onay yoktu');
+  // Aynı düşüş 4H mumlarda da boşluk bırakır: ikisi de görünür, sebep küçük olanıdır
+  assert.deepEqual(m.gaps.map((g) => [g.tf, g.touchedAt]), [['4H', at(12, 9, 3, 10)], ['Daily', at(12, 9, 3, 10)]]);
+  const wide = m.gaps[1];
+  assert.ok(wide.low > 95_900 && wide.low < 96_100 && wide.high > 99_500, JSON.stringify(wide));
+  assert.equal(m.reason, '4H FVG');
+  // 1.36R’de kapattı, fiyat 2.79R’deki Asia Low’a indi. Onayda hedefe 2R kalmıyordu: beklese işlem açılmazdı
+  assert.deepEqual([m.left!.exit!.r, m.left!.exit!.by, m.left!.entry!.r, m.left!.entry!.by], [1.43, 'target', -2.79, 'small']);
+  assert.ok(m.left!.exit!.at! > at(12, 9, 8) && m.left!.exit!.at! < at(12, 9, 9) && m.left!.entry!.at! > q.at && m.left!.entry!.at! <= at(12, 9, 4));
+  const bars = unpackCandles(m.bars);
+  assert.ok(bars[bars.length - 1].l <= 95_000, 'grafik hedefe varışı da gösterir');
+  // Onaydan sonra girildiyse erken giriş yoktur
+  const late = (await readMarket({ ...q, at: at(12, 9, 4, 10), entry: 95_640 }, load, at(12, 11, 9)))!;
+  assert.ok(late.plan!.turn! > at(12, 9, 3, 50) && late.plan!.turn! <= at(12, 9, 4));
+  assert.equal(late.left!.entry, null);
+  // Devamı yaşanmadan masada kalan bilinmez, sonra yeniden hesaplanır
+  const early = (await readMarket(q, load, at(12, 9, 7)))!;
+  assert.equal(early.left, null);
+  assert.ok(early.next > at(12, 9, 7) && early.next < at(12, 11, 9));
 });
 
 test('Fiyatsız işlemde stop dönüşün ucundadır ve yalnızca sonuçla tutuyorsa kabul edilir', async () => {
@@ -205,7 +209,7 @@ test('Sunucuya gelen soru denetlenir', () => {
   for (const bad of [null, 'x', {}, { ...ok, side: 'BUY' }, { ...ok, asset: 'X'.repeat(30) }, { ...ok, at: now + HOUR }, { ...ok, at: now - 70 * DAY }, { ...ok, r: NaN }, { ...ok, entry: -1 }, { ...ok, out: at(12, 9, 6) }]) assert.equal(readMarketQuery(bad, now), null);
 });
 
-const record = (o: Partial<MarketRecord>): MarketRecord => ({ v: 1, next: 0, at: 0, out: null, entry: 1, exit: null, stop: null, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gap: null, smt: null, reason: null, dir: null, run: null, ...o });
+const record = (o: Partial<MarketRecord>): MarketRecord => ({ v: 2, next: 0, at: 0, out: null, entry: 1, exit: null, stop: null, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...o });
 const stored = (o: Partial<MarketRecord>, t: Partial<Trade> = {}) => { const x = trade({ entryNy: '07:24', ...t }); return { ...x, market: packMarket(queryOf(x)!, record(o)) }; };
 
 test('Kayıt bir kez hesaplanır; işlem düzenlenince ya da devamı yaşanınca yenilenir', () => {
@@ -219,6 +223,18 @@ test('Kayıt bir kez hesaplanır; işlem düzenlenince ya da devamı yaşanınca
   assert.ok(dueMarket({ ...t, market: '{bozuk' }, now));
   assert.equal(dueMarket(trade({ entryNy: '07:24' }), now + 70 * DAY), null, 'fiyat artık alınamaz');
   assert.equal(marketRecord({ market: '{"v":9}' }), null);
+});
+
+test('İlk sürümle yazılmış kayıt okunur, fiyatı alınabiliyorsa yeniden hesaplanır', () => {
+  const now = at(12, 10, 0);
+  const t = trade({ entryNy: '07:24' });
+  const { gaps, plan, left, ...rest } = record({ entry: 1.08 });
+  void [gaps, plan, left];
+  const old = { ...t, market: JSON.stringify({ ...rest, v: 1, key: '', gap: { from: 1, high: 2, low: 1, touchedAt: 3 } }) };
+  const read = marketRecord(old)!;
+  assert.deepEqual([read.gaps, read.plan, read.left], [[{ tf: '4H', from: 1, high: 2, low: 1, touchedAt: 3 }], null, null]);
+  assert.ok(dueMarket(old, now));
+  assert.equal(dueMarket(old, now + 70 * DAY), null, 'eski grafik olduğu gibi kalır');
 });
 
 test('Giriş sebebi: elle düzeltilen, fiyattan bulunan, eski işaret; sırayla', () => {

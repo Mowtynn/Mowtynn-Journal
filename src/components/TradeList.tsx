@@ -13,6 +13,7 @@ import { usePaneMotion } from '../hooks/usePaneMotion';
 import { entryRank, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
+import { reasonOf } from '../lib/market/stored';
 import { byCreatedDesc } from '../lib/recordStore';
 import { summarizeDays } from '../lib/dayContext';
 import { useStatsStart } from '../lib/allTradesContext';
@@ -111,6 +112,7 @@ const TradeList = React.memo(function TradeList({
           caseInsensitiveMatch(getTradeAccountName(trade), filter.search) ||
           caseInsensitiveMatch(trade.entryNy, filter.search) ||
           caseInsensitiveMatch(trade.trend, filter.search) ||
+          caseInsensitiveMatch(reasonOf(trade), filter.search) ||
           // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
           caseInsensitiveMatch(trade.asiaRange, filter.search) ||
           caseInsensitiveMatch(trade.level, filter.search) ||
