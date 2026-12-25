@@ -100,7 +100,9 @@ export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLEleme
   // Devamında soldan işlemin biraz öncesi görünür
   const start = Math.max(0, bars.findIndex((b) => b.t + barMs > (after ? record.at - 3 * HOUR : firstSeen(record))));
   const last = bars.length - 1;
-  const spacing = Math.min(narrow ? 5 : 7, Math.max(2.2, usable / Math.max(20, last - start + 1)));
+  const usual = Math.min(narrow ? 5 : 7, Math.max(2.2, usable / Math.max(20, last - start + 1)));
+  // Saklanan bütün mumlar bile ekranı doldurmuyorsa (kısa işlem, 15M) genişlerler, solda boşluk kalmaz
+  const spacing = Math.max(usual, Math.min(12, usable / bars.length));
   const scale = chart.timeScale();
   scale.applyOptions({ rightOffset: Math.round(space / spacing) });
   // İşlem sağa yaslanır; devamı ekrana sığmıyorsa giriş solda kalır, gerisi kaydırılır
