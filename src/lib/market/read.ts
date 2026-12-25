@@ -181,6 +181,8 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   // Dönüş: süpürmeden (yoksa bölgeye değilmesinden) girişe kadar gidilen en uzak nokta, stop oraya konur; ve onu izleyen 5M onayı
   const since = Math.max(swept?.at ?? cause?.touchedAt ?? 0, q.at - TOUCH_WINDOW);
   const turn = scanTurn(m5, m5.findIndex((b) => b.t >= since), i, short) ?? { tip: i, done: null };
+  /** Dönüşün başladığı yer belli: seviye süpürüldü ya da bölgeye değildi. Yoksa 5M onayı aranmaz */
+  const staged = !!(swept || cause);
   const tip = m5[turn.tip];
   const wall = short ? tip.h : tip.l;
 
@@ -209,7 +211,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const closed = out === null ? -1 : m5.findIndex((b) => b.t <= out && out < b.t + M5);
   const path = stop === null ? null : walk({ bars: m5, entered: i, entry, stop, short, out: prices.est ? null : out, stopped: q.r <= STOPPED_R });
   const run = path && { best: path.best, end: path.end, worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, goal && Math.abs(goal.price - entry) / risk!) };
-  const early = goal && stop !== null && exit !== null && closed >= i ? { bars: m5, at: q.at, entered: i, closed, entry, exit, stop, goal: goal.price, short, turn, until: today + DAY, day: DAY_BARS } : null;
+  const early = goal && stop !== null && exit !== null && closed >= i ? { bars: m5, at: q.at, entered: i, closed, entry, exit, stop, goal: goal.price, short, turn: staged ? turn : null, until: today + DAY, day: DAY_BARS } : null;
   const left = early && leftOn(early);
 
   // Saklanan mumlar: önceki günün öğleninden, girişten iki işlem günü sonrasına. Uzun süren işlemde çıkıştan, erken kapananda hedefe ya da
@@ -244,7 +246,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
     plan: {
       swept: swept && { group: taken[0].group, side: taken[0].side, at: swept.at },
       goal: goal && { ...goal, price: px(goal.price) },
-      turn: turn.done === null || !(swept || cause) ? null : m5[turn.done].t + M5,
+      turn: turn.done === null || !staged ? null : m5[turn.done].t + M5,
     },
     dir: ahead,
     run,

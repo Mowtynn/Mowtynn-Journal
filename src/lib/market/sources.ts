@@ -19,7 +19,7 @@ export interface MarketSource {
   pip: number;
   /**
    * Aracı kurumun fiyatı, kaynağın mumundan en çok bu kadar taşar (oran). Gerçek işlemlerle ölçüldü: dövizde 0.4 pip, altında 2.5 dolar,
-   * gümüşte 7 sent; pay bırakıldı
+   * gümüşte 7 sent; açılan spread için pay bırakıldı
    */
   stray: number;
   /** Mumların saklandığı en küçük adım */
@@ -35,18 +35,20 @@ export interface Mate { asset: string; inverse?: boolean }
 const DXY: Mate = { asset: 'DXY', inverse: true };
 /** Doların önde olduğu pariteler DXY ile aynı yöne gider */
 const DOLLAR: readonly Mate[] = [{ asset: 'DXY' }];
-const forex = { pip: 1e-4, stray: 1e-4, tick: 1e-5, digits: 5, opensAt: 17 } as const;
+const forex = { pip: 1e-4, stray: 1.5e-4, tick: 1e-5, digits: 5, opensAt: 17 } as const;
+/** Kaynağın aracı kurumdan sapması ölçülmemiş pariteler */
+const loose = { ...forex, stray: 3e-4 } as const;
 const index = { pip: 1, stray: 1e-3, tick: 0.25, digits: 1, opensAt: 18 } as const;
 const quarterly = (root: string, exchange = 'CME') => ({ rate: 0.035, months: [2, 5, 8, 11], day: 'thirdFriday', root, exchange }) as const;
 
 export const MARKETS: Record<string, MarketSource> = {
   EURUSD: { ...forex, series: '6E=F', spot: 'EURUSD=X', bias: -0.00028, mates: [DXY, { asset: 'GBPUSD' }] },
   GBPUSD: { ...forex, series: '6B=F', spot: 'GBPUSD=X', mates: [DXY, { asset: 'EURUSD' }] },
-  AUDUSD: { ...forex, series: '6A=F', spot: 'AUDUSD=X', mates: [DXY] },
-  NZDUSD: { ...forex, series: '6N=F', spot: 'NZDUSD=X', mates: [DXY] },
+  AUDUSD: { ...loose, series: '6A=F', spot: 'AUDUSD=X', mates: [DXY] },
+  NZDUSD: { ...loose, series: '6N=F', spot: 'NZDUSD=X', mates: [DXY] },
   USDJPY: { ...forex, series: 'JPY=X', pip: 0.01, tick: 1e-3, digits: 3, mates: DOLLAR },
-  USDCHF: { ...forex, series: 'CHF=X', mates: DOLLAR },
-  USDCAD: { ...forex, series: 'CAD=X', mates: DOLLAR },
+  USDCHF: { ...loose, series: 'CHF=X', mates: DOLLAR },
+  USDCAD: { ...loose, series: 'CAD=X', mates: DOLLAR },
   XAUUSD: { series: 'GC=F', carry: { rate: 0.04, months: [1, 3, 5, 7, 11], day: 'first', root: 'GC', exchange: 'CMX' }, pip: 0.1, stray: 1e-3, tick: 0.1, digits: 2, opensAt: 18, mates: [{ asset: 'XAGUSD' }] },
   XAGUSD: { series: 'SI=F', carry: { rate: 0.04, months: [2, 4, 6, 8, 11], day: 'first', root: 'SI', exchange: 'CMX' }, pip: 0.01, stray: 2.5e-3, tick: 0.005, digits: 3, opensAt: 18, mates: [{ asset: 'XAUUSD' }] },
   NAS100: { ...index, series: 'NQ=F', carry: quarterly('NQ'), mates: [{ asset: 'SPX500' }] },

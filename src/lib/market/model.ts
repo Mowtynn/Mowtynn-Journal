@@ -186,8 +186,8 @@ export interface LeftQuery {
   stop: number;
   goal: number;
   short: boolean;
-  /** Girişe kadarki dönüş */
-  turn: Turn;
+  /** Girişe kadarki dönüş; onayın aranacağı bir süpürme ya da bölge yoksa null */
+  turn: Turn | null;
   /** Onayın son beklendiği an: işlem gününün sonu */
   until: number;
   /** Bir işlem gününün mum sayısı */
@@ -216,6 +216,7 @@ export function leftOn(q: LeftQuery): Left | null {
     const other = playOut(bars, k + 1, bars[k].c, wall, goal, short, q.day);
     return other && { r: round(other.r - held), by: other.by, at };
   };
+  if (!q.turn) return { exit, entry: null, late: null };
   if (q.turn.done !== null) {
     const seen = bars[q.turn.done + 1]?.t ?? q.at;
     if (q.at - seen <= ON_TIME) return { exit, entry: null, late: null };

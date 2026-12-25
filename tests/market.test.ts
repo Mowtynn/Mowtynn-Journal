@@ -178,6 +178,8 @@ test('Masada kalan R: erken kapama ve erken giriş, iki yönde de', () => {
   const turned = { tip: 10, done: 11 };
   assert.deepEqual(leftOn({ ...base, turn: turned }), { exit: went, entry: null, late: null });
   assert.deepEqual(leftOn({ ...base, exit: 5, closed: 22, turn: turned }), { exit: null, entry: null, late: null });
+  // Süpürme de bölge de yoksa onay aranmaz: yalnızca çıkış ölçülür
+  assert.deepEqual(leftOn({ ...base, turn: null }), { exit: went, entry: null, late: null });
   // Kapattıktan sonra stopa döndü: 1.5R + 1R korundu; ikisi de gelmediyse gün sonundaki yer
   const back = line([...fall.map((b) => b.c).slice(0, 14), 12, 14, 16, 18]);
   assert.deepEqual(leftOn({ ...base, bars: back, closed: 14, exit: 12, turn: turned })?.exit, { r: -2.5, by: 'stop', at: back[17].t });

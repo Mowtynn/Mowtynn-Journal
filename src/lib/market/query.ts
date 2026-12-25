@@ -8,9 +8,10 @@ import { marketOf } from './sources';
 const DAY = 86_400_000;
 /**
  * Fiyat kaydının sürümü: eskisiyle yazılmış kayıt, fiyatı hâlâ alınabiliyorsa yeniden hesaplanır. 4: mumlar iki işlem günü sonrasına uzadı,
- * geç giriş. 5: altın, gümüş ve endekslerde sözleşme değişiminin anı kesin (yeni sözleşmenin kendi mumlarından)
+ * geç giriş. 5: altın, gümüş ve endekslerde sözleşme değişiminin anı kesin (yeni sözleşmenin kendi mumlarından).
+ * 6: süpürme de bölge de yoksa erken ve geç giriş ölçülmez
  */
-export const RECORD_VERSION = 5;
+export const RECORD_VERSION = 6;
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */
