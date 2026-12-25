@@ -18,6 +18,8 @@ export interface DrawingData {
   record: MarketRecord;
   type: Trade['type'];
   target?: number;
+  /** Devamı görünürken işlemin kapandığı an: ince dikey çizgi */
+  closedAt?: number;
 }
 
 type Scope = { c: CanvasRenderingContext2D; w: number; h: number; r: number };
@@ -167,7 +169,8 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
 
   private lines(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { type, record: { smt, entry, exit, at, stop } } = this.d;
+    const { type, closedAt, record: { smt, entry, exit, at, stop } } = this.d;
+    if (closedAt) { const x = this.x(closedAt, s.r); this.line(s, x, 0, x, s.h, 'rgba(170,170,170,0.3)', 1, [3, 4]); }
     for (const { l, end } of this.shown()) {
       const y = this.y(l.price, s.r);
       this.line(s, this.x(l.from, s.r), y, this.x(end, s.r), y, LEVEL[l.group], l.group === 'PM' ? 2 : 1);
@@ -195,7 +198,9 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
   /** Yazılar mumların üstünde: arkalarındaki ince koyu kenar, mumun üstüne gelince de okutur */
   private names(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { gaps, smt } = this.d.record;
+    const { closedAt, record: { gaps, smt } } = this.d;
+    // Üstteki değer satırının altında
+    if (closedAt) this.text(s, 'Çıkış', this.x(closedAt, s.r) + 6 * s.r, 40 * s.r, '#9C9C9C', 'left');
     const put: { x: number; y: number }[] = [];
     // Asia'yı kutusu anlatır, indikatörde de yazısı yoktur. Oluşur oluşmaz alınan seviyenin çizgisi yazısından kısadır, adı yazılmaz
     const list = this.shown().filter(({ l }) => l.group !== 'AS').map(({ l, end }) => ({ text: levelName(l), a: this.x(l.from, s.r), x: this.x(end, s.r), y: this.y(l.price, s.r), color: LEVEL[l.group] }))

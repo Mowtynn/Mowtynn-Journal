@@ -14,13 +14,24 @@ import { CHART_GROUND, digitsOf, DOWN, drawChart, naturalMinutes, UP, type Minut
 export type ChartView = 'shot' | Minutes;
 
 /** Grafik kutusunun üst satırı: görünüm düğmeleri solda, eylemler sağda. Görselde de fiyat grafiğinde de aynı yerdedir */
-export function ChartBar({ view, onView, shot, note, children }: { view: ChartView; onView: (v: ChartView) => void; shot?: boolean; note?: string; children?: React.ReactNode }) {
+export function ChartBar({ view, onView, shot, after = false, onAfter, note, children }: {
+  view: ChartView;
+  onView: (v: ChartView) => void;
+  shot?: boolean;
+  after?: boolean;
+  /** İşlemden sonrası da saklanmışsa: göster, gizle */
+  onAfter?: (v: boolean) => void;
+  note?: string;
+  children?: React.ReactNode;
+}) {
   const views: [ChartView, string][] = [...(shot ? [['shot', 'Görsel'] as [ChartView, string]] : []), [5, '5M'], [15, '15M']];
+  const button = (on: boolean, label: string, go: () => void) => (
+    <button key={label} type="button" aria-pressed={on} onClick={go} className={`h-8 px-2.5 rounded-md text-sm font-medium transition-ui cursor-pointer ${on ? 'bg-zinc-700/60 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}>{label}</button>
+  );
   return (
     <div className="flex items-center gap-0.5 h-10 pl-2 pr-0.5 shrink-0 border-b border-[#262626]" style={{ background: CHART_GROUND }}>
-      {views.map(([v, label]) => (
-        <button key={v} type="button" aria-pressed={view === v} onClick={() => onView(v)} className={`h-8 px-2.5 rounded-md text-sm font-medium transition-ui cursor-pointer ${view === v ? 'bg-zinc-700/60 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}>{label}</button>
-      ))}
+      {views.map(([v, label]) => button(view === v, label, () => onView(v)))}
+      {onAfter && <><span className="mx-1.5 h-4 w-px bg-[#2E2E2E]" />{button(after, 'Devamı', () => onAfter(!after))}</>}
       {note && <span className="ml-3 text-label text-zinc-500 truncate">{note}</span>}
       <span className="ml-auto flex items-center">{children}</span>
     </div>
@@ -38,6 +49,9 @@ interface TradeChartProps {
   onView?: (v: ChartView) => void;
   /** İşlemin kendi görseli de var */
   shot?: boolean;
+  /** İşlemden sonraki iki gün de görünsün */
+  after?: boolean;
+  onAfter?: (v: boolean) => void;
   /** Üst satırsız: indirilen görselde */
   bare?: boolean;
   /** Çizim bitince (indirilen görsel için) */
@@ -48,14 +62,14 @@ interface TradeChartProps {
  * İşlemin grafiği: mumlar, 3M indikatörünün seviyeleri, değilen FVG ve pozisyon. Mumlar işlemle birlikte saklanır; açılması için internet
  * gerekmez.
  */
-export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, minutes: picked = null, onView, shot, bare = false, onReady }: TradeChartProps) {
+export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, minutes: picked = null, onView, shot, after = false, onAfter, bare = false, onReady }: TradeChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const legendRef = useRef<HTMLSpanElement>(null);
   const readyRef = useRef(onReady);
   useEffect(() => { readyRef.current = onReady; });
   const digits = digitsOf(asset);
   // Telefonda gün 15M ile sığar
-  const minutes: Minutes = useMemo(() => picked ?? (!bare && window.innerWidth < 640 ? 15 : naturalMinutes(record)), [picked, bare, record]);
+  const minutes: Minutes = useMemo(() => picked ?? (!bare && window.innerWidth < 640 ? 15 : naturalMinutes(record, after)), [picked, bare, record, after]);
   const [full, setFull] = useState(false);
   useEscapeLayer(full, () => setFull(false));
 
@@ -65,7 +79,7 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
     void import('lightweight-charts').then((lw) => {
       const el = host.current;
       if (gone || !el) return;
-      const drawn = drawChart(lw, el, { record, asset, type, target, minutes, full });
+      const drawn = drawChart(lw, el, { record, asset, type, target, minutes, after, full });
       if (!drawn) return;
       chart = drawn.chart;
       const { bars } = drawn;
@@ -81,12 +95,12 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
       requestAnimationFrame(() => requestAnimationFrame(() => { if (!gone) readyRef.current?.(); }));
     });
     return () => { gone = true; chart?.remove(); };
-  }, [record, asset, type, target, minutes, full, digits]);
+  }, [record, asset, type, target, minutes, after, full, digits]);
 
   const body = (
     <div data-no-drag className={`flex flex-col ${full ? 'fixed inset-0 z-[3000] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]' : 'absolute inset-0'}`} style={{ background: CHART_GROUND }}>
       {!bare && (
-        <ChartBar view={minutes} onView={(v) => { if (v === 'shot') setFull(false); onView?.(v); }} shot={shot && !full} note={record.est ? 'Fiyatlar Tahmini' : undefined}>
+        <ChartBar view={minutes} onView={(v) => { if (v === 'shot') setFull(false); onView?.(v); }} shot={shot && !full} after={after} onAfter={onAfter} note={record.est ? 'Fiyatlar Tahmini' : undefined}>
           <button type="button" onClick={() => setFull(!full)} aria-label={full ? 'Tam Ekranı Kapat' : 'Tam Ekran'} className={BAR_BUTTON}>{full ? <Minimize2 size={17} /> : <Maximize2 size={16} />}</button>
         </ChartBar>
       )}

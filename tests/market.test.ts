@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { daily, dayStart, tradingDaysBefore, weekly, weeksBefore } from '../src/lib/market/history';
 import { HOUR, MIN, levelName, priceRange, toBars, type Candle, type ChartLevel, type LevelGroup } from '../src/lib/market/levels';
-import { goalOf, leftOn, playOut, scanTurn, swingBefore, type LeftQuery } from '../src/lib/market/model';
+import { endOf, goalOf, leftOn, playOut, scanTurn, swingBefore, walk, type LeftQuery } from '../src/lib/market/model';
 import { entryReason, findGaps, smtLevel, touchedGap, zoneAt } from '../src/lib/market/reason';
 
 const level = (group: LevelGroup, side: 'high' | 'low', price: number, takenAt: number | null = null): ChartLevel => ({ group, side, price, from: 0, takenAt });
@@ -143,25 +143,72 @@ test('Girişin sonu: hedef, stop ya da süre; aynı mumda önce stop', () => {
 test('Masada kalan R: erken kapama ve erken giriş, iki yönde de', () => {
   // Tepe 16 (sıra 10), son dip 12: onay 16. sırada 11.7 kapanışıyla. Sonra 4’e iner
   const fall = line([10, 11, 12, 13, 14, 13, 12, 13, 14, 15, 16, 15, 14, 13, 12, 11.9, 11.7, 10, 9, 8, 7, 6, 5, 4, 4, 4, 4, 4]);
-  const base: LeftQuery = { bars: fall, entered: 11, closed: 17, entry: 15, exit: 10, stop: 17, goal: 5, short: true, turn: { tip: 10, done: null }, until: Infinity, day: 6 };
+  const base: LeftQuery = { bars: fall, at: fall[11].t, entered: 11, closed: 17, entry: 15, exit: 10, stop: 17, goal: 5, short: true, turn: { tip: 10, done: null }, until: Infinity, day: 6 };
   // 15’ten girip 10’da kapattı (+2.5R), hedef 5 (+5R) geldi: 2.5R masada. Onay 11.7’de, stop 16.2: hedefe 1.5R kalırdı, girilmezdi
   const went = { r: 2.5, by: 'target', at: fall[22].t };
-  assert.deepEqual(leftOn(base), { exit: went, entry: { r: -5, by: 'small', at: fall[17].t } });
+  assert.deepEqual(leftOn(base), { exit: went, entry: { r: -5, by: 'small', at: fall[17].t }, late: null });
   // Hedef uzaksa onay da 2R verir: hedefe gidilirdi ama daha az kazandırırdı
   const deep = line([...fall.map((b) => b.c).slice(0, 23), 3, 1, 1, 1, 1, 1]);
   assert.deepEqual(leftOn({ ...base, goal: 1, day: 8, bars: deep })?.entry, { r: Math.round(((11.7 - 1) / 4.5 - 7) * 100) / 100, by: 'target', at: fall[17].t });
   // Onayla girildiyse yalnızca çıkışa bakılır; hedefte kapandıysa ikisi de yok
   const turned = { tip: 10, done: 11 };
-  assert.deepEqual(leftOn({ ...base, turn: turned }), { exit: went, entry: null });
-  assert.deepEqual(leftOn({ ...base, exit: 5, closed: 22, turn: turned }), { exit: null, entry: null });
+  assert.deepEqual(leftOn({ ...base, turn: turned }), { exit: went, entry: null, late: null });
+  assert.deepEqual(leftOn({ ...base, exit: 5, closed: 22, turn: turned }), { exit: null, entry: null, late: null });
   // Kapattıktan sonra stopa döndü: 1.5R + 1R korundu; ikisi de gelmediyse gün sonundaki yer
   const back = line([...fall.map((b) => b.c).slice(0, 14), 12, 14, 16, 18]);
   assert.deepEqual(leftOn({ ...base, bars: back, closed: 14, exit: 12, turn: turned })?.exit, { r: -2.5, by: 'stop', at: back[17].t });
   assert.deepEqual(leftOn({ ...base, goal: 1, turn: turned })?.exit, { r: 3, by: 'time' });
   // Stop oldu, sonra onay geldi ve hedefe gitti: kayıp 1R ile onayın kazancı masada
   const stopped = { ...base, entry: 13, stop: 13.5, exit: 13.5, entered: 7, closed: 8, goal: 1, turn: { tip: 4, done: null }, day: 8, bars: deep };
-  assert.deepEqual(leftOn(stopped), { exit: null, entry: { r: Math.round(((11.7 - 1) / 4.5 + 1) * 100) / 100, by: 'target', at: fall[17].t } });
+  assert.deepEqual(leftOn(stopped), { exit: null, entry: { r: Math.round(((11.7 - 1) / 4.5 + 1) * 100) / 100, by: 'target', at: fall[17].t }, late: null });
   // Onay gün bitene kadar gelmedi: kayıp hiç yaşanmazdı
   assert.deepEqual(leftOn({ ...stopped, until: fall[14].t })?.entry, { r: 1, by: 'none' });
   assert.equal(leftOn({ ...base, bars: fall.slice(0, 19) }), null, 'devamı yaşanmadı');
+});
+
+test('Geç giriş: onayda girilseydi; ilk on dakikada girilen geç sayılmaz', () => {
+  // Tepe 16 (sıra 10, fitil 16.2), onay 16. sıranın kapanışında 11.7'de. Sonra 1'e iner
+  const fall = line([10, 11, 12, 13, 14, 13, 12, 13, 14, 15, 16, 15, 14, 13, 12, 11.9, 11.7, 10, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1, 1, 1, 1]);
+  const turn = { tip: 10, done: 16 };
+  // 19. sırada 9'dan girdi, stop 11.3, hedef 1'e tuttu: (9-1)/2.3. Onayda girse (11.7-1)/4.5
+  const base: LeftQuery = { bars: fall, at: fall[19].t + 1000, entered: 19, closed: 27, entry: 9, exit: 1, stop: 11.3, goal: 1, short: true, turn, until: Infinity, day: 5 };
+  const own = 8 / 2.3, first = (11.7 - 1) / 4.5;
+  const late = leftOn({ ...base, day: 12 })!;
+  assert.deepEqual([late.exit, late.entry], [null, null]);
+  assert.deepEqual(late.late, { r: Math.round((first - own) * 100) / 100, by: 'target', at: fall[17].t });
+  // Hedef yakınsa onayda da 2R yoktu: işlem açılmazdı, kazanç geç girmenindir
+  assert.deepEqual(leftOn({ ...base, goal: 5, exit: 5, closed: 23 })!.late, { r: Math.round((-4 / 2.3) * 100) / 100, by: 'small', at: fall[17].t });
+  // Erken kapadıysa önce hedefe tutulmuş hali bulunur: iki fark üst üste gerçek toplamı verir
+  const both = leftOn({ ...base, exit: 5, closed: 23, day: 12 })!;
+  assert.ok(Math.abs(4 / 2.3 + both.exit!.r + both.late!.r - first) < 0.02, JSON.stringify(both));
+  assert.equal(leftOn({ ...base, at: fall[17].t + 10 * MIN, entered: 19 })!.late, null);
+  assert.equal(leftOn({ ...base, at: fall[17].t - MIN, entered: 16 })!.late, null, 'onay mumunun içinde');
+});
+
+test('Çıkış kuralları: stop yerinde, 1R sonrası girişte, 1R’de yarısı', () => {
+  // 100'den long, stop 99. Yol: 101.5'e çıkar, 99.8'e döner, sonra 103'e gider
+  const day = (prices: number[]) => line([100, ...prices, ...Array.from({ length: 300 }, () => prices[prices.length - 1])]);
+  const at = (prices: number[], o = {}) => walk({ bars: day(prices), entered: 0, entry: 100, stop: 99, short: false, ...o })!;
+  const back = at([101, 101.3, 100.1, 101, 102.8]);
+  assert.deepEqual(back, { best: 3, end: 2.8, back: 1.5 });
+  assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t)), [1, 1.5, 2, 3]);
+  assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t, 'be')), [1, 1.5, 0, 0]);
+  assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t, 'half')), [1, 1.25, 0.5, 0.5]);
+  // 1R'yi görüp stop olan: kural kurtarır
+  const lost = at([101, 100, 98.5]);
+  assert.deepEqual([endOf(lost, 2), endOf(lost, 2, 'be'), endOf(lost, 2, 'half')], [-1, 0, 0.5]);
+  // 1R'yi hiç görmeyen: üçü de aynı
+  const never = at([100.5, 98.5]);
+  assert.deepEqual([endOf(never, 2), endOf(never, 2, 'be'), endOf(never, 2, 'half')], [-1, -1, -1]);
+  // Ne hedef ne stop: gün sonundaki yer; yarısı 1R'de kapanmıştır
+  const open = at([101.2, 100.6]);
+  assert.deepEqual([endOf(open, 3), endOf(open, 3, 'be'), endOf(open, 3, 'half')], [0.6, 0.6, 0.8]);
+  // 1R mumunun kendi içinde dönüş sayılmaz; aynı mumda stop ile uç varsa önce stop
+  assert.equal(walk({ bars: [candle(0, 100, 100, 100, 100), candle(1, 100, 101.2, 99.9, 101), ...line(Array.from({ length: 300 }, () => 103))], entered: 0, entry: 100, stop: 99, short: false })!.back, null);
+  assert.deepEqual(walk({ bars: [candle(0, 100, 100, 100, 100), candle(1, 100, 103, 98, 101)], entered: 0, entry: 100, stop: 99, short: false }), { best: 0, end: null, back: null });
+  assert.equal(walk({ bars: day([101]).slice(0, 200), entered: 0, entry: 100, stop: 99, short: false }), null, 'gün dolmadı');
+  // Platformda hâlâ açıkken görünen stop sayılmaz; stop olduğu bilinen işlem o kapanışta biter
+  const bars = day([98.9, 101, 102.5]);
+  assert.equal(walk({ bars, entered: 0, entry: 100, stop: 99, short: false, out: bars[3].t + 6 * MIN })!.best, 2.7);
+  assert.deepEqual(walk({ bars: day([99.3, 102]), entered: 0, entry: 100, stop: 99, short: false, out: 11 * MIN, stopped: true }), { best: 0.2, end: null, back: null });
 });

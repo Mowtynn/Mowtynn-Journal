@@ -65,7 +65,7 @@ test('haftanın cevabı fiyattan: üç adım tamsa uydu; fiyatı gelecek olan ve
   const read = (x: Trade, turn: number | null): Trade => {
     const priced = { ...x, asset: 'EURUSD', entryNy: '05:20' };
     const q = queryOf(priced)!;
-    return { ...priced, market: packMarket(q, { v: 3, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: null, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(turn), dir: null, run: null, left: null }) };
+    return { ...priced, market: packMarket(q, { v: 4, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: null, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(turn), dir: null, run: null, left: null }) };
   };
   const kept = read(t('a', '2026-12-29', 2), at('2026-12-29', '05:15'));
   const early = read(t('b', '2026-12-30', -1), null);

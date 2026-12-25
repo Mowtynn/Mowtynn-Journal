@@ -2,7 +2,7 @@ import { getNyParts } from '../tradingTime';
 import { daily, dayOf, dayStart, fourHour, levelsAt, tradingDaysBefore, weekly, weeksBefore } from './history';
 import { HOUR, type Candle, type ChartLevel, type GapBox, type RangeBox, type SmtLine } from './levels';
 import { RECORD_VERSION } from './query';
-import { goalOf, leftOn, scanTurn, STOPPED_R, TARGETS, type Goal, type Left, type LevelRef } from './model';
+import { DAY_BARS, endOf, EXIT_RULES, goalOf, leftOn, scanTurn, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Left, type LevelRef, type Path } from './model';
 import { entryReason, findGaps, smtLevel, touchedGap, zoneAt, type Reach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, packCandles, shifted, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
@@ -63,8 +63,10 @@ export interface Run {
   end: number | null;
   /** Çıkışa kadar en çok ne kadar ters gidildi (R) */
   worst?: number;
-  /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması (`TARGETS` sırasıyla) */
+  /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması: `TARGETS` sırasıyla, sonda işlemin kendi hedefi */
   rand?: number[];
+  /** Aynısı, stopu girişe çekerek ve 1R'de yarısını kapatarak */
+  managed?: Record<Exclude<ExitRule, 'hold'>, number[]>;
 }
 
 export interface Plan {
@@ -79,9 +81,12 @@ export interface Plan {
 export type LoadCandles = (symbol: string, step: '5m' | '1h', from: number, to: number) => Promise<Candle[]>;
 
 const DAY = 24 * HOUR;
-/** Yön ve hedef ölçüsü: 12 saatlik ve bir günlük işlem süresi, 5M mum sayısıyla (hafta sonu sayılmaz) */
+/** Yönün ölçüldüğü an: girişten 12 saatlik işlem süresi sonra, 5M mum sayısıyla (hafta sonu sayılmaz) */
 const AFTER_BARS = 144;
-const RUN_BARS = 288;
+/** Saklanan mumlar girişten iki işlem günü sonrasına uzar: kaynak 5M'yi 60 günde siler, sonradan denenecek bir çıkış kuralı buradan hesaplanır */
+const KEPT_BARS = 2 * DAY_BARS;
+/** Günlerce açık kalan işlemde saklanan en çok mum */
+const MOST_BARS = 1400;
 /** Rastgele girişlerin alındığı günler: işlemin on gün öncesi ve sonrası */
 const AROUND = 10 * DAY;
 /** Daily ve Weekly FVG'ler için geriye bakış; kaynak 1 saatlik mumları iki yıl tutar */
@@ -127,6 +132,7 @@ function emaAt(bars: readonly Candle[], length: number, index: number): number {
   return v;
 }
 
+const cents = (v: number): number => Math.round(v * 100) / 100;
 /** Vadeli değeri virgülden sonra aracı kurumun yazdığı kadar basamakla saklanır */
 const rounder = (digits: number) => (p: number): number => Number(p.toFixed(digits));
 
@@ -186,21 +192,24 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
 
   // Girişten sonra ne olduğu: stop yerinde dursaydı, hedefe kadar tutulsaydı, onay beklenseydi
   const closed = out === null ? -1 : m5.findIndex((b) => b.t <= out && out < b.t + M5);
-  const path = risk === null ? null : runOf(m5, i, entry, stop!, sign, prices.est ? null : out, q.r <= STOPPED_R);
-  const run = path && { ...path, worst: worstOf(m5, i, closed, entry, risk!, sign), rand: randomRuns(m5, q.at, risk!, sign) };
-  const early = goal && stop !== null && exit !== null && closed >= i ? { bars: m5, entered: i, closed, entry, exit, stop, goal: goal.price, short, turn, until: today + DAY, day: RUN_BARS } : null;
+  const path = stop === null ? null : walk({ bars: m5, entered: i, entry, stop, short, out: prices.est ? null : out, stopped: q.r <= STOPPED_R });
+  const run = path && { best: path.best, end: path.end, worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, goal && Math.abs(goal.price - entry) / risk!) };
+  const early = goal && stop !== null && exit !== null && closed >= i ? { bars: m5, at: q.at, entered: i, closed, entry, exit, stop, goal: goal.price, short, turn, until: today + DAY, day: DAY_BARS } : null;
   const left = early && leftOn(early);
 
-  // Grafikte saklanan mumlar: önceki günün öğleninden çıkıştan üç saat sonrasına; erken kapandıysa hedefe ya da stopa varışına kadar
+  // Saklanan mumlar: önceki günün öğleninden, girişten iki işlem günü sonrasına. Uzun süren işlemde çıkıştan, erken kapananda hedefe ya da
+  // stopa varıştan sonrasına kadar
   const from = Math.min(today - 5 * HOUR, q.at - 10 * HOUR);
   const to = Math.max((out ?? q.at + 6 * HOUR) + 3 * HOUR, (left?.exit?.at ?? 0) + HOUR);
   const first = m5.findIndex((b) => b.t >= from);
-  const shown = m5.slice(first).filter((b) => b.t <= to).slice(0, 900);
+  const shown = m5.slice(first).filter((b, k) => b.t <= to || first + k <= i + KEPT_BARS).slice(0, MOST_BARS);
   const chartEnd = shown[shown.length - 1].t + M5;
 
-  // Devamı yaşanınca (bir işlem günü) bir kez, rastgele oranın öteki on günü dolunca bir kez daha hesaplanır
-  const settled = m5.length > Math.max(i, closed) + RUN_BARS && m5[m5.length - 1].t >= to - HOUR && !(early && !left);
-  const next = now >= q.at + AROUND + DAY ? 0 : settled ? q.at + AROUND + DAY : Math.max(afterTrading(out ?? q.at, 26 * HOUR), now + HOUR);
+  // Yeniden hesap: çıkıştan bir işlem günü sonra (devamı), girişten iki işlem günü sonra (saklanan mumlar tamam), on bir gün sonra (rastgele
+  // oranın öteki yanı). Tatilde mum gelmediyse bir saat sonra yeniden
+  const settled = m5.length > Math.max(i, closed) + DAY_BARS && m5[m5.length - 1].t >= to - HOUR && !(early && !left);
+  const steps = [afterTrading(out ?? q.at, 26 * HOUR), afterTrading(q.at, 50 * HOUR), q.at + AROUND + DAY];
+  const next = now >= steps[2] ? 0 : settled ? steps.find((t) => t > now)! : Math.max(steps[0], now + HOUR);
   return {
     v: RECORD_VERSION,
     next,
@@ -276,7 +285,7 @@ function pricesOfTrade(q: MarketQuery, m5: readonly Candle[], i: number, tip: nu
   const risk = (entry - tip) * sign;
   if (!(risk > 0)) return none;
   const goal = entry + sign * q.r * risk;
-  for (let k = i + 1; k < m5.length && k <= i + 3 * RUN_BARS; k++) {
+  for (let k = i + 1; k < m5.length && k <= i + 3 * DAY_BARS; k++) {
     const c = m5[k];
     const stopped = sign > 0 ? c.l <= tip : c.h >= tip;
     // Sonuç −0.9R ile −1.1R arasıysa stop işlemin stopudur; daha küçük kayıp ve kazançta çıkış fiyatı R'den bulunur
@@ -310,42 +319,25 @@ function worstOf(m5: readonly Candle[], entered: number, closed: number, entry: 
   return Math.round(worst * 100) / 100;
 }
 
-/** Aynı yönde, `risk` kadar uzak stopla rastgele girişlerin her hedefteki ortalaması (R). Üç mumda bir girilir */
-function randomRuns(m5: readonly Candle[], at: number, risk: number, sign: number): number[] {
-  const sum = TARGETS.map(() => 0);
-  const far = TARGETS[TARGETS.length - 1];
+/** Aynı yönde, `risk` kadar uzak stopla rastgele girişlerin ortalaması (R): her çıkış kuralında, her hedefte ve işlemin kendi hedefinde (`goal`, R). Üç mumda bir girilir */
+function randomRuns(m5: readonly Candle[], at: number, risk: number, sign: number, goal: number | null): Pick<Run, 'rand' | 'managed'> {
+  const targets = goal ? [...TARGETS, goal] : TARGETS;
+  const far = Math.max(...targets);
+  const sums = EXIT_RULES.map(() => targets.map(() => 0));
   let n = 0;
-  for (let k = 0; k + RUN_BARS < m5.length; k += 3) {
+  for (let k = 0; k + DAY_BARS < m5.length; k += 3) {
     if (Math.abs(m5[k].t - at) > AROUND) continue;
     const entry = m5[k].c;
-    let best = 0;
-    let end = (m5[k + RUN_BARS].c - entry) * sign / risk;
-    for (let j = k + 1; j <= k + RUN_BARS && best < far; j++) {
+    const path: Path = { best: 0, end: ((m5[k + DAY_BARS].c - entry) * sign) / risk, back: null };
+    for (let j = k + 1; j <= k + DAY_BARS && path.best < far; j++) {
       const b = m5[j];
-      if ((entry - (sign > 0 ? b.l : b.h)) * sign >= risk) { end = -1; break; }
-      best = Math.max(best, ((sign > 0 ? b.h : b.l) - entry) * sign / risk);
+      const low = (((sign > 0 ? b.l : b.h) - entry) * sign) / risk;
+      stepPath(path, low, (((sign > 0 ? b.h : b.l) - entry) * sign) / risk, low <= -1);
+      if (low <= -1) { path.end = null; break; }
     }
-    TARGETS.forEach((t, x) => { sum[x] += best >= t ? t : end; });
+    EXIT_RULES.forEach((rule, y) => targets.forEach((t, x) => { sums[y][x] += endOf(path, t, rule); }));
     n++;
   }
-  return n ? sum.map((v) => Math.round((v / n) * 100) / 100) : [];
-}
-
-/**
- * Girişten sonra bir işlem günü: stop değene kadar en uzak yer. Aynı mumda ikisi de olduysa önce stop sayılır. Gün dolmadıysa null.
- * `out`: platformdaki kapanış. İşlem o ana kadar açıktı, stop daha önce değmiş olamaz (kaynağın mumu bir iki pip farklı olabilir);
- * stop olan işlemde de stop o an değmiştir.
- */
-function runOf(m5: readonly Candle[], i: number, entry: number, stop: number, sign: number, out: number | null, stopped: boolean): Run | null {
-  const risk = Math.abs(entry - stop);
-  const r = (p: number) => Math.round((((p - entry) * sign) / risk) * 100) / 100;
-  let best = 0;
-  const end = i + RUN_BARS;
-  for (let k = i + 1; k <= end && k < m5.length; k++) {
-    const b = m5[k];
-    const open = out !== null && b.t + M5 <= out;
-    if (!open && ((stopped && out !== null) || (sign > 0 ? b.l <= stop : b.h >= stop))) return { best, end: null };
-    best = Math.max(best, r(sign > 0 ? b.h : b.l));
-  }
-  return m5[end] ? { best, end: r(m5[end].c) } : null;
+  const [hold, be, half] = sums.map((v) => (n ? v.map((x) => cents(x / n)) : []));
+  return { rand: hold, managed: { be, half } };
 }

@@ -25,6 +25,8 @@ export interface ChartSpec {
   type: Trade['type'];
   target?: number;
   minutes: Minutes;
+  /** İşlemden sonrası da görünsün: saklanan bütün mumlar */
+  after?: boolean;
   /** Tam ekranda parmak grafiği dikey de kaydırır; pencerede dikey kaydırma sayfanındır */
   full?: boolean;
 }
@@ -33,22 +35,29 @@ export const digitsOf = (asset: string): number => marketOf(asset)?.source.digit
 
 /** Açılışta görünen ilk an: Asia'nın biraz öncesi */
 const firstSeen = ({ at, asia }: MarketRecord): number => (asia && asia.from < at ? asia.from - 45 * MIN : at - 5 * HOUR);
-/** Bilgisayarda 5M; yirmi saatten uzun süren işlem 15M ile sığar */
-export const naturalMinutes = (record: MarketRecord): Minutes => {
-  const { t, data } = record.bars;
-  const last = data ? unpackCandles(record.bars).at(-1)!.t : t;
-  return last - firstSeen(record) > 24 * HOUR ? 15 : 5;
-};
+/** İlk görünümün bittiği an: çıkıştan üç saat, erken kapananda hedefe ya da stopa varıştan bir saat sonra */
+const lastSeen = ({ at, out, left }: MarketRecord): number => Math.max((out ?? at + 6 * HOUR) + 3 * HOUR, (left?.exit?.at ?? 0) + HOUR);
+/** Saklanan son mum */
+const lastKept = ({ bars }: MarketRecord): number => (bars.data ? unpackCandles(bars).at(-1)!.t : bars.t);
+/** İlk görünümden sonrası da saklanmış mı (en az iki saat) */
+export const hasAfter = (record: MarketRecord): boolean => lastKept(record) > lastSeen(record) + 2 * HOUR;
+/** Bilgisayarda 5M; yirmi dört saatten uzun görünüm 15M ile sığar */
+export const naturalMinutes = (record: MarketRecord, after = false): Minutes =>
+  after || Math.min(lastKept(record), lastSeen(record)) - firstSeen(record) > 24 * HOUR ? 15 : 5;
 
 /** Eksen New York saatini yazsın: motor saati UTC sayar, an New York saati kadar kaydırılır */
 const toNy = (ts: number): UTCTimestamp => (Date.parse(`${getNyParts(ts)!.date}T${nyClock(ts)}:00Z`) / 1000) as UTCTimestamp;
 
 export interface DrawnChart { chart: IChartApi; bars: Candle[] }
 
-export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record, asset, type, target, minutes, full = false }: ChartSpec): DrawnChart | null {
-  const candles = unpackCandles(record.bars);
+export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record: stored, asset, type, target, minutes, after = false, full = false }: ChartSpec): DrawnChart | null {
+  const until = after ? Infinity : lastSeen(stored);
+  const candles = unpackCandles(stored.bars).filter((b) => b.t <= until);
   const bars = toBars(candles, minutes);
   if (!bars.length) return null;
+  // Görünümden sonra alınan seviye, görünümün sonuna kadar duruyordur
+  const seen = candles[candles.length - 1].t + 5 * MIN;
+  const record = { ...stored, levels: stored.levels.map((l) => (l.takenAt !== null && l.takenAt >= seen ? { ...l, takenAt: null } : l)) };
   const barMs = minutes * MIN;
   const digits = digitsOf(asset);
   const width = el.clientWidth;
@@ -78,7 +87,7 @@ export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLEleme
 
   const series = chart.addSeries(lw.CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false, lastValueVisible: false, priceLineVisible: false, priceFormat });
   series.setData(bars.map((b) => ({ time: toNy(b.t), open: b.o, high: b.h, low: b.l, close: b.c })));
-  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target }));
+  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target, ...(after && record.out ? { closedAt: record.out } : {}) }));
   const tag = (price: number | null | undefined, color: string, text: string) => price && series.createPriceLine({ price, color, lineVisible: false, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: text, title: '' });
   tag(target, '#2A7270', '#F8FAFA');
   tag(record.stop, '#8A4F6A', '#F8F5F6');
@@ -87,11 +96,14 @@ export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLEleme
   // Sağda, kendi grafiğindeki gibi boşluk kalır: seviyelerin ve bölgelerin adları orada durur
   const space = width < 480 ? 62 : narrow ? 64 : 92;
   const usable = width - axis - space;
-  const start = Math.max(0, bars.findIndex((b) => b.t + barMs > firstSeen(record)));
+  // Devamında soldan işlemin biraz öncesi görünür
+  const start = Math.max(0, bars.findIndex((b) => b.t + barMs > (after ? record.at - 3 * HOUR : firstSeen(record))));
   const last = bars.length - 1;
   const spacing = Math.min(narrow ? 5 : 7, Math.max(2.2, usable / Math.max(20, last - start + 1)));
   const scale = chart.timeScale();
   scale.applyOptions({ rightOffset: Math.round(space / spacing) });
-  scale.setVisibleLogicalRange({ from: last - usable / spacing + 0.5, to: last + space / spacing + 0.5 });
+  // İşlem sağa yaslanır; devamı ekrana sığmıyorsa giriş solda kalır, gerisi kaydırılır
+  const right = after ? Math.min(last, start + usable / spacing) : last;
+  scale.setVisibleLogicalRange({ from: right - usable / spacing + 0.5, to: right + space / spacing + 0.5 });
   return { chart, bars };
 }

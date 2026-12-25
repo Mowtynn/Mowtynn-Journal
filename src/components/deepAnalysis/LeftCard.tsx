@@ -5,8 +5,8 @@ import { LEFT_LABELS, type LeftKey } from '../../lib/market/steps';
 import { rTone } from '../../lib/tone';
 
 /**
- * Masada kalan R: hedefe kadar tutulsaydı ve 5M onayı beklenseydi ne değişirdi. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken
- * davranmanın kazandırdığı da aynı ölçekte yanında durur. Sayıya dokununca o işlemler açılır.
+ * Masada kalan R: hedefe kadar tutulsaydı ve 5M onayında girilseydi ne değişirdi. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden
+ * böylesinin kazandırdığı da aynı ölçekte yanında durur. Sayıya dokununca o işlemler açılır.
  */
 type OnOpen = (title: string, trades: Trade[], left: LeftKey) => void;
 
@@ -25,7 +25,7 @@ function Amount({ group, name, of, right = false, onOpen }: { group: EarlyGroup;
   );
 }
 
-function Side({ of, saved, side, max, text, onOpen }: { of: LeftKey; saved: string; side: EarlySide; /** İki satırın ortak ölçeği */ max: number; text: string; onOpen: OnOpen }) {
+function Side({ of, saved, side, max, text, onOpen }: { of: LeftKey; saved: string; side: EarlySide; /** Satırların ortak ölçeği */ max: number; text: string; onOpen: OnOpen }) {
   const bar = (g: EarlyGroup) => `${(g.r / max) * 100}%`;
   return (
     <div>
@@ -59,8 +59,8 @@ const verdict = (start: string, s: EarlySide): string => {
 };
 
 export function LeftCard({ data, onOpen }: { data: LeftSummary; onOpen: OnOpen }) {
-  const { exit, entry } = data;
-  const max = Math.max(1, exit.left.r, exit.saved.r, entry.left.r, entry.saved.r);
+  const { exit, entry, late } = data;
+  const max = Math.max(1, ...[exit, entry, late].flatMap((x) => [x.left.r, x.saved.r]));
   return (
     <section className="card overflow-hidden flex flex-col" aria-label="Masada Kalan R">
       <div className="card-head">
@@ -68,15 +68,16 @@ export function LeftCard({ data, onOpen }: { data: LeftSummary; onOpen: OnOpen }
         <span className="text-label text-zinc-500">{data.n} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col gap-6">
-        <p className="-mt-1 text-sm text-zinc-400">Erken kapamak ve 5M onayından önce girmek sana ne kaybettirdi, ne kazandırdı?</p>
+        <p className="-mt-1 text-sm text-zinc-400">Erken kapamak ve 5M onayında girmemek sana ne kaybettirdi, ne kazandırdı?</p>
         {exit.n > 0 && <Side of="exit" saved="Korudun" side={exit} max={max} text={verdict('Hepsini hedefe kadar tutsaydın', exit)} onOpen={onOpen} />}
         {entry.n > 0 && <Side of="entry" saved="Kazandırdı" side={entry} max={max} text={verdict('Hepsinde onayı bekleseydin', entry)} onOpen={onOpen} />}
-        {exit.n + entry.n === 0 && <p className="text-sm text-zinc-300">Erken kapadığın ya da onaydan önce girdiğin işlem yok.</p>}
+        {late.n > 0 && <Side of="late" saved="Kazandırdı" side={late} max={max} text={verdict('Hepsinde onay gelince girseydin', late)} onOpen={onOpen} />}
+        {exit.n + entry.n + late.n === 0 && <p className="text-sm text-zinc-300">Hepsine onayda girip hedefe kadar tutmuşsun.</p>}
       </div>
       <dl className="grid grid-cols-2 divide-x divide-zinc-800 border-t border-zinc-800">
         {[
           { label: 'Senin Sonucun', r: data.own },
-          { label: 'Onayla Girip Hedefe Tutsaydın', r: data.own + data.net },
+          { label: 'Onayda Girip Hedefe Tutsaydın', r: data.own + data.net },
         ].map((x) => (
           <div key={x.label} className="card-x py-4 flex flex-col justify-between">
             <dt className="text-label text-zinc-500">{x.label}</dt>

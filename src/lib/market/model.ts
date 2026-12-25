@@ -1,9 +1,10 @@
 /**
- * Stratejinin mumlardan okunan adımları: dönüş onayı ve hedef. Bunlarla iki soruya cevap verilir: işlem hedefe kadar tutulsaydı, onay
- * beklenseydi ne olurdu? İki cevap da artı ya da eksi olabilir; yalnızca kaçırılanı saymak yanıltırdı. Saf fonksiyonlar.
+ * Stratejinin mumlardan okunan adımları: dönüş onayı ve hedef. Bunlarla sorulara cevap verilir: işlem hedefe kadar tutulsaydı, onayda
+ * girilseydi, stop başka türlü yönetilseydi ne olurdu? Cevaplar artı ya da eksi olabilir; yalnızca kaçırılanı saymak yanıltırdı. Saf fonksiyonlar.
  */
-import type { Candle, ChartLevel, LevelGroup } from './levels';
+import { MIN, type Candle, type ChartLevel, type LevelGroup } from './levels';
 import type { Side } from './reason';
+import { M5 } from './series';
 
 export interface LevelRef { group: LevelGroup; side: ChartLevel['side'] }
 /** Hedef: süpürülen seviyenin alınmamış karşı ucu; süpürme yoksa işlem yönündeki alınmamış seviye */
@@ -11,8 +12,74 @@ export interface Goal extends LevelRef { price: number }
 
 /** Hedef girişten en az bu kadar uzakta olmalı (R) */
 export const MIN_GOAL_R = 2;
-/** Hedef Testi'nin sabit hedefleri (R) */
+/** Çıkış Testi'nin sabit hedefleri (R) */
 export const TARGETS = [1, 1.5, 2, 2.5, 3] as const;
+/** Bir işlem günü, 5M mum sayısıyla: hedefe de stopa da bu sürede varılmadıysa işlem o anki yerinden kapanmış sayılır */
+export const DAY_BARS = 288;
+
+/** Çıkış kuralı. `hold` stop yerinde kalır, `be` 1R görülünce girişe çekilir, `half` 1R'de yarısı kapanır, kalanın stopu girişe çekilir */
+export type ExitRule = 'hold' | 'be' | 'half';
+export const EXIT_RULES: readonly ExitRule[] = ['hold', 'be', 'half'];
+/** Stopun girişe çekildiği ve yarısının kapandığı yer (R) */
+const SECURED = 1;
+
+/** Bir girişin yolu, R cinsinden. Hangi hedef ve hangi çıkış kuralı olursa olsun sonuç buradan bulunur */
+export interface Path {
+  /** Stopa değene kadar en uzak yer */
+  best: number;
+  /** Süre dolunca durduğu yer; stop olduysa null */
+  end: number | null;
+  /** 1R görüldükten sonra girişe dönene kadar en uzak yer; dönmediyse null */
+  back: number | null;
+}
+
+/** Fiyat bir mumda `low`'a kadar inip `high`'a kadar çıktı (R): yolun yeni hali. Aynı mumda ikisi de olduysa önce kötüsü sayılır; `dead` stop oldu */
+export function stepPath(p: Path, low: number, high: number, dead: boolean): void {
+  if (p.back === null && p.best >= SECURED && low <= 0) p.back = p.best;
+  if (!dead) p.best = Math.max(p.best, high);
+}
+
+export interface WalkQuery {
+  bars: readonly Candle[];
+  /** Giriş mumunun sırası */
+  entered: number;
+  entry: number;
+  stop: number;
+  short: boolean;
+  /** Platformdaki kapanış: işlem o ana kadar açıktı, stop daha önce değmiş olamaz (kaynağın mumu bir iki pip farklı olabilir) */
+  out?: number | null;
+  /** İşlem stop oldu: stop o kapanışta değmiştir */
+  stopped?: boolean;
+}
+
+const round = (v: number) => Math.round(v * 100) / 100;
+
+/** Girişten sonra bir işlem günü fiyatın yolu; gün dolmadıysa null */
+export function walk({ bars, entered, entry, stop, short, out = null, stopped = false }: WalkQuery): Path | null {
+  const risk = Math.abs(entry - stop);
+  const r = (p: number) => (short ? entry - p : p - entry) / risk;
+  const path: Path = { best: 0, end: null, back: null };
+  const last = entered + DAY_BARS;
+  for (let k = entered + 1; k <= last; k++) {
+    const b = bars[k];
+    if (!b) return null;
+    const alive = out !== null && b.t + M5 <= out;
+    const low = r(short ? b.h : b.l);
+    const dead = !alive && ((stopped && out !== null) || low <= -1);
+    stepPath(path, dead ? -1 : low, r(short ? b.l : b.h), dead);
+    if (dead) break;
+    if (k === last) path.end = r(b.c);
+  }
+  return { best: round(path.best), end: path.end === null ? null : round(path.end), back: path.back === null ? null : round(path.back) };
+}
+
+/** Bu hedefle ve bu çıkış kuralıyla sonuç (R). Hedefe de stopa da süresinde varılmadıysa o anki yerinden kapanmış sayılır */
+export function endOf({ best, end, back }: Path, target: number, rule: ExitRule = 'hold'): number {
+  const held = best >= target ? target : end ?? -1;
+  if (rule === 'hold' || target <= SECURED || best < SECURED) return held;
+  const safe = back === null ? held : back >= target ? target : 0;
+  return rule === 'be' ? safe : (SECURED + safe) / 2;
+}
 
 /** Süpürme olmayan işlemde (Continuation) hedefin arandığı sıra */
 const GOAL_ORDER: readonly LevelGroup[] = ['AS', 'CRT', 'PD', 'PW', 'PM'];
@@ -84,27 +151,33 @@ export function playOut(bars: readonly Candle[], from: number, entry: number, st
   return { r: r(last.c), by: 'time', at: last.t };
 }
 
-/** `r`: masada kalan (eksiyse erken davranmak kazandırdı). `by`: ne olurdu; 'none' onay hiç gelmedi, 'small' onayda hedefe 2R kalmamıştı */
+/** `r`: masada kalan (eksiyse böylesi kazandırdı). `by`: ne olurdu; 'none' onay hiç gelmedi, 'small' onayda hedefe 2R yoktu */
 export interface Early {
   r: number;
   by: Ending | 'none' | 'small';
-  /** Erken kapamada fiyatın hedefe ya da stopa vardığı an, erken girişte onayın geldiği an */
+  /** Erken kapamada fiyatın hedefe ya da stopa vardığı an, erken ve geç girişte onayın geldiği an */
   at?: number;
 }
 export interface Left {
   /** Erken kapama: hedefe kadar tutulsaydı. Hedefte, stopta ya da hedefin ötesinde kapandıysa null */
   exit: Early | null;
-  /** Erken giriş: onay beklenseydi. Onayla girildiyse null */
+  /** Erken giriş: onay beklenseydi. Onaydan önce girilmediyse null */
   entry: Early | null;
+  /** Geç giriş: onay mumunun kapanışında girilseydi. Onayda ya da ondan önce girildiyse null */
+  late?: Early | null;
 }
 
 /** Bundan büyük kayıp stoptur; daha küçüğü elle kapatılmıştır */
 export const STOPPED_R = -0.85;
 /** Hedefin bu kadar yakınında kapanan işlem hedefte kapanmış sayılır (R) */
 const NEAR_R = 0.1;
+/** Onaydan bu kadar sonrasına kadar girilen işlem onayda girilmiş sayılır */
+const ON_TIME = 10 * MIN;
 
 export interface LeftQuery {
   bars: readonly Candle[];
+  /** Giriş anı */
+  at: number;
   /** Giriş ve çıkış mumunun sırası */
   entered: number;
   closed: number;
@@ -121,8 +194,6 @@ export interface LeftQuery {
   day: number;
 }
 
-const round = (v: number) => Math.round(v * 100) / 100;
-
 /** Masada kalan R; devamı henüz yaşanmadıysa null */
 export function leftOn(q: LeftQuery): Left | null {
   const { bars, short, entry, stop, goal } = q;
@@ -137,20 +208,30 @@ export function leftOn(q: LeftQuery): Left | null {
     held = kept.r;
     exit = { r: round(kept.r - took), by: kept.by, ...(kept.by === 'time' ? {} : { at: kept.at }) };
   }
-  if (q.turn.done !== null) return { exit, entry: null };
+  /** `k` mumunun kapanışında, stop dönüşün ucunda girilseydi; hedefe 2R yoksa işlem açılmazdı */
+  const enterAt = (k: number, tip: number): Early | null => {
+    const at = bars[k + 1]?.t ?? bars[k].t;
+    const wall = short ? bars[tip].h : bars[tip].l;
+    if (Math.abs(goal - bars[k].c) < MIN_GOAL_R * Math.abs(wall - bars[k].c)) return { r: round(-held), by: 'small', at };
+    const other = playOut(bars, k + 1, bars[k].c, wall, goal, short, q.day);
+    return other && { r: round(other.r - held), by: other.by, at };
+  };
+  if (q.turn.done !== null) {
+    const seen = bars[q.turn.done + 1]?.t ?? q.at;
+    if (q.at - seen <= ON_TIME) return { exit, entry: null, late: null };
+    const late = enterAt(q.turn.done, q.turn.tip);
+    return late && { exit, entry: null, late };
+  }
 
   let turn: Turn = q.turn;
   for (let k = q.entered + 1; ; k++) {
     const b = bars[k];
     if (!b) return null;
     // Onay gelmeden gün bitti ya da fiyat hedefe gitti: işlem hiç açılmazdı
-    if (b.t >= q.until || (short ? b.l <= goal : b.h >= goal)) return { exit, entry: { r: round(-held), by: 'none' } };
+    if (b.t >= q.until || (short ? b.l <= goal : b.h >= goal)) return { exit, entry: { r: round(-held), by: 'none' }, late: null };
     turn = scanTurn(bars, k, k, short, turn)!;
     if (turn.done === null) continue;
-    const at = bars[k + 1]?.t ?? b.t;
-    const wall = short ? bars[turn.tip].h : bars[turn.tip].l;
-    if (Math.abs(goal - b.c) < MIN_GOAL_R * Math.abs(wall - b.c)) return { exit, entry: { r: round(-held), by: 'small', at } };
-    const waited = playOut(bars, k + 1, b.c, wall, goal, short, q.day);
-    return waited && { exit, entry: { r: round(waited.r - held), by: waited.by, at } };
+    const waited = enterAt(k, turn.tip);
+    return waited && { exit, entry: waited, late: null };
   }
 }

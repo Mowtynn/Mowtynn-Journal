@@ -7,7 +7,7 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
-import { leftRows, planOf, reasonText, stepsOf } from '../lib/market/steps';
+import { leftRows, planOf, reasonText, stepsOf, type LeftKey } from '../lib/market/steps';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -181,9 +181,10 @@ const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = 
   { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
   { label: 'Masada Kalan, Erken Kapama (R)', value: (t) => leftOf(t, 'exit') },
   { label: 'Masada Kalan, Erken Giriş (R)', value: (t) => leftOf(t, 'entry') },
+  { label: 'Masada Kalan, Geç Giriş (R)', value: (t) => leftOf(t, 'late') },
 ];
 const stepText = (t: Trade, key: 'sweep' | 'turn'): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
-const leftOf = (t: Trade, key: 'exit' | 'entry'): string | number => { const x = leftRows(t)?.find((r) => r.key === key); return x ? roundTo(x.r, 1) : '-'; };
+const leftOf = (t: Trade, key: LeftKey): string | number => { const x = leftRows(t)?.find((r) => r.key === key); return x ? roundTo(x.r, 1) : '-'; };
 
 /**
  * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").

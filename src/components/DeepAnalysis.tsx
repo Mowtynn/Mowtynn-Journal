@@ -3,7 +3,7 @@ import { CalendarDays, ImageUp, LineChart } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
-import { edgeOfTrades } from '../lib/edgeStats';
+import { edgeOfTrades, withoutBest } from '../lib/edgeStats';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR, rnum } from '../lib/format';
@@ -11,7 +11,7 @@ import { EDGE_PROOF_MIN, MIN_SAMPLE } from '../lib/sampleSize';
 import { rTone } from '../lib/tone';
 import { useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
-import { adverseMoves, directionReading, edgeSources, leftSummary, targetTest } from '../lib/market/insights';
+import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
 import type { LeftKey } from '../lib/market/steps';
 import { usePaneMotion } from '../hooks/usePaneMotion';
@@ -21,15 +21,15 @@ import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
 import { Breakdowns } from './deepAnalysis/Breakdowns';
 import { DirectionCard } from './deepAnalysis/DirectionCard';
+import { ExitCard } from './deepAnalysis/ExitCard';
 import { LeftCard } from './deepAnalysis/LeftCard';
 import { SourceCard } from './deepAnalysis/SourceCard';
-import { TargetCard } from './deepAnalysis/TargetCard';
 import { CalendarView } from './CalendarView';
 import { TradeHistoryModal } from './TradeHistoryModal';
 
 /**
  * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, fiyattan çıkan dört analiz: masada kalan R, edge'in kaynağı, yön
- * okuması, hedef testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
+ * okuması, çıkış testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
  */
 
 type View = 'overview' | 'calendar';
@@ -97,8 +97,9 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const curve = useMemo(() => equityCurve(sorted), [sorted]);
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
+  const rest = useMemo(() => withoutBest(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
-  const targets = useMemo(() => targetTest(sorted), [sorted]);
+  const tested = useMemo(() => !!exitTest(sorted, 'hold'), [sorted]);
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
   const left = useMemo(() => leftSummary(sorted), [sorted]);
   const sources = useMemo(() => edgeSources(sorted), [sorted]);
@@ -108,7 +109,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
     left && <LeftCard key="left" data={left} onOpen={openList} />,
     sources && <SourceCard key="source" data={sources} />,
     directed > 0 && <DirectionCard key="direction" data={direction} adverse={adverse} />,
-    targets && <TargetCard key="target" data={targets} />,
+    tested && <ExitCard key="exit" trades={sorted} />,
   ].filter((x) => !!x);
   const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
   const openTrade = useCallback((t: Trade) => onViewDetails?.(t, sorted), [onViewDetails, sorted]);
@@ -147,11 +148,12 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               {curve.length < 2 ? (
                 <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri İkinci İşlemle Birlikte Çizilir</p>
               ) : (
-                <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px]" />
+                <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px] lg:flex-1 lg:flex lg:flex-col lg:[&>div:first-child]:h-auto lg:[&>div:first-child]:min-h-[270px] lg:[&>div:first-child]:flex-1" />
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
               <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= MIN_SAMPLE ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
+              {rest && <Metric label={`En İyi ${rest.dropped} İşlem Çıkınca`} value={formatR(rest.avg)} cls={tone(rest.avg)} note="İşlem Başı" />}
               <Metric label="Kazanma Oranı" value={formatPct(edge.winRate, 1)} note={be !== null ? `Breakeven ${formatPct(be)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />

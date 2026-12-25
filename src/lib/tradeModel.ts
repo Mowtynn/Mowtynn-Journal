@@ -112,7 +112,7 @@ function cleanFill(v: unknown): TradeFill | undefined {
   return out.entry && out.exit && out.closedAt ? out : undefined;
 }
 
-/** Saklanan piyasa kaydı en çok bu kadar yer tutar (bir günlük mumlar ~2.5 KB) */
+/** Saklanan piyasa kaydı en çok bu kadar yer tutar (girişten iki işlem günü sonrasına kadar mumlar ~4.5 KB) */
 const MARKET_MAX = 20_000;
 
 export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(raw: T): Trade {

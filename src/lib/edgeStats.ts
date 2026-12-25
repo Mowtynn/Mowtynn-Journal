@@ -166,6 +166,14 @@ export function edgeOfTrades(trades: readonly Trade[]): EdgeStats {
   return edgeFromR(list.map(rOf), list.map((t) => t.status), list.map(dayClusterKey));
 }
 
+/** En iyi işlemlerin onda biri çıkınca işlem başı R: sonuç birkaç büyük işleme mi dayanıyor. Çıkacak bir işlem bile yoksa (10'dan az) null */
+export function withoutBest(trades: readonly Trade[]): { dropped: number; avg: number } | null {
+  if (trades.length < 10) return null;
+  const dropped = Math.ceil(trades.length / 10);
+  const rest = trades.map(rOf).sort((a, b) => b - a).slice(dropped);
+  return { dropped, avg: round(rest.reduce((s, r) => s + r, 0) / rest.length, KEEP) };
+}
+
 /** Giriş saati "HH:mm" 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */
 export function hourBucket1h(v?: string | null): string | null {
   const m = typeof v === 'string' ? v.match(/^(\d{2}):(\d{2})$/) : null;

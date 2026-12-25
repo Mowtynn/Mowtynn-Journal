@@ -15,6 +15,7 @@ import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { DenseCtx, FactGrid, LeftPanel, RulesPanel } from "./tradeDetail/ModelPanel";
 import { BAR_BUTTON, ChartBar, TradeChart, type ChartView } from "./tradeDetail/TradeChart";
+import { hasAfter } from "./tradeDetail/chartEngine";
 import { priceChartAsData } from "./tradeDetail/chartPicture";
 import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
 import { ChartZoom } from "./tradeDetail/ChartZoom";
@@ -131,6 +132,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const preparing = due && !record;
   const trouble = useOpenedMarket(trade ? currentTrade?.id : undefined, due);
   const [chartView, setChartView] = useState<ChartView | null>(null);
+  // İşlemden sonraki iki gün: açıkken işlemler arasında gezilince de açık kalır, görsele dönünce kapanır
+  const [afterOn, setAfterOn] = useState(false);
+  const more = React.useMemo(() => !!record && hasAfter(record), [record]);
+  const after = afterOn && more;
+  const showView = (v: ChartView) => { if (v === 'shot') setAfterOn(false); setChartView(v); };
   const [imgAspect, setImgAspect] = useState<number | null>(null);
   // Pencerenin çerçevesi listedeki grafiklerin ortanca oranına göre, yalnızca açılışta seçilir: gezerken değişmez
   const wasOpen = useRef(false);
@@ -314,7 +320,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     try {
       // Ekranda hangisi görünüyorsa o iner; görsel açılmazsa fiyat grafiği yerine geçer
       const shot = t.screenshot && !priceView ? await chartAsData(t.screenshot) : null;
-      const chart = shot ?? (record ? await priceChartAsData(t, record) : null);
+      const chart = shot ?? (record ? await priceChartAsData(t, record, after) : null);
       await saveSheet(<TradeSheet trade={t} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
       if ((t.screenshot || record) && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
       else toast.success("Görsel İndirildi");
@@ -526,13 +532,15 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   type={currentTrade.type}
                   target={currentTrade.fill?.target}
                   minutes={chartView === 'shot' ? null : chartView}
-                  onView={setChartView}
+                  onView={showView}
                   shot={hasShot}
+                  after={after}
+                  onAfter={more ? setAfterOn : undefined}
                 />
               ) : (
               <>
               {record && (
-                <ChartBar view="shot" onView={setChartView} shot>
+                <ChartBar view="shot" onView={showView} shot onAfter={more ? () => { setAfterOn(true); setChartView(15); } : undefined}>
                   {/^https?:\/\//i.test(shotKey) && <a href={shotKey} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" className={BAR_BUTTON}><ExternalLink size={16} /></a>}
                   <button type="button" aria-label="Grafiği Büyüt" onClick={() => setZoomOpen(true)} disabled={isImageLoading} className={BAR_BUTTON}><Maximize2 size={16} /></button>
                 </ChartBar>

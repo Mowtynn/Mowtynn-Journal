@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { levelsAt } from '../src/lib/market/history';
-import { directionReading, targetTest } from '../src/lib/market/insights';
+import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
 import { readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
@@ -118,7 +118,8 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
   const later = (await readMarket(query, load, at(12, 11, 9)))!;
   assert.equal(later.dir!.ok, euro(query.at + 12 * HOUR + 5 * MIN) < query.entry!);
   assert.ok(later.dir!.rand > 0 && later.dir!.rand < 1);
-  assert.equal(later.next, query.at + 11 * DAY, 'rastgele oranın öteki on günü');
+  assert.ok(later.next > at(12, 11, 9) && later.next < at(12, 12, 0), 'saklanan mumlar tamamlanınca');
+  assert.equal((await readMarket(query, load, at(12, 11, 13)))!.next, query.at + 11 * DAY, 'rastgele oranın öteki on günü');
   assert.equal((await readMarket(query, load, query.at + 12 * DAY))!.next, 0);
   // Stop yazmayan ekranda stop sonuçtan bulunur: 1R'lik kazançta stop, çıkış kadar uzakta
   const risk = Math.abs(query.exit! - query.entry!);
@@ -139,12 +140,16 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
 test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, gerçek fiyattan ayrıca sayılınca da aynı', async () => {
   const q = { ...query, stop: query.entry! + 0.0012 };
   const run = (await readMarket(q, load, at(12, 24, 9)))!.run!;
-  assert.equal(run.rand!.length, 5);
+  // Beş sabit hedef ve işlemin kendi hedefi, her çıkış kuralında
+  assert.deepEqual([run.rand!.length, run.managed!.be.length, run.managed!.half.length], [6, 6, 6]);
   const bars: Candle[] = [];
   for (let t = Math.ceil((q.at - 10 * DAY) / M5) * M5; t < q.at + 11 * DAY; t += M5) if (open(t)) bars.push(candle(t, M5, euro));
   const starts = bars.flatMap((b, i) => (i % 3 === 0 && i + 288 < bars.length && b.t <= q.at + 10 * DAY ? [i] : []));
   const two = starts.map((i) => { const e = bars[i].c; for (let k = i + 1; k <= i + 288; k++) { if (bars[k].h - e >= 0.0012) return -1; if (e - bars[k].l >= 0.0024) return 2; } return (e - bars[i + 288].c) / 0.0012; });
   assert.ok(Math.abs(run.rand![2] - two.reduce((a, b) => a + b, 0) / two.length) < 0.06, `${run.rand![2]} ${two.reduce((a, b) => a + b, 0) / two.length}`);
+  const easy = starts.map((i) => { const e = bars[i].c; let safe = false; for (let k = i + 1; k <= i + 288; k++) { if (bars[k].h >= (safe ? e : e + 0.0012)) return safe ? 0 : -1; if (e - bars[k].l >= 0.0024) return 2; if (e - bars[k].l >= 0.0012) safe = true; } return (e - bars[i + 288].c) / 0.0012; });
+  const be = easy.reduce((a, b) => a + b, 0) / easy.length;
+  assert.ok(Math.abs(run.managed!.be[2] - be) < 0.06, `${run.managed!.be[2]} ${be}`);
   const inside = bars.filter((b) => b.t > q.at && b.t + M5 <= q.out!);
   assert.ok(Math.abs(run.worst! - Math.max(0, ...inside.map((b) => (b.h - q.entry!) / 0.0012))) < 0.15);
 });
@@ -165,10 +170,18 @@ test('Uçtan uca: süpürülen seviye, 4H ve Daily FVG, dönüş onayı, hedef v
   assert.ok(m.left!.exit!.at! > at(12, 9, 8) && m.left!.exit!.at! < at(12, 9, 9) && m.left!.entry!.at! > q.at && m.left!.entry!.at! <= at(12, 9, 4));
   const bars = unpackCandles(m.bars);
   assert.ok(bars[bars.length - 1].l <= 95_000, 'grafik hedefe varışı da gösterir');
-  // Onaydan sonra girildiyse erken giriş yoktur
-  const late = (await readMarket({ ...q, at: at(12, 9, 4, 10), entry: 95_640 }, load, at(12, 11, 9)))!;
+  // Onaydan sonra girildiyse erken giriş yoktur; yirmi dakika sonra girildiyse geçtir. Asia Low 2R’den yakın kaldığından hedef PDL’dir
+  const late = (await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 11, 9)))!;
   assert.ok(late.plan!.turn! > at(12, 9, 3, 50) && late.plan!.turn! <= at(12, 9, 4));
-  assert.equal(late.left!.entry, null);
+  assert.deepEqual([late.left!.entry, late.left!.late!.by, late.left!.late!.at], [null, 'time', late.plan!.turn]);
+  assert.equal(late.plan!.goal!.group, 'PD');
+  // Saklanan mumlar girişten iki işlem günü sonrasına uzar; çıkış testi yolu sunucuyla aynı bulur
+  const whole = (await readMarket(q, load, at(12, 14, 9)))!;
+  const kept = unpackCandles(whole.bars);
+  assert.equal(kept.length - 1 - kept.findIndex((b) => b.t <= q.at && q.at < b.t + M5), 576);
+  const t = { ...trade({ asset: 'BTCUSD', entryNy: '03:45', rr: 1.4, status: 'WIN' }), market: packMarket(q, whole) };
+  const { best, end } = pathOf(t)!;
+  assert.ok(Math.abs(best - whole.run!.best) < 0.02 && end === null === (whole.run!.end === null), `${best} ${whole.run!.best}`);
   // Devamı yaşanmadan masada kalan bilinmez, sonra yeniden hesaplanır
   const early = (await readMarket(q, load, at(12, 9, 7)))!;
   assert.equal(early.left, null);
@@ -283,8 +296,10 @@ test('Yön okuması ve hedef testi', () => {
   assert.deepEqual([d.short.right, d.short.total, Math.round(d.short.random * 100)], [2, 3, 60]);
   assert.deepEqual([d.long.right, d.long.total, d.stops], [0, 1, { early: 1, wrong: 2, random: 0.25 }]);
   assert.equal(directionReading(list.slice(2, 3)).stops.random, null);
-  const t = targetTest(list)!;
+  // Eski kayıtlarda yol sunucunun ölçtüğüdür
+  const old = list.map((t) => (t.market ? { ...t, market: t.market.replace(`"v":${RECORD_VERSION}`, '"v":3').replace('"stop":null', '"stop":1.001') } : t));
+  const t = exitTest(old, 'hold')!;
   assert.deepEqual(t.rows.map((r) => [r.target, r.wins, Math.round(r.netR * 10) / 10]), [[1, 3, 2.1], [1.5, 2, 0.6], [2, 2, 1.1], [2.5, 1, -1.9], [3, 1, -1.9]]);
-  assert.deepEqual(t.own, { n: 3, wins: 1, netR: 0.4 });
-  assert.equal(targetTest([trade({})]), null);
+  assert.deepEqual([t.n, t.own], [3, { wins: 1, netR: 0.4 }]);
+  assert.equal(exitTest([trade({})], 'hold'), null);
 });

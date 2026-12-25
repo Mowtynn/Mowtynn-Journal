@@ -29,12 +29,12 @@ export function stepsOf(t: Trade): Step[] | null {
   if (!r?.plan) return null;
   const { swept, goal, turn } = r.plan;
   const reason = reasonText(t);
-  const late = r.left?.entry?.at;
+  const after = r.left?.entry?.at;
   const sweep: Step = { key: 'sweep', label: 'Sweep', ok: !!swept && !!goal, value: !swept ? 'Yok' : goal ? `${levelName(swept)} ${nyClock(swept.at)}` : `${levelName(swept)}, Karşı Uç Alınmış` };
   return [
     ...(sweep.ok || !/^cont/i.test(t.trend ?? '') ? [sweep] : []),
     { key: 'reason', label: 'Giriş Sebebi', ok: !!reason, value: reason || 'Yok' },
-    { key: 'turn', label: '5M Onay', ok: turn !== null, value: turn !== null ? nyClock(turn) : late ? `${nyClock(late)}, Girişten Sonra` : 'Yok' },
+    { key: 'turn', label: '5M Onay', ok: turn !== null, value: turn !== null ? nyClock(turn) : after ? `${nyClock(after)}, Girişten Sonra` : 'Yok' },
   ];
 }
 
@@ -56,19 +56,19 @@ export const missedSteps = (t: Trade): string[] => (t.onPlan === undefined && pl
 const HOUR = 3_600_000;
 const lasted = (ms: number): string => (ms < 90 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} dakika` : `${Math.round(ms / HOUR)} saat`);
 
-/** Masada kalan R'nin iki satırı */
-export type LeftKey = 'exit' | 'entry';
-export const LEFT_LABELS: Record<LeftKey, string> = { exit: 'Erken Kapama', entry: 'Erken Giriş' };
-export interface LeftRow { key: LeftKey; label: string; /** Masada kalan; eksiyse erken davranmak kazandırdı */ r: number; amount: string; text: string }
+/** Masada kalan R'nin satırları; bir işlem ya erken ya geç girilmiştir */
+export type LeftKey = 'exit' | 'entry' | 'late';
+export const LEFT_LABELS: Record<LeftKey, string> = { exit: 'Erken Kapama', entry: 'Erken Giriş', late: 'Geç Giriş' };
+export interface LeftRow { key: LeftKey; label: string; /** Masada kalan; eksiyse böylesi kazandırdı */ r: number; amount: string; text: string }
 
 /** Bundan küçük fark yazıya dökülmez (R) */
 const EVEN = 0.05;
 
-/** Masada kalan R, iki satırda: erken kapama ve erken giriş. Erken olmayan işlemde boş liste */
+/** Masada kalan R: erken kapama ve erken ya da geç giriş. Onayda girilip hedefe tutulan işlemde boş liste */
 export function leftRows(t: Trade): LeftRow[] | null {
   const r = marketRecord(t);
   if (!r?.left) return null;
-  const { exit, entry } = r.left;
+  const { exit, entry, late } = r.left;
   const amount = (x: Early, saved: string) => (Math.abs(x.r) < EVEN ? 'Fark Yok' : `${rnum(Math.abs(x.r), 1)}R ${x.r > 0 ? 'Masada' : saved}`);
   const rows: LeftRow[] = [];
   if (exit) {
@@ -86,8 +86,19 @@ export function leftRows(t: Trade): LeftRow[] | null {
     }[entry.by];
     rows.push({ key: 'entry', label: LEFT_LABELS.entry, r: entry.r, amount: amount(entry, 'Kazandırdı'), text });
   }
+  if (late) {
+    const passed = `Onaydan ${lasted(r.at - late.at!)} sonra girdin`;
+    const text = {
+      target: `${passed}, onayda girsen hedefe giderdi.`,
+      stop: `${passed}, onayda girsen stop olurdun.`,
+      time: `${passed}, onayda girsen ne hedefe ne stopa giderdi.`,
+      small: `${passed}, onayda hedefe 2R yoktu.`,
+      none: '',
+    }[late.by];
+    rows.push({ key: 'late', label: LEFT_LABELS.late, r: late.r, amount: amount(late, 'Kazandırdı'), text });
+  }
   return rows;
 }
 
-/** Miktarın rengi: masada kaldıysa sarı, erken davranmak kazandırdıysa yeşil */
+/** Miktarın rengi: masada kaldıysa sarı, böylesi kazandırdıysa yeşil */
 export const leftTone = (x: Pick<LeftRow, 'r'>): string => (Math.abs(x.r) < EVEN ? 'text-zinc-400' : x.r > 0 ? 'text-amber-300' : 'text-emerald-300');
