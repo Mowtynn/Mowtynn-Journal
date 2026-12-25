@@ -55,14 +55,18 @@ async function pricesFor(source: MarketSource, load: LoadCandles, from: number, 
   return { m5, h1, slack: source.carry || source.pip === 1 ? 1e-3 : 2e-4 };
 }
 
+/** O anda ya da ondan önce başlayan son mumun sırası; yoksa -1 */
+function before(bars: readonly Candle[], t: number): number {
+  let lo = -1;
+  let hi = bars.length - 1;
+  while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (bars[mid].t <= t) lo = mid; else hi = mid - 1; }
+  return lo;
+}
 /** O anı içine alan mum: 5M, daha eskiyse 1 saatlik */
 function barAt({ m5, h1 }: Prices, t: number): Candle | null {
   for (const [bars, ms] of [[m5, M5], [h1, HOUR]] as const) {
-    let lo = 0;
-    let hi = bars.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (bars[mid].t <= t) lo = mid; else hi = mid - 1; }
-    const b = bars[lo];
-    if (b && b.t <= t && t < b.t + ms) return b;
+    const b = bars[before(bars, t)];
+    if (b && t < b.t + ms) return b;
   }
   return null;
 }
@@ -163,6 +167,8 @@ const touches = (prices: Prices, t: number, price: number): boolean =>
   [t, t - EDGE_MS, t + EDGE_MS].map((x) => barAt(prices, x)).some((b) => b && price >= b.l * (1 - prices.slack) && price <= b.h * (1 + prices.slack));
 /** Kaynağın son fiyatları birkaç dakika geriden gelir: bu kadar yeni an, mumu tamamlanmadıysa sınanamaz */
 const LATE = 60 * MIN;
+/** Piyasanın en uzun kapalı kaldığı süre (Noel ile birleşen hafta sonu); daha uzun boşluk kaynağın eksiğidir */
+const LONGEST_CLOSE = 4 * 24 * HOUR;
 
 /**
  * Okunan işlemler gerçek fiyatla sınanır: giriş fiyatı açıldığı dakikanın, çıkış fiyatı kapandığı dakikanın mumunda mı? Okumalar ayrı
@@ -172,7 +178,10 @@ export async function checkRows(rows: readonly CheckRow[], zone: KnownZone, load
   const prices = await pricesOfRows(rows.map((r) => ({ asset: r.asset, walls: [...r.opens, ...r.closes].map(wallOf) })), load, now);
   const at = (z: Zone, stamp: string) => z(Date.parse(`${stamp}Z`));
   // Aralıkta olup mumu olmayan an piyasanın kapalı olduğu andır; orada da, gelecekte de işlem olamaz
-  const covered = ({ m5, h1 }: Prices, t: number) => [m5, h1].some((bars) => bars.length > 0 && t >= bars[0].t && (t < bars[bars.length - 1].t || t < now - LATE || t > now + LATE));
+  const covered = ({ m5, h1 }: Prices, t: number) => [m5, h1].some((bars) => {
+    const [last, next] = [bars[before(bars, t)], bars[before(bars, t) + 1]];
+    return !!last && (next ? next.t - last.t < LONGEST_CLOSE : t > now + LATE || (t < now - LATE && t - last.t < LONGEST_CLOSE));
+  });
   /** Bu saatlerin mumu biliniyor mu (sınanabilir mi) */
   const known = (z: Zone, i: number, list: readonly string[]) => !!prices[i] && list.some((s) => { const t = at(z, s); return t !== null && covered(prices[i]!, t); });
   const holds = (z: Zone, i: number, stamp: string, price: number) => { const t = at(z, stamp); return t !== null && touches(prices[i]!, t, price); };

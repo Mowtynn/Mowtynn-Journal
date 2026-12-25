@@ -207,6 +207,9 @@ test('Kaybolan noktalar ve büyük tutarlar: tarih, fiyat ve binlik yine doğru 
   assert.deepEqual(hub('USDJPY 03.02.27 14:35 03.02.27 16:20 $161293 $161382 0.31 -$1.24 $0 -$18.34')?.slice(0, 3), ['SHORT', 161.293, 161.382]);
   assert.deepEqual(hub('XAGUSD 03.02.27 14:35 03.02.27 16:20 $44198 $44143 0.2 -$0.88 $0 +$54.12')?.slice(0, 3), ['SHORT', 44.198, 44.143]);
   assert.deepEqual(hub('XAGUSD 03.02.27 14:35 03.02.27 16:20 $43791 $4376 0.02 -$0.09 $0 +$3.01')?.slice(0, 3), ['SHORT', 43.791, 43.76]);
+  // Kuruşunun noktası kaybolan tutar: "5050" 50.50'dir; ilk rakamı atılmış hali (0.50) satırın lotunu düşürmez
+  const [sold] = parseAtlas('Sell 0.5 1.20500 1.20596 Feb 2 · 15:10:00 UTC Feb 2 · 16:40:00 UTC — -$2.50 $0.00 $0.00 -$5050\n1.20596', now).positions;
+  assert.deepEqual([sold.type, sold.lots, sold.entry, sold.exit, sold.profit, sold.stop], ['SHORT', 0.5, 1.205, 1.20596, -50.5, 1.20596]);
   // Gelecek yılı söyleyen on rakam tarih değildir
   assert.equal(hub('EURUSD 0302281435 0302281620 $1.20500 $1.20330 0.5 -$2 $0 +$83'), undefined);
   for (const money of ['+$1,248.00', '+$1.248.00', '+$1 248.00', '+$1248,00']) assert.equal(hub(`GBPUSD 03.02.27 14:35 03.02.27 16:20 $1.32500 $1.32000 2.5 -$10 $0 ${money}`)?.[3], 1248, money);

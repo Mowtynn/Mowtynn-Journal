@@ -66,7 +66,7 @@ test('Eşlenen tablo kayda döner: saat New York, stop ve sonuç yerinde, bakiye
   const shot = parseShot(table(2), NOW);
   const positions = await matched(shot.tables!);
   const [first, second] = toDrafts(positions, [], ['EURUSD', 'XAUUSD']);
-  assert.deepEqual([first.trade.asset, first.trade.type, first.trade.entryNy, first.trade.session, first.suspect, first.count], ['EURUSD', 'SHORT', '03:41', 'LON', false, 1]);
+  assert.deepEqual([first.trade.asset, first.trade.type, first.trade.entryNy, first.trade.session, first.suspect, first.count], ['EURUSD', 'SHORT', '03:41', 'LON', null, 1]);
   assert.deepEqual([first.fill.openedAt, first.fill.closedAt], [DEALS[0].o, DEALS[0].c]);
   const e = Number(priceOf('EURUSD', DEALS[0].o));
   assert.ok(Math.abs(first.fill.stop! - e * 1.0011) < 2e-5 && Math.abs(first.fill.target! - e * (1 - 0.00275)) < 2e-5);
@@ -124,6 +124,9 @@ test('Az önce kapanan işlemin çıkış mumu henüz yoktur: girişi sınanır,
   assert.deepEqual([(await ask({})).priced, (await ask({})).exit], [undefined, list[0].exit]);
   assert.equal((await ask({ exit: list[0].exit + 0.004 })).priced, undefined, 'bilinmeyen uç yanlış sayılmaz');
   assert.equal((await ask({ entry: list[0].entry + 0.003 })).priced, false);
+  // Kaynağın eksik günleri kapalı piyasa sayılmaz: sınanamayan satır işaretlenmez
+  const holed: typeof load = async (symbol, step, from, to) => (await load(symbol, step, from, to)).filter((b) => b.t < deal.o - 5 * 24 * HOUR);
+  assert.equal(priced(list, await checkRows([...list, ...known(2, [DEALS[4]])].map(checkRow), 'mt5', holed, now + 24 * HOUR))[0].priced, undefined);
   // Bir saat sonra ikisi de bilinir
   assert.equal(priced(list, await checkRows(list.map(checkRow), 'mt5', load, now + 2 * HOUR))[0].priced, true);
 });

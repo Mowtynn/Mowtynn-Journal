@@ -190,21 +190,24 @@ function dealOf(list: Token[], money: number[], lotFirst: boolean, symbol = ''):
       if (total < low) { low = total; best = { lots, entry, exit, profit }; }
     }
   };
-  // Lotun noktası kaybolabilir: "03" 0.3, "05" 0.5. Kâr / zararın kendisi lot değildir
-  const lotsOf = (vs: number[]) => vs.flatMap((v) => (Number.isInteger(v) ? [v, v / 10, v / 100] : [v])).filter((v) => v >= 0.01 && v <= 50 && !money.some((m) => Math.abs(m) === v));
+  // Lotun noktası kaybolabilir: "03" 0.3, "05" 0.5
+  const lotsOf = (vs: number[]) => vs.flatMap((v) => (Number.isInteger(v) ? [v, v / 10, v / 100] : [v])).filter((v) => v >= 0.01 && v <= 50);
+  // Lot fiyatlardan sonraysa kâr / zararın kendisi lot sanılmaz
+  const after = () => lotsOf(list.slice(2, 5).flatMap((t) => t.values)).filter((v) => v !== Math.abs(money[0] ?? 0));
   // Parite yazıyorsa dört rakamlı noktasız sayı da bölünür: XAGUSD'de "4376" 43.76'dır
   const valued = ({ whole, digits, values }: Token) => (symbol && whole && digits === PRICE_DIGITS ? [1, 1000, 100, 10].map((k) => values[0] / k) : values);
   const pairs = (first: Token, second: Token, lots: (number | null)[]) => {
     if (Math.max(first.digits, second.digits) < PRICE_DIGITS) return;
     for (const a of valued(first)) for (const b of valued(second)) for (const l of lots) {
       offer(l, a, b, 0);
-      // Tam kısmı yanlış okunmuş fiyat ("2.20560" ↔ "1.20500"): yalnızca kâr / zararla tutarsa
-      if (!near(a, b) && Math.abs(a - b) < 3 && a < 10 && b < 10) { offer(l, withWhole(b, a), b, 0.03); offer(l, a, withWhole(a, b), 0.03); }
+      // Tam kısmı yanlış okunmuş fiyat ("2.20560" ↔ "1.20500"): yalnızca bilinen bir fiyat oluyor ve kâr / zararla tutuyorsa
+      if (!near(a, b) && Math.abs(a - b) < 3 && assetByPrice(b)) offer(l, withWhole(b, a), b, 0.03);
+      if (!near(a, b) && Math.abs(a - b) < 3 && assetByPrice(a)) offer(l, a, withWhole(a, b), 0.03);
     }
   };
   if (lotFirst) for (let i = 0; i + 2 < list.length; i++) pairs(list[i + 1], list[i + 2], lotsOf(list[i].values));
   // Lot ayrı sütunda; hiçbiri tutmazsa bilinmez
-  else if (list.length > 1) pairs(list[0], list[1], [...lotsOf(list.slice(2, 5).flatMap((t) => t.values)), null]);
+  else if (list.length > 1) pairs(list[0], list[1], [...after(), null]);
   // Hiçbir okunuş yazan pariteye uymuyorsa yanlış okunan paritenin adıdır
   return best ?? (symbol ? dealOf(list, money, lotFirst) : null);
 }

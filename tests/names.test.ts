@@ -40,7 +40,7 @@ const shot = (symbol: string, exit = '26 550.00') => `${symbol}, buy 2.00 2026.1
 test('İşlem Geçmişi: ad ne yazarsa yazsın aynı araca kaydedilir ve iki kez eklenmez', () => {
   for (const symbol of ['US100', 'US100.cash', 'USTEC', 'NAS100.i']) {
     const [d] = toDrafts(parseShot(shot(symbol)).positions, [], ['EURUSD', 'NAS100']);
-    assert.deepEqual([d.trade.asset, d.r, d.suspect], ['NAS100', 2, false], symbol);
+    assert.deepEqual([d.trade.asset, d.r, d.suspect], ['NAS100', 2, null], symbol);
     const saved = { ...d.trade, id: 'a', asset: 'NAS100', notes: '', screenshot: null } as Trade;
     assert.equal(toDrafts(parseShot(shot(symbol)).positions, [saved], ['NAS100'])[0].existing?.id, 'a');
     assert.equal(toDrafts(parseShot(shot(symbol)).positions, [{ ...saved, entryNy: undefined }], ['NAS100'])[0].existing?.id, 'a', 'saatsiz eski kayıt');

@@ -38,8 +38,8 @@ export interface ShotDraft {
   fill: TradeFill;
   /** Stoptan hesaplanan sonuç; stop ekranda yoksa ya da taşınmışsa null (elle yazılır) */
   r: number | null;
-  /** Rakamlar kâr / zararla tutmuyor: kaydetmeden önce bakılmalı */
-  suspect: boolean;
+  /** Kaydetmeden önce bakılmalı. `price`: o dakikada bu fiyat yoktu; `read`: rakamlar birbirini ya da kâr / zararı tutmuyor */
+  suspect: 'price' | 'read' | null;
   /** Journal'da zaten olan aynı işlem */
   existing: Trade | null;
   /** Aynı günün benzer kaydı, saati başka: elle yanlış yazılmış aynı işlem olabilir. Kendiliğinden eklenmez, sorulur */
@@ -149,7 +149,7 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
       trade: { asset, type: p.type, createdAt, entryNy, session: sessionForEntry(entryNy) || undefined, ...(r === null ? {} : { rr: r, status: statusOfR(r) }) },
       fill: { entry: p.entry, exit: p.exit, stop: r === null ? undefined : p.stop ?? undefined, target: p.target ?? undefined, openedAt: openedAt ?? undefined, closedAt, ticket: p.ticket ?? undefined },
       r,
-      suspect: !isConsistent(p),
+      suspect: p.priced === false ? 'price' : isConsistent(p) ? null : 'read',
     } satisfies Read];
   });
   // Aynı pozisyon iki görüntüde de varsa bir kez; aynı fikrin pozisyonları (iki hesap) tek işlemdir

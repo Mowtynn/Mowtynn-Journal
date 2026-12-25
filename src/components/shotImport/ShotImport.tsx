@@ -282,7 +282,7 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
 /** Kaydetmeden önce bakılacaklar */
 const warnings = (d: ShotDraft): string[] => [
   ...(d.similar ? [`Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
-  ...(d.suspect ? [`Kontrol Et: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.fill.stop]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
+  ...(d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
   ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
 ];
 
