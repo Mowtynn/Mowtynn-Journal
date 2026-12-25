@@ -1,7 +1,7 @@
 import type { Trade } from '../../types';
 import { tradeConfirmations } from '../tradeModel';
 import type { GapBox } from './levels';
-import { PRICES_KEPT, queryKey, queryOf } from './query';
+import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
 import type { MarketQuery, MarketRecord } from './read';
 
 /** İşlemde saklanan piyasa kaydı: okunması, ne zaman yenileneceği ve giriş sebebi */
@@ -24,7 +24,7 @@ export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   let r: StoredMarket | null = null;
   try {
     const v = JSON.parse(t.market) as StoredMarket | FirstRecord;
-    if ((v?.v === 1 || v?.v === 2) && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = 'gaps' in v ? v : upgraded(v);
+    if (v?.v >= 1 && v.v <= RECORD_VERSION && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = 'gaps' in v ? v : upgraded(v);
   } catch {
     /* bozuk kayıt: yok sayılır, yeniden hesaplanır */
   }
@@ -39,7 +39,7 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
   const q = queryOf(t);
   if (!q || q.at > now || now - q.at > PRICES_KEPT) return null;
   const r = marketRecord(t);
-  return !r || r.v < 2 || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
+  return !r || r.v < RECORD_VERSION || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
 
 /**

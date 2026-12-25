@@ -14,6 +14,29 @@ const median = (list: readonly number[]): number => {
   return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
 };
 
+/* ---------- karışan fiyatlar ----------
+   Vadelinin akışı birkaç dakika koparsa kaynak, dönen ilk mumu o anki fiyatla değil önceki günün uzlaşma fiyatıyla açar: altında 60 dolar,
+   euroda 60 pip uzakta tek bir fitil. Grafikte dev bir iğne, seviyede yanlış uç, işlemde değmemiş bir stop demektir. */
+/** Fitil iki komşu mumun da ötesine, çevredeki mumların ortanca boyunun bu kadar katı taşmışsa fiyat karışmıştır. 5M'de yalnızca kopukluktan
+ *  dönen muma bakılır, ani hareketin fitili gerçektir; saatlikte kopukluk görünmez, sınır haber fitilinin (en çok ~5 kat) üstündedir */
+const STRAY = { after: 1.5, hour: 7 };
+
+export function withoutStrays(bars: readonly Candle[], barMs: number): Candle[] {
+  return bars.map((b, i) => {
+    const [p, n] = [bars[i - 1], bars[i + 1]];
+    // Kapanış ve hafta sonu kopukluk değildir: orada boşlukla açılmak olağandır
+    if (!p || !n || (barMs < HOUR && (b.t - p.t <= barMs || b.t - p.t >= HOUR))) return b;
+    const floor = Math.min(p.l, n.l, Math.max(b.o, b.c));
+    const ceil = Math.max(p.h, n.h, Math.min(b.o, b.c));
+    if (Math.max(floor - b.l, b.h - ceil) < 5e-4 * b.c) return b;
+    const far = (barMs < HOUR ? STRAY.after : STRAY.hour) * median(bars.slice(Math.max(0, i - 24), i + 25).map((x) => x.h - x.l));
+    const [low, high] = [floor - b.l > far, b.h - ceil > far];
+    if (!low && !high) return b;
+    const o = (low && b.o < floor - far) || (high && b.o > ceil + far) ? p.c : b.o;
+    return { t: b.t, o, h: high ? Math.max(o, b.c, ceil) : Math.max(o, b.h), l: low ? Math.min(o, b.c, floor) : Math.min(o, b.l), c: b.c };
+  });
+}
+
 /* ---------- vadeliden spota ----------
    Kaynağın sürekli vadelisinde sözleşme bir mumun ortasında değişir ve fiyat bir anda atlar (euroda ~44 pip, altında ~25 dolar). O mumun
    açılışı eski, kapanışı yeni sözleşmenindir. */
@@ -104,8 +127,10 @@ export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carr
 }
 
 /** Kaynağın mumları, aracı kurumun fiyatına oturtulmuş */
-export const fitted = ({ carry, bias }: MarketSource, own: readonly Candle[], spot: readonly Candle[] | null, barMs: number): Candle[] =>
-  spot ? alignToSpot(own, spot, bias) : carry ? alignByCarry(own, barMs, carry) : [...own];
+export function fitted({ carry, bias }: MarketSource, own: readonly Candle[], spot: readonly Candle[] | null, barMs: number): Candle[] {
+  const clean = withoutStrays(own, barMs);
+  return spot ? alignToSpot(clean, spot, bias) : carry ? alignByCarry(clean, barMs, carry) : clean;
+}
 
 /** İşlemin bilinen fiyatı: o an fiyat mumun içindeydi */
 export interface KnownPrice { t: number; price: number }

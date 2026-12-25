@@ -12,7 +12,7 @@ const at = (h: number, m = 0) => Date.UTC(2026, 11, 28, h + 5, m);
 let n = 0;
 const trade = (record: Partial<MarketRecord> | null, t: Partial<Trade> = {}): Trade => ({
   id: `t${n++}`, asset: 'EURUSD', type: 'SHORT', rr: 2, status: 'WIN', notes: '', screenshot: null, createdAt: at(4), entryNy: '04:00', ...t,
-  ...(record ? { market: JSON.stringify({ v: 2, key: '', next: 0, at: at(4), out: at(8), entry: 1, exit: 1, stop: 1, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...record }) } : {}),
+  ...(record ? { market: JSON.stringify({ v: 3, key: '', next: 0, at: at(4), out: at(8), entry: 1, exit: 1, stop: 1, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...record }) } : {}),
 });
 const zone = (tf: '4H' | 'Daily' | 'Weekly') => ({ tf, from: 0, high: 2, low: 1, touchedAt: at(3) });
 const swept = { group: 'AS', side: 'high', at: at(2, 5) } as const;

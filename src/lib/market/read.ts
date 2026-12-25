@@ -1,6 +1,7 @@
 import { getNyParts } from '../tradingTime';
 import { daily, dayOf, dayStart, fourHour, levelsAt, tradingDaysBefore, weekly, weeksBefore } from './history';
 import { HOUR, type Candle, type ChartLevel, type GapBox, type RangeBox, type SmtLine } from './levels';
+import { RECORD_VERSION } from './query';
 import { goalOf, leftOn, scanTurn, STOPPED_R, TARGETS, type Goal, type Left, type LevelRef } from './model';
 import { entryReason, findGaps, smtLevel, touchedGap, zoneAt, type Reach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, packCandles, shifted, type KnownPrice, type PackedCandles } from './series';
@@ -24,8 +25,8 @@ export interface MarketQuery {
 }
 
 export interface MarketRecord {
-  /** Hesabın sürümü; eskisiyle yazılmış kayıt fiyatı hâlâ alınabiliyorsa yeniden hesaplanır */
-  v: 1 | 2;
+  /** Hesabın sürümü (`RECORD_VERSION`) */
+  v: number;
   /** Bu andan sonra bir kez daha hesaplanır (devamı henüz yaşanmadı); 0: tamam */
   next: number;
   at: number;
@@ -201,7 +202,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const settled = m5.length > Math.max(i, closed) + RUN_BARS && m5[m5.length - 1].t >= to - HOUR && !(early && !left);
   const next = now >= q.at + AROUND + DAY ? 0 : settled ? q.at + AROUND + DAY : Math.max(afterTrading(out ?? q.at, 26 * HOUR), now + HOUR);
   return {
-    v: 2,
+    v: RECORD_VERSION,
     next,
     at: q.at,
     out,

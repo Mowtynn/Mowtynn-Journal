@@ -4,9 +4,9 @@ import type { Trade } from '../src/types';
 import { levelsAt } from '../src/lib/market/history';
 import { directionReading, targetTest } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
-import { entryInstant, lacksPrices, queryOf, readMarketQuery } from '../src/lib/market/query';
+import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
 import { readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
-import { alignByCarry, alignToSpot, continuous, fillShift, M5, packCandles, unpackCandles } from '../src/lib/market/series';
+import { alignByCarry, alignToSpot, continuous, fillShift, M5, packCandles, unpackCandles, withoutStrays } from '../src/lib/market/series';
 import { marketOf, MARKETS, PRICE_SYMBOLS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, reasonOf } from '../src/lib/market/stored';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
@@ -32,6 +32,31 @@ test('Altın: taşıma maliyeti düşülür, sözleşme değişimi bulunur; işl
   assert.equal(fillShift(bars, [{ t: MIN, price: 100.4 }], 5), 0, 'fiyat zaten mumun içinde');
   assert.equal(fillShift(bars, [{ t: MIN, price: 103 }], 5), 2);
   assert.equal(fillShift(bars, [{ t: MIN, price: 130 }], 5), 0, 'saat ya da fiyat yanlış: dokunulmaz');
+});
+
+test('Karışan fiyat ayıklanır: akış kopunca eski fiyatla açılan mum düzelir; ani hareket, hafta sonu boşluğu ve haber fitili kalır', async () => {
+  const clean = await load('GC=F', '5m', at(12, 9, 0), at(12, 11, 0));
+  assert.deepEqual(withoutStrays(clean, M5), clean, 'temiz seri aynen kalır');
+  const k = 150;
+  const [b, n] = clean.slice(k, k + 2);
+  const stray = { ...b, o: b.o - 60, l: b.o - 60 };
+  // Bir mum eksik, dönen ilk mum 60 dolar aşağıda açılmış
+  const cut = clean.map((x, i) => (i === k ? stray : x)).filter((_, i) => i !== k - 1);
+  const fixed = withoutStrays(cut, M5)[k - 1];
+  assert.equal(fixed.o, clean[k - 2].c);
+  assert.ok(fixed.l >= Math.min(clean[k - 2].l, n.l, b.c) && Math.abs(fixed.h - Math.max(b.h, fixed.o)) < 0.01 && fixed.c === b.c);
+  // Kopukluk yoksa aynı fitil gerçektir
+  const flash = clean.map((x, i) => (i === k ? stray : x));
+  assert.deepEqual(withoutStrays(flash, M5), flash);
+  // Kapanıştan ve hafta sonundan sonra uzakta açılıp dönmek de öyle
+  const weekend = clean.map((x, i) => (i < k ? x : { ...(i === k ? stray : x), t: x.t + 2 * DAY }));
+  assert.deepEqual(withoutStrays(weekend, M5), weekend);
+  // Saatlikte kopukluk görünmez: yalnızca çok uzun fitil kesilir
+  const hours = await load('GC=F', '1h', at(12, 7, 0), at(12, 11, 0));
+  const usual = hours.slice(26, 75).map((x) => x.h - x.l).sort((x, y) => x - y)[24];
+  const wick = (times: number) => hours.map((x, i) => (i === 50 ? { ...x, h: Math.max(hours[49].h, x.h, hours[51].h) + times * usual } : x));
+  assert.deepEqual(withoutStrays(wick(5), HOUR), wick(5));
+  assert.ok(withoutStrays(wick(9), HOUR)[50].h <= Math.max(hours[49].h, hours[50].h, hours[51].h));
 });
 
 test('Mumlar arasında boşluk yok: açılış önceki kapanıştır, işlemsiz dakikalar düz mum; hafta sonu boşluğu kalır', () => {
@@ -209,7 +234,7 @@ test('Sunucuya gelen soru denetlenir', () => {
   for (const bad of [null, 'x', {}, { ...ok, side: 'BUY' }, { ...ok, asset: 'X'.repeat(30) }, { ...ok, at: now + HOUR }, { ...ok, at: now - 70 * DAY }, { ...ok, r: NaN }, { ...ok, entry: -1 }, { ...ok, out: at(12, 9, 6) }]) assert.equal(readMarketQuery(bad, now), null);
 });
 
-const record = (o: Partial<MarketRecord>): MarketRecord => ({ v: 2, next: 0, at: 0, out: null, entry: 1, exit: null, stop: null, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...o });
+const record = (o: Partial<MarketRecord>): MarketRecord => ({ v: RECORD_VERSION, next: 0, at: 0, out: null, entry: 1, exit: null, stop: null, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...o });
 const stored = (o: Partial<MarketRecord>, t: Partial<Trade> = {}) => { const x = trade({ entryNy: '07:24', ...t }); return { ...x, market: packMarket(queryOf(x)!, record(o)) }; };
 
 test('Kayıt bir kez hesaplanır; işlem düzenlenince ya da devamı yaşanınca yenilenir', () => {
