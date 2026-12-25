@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { instrumentName } from './market/names';
 
 /**
  * Ekran görüntüsünden okunan yazı → pozisyonlar. Üç ekran tanınır: MT5 telefon uygulamasının Geçmiş ekranı (stop, hedef ve işlem
@@ -130,6 +131,9 @@ const near = (a: number, b: number) => Math.abs(a / b - 1) < 0.05;
 
 const CCY = 'EUR|GBP|USD|JPY|CHF|AUD|NZD|CAD';
 export const SYMBOL = new RegExp(String.raw`\b((?:XAU|XAG|${CCY})(?:${CCY})|NAS100|US100|USTEC|NDX100|SPX500|US500|US30|GER40|USOIL|UKOIL|XTIUSD)\b`);
+
+/** Satırdaki parite: iki para birimi ya da bilinen bir aracın herhangi bir adı ("US Tech 100" değil "USTECH100") */
+const symbolIn = (text: string): string => SYMBOL.exec(text)?.[1] ?? text.split(/[^A-Za-z0-9.&]+/).find((w) => w.length > 3 && instrumentName(w)) ?? '';
 
 /** Yazılan sayının olası değerleri: "4,120.5" kesindir; noktası kaybolmuş "120560" 1.20560, "1420560" 1.20560 olabilir */
 function valuesOf(token: string): number[] {
@@ -272,7 +276,7 @@ export function parseAtlas(text: string, now: number = Date.now()): ShotResult {
     if (tp !== undefined) for (let j = tp; j < r.i; j++) if ((target = priceIn(lines[j]) ?? null)) break;
     const dir = type === 'LONG' ? 1 : -1;
     if (target && dir * (target - deal.entry) <= 0) target = null;
-    positions.push({ zone: 'utc', symbol: SYMBOL.exec(r.head)?.[1] ?? '', type, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop, target, profit: deal.profit, openedAt, closedAt, ticket: null, ...(sure && exact && openedAt ? {} : { unsure: true }) });
+    positions.push({ zone: 'utc', symbol: symbolIn(r.head), type, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop, target, profit: deal.profit, openedAt, closedAt, ticket: null, ...(sure && exact && openedAt ? {} : { unsure: true }) });
   });
   return { positions, skipped };
 }
@@ -294,14 +298,15 @@ export function parseHub(text: string): ShotResult {
     const type = deal && sideOf(head, deal);
     if (d.length < 2 || !deal || !type) { if (money.length || deal) skipped++; continue; }
     const [openedAt, closedAt] = [stamp(d[0]), stamp(d[1])];
-    positions.push({ zone: 'tr', symbol: SYMBOL.exec(head.toUpperCase())?.[1] ?? '', type, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop: null, target: null, profit: deal.profit, openedAt: openedAt <= closedAt ? openedAt : null, closedAt, ticket: null });
+    positions.push({ zone: 'tr', symbol: symbolIn(head.toUpperCase()), type, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop: null, target: null, profit: deal.profit, openedAt: openedAt <= closedAt ? openedAt : null, closedAt, ticket: null });
   }
   return { positions, skipped };
 }
 
 /** Bir lotun girişten çıkışa dolar karşılığı; hesaplanamayan paritede null. Parite bilinmiyorsa fiyattan anlaşılır */
 function grossPerLot(symbol: string, entry: number, exit: number): number | null {
-  const is = (re: RegExp, lo: number, hi: number) => (symbol ? re.test(symbol) : entry >= lo && entry < hi);
+  const name = symbol && (instrumentName(symbol) ?? symbol);
+  const is = (re: RegExp, lo: number, hi: number) => (name ? re.test(name) : entry >= lo && entry < hi);
   const move = Math.abs(exit - entry);
   if (is(/^XAUUSD/, 1500, 6000)) return move * 100;
   if (is(/^XAGUSD/, 20, 95)) return move * 5_000;
@@ -309,6 +314,10 @@ function grossPerLot(symbol: string, entry: number, exit: number): number | null
   if (is(/^USDJPY/, 120, 250)) return (move * 100_000) / exit;
   return null;
 }
+
+/** Endekste bir puanın lot başına dolar karşılığı kurumdan kuruma değişir ama hep yuvarlak bir sayıdır */
+const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
+const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
 
 /**
  * Okunan sayıların sağlaması: giriş, çıkış ve lottan hesaplanan kâr / zarar ekrandakiyle aynı mı? Tek bir rakam yanlış okunursa
@@ -322,7 +331,13 @@ export function isConsistent(p: ShotPosition): boolean {
   const move = (p.type === 'LONG' ? 1 : -1) * (p.exit - entry);
   if (Math.sign(move) !== Math.sign(profit) && Math.abs(profit) >= 5) return false;
   const gross = grossPerLot(p.symbol, entry, p.exit);
-  if (gross === null) return !web;
+  if (gross === null) {
+    if (!web && p.lots && isIndex(p.symbol)) {
+      const value = Math.abs(profit) / (Math.abs(move) * p.lots);
+      return !Number.isFinite(value) || POINT_VALUES.some((v) => Math.abs(value / v - 1) < 0.02);
+    }
+    return !web;
+  }
   // MT5'te komisyon ayrı yazar; Atlas ve The5ers tablolarında kâr / zararın içindedir, gece taşınan işlemin swap'ı da
   const metal = entry > 1500 ? 100 : entry >= 20 && entry < 95 ? 5_000 : 0;
   const fee = !web ? 0 : zone === 'utc' ? 5 : metal ? entry * metal * 0.00002 : 4;

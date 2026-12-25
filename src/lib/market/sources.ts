@@ -1,4 +1,4 @@
-import { canonicalAsset } from '../tradingTime';
+import { instrumentName } from './names';
 
 /**
  * Paritenin fiyat kaynağı. Mumlar vadeliden gelir: spot kaynağın fiyatı 1 pip'lik basamaklarla yürür ve mumların arasında boşluk
@@ -47,17 +47,10 @@ export const MARKETS: Record<string, MarketSource> = {
   DXY: { series: 'DX-Y.NYB', pip: 0.01, tick: 0.001, digits: 3, opensAt: 18 },
 };
 
-/** Aracı kurumların aynı araca verdiği adlar */
-const ALIASES: Record<string, string> = {
-  GOLD: 'XAUUSD', XAU: 'XAUUSD', SILVER: 'XAGUSD', XAG: 'XAGUSD', US100: 'NAS100', USTEC: 'NAS100', NDX100: 'NAS100', NQ: 'NAS100', US500: 'SPX500', SP500: 'SPX500', ES: 'SPX500', DJ30: 'US30', BTCUSDT: 'BTCUSD', BTC: 'BTCUSD',
-};
-
-/** Paritenin fiyat dosyası; son eki olan adlar da tanınır ("EURUSD.r"). Kaynağı yoksa null */
+/** Paritenin fiyat dosyası; aracı kurumun verdiği adla da bulunur ("US100.cash"). Kaynağı yoksa null */
 export function marketOf(asset: unknown): { name: string; source: MarketSource } | null {
-  const raw = canonicalAsset(asset);
-  const key = ALIASES[raw] ?? raw;
-  const name = MARKETS[key] ? key : Object.keys(MARKETS).find((k) => k.length >= 5 && key.startsWith(k));
-  return name ? { name, source: MARKETS[name] } : null;
+  const name = instrumentName(asset);
+  return name && MARKETS[name] ? { name, source: MARKETS[name] } : null;
 }
 
 /** Sunucunun sorabileceği semboller */

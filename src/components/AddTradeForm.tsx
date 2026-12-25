@@ -12,6 +12,7 @@ import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from
 import { roundR } from '../lib/tradeModel';
 import { SESSIONS, sessionForEntry } from '../lib/sessions';
 import { entryTimestamp, nyInputToTs, trInput } from '../lib/tradingTime';
+import { instrumentName } from '../lib/market/names';
 import { PairField } from './tradeForm/PairField';
 import { ResultField } from './tradeForm/ResultField';
 import { EntryTimePicker } from './tradeForm/EntryTimePicker';
@@ -195,8 +196,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
       goTo(blanks[0]?.name ?? "rr");
       return;
     }
+    // Aynı aracın öteki adı da yazılmış olabilir ("US100"): tanımlı pariteler arasındaki adıyla kaydedilir
     const typed = asset.trim();
-    const finalAsset = assets.find((a) => a.toLowerCase() === typed.toLowerCase()) || typed.toUpperCase();
+    const listed = assets.find((a) => a.toLowerCase() === typed.toLowerCase()) ?? assets.find((a) => instrumentName(a) && instrumentName(a) === instrumentName(typed));
+    const finalAsset = listed ?? typed.toUpperCase();
 
     // İşlem her yerde seçilen günde görünür. Damganın saat kısmı yalnızca aynı günün işlemlerini dizer: giriş saati,
     // girilmediyse kaydın girildiği an.

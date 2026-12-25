@@ -1,4 +1,5 @@
 import type { Trade, TradeFill } from '../types';
+import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
 import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
@@ -26,12 +27,14 @@ const BANDS: [string, number, number][] = [
 ];
 const assetByPrice = (price: number): string => BANDS.find(([, lo, hi]) => price >= lo && price < hi)?.[0] ?? '';
 
-/** Birkaç harfi yanlış okunan parite, tanımlı pariteye oturtulur ("XAUUS0" → "XAUUSD") */
+/** Aracın journal'daki adı ("US100.cash" → "NAS100"). Bir harfi yanlış okunan parite de tanımlı pariteye oturtulur ("XAUUS0" → "XAUUSD") */
 function matchAsset(raw: string, names: readonly string[]): string {
-  const exact = names.find((n) => raw === n) ?? names.find((n) => n.length >= 5 && raw.startsWith(n));
-  if (exact || raw.length < 6 || SYMBOL.test(raw)) return exact ?? raw;
-  const off = (n: string) => (n.length === raw.length ? [...n].filter((c, i) => c !== raw[i]).length : 9);
-  return names.find((n) => off(n) === 1) ?? raw;
+  const name = pairName(raw, names);
+  if (names.includes(name) || instrumentName(raw)) return name;
+  const longer = names.find((n) => n.length >= 5 && name.startsWith(n));
+  if (longer || name.length < 6 || SYMBOL.test(name)) return longer ?? name;
+  const off = (n: string) => (n.length === name.length ? [...n].filter((c, i) => c !== name[i]).length : 9);
+  return names.find((n) => off(n) === 1) ?? name;
 }
 
 export interface ShotDraft {
@@ -83,7 +86,7 @@ export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | nul
 /** Journal'daki aynı işlem: işlem numarasından, okunmuş fiyatlarından ya da parite, yön, gün ve giriş saatinden */
 function findExisting(d: Read, trades: readonly Trade[]): Trade | null {
   const rank = entryRank(d.trade.entryNy);
-  const same = trades.filter((t) => canonicalAsset(t.asset) === d.trade.asset && t.type === d.trade.type);
+  const same = trades.filter((t) => instrumentKey(t.asset) === instrumentKey(d.trade.asset) && t.type === d.trade.type);
   const byNumber = d.fill.ticket ? same.find((t) => t.fill?.ticket === d.fill.ticket) : undefined;
   return byNumber ?? same.find((t) => {
     if (t.fill) return sameIdea(t.fill, d.fill);
@@ -99,7 +102,7 @@ function findExisting(d: Read, trades: readonly Trade[]): Trade | null {
  */
 function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[], Trade> {
   const pairs = groups.flatMap((g) => trades.flatMap((t) => {
-    if (t.entryNy || t.fill || canonicalAsset(t.asset) !== g[0].trade.asset || t.type !== g[0].trade.type) return [];
+    if (t.entryNy || t.fill || instrumentKey(t.asset) !== instrumentKey(g[0].trade.asset) || t.type !== g[0].trade.type) return [];
     const costs = g.flatMap((d) => {
       const days = dayGap(t.createdAt, d.trade.createdAt);
       const off = d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr);
@@ -120,7 +123,7 @@ function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[],
 }
 
 /** İşlemin paritesi; ekranda görünmüyor ve fiyattan da anlaşılmıyorsa boş */
-const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(canonicalAsset(p.symbol) || assetByPrice(p.entry), names);
+const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbol || assetByPrice(p.entry), names);
 /** Paritesi anlaşılmayan satır listeye giremez: "okunamadı" sayılır */
 export const unknownPairs = (positions: readonly ShotPosition[]): number => positions.filter((p) => !pairOf(p, [])).length;
 
