@@ -7,7 +7,7 @@ import {
   DEFAULT_DEFINITION_TITLES,
   getTradeAccountKind } from "../constants/constants";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
-import { ArrowDownRight, ArrowUpRight, Check, Copy, Zap } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Check, Copy, ImageUp, Zap } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
 import { roundR } from '../lib/tradeModel';
 import { SESSIONS, sessionForEntry } from '../lib/sessions';
@@ -55,6 +55,10 @@ interface AddTradeFormProps {
   /** Ana panelde yapıştırılan grafik linki: form açılınca grafik alanına yerleşir */
   pendingChart?: string | null;
   onPendingChartUsed?: () => void;
+  /** Ekran görüntüsünden okunan işlem: yeni işlem formu bu değerlerle dolu açılır */
+  prefill?: Partial<Trade> | null;
+  /** "Görüntüden": ekran görüntüsünden kayıt penceresini açar */
+  onPickShot?: () => void;
 }
 
 const AddTradeForm = React.memo(function AddTradeForm({
@@ -71,6 +75,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
   defaultAccountKind = null,
   pendingChart = null,
   onPendingChartUsed,
+  prefill = null,
+  onPickShot,
 }: AddTradeFormProps) {
   // Hızlı mod yalnızca yeni işlemde; düzenlerken her zaman tam form açılır (eksikler orada tamamlanır)
   const isQuick = quickMode && !editingTrade;
@@ -81,6 +87,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
   const [init] = useState(() => {
     const base = buildInitial(editingTrade);
     if (editingTrade) return base;
+    if (prefill) return buildInitial(prefill as Trade);
     return { ...base, asset: lastTrade?.asset || base.asset, accountKind: defaultAccountKind ?? (lastTrade ? getTradeAccountKind(lastTrade) : null) };
   });
   const [asset, setAsset] = useState(init.asset);
@@ -216,6 +223,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
       accountCategory: accountKind === "DEMO" ? "DEMO" : undefined,
       // Hızlı kayıt işareti ("sonra tamamla"): yalnızca kurulumda boş alan kaldıysa; tam formla kaydedilince kalkar
       quickEntry: isQuick && setupMissing.length > 0 ? true : undefined,
+      // Ekran görüntüsünden gelen fiyatlar, parite ve yön değiştirilmediyse kayda geçer
+      ...(prefill?.fill && prefill.asset === finalAsset && prefill.type === type ? { fill: prefill.fill } : {}),
     };
     submitLockRef.current = true;
     // Kayıt başarısız olup form açık kalırsa kilit kendiliğinden kalkar
@@ -241,7 +250,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   // Arka planda hazır tutulan yeni işlem formu açıldığında: dokunulmamışsa tarih/saat açılış anına güncellenir
   useEffect(() => {
-    if (!active || editingTrade || isDirty) return;
+    if (!active || editingTrade || prefill || isDirty) return;
     const now = trInput();
     if (now !== tradeDate) {
       rebaseRef.current = true;
@@ -292,6 +301,11 @@ const AddTradeForm = React.memo(function AddTradeForm({
       }}
     >
       <DialogHead title={editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"} onClose={onCancelEdit}>
+        {!editingTrade && onPickShot && (
+          <button type="button" aria-label="Görüntüden Kayıt" onClick={onPickShot} className="btn-icon w-auto px-3 gap-2 text-sm">
+            <ImageUp size={16} /> <span className="max-sm:hidden">Görüntüden</span>
+          </button>
+        )}
         {!editingTrade && lastTrade && (
           <button type="button" aria-label="Son Kurulumu Kopyala" onClick={applyLastSetup} className="btn-icon w-auto px-3 gap-2 text-sm">
             <Copy size={15} /> <span className="max-sm:hidden">Son Kurulumu Kopyala</span>

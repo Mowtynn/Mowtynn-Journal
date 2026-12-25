@@ -1,12 +1,15 @@
 import express from "express";
 import helmet from "helmet";
 import compression from "compression";
-import rateLimit from "express-rate-limit";
+import { rateLimit } from "express-rate-limit";
 import http from "http";
 import path from "path";
 import crypto from "crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
+import type { Candle } from "./src/lib/market/levels";
+import { readMarket, type LoadCandles } from "./src/lib/market/read";
+import { readMarketQuery } from "./src/lib/market/query";
 
 // Yerel çalıştırmada .env.local / .env dosyalarını yükle (README bunu söylüyordu ama sunucu hiç okumuyordu;
 // SITE_PASSWORD tanımsız kalıyor ve giriş "parola yapılandırılmamış" hatası veriyordu).
@@ -370,25 +373,22 @@ async function startServer() {
   });
 
   // ---------------------------------------------------------------------------
-  // Fiyat mumları: işlemin grafiği ve fiyattan çıkan analizler için. Kaynak Yahoo Finance'in herkese açık grafik ucu; hesap ve anahtar
-  // istemez. Yalnızca aşağıdaki semboller sorulabilir. Geçmişte kalan aralık değişmez, uzun süre bellekte tutulur.
+  // Fiyat: işlemin grafiği ve fiyattan çıkan analizler burada hesaplanır (src/lib/market), telefona yalnızca sonuç gider. Kaynak Yahoo
+  // Finance'in herkese açık grafik ucu; hesap ve anahtar istemez. Mumlar takvime göre sabit parçalar halinde alınır: aynı günlerin
+  // işlemleri aynı parçayı kullanır. Geçmişteki parça değişmez, uzun süre bellekte tutulur.
   // ---------------------------------------------------------------------------
-  const PRICE_SYMBOLS = new Set([
-    // Dolar pariteleri: vadeli (kesintisiz mumlar) ve spot (vadelinin spota göre farkı bundan bulunur)
-    "6E=F", "6B=F", "6A=F", "6N=F", "EURUSD=X", "GBPUSD=X", "AUDUSD=X", "NZDUSD=X", "JPY=X", "CHF=X", "CAD=X",
-    "GC=F", "SI=F", "NQ=F", "ES=F", "YM=F", "DX-Y.NYB", "BTC-USD",
-  ]);
-  /** Aralık → saniye ve tek istekte en çok kaç gün */
-  const PRICE_STEPS: Record<string, { sec: number; days: number }> = { "5m": { sec: 300, days: 30 }, "1h": { sec: 3600, days: 200 } };
+  const DAY_MS = 86_400_000;
+  const PRICE_CHUNK = { "5m": 10 * DAY_MS, "1h": 60 * DAY_MS } as const;
+  /** Kaynak 5M mumları 60 gün tutar */
+  const FIVE_MIN_KEPT = 59.9 * DAY_MS;
   const PRICE_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];
   const PRICE_MAX_BYTES = 6 * 1024 * 1024;
-  type PriceRow = [number, number, number, number, number];
-  const priceCache = new Map<string, { rows: PriceRow[]; until: number }>();
-  const priceInflight = new Map<string, Promise<PriceRow[]>>();
-  const fetchPrices = async (symbol: string, step: string, from: number, to: number): Promise<PriceRow[]> => {
+  const PRICE_CACHE_MAX = 160;
+  const priceCache = new Map<string, { bars: Promise<Candle[]>; until: number }>();
+  const fetchPrices = async (symbol: string, step: string, from: number, to: number): Promise<Candle[]> => {
     let last = "Fiyat kaynağı yanıt vermedi";
     for (const host of PRICE_HOSTS) {
-      const url = `${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${step}&period1=${from}&period2=${to}&includePrePost=true`;
+      const url = `${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${step}&period1=${Math.floor(from / 1000)}&period2=${Math.floor(to / 1000)}&includePrePost=true`;
       const r = await safeFetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; TradingJournal/1.0)", "Accept": "application/json" } }).catch(() => null);
       if (!r?.ok) {
         last = `Fiyat kaynağı ${r ? r.status : "bağlantı"} hatası verdi`;
@@ -399,14 +399,33 @@ async function startServer() {
       const result = body ? JSON.parse(body.toString("utf8"))?.chart?.result?.[0] : null;
       const q = result?.indicators?.quote?.[0];
       if (!q || !Array.isArray(result.timestamp)) return [];
-      const rows: PriceRow[] = [];
-      result.timestamp.forEach((t: number, i: number) => {
-        const row = [t, q.open?.[i], q.high?.[i], q.low?.[i], q.close?.[i]] as PriceRow;
-        if (row.every((v) => Number.isFinite(v))) rows.push(row);
+      return result.timestamp.flatMap((t: number, i: number) => {
+        const bar = { t: t * 1000, o: q.open?.[i], h: q.high?.[i], l: q.low?.[i], c: q.close?.[i] };
+        return Object.values(bar).every(Number.isFinite) ? [bar] : [];
       });
-      return rows;
     }
     throw new Error(last);
+  };
+  const loadCandles: LoadCandles = async (symbol, step, from, to) => {
+    const size = PRICE_CHUNK[step];
+    const now = Date.now();
+    const since = step === "5m" ? Math.max(from, now - FIVE_MIN_KEPT) : from;
+    const parts: Promise<Candle[]>[] = [];
+    for (let k = Math.floor(since / size); k * size < to; k++) {
+      const key = `${symbol}|${step}|${k}`;
+      const hit = priceCache.get(key);
+      if (hit && hit.until > now) { parts.push(hit.bars); continue; }
+      const end = (k + 1) * size;
+      const bars = fetchPrices(symbol, step, Math.max(k * size, step === "5m" ? now - FIVE_MIN_KEPT : 0), Math.min(end, now));
+      // Süren parça iki dakika, bitmiş parça bir gün tutulur; alınamayan parça tutulmaz
+      const entry = { bars, until: now + (end < now ? DAY_MS : 120_000) };
+      bars.catch(() => { if (priceCache.get(key) === entry) priceCache.delete(key); });
+      priceCache.delete(key);
+      priceCache.set(key, entry);
+      while (priceCache.size > PRICE_CACHE_MAX) priceCache.delete(priceCache.keys().next().value as string);
+      parts.push(bars);
+    }
+    return (await Promise.all(parts)).flat().filter((b) => b.t >= from && b.t < to);
   };
   const priceRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -415,37 +434,18 @@ async function startServer() {
     legacyHeaders: false,
     message: { error: "Çok fazla istek. Biraz bekleyin." },
   });
-  app.get("/api/candles", priceRateLimiter, requireSiteAuth, async (req, res) => {
-    const symbol = String(req.query.symbol ?? "");
-    const step = String(req.query.step ?? "");
-    const plan = PRICE_STEPS[step];
-    // Aralık mumun boyuna yuvarlanır: yakın istekler aynı kaydı kullanır
-    const from = Math.floor(Number(req.query.from) / 1000 / (plan?.sec ?? 1)) * (plan?.sec ?? 1);
-    const to = Math.ceil(Number(req.query.to) / 1000 / (plan?.sec ?? 1)) * (plan?.sec ?? 1);
-    if (!PRICE_SYMBOLS.has(symbol) || !plan || !(from > 0) || !(to > from) || to - from > plan.days * 86_400) {
-      return res.status(400).json({ error: "Geçersiz istek." });
-    }
-    const key = `${symbol}|${step}|${from}|${to}`;
-    const hit = priceCache.get(key);
-    if (hit && hit.until > Date.now()) return res.json({ rows: hit.rows });
+  app.post("/api/market", priceRateLimiter, requireSiteAuth, smallJson, async (req, res) => {
+    const q = readMarketQuery(req.body, Date.now());
+    if (!q) return res.status(400).json({ error: "Geçersiz istek." });
     try {
-      let work = priceInflight.get(key);
-      if (!work) {
-        work = fetchPrices(symbol, step, from, to).finally(() => priceInflight.delete(key));
-        priceInflight.set(key, work);
-      }
-      const rows = await work;
-      // Son mumu henüz kapanmamış aralık bir dakika, geçmişteki aralık bir gün tutulur
-      const settled = to * 1000 < Date.now() - 30 * 60_000;
-      priceCache.delete(key);
-      priceCache.set(key, { rows, until: Date.now() + (settled && rows.length ? 24 * 3_600_000 : 60_000) });
-      while (priceCache.size > 300) priceCache.delete(priceCache.keys().next().value as string);
-      if (settled && rows.length) res.setHeader("Cache-Control", "private, max-age=86400");
-      res.json({ rows });
+      res.json({ record: await readMarket(q, loadCandles, Date.now()) });
     } catch (e) {
       res.status(502).json({ error: e instanceof Error ? e.message : "Fiyat alınamadı" });
     }
   });
+
+  // Telefondan paylaşım: isteği uygulamanın servis çalışanı karşılar (public/paylas.js). Henüz kurulmadıysa buraya düşer, form açılır
+  app.post("/paylas", (_req, res) => res.redirect(303, "/?ac=islem"));
 
   // Geliştirme: Vite ara katmanı
   if (!isProduction) {

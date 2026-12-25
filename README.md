@@ -1,6 +1,6 @@
 # Trading Journal
 
-React + Vite + Express + Firebase işlem günlüğü: işlem kaydı, R bazlı performans, takvim, notlar, haftalık değerlendirme, payout'lar ve challenge simülatörü.
+React + Vite + Express + Firebase işlem günlüğü: işlem kaydı (elle ya da ekran görüntüsünden), kendiliğinden çizilen işlem grafiği, R bazlı performans, takvim, notlar, haftalık değerlendirme, payout'lar ve challenge simülatörü.
 
 ## Yerel çalıştırma
 1. `npm install`
@@ -20,6 +20,8 @@ React + Vite + Express + Firebase işlem günlüğü: işlem kaydı, R bazlı pe
 
 ## Notlar
 - `firebase-applet-config.json` içindeki web apiKey gizli değildir; koruma Firestore kurallarıdır.
+- Fiyatlar (işlem grafiği ve fiyat analizleri) sunucuda, Yahoo Finance'in herkese açık grafik ucundan alınır; anahtar gerekmez. Kaynak yanıt vermezse uygulamanın geri kalanı etkilenmez, eksik kayıt sonra tamamlanır.
+- `public/okuyucu/eng.traineddata.gz`: ekran görüntüsü okuyucusunun dil dosyası (tessdata_fast, Apache-2.0). Öteki iki dosyası derlemede paketten kopyalanır.
 - Sunucu sırları (SITE_PASSWORD, TOKEN_SECRET) asla repoya girmez (`.env*` gitignore'da).
 
 ## Veri ve senkron davranışı

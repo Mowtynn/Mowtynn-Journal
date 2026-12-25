@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { CalendarDays, LineChart } from 'lucide-react';
+import { CalendarDays, ImageUp, LineChart } from 'lucide-react';
 import type { DefinitionTitles, Trade } from '../types';
 import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
@@ -11,18 +11,22 @@ import { MIN_SAMPLE } from '../lib/sampleSize';
 import { rTone } from '../lib/tone';
 import { useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
+import { directionReading, targetTest } from '../lib/market/insights';
+import { lacksPrices } from '../lib/market/query';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
 import { SubTabs, type SubTab } from './common/SubTabs';
 import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
 import { Breakdowns } from './deepAnalysis/Breakdowns';
+import { DirectionCard } from './deepAnalysis/DirectionCard';
+import { TargetCard } from './deepAnalysis/TargetCard';
 import { CalendarView } from './CalendarView';
 import { TradeHistoryModal } from './TradeHistoryModal';
 
 /**
- * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, girdilere göre kırılımlar) ve Takvim. Yalnızca karar
- * verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
+ * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, fiyattan çıkan yön okuması ve hedef testi, girdilere göre
+ * kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
  */
 
 type View = 'overview' | 'calendar';
@@ -48,6 +52,8 @@ interface DeepAnalysisProps {
   definitionTitles?: DefinitionTitles;
   /** Kayıt var ama filtre hepsini eliyor */
   filteredOut?: boolean;
+  /** Ekran görüntüsünden kayıt: eski işlemlerin giriş saati ve fiyatları da böyle tamamlanır */
+  onPickShot?: () => void;
 }
 
 const tone = (v: number) => rTone(v, 'text-zinc-100');
@@ -64,7 +70,7 @@ function Metric({ label, value, note, cls = 'text-zinc-100' }: { label: string; 
   );
 }
 
-const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false }: DeepAnalysisProps) {
+const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false, onPickShot }: DeepAnalysisProps) {
   const { day: statsStart, edit: editStart } = useStatsStart();
   const [view, setViewState] = useState<View>(loadView);
   const paneRef = usePaneMotion(VIEWS.findIndex((v) => v.id === view));
@@ -88,6 +94,10 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const curve = useMemo(() => equityCurve(sorted), [sorted]);
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
+  const direction = useMemo(() => directionReading(sorted), [sorted]);
+  const targets = useMemo(() => targetTest(sorted), [sorted]);
+  const directed = direction.short.total + direction.long.total > 0;
+  const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
   const openTrade = useCallback((t: Trade) => onViewDetails?.(t, sorted), [onViewDetails, sorted]);
 
   if (!trades.length) {
@@ -136,6 +146,21 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
             </dl>
           </section>
+          {(directed || targets) && (
+            <div className={`grid gap-[inherit] ${directed && targets ? 'xl:grid-cols-2' : ''}`}>
+              {directed && <DirectionCard data={direction} />}
+              {targets && <TargetCard data={targets} />}
+            </div>
+          )}
+          {bare > 0 && onPickShot && (
+            <div className="card card-x py-4 flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
+              <div>
+                <p className="text-sm font-medium text-zinc-200">{bare} İşlemin Grafiği Eksik</p>
+                <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. MT5, Atlas ya da The5ers geçmişinin ekran görüntülerini seç; saatler ve fiyatlar kendiliğinden tamamlanır. Fiyatlar en çok 60 gün geriye alınabiliyor.</p>
+              </div>
+              <button type="button" onClick={onPickShot} className="btn-secondary shrink-0"><ImageUp size={16} /> Görüntü Seç</button>
+            </div>
+          )}
           <Breakdowns trades={sorted} titles={definitionTitles} onOpen={openList} />
           </>
           )}

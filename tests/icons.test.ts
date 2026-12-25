@@ -22,7 +22,7 @@ test('simgeler açılabilen PNG dosyalarıdır ve boyları manifestte yazanla ay
 });
 
 test('manifest ve sayfa yalnızca var olan simgeleri gösterir', () => {
-  const files = new Set(readdirSync(PUBLIC));
+  const files = new Set(readdirSync(PUBLIC).filter((f) => /\.(png|ico|svg)$/.test(f)));
   const used = [...`${config}\n${page}`.matchAll(/["'](?:%BASE_URL%)?\/([\w.-]+\.(?:png|ico|svg))["']/g)].map((m) => m[1]);
   assert.ok(used.length >= 10);
   used.forEach((f) => assert.ok(files.has(f), `${f} yok`));

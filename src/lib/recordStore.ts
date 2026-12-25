@@ -1,6 +1,7 @@
 import type { FocusKept, JournalEntry, Note, Trade } from '../types';
 import { FOCUS_KEPT_VALUES } from '../types';
 import { titleCase } from '../constants/constants';
+import { nyDateKey, toNyInput, trInput } from './tradingTime';
 
 /**
  * Kayıt (işlem / not / günlük) listeleri üzerindeki saf işlemler.
@@ -53,6 +54,12 @@ export function mergeImported<T extends WithId>(list: T[], incoming: readonly T[
 const dropUndefined = <T extends object>(o: T): T =>
   Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
+/** Platformdan gelen fiyatlar yalnızca okundukları işlemindir: günü ya da giriş saati değiştirilen işlemde geçersizdir */
+const fillFits = (t: Pick<Trade, 'fill' | 'entryNy' | 'createdAt'>): boolean => {
+  const at = t.fill?.openedAt;
+  return !at || (toNyInput(at).slice(11) === t.entryNy && trInput(at).slice(0, 10) === nyDateKey(t.createdAt));
+};
+
 /**
  * İşlem kaydı hazırlığı. Düzenlemede mevcut kayıt + formdan gelen değerler birleşir; formun
  * bilerek boşalttığı (undefined gönderdiği) alanlar kayıttan düşer.
@@ -66,8 +73,10 @@ export function prepareTradeSave(
   const previous = data.id ? list.find((t) => t.id === data.id) : undefined;
   const id = data.id || newId();
   const isNew = !previous;
-  const merged = { ...previous, ...data, id, createdAt: data.createdAt || previous?.createdAt || now };
-  return { trade: dropUndefined(merged) as Trade, isNew, previous };
+  const merged = dropUndefined({ ...previous, ...data, id, createdAt: data.createdAt || previous?.createdAt || now }) as Trade;
+  const moved = previous && (previous.asset !== merged.asset || previous.type !== merged.type);
+  if (merged.fill && (moved || !fillFits(merged))) delete merged.fill;
+  return { trade: merged, isNew, previous };
 }
 
 /** Not kaydı hazırlığı (kimlik yoksa yeni) */

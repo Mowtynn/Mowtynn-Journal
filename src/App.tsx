@@ -19,7 +19,9 @@ import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS } from "./lib/syn
 import { watchCloud } from "./lib/cloudWatch";
 import { planQuestion } from "./lib/weeklyReview";
 import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
-import { watchLaunch } from "./lib/launch";
+import { takeSharedShots, watchLaunch } from "./lib/launch";
+import { useMarketRecords, type MarketUpdate } from "./hooks/useMarketRecords";
+import { DropVeil, useShotInput } from "./components/shotImport/useShotInput";
 import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
@@ -65,6 +67,7 @@ const GlobalFilterModal = lazyWithPreload(() => named(import("./components/Globa
 const AuthModal = lazyWithPreload(() => named(import("./components/AuthModal"), "AuthModal"));
 const DefinitionsManagerModal = lazyWithPreload(() => import("./components/DefinitionsManagerModal"));
 const TradeDetailModal = lazyWithPreload(() => import("./components/TradeDetailModal"));
+const ShotImport = lazyWithPreload(() => import("./components/shotImport/ShotImport"));
 
 /** Hesaba ait cihaz kayıtları: çıkışta ve başka hesapla girişte silinir */
 const ACCOUNT_KEYS = [...RECORD_KEYS, ...Object.values(SYNCED_KEYS), PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY, STATS_START_KEY];
@@ -95,6 +98,8 @@ const withStoredImage = (uid: string, trade: Trade): Trade | (() => Promise<Trad
 
 /** Boşta önden indirme sırası: en sık açılanlar önce (işlem formu ve detay açılışta hemen indirilir) */
 const IDLE_PRELOAD = [
+  // Grafik motoru: ilk açılan işlemde grafik beklemeden çizilir
+  () => import("lightweight-charts"),
   GlobalFilterModal.preload,
   DeepAnalysis.preload,
   PropView.preload,
@@ -284,6 +289,8 @@ export default function App() {
 
   // Form visibility state
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const isFormOpenRef = useRef(isFormOpen);
+  isFormOpenRef.current = isFormOpen;
   // Hızlı kayıt modu (yalnızca temel bilgiler); tercih hatırlanır
   const [formQuickMode, setFormQuickModeState] = useState<boolean>(() => {
     try {
@@ -300,6 +307,8 @@ export default function App() {
   }, []);
   const formPanelRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Buluttaki işlemler geldi: fiyat kayıtları ancak bundan sonra tamamlanır (cihazdaki eski kopya üzerinden hesap yapılmaz)
+  const [cloudReady, setCloudReady] = useState(false);
 
   // İşlem formu HAZIR bekler: yeni işlem formu açılıştan kısa süre sonra arka planda (gizli) kurulur,
   // "İşlem Ekle"ye basınca yalnızca görünür olur — eksiksiz ve beklemeden. Kapanınca bir sonraki için
@@ -337,7 +346,9 @@ export default function App() {
   // Yeni işlem formunun hesap türü: üst çubukta Demo seçiliyse Demo; değilse son işlemin türü (ilk işlemde Prop)
   const defaultAccountKind: AccountCategory =
     activeAccountCategory === "DEMO" ? "DEMO" : latestTrade ? getTradeAccountKind(latestTrade) : "PROP";
-  const formKey = formSlot.editing ? `edit-${formSlot.editing.id}-${formSlot.seq}` : `new-${formSlot.seq}-${defaultAccountKind}`;
+  // Görüntüden okunan bir işlem formda açılacaksa form onun değerleriyle kurulur
+  const [prefill, setPrefill] = useState<Partial<Trade> | null>(null);
+  const formKey = formSlot.editing ? `edit-${formSlot.editing.id}-${formSlot.seq}` : `new-${formSlot.seq}-${defaultAccountKind}${prefill ? "-shot" : ""}`;
   useEffect(() => {
     if (isFormOpen) return;
     const slot = formSlotRef.current;
@@ -348,6 +359,7 @@ export default function App() {
         slot.seq++;
         slot.editing = null;
         slot.needsReset = false;
+        setPrefill(null);
         setFormRecycle((x) => x + 1);
       });
     }, 320);
@@ -440,6 +452,7 @@ export default function App() {
           // Liste güncel durumdan birleştirilir (aynı anda yapılan iyimser ekleme kaybolmasın)
           setTrades((prev) => mergeCloudSnapshot(cloudTrades, prev, opts).list);
           setIsLoading(false);
+          if (!fromCache) setCloudReady(true);
         },
         (err) => {
           reportCloudError("işlemleri okuma", err, "İşlemler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
@@ -494,6 +507,7 @@ export default function App() {
     }
 
     return () => {
+      setCloudReady(false);
       if (unsubscribeTrades) unsubscribeTrades();
       if (unsubscribeNotes) unsubscribeNotes();
       if (unsubscribeJournals) unsubscribeJournals();
@@ -624,6 +638,88 @@ export default function App() {
     [user, setTrades, learnFromTrade],
   );
 
+  // Fiyat kayıtları (grafik, giriş sebebi, girişten sonrası) arka planda hesaplanır; işlemin yalnızca o alanı yazılır
+  const saveMarketRecords = useCallback((list: MarketUpdate[]) => {
+    const byId = new Map(list.map((x) => [x.id, x.market]));
+    setTrades((prev) => prev.map((t) => (byId.has(t.id) ? { ...t, market: byId.get(t.id) } : t)));
+    if (!user) return;
+    // O sırada yazılan ya da buluta hiç ulaşmamış işlem atlanır: eksik kalan kayıt bir sonrakinde yeniden hesaplanır
+    batchWrite(list.filter((x) => !isOnlyOnDevice(x.id) && !isBeingWritten(x.id)), (batch, x) => batch.update(doc(db, "trades", x.id), { market: x.market }))
+      .catch((err) => console.warn("Fiyat kaydı buluta yazılamadı:", err));
+  }, [user, setTrades]);
+  useMarketRecords(trades, !!user && cloudReady, saveMarketRecords);
+
+  // Fiyattan bulunan giriş sebebinin elle düzeltilmesi
+  const handleReason = useCallback((id: string, reason: string) => {
+    const before = tradesRef.current.find((t) => t.id === id);
+    if (!before) return;
+    setTrades((prev) => prev.map((t) => (t.id === id ? { ...t, reason } : t)));
+    if (!user) return;
+    saveRecord(user.uid, "trades", id, { ...before, reason }, { isNew: false }).catch((err) => {
+      reportWriteError("giriş sebebi", err, "Giriş sebebi buluta kaydedilemedi, geri alındı.");
+      setTrades((prev) => prev.map((t) => (t.id === id ? { ...t, reason: before.reason } : t)));
+    });
+  }, [user, setTrades]);
+
+  // Görüntüden kayıt: sayfaya yapıştırılan / bırakılan, "Görüntüden" ile seçilen ya da telefonda paylaşılan ekran görüntüleri
+  const [shots, setShots] = useState<Blob[] | null>(null);
+  const shotsMounted = useExitMount(!!shots);
+  const [shownShots, setShownShots] = useState<Blob[] | null>(null);
+  const shotInputRef = useRef<HTMLInputElement>(null);
+  const openShots = useCallback((files: Blob[]) => {
+    if (!files.length) return;
+    // Yarım kalan form silinmez
+    if (formPanelRef.current?.querySelector("[data-dirty]") && isFormOpenRef.current) {
+      toast("Önce Açık Formu Kaydet ya da Kapat");
+      return;
+    }
+    setDetailedTrade(null);
+    setIsFormOpen(false);
+    setShownShots(files);
+    setShots(files);
+  }, []);
+  const closeShots = useCallback(() => setShots(null), []);
+  const pickShots = useCallback(() => {
+    // Okuyucu, görüntü seçilirken iner
+    void import("./lib/shotReader").then((m) => m.warmReader());
+    ShotImport.preload();
+    shotInputRef.current?.click();
+  }, []);
+  const draggingShot = useShotInput(openShots);
+
+  const handleImportShots = useCallback((fresh: Partial<Trade>[], patches: Partial<Trade>[]) => {
+    const now = Date.now();
+    const prepared = [...fresh, ...patches].map((data, i) => prepareTradeSave(tradesRef.current, data, now + i, () => `trade-${now + i}-${Math.random().toString(36).slice(2, 6)}`));
+    const list = prepared.map((p) => ({ ...p, trade: normalizeTrade(p.trade) }));
+    setTrades((prev) => list.reduce((acc, p) => upsertById(acc, p.trade, byCreatedDesc), prev));
+    if (user) {
+      list.forEach(({ trade, isNew, previous }) => {
+        saveRecord(user.uid, "trades", trade.id, trade, { isNew }).catch((err) => {
+          reportWriteError("görüntüden kayıt", err, "Bazı işlemler buluta kaydedilemedi.");
+          if (!isOnlyOnDevice(trade.id)) setTrades((cur) => rollbackUpsert(cur, trade.id, previous));
+        });
+      });
+    }
+    fresh.forEach((t) => learnFromTrade(t));
+    if (fresh.length) {
+      const last = list.filter((p) => p.isNew).sort((a, b) => byCreatedDesc(a.trade, b.trade))[0];
+      if (last) setFreshId(last.trade.id);
+      if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    const shown = list.find((p) => p.isNew)?.trade;
+    if (shown && !inScope(shown, scopeRef.current)) toast.success(`${fresh.length} işlem kaydedildi. Görmek için üstten ${getTradeAccountName(shown)} seç.`, { duration: 5000 });
+    else toast.success(fresh.length > 1 ? `${fresh.length} İşlem Kaydedildi` : fresh.length ? "İşlem Kaydedildi" : `${patches.length} İşlem Tamamlandı`);
+    setShots(null);
+  }, [user, setTrades, learnFromTrade]);
+
+  // Listedeki satır formda açılır: yanlış okunan alan orada düzeltilir
+  const editShot = useCallback((draft: Partial<Trade>) => {
+    setShots(null);
+    setEditingTrade(null);
+    setPrefill(draft);
+    setIsFormOpen(true);
+  }, []);
+
   // Start Edit Mode action
   const handleStartEdit = useCallback((trade: Trade) => {
     setEditingTrade(trade);
@@ -751,12 +847,17 @@ export default function App() {
         handleTabChange(l.tab);
         return;
       }
+      // Telefonda galeriden ya da MT5'ten "Paylaş" ile gelen ekran görüntüsü
+      if ("shots" in l) {
+        void takeSharedShots().then(openShots);
+        return;
+      }
       setDetailedTrade(null);
       setEditingTrade(null);
       if (l.chart) setPendingChart(l.chart);
       setIsFormOpen(true);
     });
-  }, [handleTabChange]);
+  }, [handleTabChange, openShots]);
 
   // Geri al: silinen işlemler aynı kimlik ve aynı verilerle geri yazılır (görselleri silinmediği için aynen geçerli)
   const restoreTrades = useCallback((list: Trade[]) => {
@@ -1277,6 +1378,7 @@ export default function App() {
                         onEdit={handleStartEdit}
                         onDelete={handleDeleteTrade}
                         definitionTitles={definitionTitles}
+                        onPickShot={pickShots}
                       />
                     </SectionErrorBoundary>
                   </TabPane>
@@ -1463,11 +1565,45 @@ export default function App() {
                 active={isFormOpen}
                 pendingChart={pendingChart}
                 onPendingChartUsed={clearPendingChart}
+                prefill={prefill}
+                onPickShot={pickShots}
               />
             </Suspense>
           </SectionErrorBoundary>
         </Dialog>
       )}
+
+        {/* Görüntüden kayıt */}
+        <input
+          ref={shotInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          hidden
+          onChange={(e) => {
+            openShots(Array.from(e.target.files ?? []));
+            e.target.value = "";
+          }}
+        />
+        {shotsMounted && (
+          <SectionErrorBoundary sectionName="Görüntüden Kayıt" fallback={null} notify>
+          <Suspense fallback={null}>
+            <ShotImport
+              open={!!shots}
+              onClose={closeShots}
+              files={shownShots}
+              onPick={pickShots}
+              trades={trades}
+              assets={assets}
+              trendTypes={trendTypes}
+              defaultAccountKind={defaultAccountKind}
+              onSave={handleImportShots}
+              onEdit={editShot}
+            />
+          </Suspense>
+          </SectionErrorBoundary>
+        )}
+        <DropVeil show={draggingShot} />
 
         {/* İşlem detayı */}
         {detailMounted && (
@@ -1482,6 +1618,7 @@ export default function App() {
               definitionTitles={definitionTitles}
               navList={detailNavList}
               onNavigate={setDetailedTrade}
+              onReason={handleReason}
             />
           </Suspense>
           </SectionErrorBoundary>

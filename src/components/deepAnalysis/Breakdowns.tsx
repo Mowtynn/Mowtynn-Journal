@@ -8,8 +8,8 @@ import { rTone } from '../../lib/tone';
 import { RBar } from '../tradeList/TradeTable';
 
 /**
- * Kırılımlar: formdaki her girdi için bir tablo (işlem tipi, yön, session, parite, giriş saati). Satıra tıklayınca o işlemler
- * açılır. 5 işlemden az satır soluk yazılır: karar verdirmez.
+ * Kırılımlar: formdaki her girdi ve fiyattan bulunan giriş sebebi için bir tablo. Satıra tıklayınca o işlemler açılır. 5 işlemden az
+ * satır soluk yazılır: karar verdirmez.
  */
 
 const GRID = 'grid items-center gap-x-4 grid-cols-[minmax(0,1fr)_auto] sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_3.25rem_3.25rem_4.25rem_4.25rem]';
@@ -57,7 +57,7 @@ function Panel({ title, data, onOpen, className = '' }: { title: string; data: B
           <Row key={row.label} row={row} lo={lo} hi={hi} hour={data.key === 'hour'} onOpen={(r, name) => onOpen(`${title}: ${name}`, r.trades)} />
         ))}
       </ul>
-      {data.missing > 0 && <p className="mt-2 text-label text-zinc-500">{data.missing} İşlemde Girilmemiş</p>}
+      {data.missing > 0 && <p className="mt-2 text-label text-zinc-500">{data.missing} İşlemde {data.key === 'reason' ? 'Bulunamadı' : 'Girilmemiş'}</p>}
     </section>
   );
 }
@@ -66,12 +66,13 @@ export const Breakdowns = React.memo(function Breakdowns({ trades, titles, onOpe
   const all = useMemo(() => computeBreakdowns(trades), [trades]);
   const names: Record<BreakdownKey, string> = {
     trend: titles.trendTypes || 'İşlem Tipi',
+    reason: 'Giriş Sebebi',
     direction: 'Yön',
     session: titles.sessions || 'Session',
     asset: titles.assets || 'Parite',
     hour: titles.entryClock || 'Giriş Saati',
   };
-  const shown = (['trend', 'direction', 'session', 'asset'] as BreakdownKey[]).filter((k) => all[k].rows.length > 0);
+  const shown = (['trend', 'reason', 'direction', 'session', 'asset'] as BreakdownKey[]).filter((k) => all[k].rows.length > 0);
   return (
     <div className="card grid xl:grid-cols-2 [&>*]:border-zinc-800 [&>*+*]:border-t xl:[&>*:nth-child(2)]:border-t-0 xl:[&>*:nth-child(even)]:border-l">
       {shown.map((k, i) => (

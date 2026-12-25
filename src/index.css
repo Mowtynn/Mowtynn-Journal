@@ -555,3 +555,10 @@ html::-webkit-scrollbar-thumb { background-color: var(--sb-thumb); }
 @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 .bar-grow { transform-origin: 0 50%; animation: barGrow 700ms var(--ease-out-expo) backwards; transition: width 650ms var(--ease-out-expo); }
 .tab-pane[data-seen] .bar-grow { animation: none; }
+
+/* ==========================================================================
+   GÖRÜNTÜDEN KAYIT: okunurken görüntünün üzerinden geçen yumuşak ışık
+   ========================================================================== */
+.shot-beam { position: absolute; inset: -30% 0 auto; height: 30%; background: linear-gradient(transparent, rgb(118 160 238 / 0.2)); border-bottom: 1px solid rgb(152 184 243 / 0.55); animation: shotBeam 1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite; }
+@keyframes shotBeam { to { top: 100%; } }
+@media (prefers-reduced-motion: reduce) { .shot-beam { display: none; } }

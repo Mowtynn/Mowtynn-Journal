@@ -8,11 +8,13 @@ import { useExitMount } from "../hooks/useExitMount";
 import { useSwipe } from "../hooks/useSwipe";
 import { chartAsData, isChartShareLink, resolveChartImage, recoverChartImage, chartCrossOrigin, markChartNoCors, prefetchChart } from "../lib/chartLink";
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
-import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeftRight, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
 import { Direction } from "./tradeList/TradeTable";
 import { rText, rTone } from "../lib/tone";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
+import { BAR_BUTTON, ChartBar, TradeChart, type ChartView } from "./tradeDetail/TradeChart";
+import { priceChartAsData } from "./tradeDetail/chartPicture";
 import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
 import { ChartZoom } from "./tradeDetail/ChartZoom";
 import { PaneLoader } from "./common/PaneLoader";
@@ -23,6 +25,9 @@ import { expectancyWithout } from "../lib/tradeInsight";
 import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
+import { dueMarket, marketRecord, REASONS } from "../lib/market/stored";
+import { PRICES_KEPT } from "../lib/market/query";
+import { marketOf } from "../lib/market/sources";
 
 interface TradeDetailModalProps {
   trade: Trade | null;
@@ -33,6 +38,8 @@ interface TradeDetailModalProps {
   /** Gezinme listesi (ekranda görünen sırayla); verilirse ← / → ile işlemler arası geçilir */
   navList?: Trade[] | null;
   onNavigate?: (trade: Trade) => void;
+  /** Fiyattan bulunan giriş sebebi yanlışsa düzeltilir */
+  onReason?: (id: string, reason: string) => void;
 }
 
 /**
@@ -47,6 +54,8 @@ const notesCardChrome = (dense = 0) => (dense ? 46 : 52);
 
 /** Sol sütunun en dolu hali (aynı gün kartı, eski kayıtların alanları, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
 const LEFT_FULL = 520;
+/** Fiyat kaydı varsa grafik kutusunun üstündeki satır: görsel / fiyat grafiği düğmeleri */
+const CHART_BAR = 40;
 /** Çok dar ya da çok geniş görselde kutu bu oranda kalır (görsel içine sığar, kırpılmaz) */
 const clampAspect = (a: number) => Math.min(2.6, Math.max(1.2, a));
 
@@ -60,6 +69,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   navList,
   onNavigate,
+  onReason,
 }: TradeDetailModalProps) {
   // Grafiği uygulamanın içinde tam ekran büyütme (Esc / tıklama ile kapanır)
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -113,6 +123,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const goPrev = React.useCallback(() => { if (prevTrade && onNavigate) { navDirRef.current = -1; onNavigate(prevTrade); } }, [prevTrade, onNavigate]);
   const goNext = React.useCallback(() => { if (nextTrade && onNavigate) { navDirRef.current = 1; onNavigate(nextTrade); } }, [nextTrade, onNavigate]);
 
+  // Fiyat grafiği: mumlar ve seviyeler işlemle birlikte saklanır. Kendi TradingView görseli varsa önce o görünür; seçim gezerken kalır
+  const record = currentTrade ? marketRecord(currentTrade) : null;
+  const [chartView, setChartView] = useState<ChartView | null>(null);
   const [imgAspect, setImgAspect] = useState<number | null>(null);
   // Pencerenin çerçevesi listedeki grafiklerin ortanca oranına göre, yalnızca açılışta seçilir: gezerken değişmez
   const wasOpen = useRef(false);
@@ -205,7 +218,10 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const denseKeyRef = useRef('');
   // Görsel yüklenirken de grafik alanı ayrılır; oran sabit olduğu için görsel gelince pencere yeniden boyutlanmaz. Yalnızca hata olursa grafik yok sayılır
   const shotKey = currentTrade?.screenshot || '';
-  const hasChart = !!(shotKey && !imageError);
+  const hasShot = !!(shotKey && !imageError);
+  const priceView = !!record && !(hasShot && (chartView ?? 'shot') === 'shot');
+  const hasChart = hasShot || priceView;
+  const barH = record ? CHART_BAR : 0;
   // Telefon / tablet: görsel kutunun tam genişliğinde, kutu görselin yüksekliği kadar (üst / alt boşluk yok)
   const phoneChart = hasChart && viewport.w < 1024;
   useLayoutEffect(() => {
@@ -217,7 +233,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       return;
     }
     // Yeni işlem / ekran boyutu: önce normal yerleşimle ölç
-    const denseKey = `${currentTrade.id}|${viewport.w}|${viewport.h}|${hasChart}`;
+    const denseKey = `${currentTrade.id}|${viewport.w}|${viewport.h}|${hasChart}|${barH}`;
     if (denseKeyRef.current !== denseKey) {
       denseKeyRef.current = denseKey;
       if (dense) {
@@ -252,7 +268,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     });
     const BORDER = 2;
     const padX = 40;
-    const fixedR = BORDER + 40; // grafik kutusunun kenarı + panelin iç boşluğu
+    const fixedR = BORDER + 40 + barH; // grafik kutusunun kenarı + panelin iç boşluğu + görünüm satırı
     const frame = chartFrame({
       ratio: frameRatio.current,
       maxW: maxW - leftW - padX - BORDER * 2,
@@ -282,7 +298,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     const top = Math.max(0, Math.min(frame.top, maxH - h));
     setFit(hasChart ? { w, h, top, leftW, cw, ch } : { w, h, top, leftW });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentTrade?.id, hasChart, viewport.w, viewport.h, measureTick, imgAspect, dense]);
+  }, [currentTrade?.id, hasChart, barH, viewport.w, viewport.h, measureTick, imgAspect, dense]);
 
   // Görsel, pencereden değil kendi sayfasından alınır (TradeSheet): indirirken pencere kıpırdamaz, her cihazda aynı görsel iner
   const handleDownload = async () => {
@@ -290,9 +306,11 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     const t = currentTrade;
     setIsDownloading(true);
     try {
-      const chart = t.screenshot ? await chartAsData(t.screenshot) : null;
+      // Ekranda hangisi görünüyorsa o iner; görsel açılmazsa fiyat grafiği yerine geçer
+      const shot = t.screenshot && !priceView ? await chartAsData(t.screenshot) : null;
+      const chart = shot ?? (record ? await priceChartAsData(t, record) : null);
       await saveSheet(<TradeSheet trade={t} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
-      if (t.screenshot && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
+      if ((t.screenshot || record) && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
       else toast.success("Görsel İndirildi");
     } catch (error) {
       console.error("Görsel oluşturulurken hata:", error);
@@ -350,6 +368,14 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   const swipe = useSwipe((d) => (d > 0 ? goNext() : goPrev()));
 
   if (!currentTrade) return null;
+
+  // Görseli de fiyat kaydı da olmayan işlem: grafik hazırlanıyor, giriş saatini bekliyor ya da (eski işlem) yalnızca linkle eklenir
+  const recent = Date.now() - currentTrade.createdAt < PRICES_KEPT && !!marketOf(currentTrade.asset);
+  const empty: { title: string; hint?: string; button?: string } = dueMarket(currentTrade, Date.now())
+    ? { title: 'Grafik Hazırlanıyor', hint: 'Mumlar ve seviyeler birkaç saniyede burada olur.' }
+    : recent && !currentTrade.entryNy
+      ? { title: 'Grafik Yok', hint: 'Giriş saatini yazınca grafik kendiliğinden çizilir.', button: 'Saati Ekle' }
+      : { title: 'Grafik Linki Yok', button: 'Link Ekle' };
 
   const formatDate = (timestamp: number) => {
     return nyWallDate(timestamp).toLocaleDateString('tr-TR', {
@@ -422,7 +448,15 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
               {/* Girdiler, formdaki sırayla. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
               <dl className={`divide-y divide-zinc-800/80 border-t border-zinc-800/80 ${dense ? 'mt-3' : 'mt-5'} max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!`}>
-                {tradeFacts(currentTrade, definitionTitles).map((f) => <Fact key={f.key} label={f.label}>{f.value}</Fact>)}
+                {tradeFacts(currentTrade, definitionTitles).map((f) => (
+                  <Fact key={f.key} label={f.label}>
+                    {f.key === 'reason' && onReason ? (
+                      <button type="button" aria-label={`Giriş Sebebi: ${f.value || 'Belirsiz'}, Değiştir`} onClick={() => onReason(currentTrade.id, REASONS[(REASONS.indexOf(f.value as never) + 1) % REASONS.length])} className="relative inline-flex items-center gap-1.5 cursor-pointer hover:text-blue-300 after:absolute after:-inset-2">
+                        {f.value || <span className="font-normal text-zinc-500">Belirsiz</span>} <ArrowLeftRight size={13} className="text-zinc-500" />
+                      </button>
+                    ) : f.value}
+                  </Fact>
+                ))}
                 {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
                 {dayCtx && (
                   <Fact label="Aynı Gün">
@@ -471,11 +505,33 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
           {/* Grafik: görselin kendi oranında, sütunun tamamı */}
           <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className="max-lg:order-2 max-lg:p-0 max-lg:my-4 w-full lg:w-[60%] min-w-0 flex flex-col p-5 shrink-0 lg:shrink lg:min-h-0 bg-zinc-950/40 max-lg:bg-transparent lg:overflow-y-auto custom-scrollbar">
             <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
-              <div style={fit?.cw && fit.ch ? { height: fit.ch + 2, flex: 'none', minHeight: 0, padding: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className={`bg-zinc-950 border border-zinc-800 rounded-xl max-lg:rounded-none max-lg:border-x-0 overflow-hidden relative group w-full flex items-center justify-center p-2 ${
-                currentTrade.screenshot
-                  ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]'
-                  : 'lg:flex-1 lg:min-h-[180px]'
-              }`}>
+              <div
+                style={fit?.cw && fit.ch ? { height: fit.ch + barH + 2, flex: 'none', minHeight: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', ...(priceView ? { height: 'min(28rem, 72dvh)' } : {}) } : undefined}
+                className={`bg-zinc-950 border border-zinc-800 rounded-xl max-lg:rounded-none max-lg:border-x-0 overflow-hidden relative group w-full flex flex-col ${
+                  currentTrade.screenshot || record
+                    ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]'
+                    : 'lg:flex-1 lg:min-h-[180px]'
+                }`}
+              >
+              {priceView ? (
+                <TradeChart
+                  record={record!}
+                  asset={currentTrade.asset}
+                  type={currentTrade.type}
+                  target={currentTrade.fill?.target}
+                  minutes={chartView === 'shot' ? null : chartView}
+                  onView={setChartView}
+                  shot={hasShot}
+                />
+              ) : (
+              <>
+              {record && (
+                <ChartBar view="shot" onView={setChartView} shot>
+                  {/^https?:\/\//i.test(shotKey) && <a href={shotKey} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" className={BAR_BUTTON}><ExternalLink size={16} /></a>}
+                  <button type="button" aria-label="Grafiği Büyüt" onClick={() => setZoomOpen(true)} disabled={isImageLoading} className={BAR_BUTTON}><Maximize2 size={16} /></button>
+                </ChartBar>
+              )}
+              <div style={fit?.cw ? { padding: 0 } : phoneChart ? { padding: 0, aspectRatio: String(imgAspect ?? frameRatio.current) } : undefined} className="relative flex-1 min-h-0 flex items-center justify-center p-2">
               {currentTrade.screenshot ? (
                 <>
                   {/* Kutunun ortasında durur, boyunu değiştirmez; hazır bekleyen grafikte hiç görünmez */}
@@ -532,7 +588,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                       }}
                     />
                   ) : null}
-                  {resolvedImageUrl && !imageError && !isImageLoading && (
+                  {!record && resolvedImageUrl && !imageError && !isImageLoading && (
                     <span className="absolute top-3 right-3 z-10 flex gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-85 transition-opacity">
                       {/^https?:\/\//i.test(currentTrade.screenshot) && (
                         <a href={currentTrade.screenshot} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" className="btn-icon bg-zinc-900/90 border border-zinc-700/70"><ExternalLink size={16} /></a>
@@ -545,11 +601,17 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                 // Telefonda tek satır, pencerenin diğer yazılarıyla aynı hizada; masaüstünde grafik alanının ortasında
                 <div className="flex items-center justify-between gap-3 w-full px-[calc(var(--card-x)-0.5rem)] py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
                   <Monitor size={32} className="hidden lg:block text-zinc-700" />
-                  <p className="text-sm font-medium text-zinc-400">Grafik Linki Yok</p>
-                  <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary">
-                    Link Ekle
-                  </button>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-zinc-400">{empty.title}</p>
+                    {empty.hint && <p className="mt-1 text-label text-zinc-500 lg:max-w-60">{empty.hint}</p>}
+                  </div>
+                  {empty.button && (
+                    <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary shrink-0">{empty.button}</button>
+                  )}
                 </div>
+              )}
+              </div>
+              </>
               )}
               </div>
             </section>

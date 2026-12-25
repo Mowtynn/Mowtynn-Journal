@@ -1,0 +1,195 @@
+import { HOUR, MIN, type Candle } from './levels';
+import type { MarketSource } from './sources';
+
+/** Fiyat kaynağından gelen satır: saniye, açılış, yüksek, düşük, kapanış */
+export type PriceRow = [number, number, number, number, number];
+export const M5 = 5 * MIN;
+
+export const toCandles = (rows: readonly PriceRow[]): Candle[] => rows.map(([t, o, h, l, c]) => ({ t: t * 1000, o, h, l, c }));
+
+const median = (list: readonly number[]): number => {
+  if (!list.length) return NaN;
+  const s = [...list].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+/* ---------- vadeliden spota ----------
+   Kaynağın sürekli vadelisinde sözleşme bir mumun ortasında değişir ve fiyat bir anda atlar (euroda ~44 pip, altında ~25 dolar). O mumun
+   açılışı eski, kapanışı yeni sözleşmenindir. */
+const add = (b: Candle, d: number): Candle => ({ t: b.t, o: b.o + d, h: b.h + d, l: b.l + d, c: b.c + d });
+
+/** Vadelinin spota farkı 12 saatlik dilimlerin ortancasıdır, aradaki anlar doğrusal. Spotun basamakları ortancada kaybolur */
+function smoothGap(pairs: readonly { t: number; d: number }[]): (t: number) => number {
+  const size = 12 * HOUR;
+  const cells = new Map<number, number[]>();
+  for (const { t, d } of pairs) {
+    const k = Math.floor(t / size);
+    (cells.get(k) ?? cells.set(k, []).get(k)!).push(d);
+  }
+  const full = [...cells].filter(([, v]) => v.length >= 6);
+  const knots = (full.length ? full : [...cells]).map(([k, v]) => ({ t: (k + 0.5) * size, d: median(v) })).sort((a, b) => a.t - b.t);
+  return (t) => {
+    const j = knots.findIndex((k) => k.t >= t);
+    if (j === 0) return knots[0].d;
+    if (j < 0) return knots[knots.length - 1].d;
+    const [a, b] = [knots[j - 1], knots[j]];
+    return a.d + ((b.d - a.d) * (t - a.t)) / (b.t - a.t);
+  };
+}
+
+/** Sözleşme değişimi sayılan en küçük atlama: fiyatın binde biri (euroda ~11 pip) */
+const ROLL = 0.001;
+
+/** Döviz: vadeli mumlar spotun yanına indirilir; eksik saat (17:00–18:00) ve sözleşmenin değiştiği mum spottan alınır */
+export function alignToSpot(bars: readonly Candle[], spot: readonly Candle[], bias = 0): Candle[] {
+  const at = new Map(spot.map((b) => [b.t, b]));
+  const both = bars.filter((b) => at.has(b.t));
+  if (!both.length) return [...bars];
+  const gap = both.map((b) => at.get(b.t)!.c - b.c);
+  // Fark kalıcı olarak değiştiyse (12 mumun ortancası) sözleşme değişmiştir
+  const cuts = [0];
+  for (let i = 1; i < both.length; i++) {
+    const min = ROLL * both[i].c;
+    if (Math.abs(gap[i] - gap[i - 1]) > min / 2 && Math.abs(median(gap.slice(i, i + 12)) - median(gap.slice(Math.max(0, i - 12), i))) > min) cuts.push(i);
+  }
+  // Son parça önce: mum, kendisinden önce başlamış en son parçanındır
+  const parts = cuts.map((from, k) => ({ since: k ? both[from].t : -Infinity, gap: smoothGap(both.slice(from, cuts[k + 1] ?? both.length).map((b, j) => ({ t: b.t, d: gap[from + j] }))) })).reverse();
+  const mixed = new Set(cuts.slice(1).map((i) => both[i].t));
+  const have = new Set(bars.map((b) => b.t));
+  const out = bars.filter((b) => !mixed.has(b.t)).map((b) => add(b, parts.find((p) => p.since <= b.t)!.gap(b.t) + bias));
+  for (const b of spot) if (mixed.has(b.t) || !have.has(b.t)) out.push(add(b, bias));
+  return out.sort((a, b) => a.t - b.t);
+}
+
+const DAY = 24 * HOUR;
+type Carry = NonNullable<MarketSource['carry']>;
+
+/** Sözleşmelerin bittiği günler, `t`'nin çevresinde */
+function expiries({ months, day }: Carry, from: number, to: number): number[] {
+  const out: number[] = [];
+  const d = new Date(from);
+  for (let k = 0; ; k++) {
+    const first = Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + k, 1);
+    if (!months.includes(new Date(first).getUTCMonth())) continue;
+    const end = day === 'first' ? first : first + (((12 - new Date(first).getUTCDay()) % 7) + 14) * DAY;
+    out.push(end);
+    if (end > to + 20 * DAY && out.length > 1) return out;
+  }
+}
+
+/**
+ * Spotu olmayan vadeli (altın, gümüş, endeksler): sözleşmenin bitişine kalan günün taşıma maliyeti düşülür. Kaynak yeni sözleşmeye
+ * bitişten birkaç gün önce, yarım saatlik bir anda geçer; o mum, gövdesi beklenen atlamaya en yakın olandır.
+ */
+export function alignByCarry(bars: readonly Candle[], barMs: number, carry: Carry): Candle[] {
+  if (!bars.length) return [];
+  const ends = expiries(carry, bars[0].t - 40 * DAY, bars[bars.length - 1].t);
+  const rate = (end: number, t: number) => (carry.rate * Math.max(0, end - t)) / (365 * DAY);
+  const rolls = ends.slice(0, -1).map((end, k) => {
+    const want = rate(ends[k + 1], end);
+    const near = bars.filter((b) => b.t > end - 12 * DAY && b.t < end && (barMs >= HOUR || b.t % (30 * MIN) === 0))
+      .map((b) => ({ t: b.t, off: Math.abs((b.c - b.o) / b.o / want - 1) })).filter((x) => x.off < 0.5).sort((a, b) => a.off - b.off)[0];
+    return { t: near?.t ?? end - 5 * DAY, mixed: !!near };
+  });
+  return bars.map((b) => {
+    const k = rolls.findIndex((r) => b.t < r.t + (r.mixed ? barMs : 0));
+    const f = 1 - rate(ends[k < 0 ? ends.length - 1 : k], b.t);
+    if (k >= 0 && rolls[k].mixed && rolls[k].t === b.t) {
+      const [o, c] = [b.o * f, b.c * (1 - rate(ends[k + 1], b.t))];
+      return { t: b.t, o, h: Math.max(o, c), l: Math.min(o, c), c };
+    }
+    return { t: b.t, o: b.o * f, h: b.h * f, l: b.l * f, c: b.c * f };
+  });
+}
+
+/** İşlemin bilinen fiyatı: o an fiyat mumun içindeydi */
+export interface KnownPrice { t: number; price: number }
+
+/**
+ * Aracı kurumun fiyatından kalan küçük sapma: işlemin giriş ve çıkış fiyatı kendi mumunun içine düşecek kadar. Zaten düşüyorsa 0;
+ * `limit`'ten büyük çıkarsa saat ya da fiyat yanlıştır, dokunulmaz.
+ */
+export function fillShift(bars: readonly Candle[], known: readonly KnownPrice[], limit: number): number {
+  const ranges = known.flatMap((k) => { const b = bars.find((x) => x.t <= k.t && k.t < x.t + M5); return b ? [[k.price - b.h, k.price - b.l]] : []; });
+  if (!ranges.length) return 0;
+  const [lo, hi] = [Math.max(...ranges.map((r) => r[0])), Math.min(...ranges.map((r) => r[1]))];
+  const d = lo <= hi ? Math.min(Math.max(0, lo), hi) : (lo + hi) / 2;
+  return Math.abs(d) <= limit ? d : 0;
+}
+
+export const shifted = (bars: readonly Candle[], d: number): Candle[] => (d ? bars.map((b) => add(b, d)) : [...bars]);
+
+/**
+ * Mumlar arasında boşluk kalmaz: her mum öncekinin kapanışından açılır. İşlem olmayan birkaç dakika düz mumla geçilir (en çok yarım saat);
+ * altının bir saatlik günlük arası atlanır. Hafta sonu boşluğu gerçektir, olduğu gibi kalır.
+ */
+export function continuous(bars: readonly Candle[]): Candle[] {
+  const out: Candle[] = [];
+  for (const b of bars) {
+    const prev = out[out.length - 1];
+    if (!prev || b.t - prev.t > 2 * HOUR) { out.push({ ...b }); continue; }
+    if (b.t - prev.t <= 7 * M5) for (let t = prev.t + M5; t < b.t; t += M5) out.push({ t, o: prev.c, h: prev.c, l: prev.c, c: prev.c });
+    out.push({ t: b.t, o: prev.c, h: Math.max(b.h, prev.c), l: Math.min(b.l, prev.c), c: b.c });
+  }
+  return out;
+}
+
+/* ---------- işlemle birlikte saklanan mumlar ----------
+   Açılış bir önceki kapanış olduğundan yazılmaz; kalan üç sayı `tick` cinsinden farktır. Bir günün 5M mumları ~1.3 KB tutar. */
+const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+const CODE = new Map([...ALPHABET].map((c, i) => [c, i] as const));
+
+const put = (n: number): string => {
+  let s = '';
+  let v = Math.max(0, Math.round(n));
+  do { const more = v >= 32; s += ALPHABET[(v % 32) + (more ? 32 : 0)]; v = Math.floor(v / 32); } while (v > 0);
+  return s;
+};
+
+export interface PackedCandles { t: number; tick: number; base: number; data: string }
+
+export function packCandles(bars: readonly Candle[], tick: number): PackedCandles {
+  const unit = (p: number) => Math.round(p / tick);
+  const out: PackedCandles = { t: bars[0]?.t ?? 0, tick, base: bars.length ? unit(bars[0].o) : 0, data: '' };
+  let prev = out.base;
+  let next = out.t;
+  for (const b of bars) {
+    // Aradaki kapalı süre "." ile, ardından yeni açılış gelir
+    if (b.t !== next) { const o = unit(b.o); out.data += `.${put((b.t - next) / M5)}${put(o >= prev ? (o - prev) * 2 : (prev - o) * 2 - 1)}`; prev = o; }
+    const c = unit(b.c);
+    out.data += put(c >= prev ? (c - prev) * 2 : (prev - c) * 2 - 1) + put(unit(b.h) - Math.max(prev, c)) + put(Math.min(prev, c) - unit(b.l));
+    prev = c;
+    next = b.t + M5;
+  }
+  return out;
+}
+
+export function unpackCandles({ t, tick, base, data }: PackedCandles): Candle[] {
+  const out: Candle[] = [];
+  let i = 0;
+  const take = (): number => {
+    let v = 0, mul = 1;
+    for (;;) {
+      const n = CODE.get(data[i++]);
+      if (n === undefined) throw new Error('Mum verisi bozuk');
+      v += (n % 32) * mul;
+      if (n < 32) return v;
+      mul *= 32;
+    }
+  };
+  const signed = () => { const v = take(); return v % 2 ? -(v + 1) / 2 : v / 2; };
+  // 1e-5 gibi adımlarda kayan nokta artığı kalmasın
+  const digits = Math.max(0, Math.ceil(-Math.log10(tick)) + 1);
+  const price = (u: number) => Number((u * tick).toFixed(digits));
+  let open = base;
+  while (i < data.length) {
+    if (data[i] === '.') { i++; t += take() * M5; open += signed(); }
+    const c = open + signed();
+    const h = Math.max(open, c) + take(), l = Math.min(open, c) - take();
+    out.push({ t, o: price(open), h: price(h), l: price(l), c: price(c) });
+    open = c;
+    t += M5;
+  }
+  return out;
+}

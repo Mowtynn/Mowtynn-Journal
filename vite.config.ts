@@ -1,16 +1,36 @@
 import { VitePWA } from 'vite-plugin-pwa';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import fs from 'fs';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+/** Görüntü okuyucusunun iki dosyası paketten kopyalanır: sürümleri hep kütüphaneyle aynıdır (dil dosyası public/okuyucu'da) */
+const readerFiles = (): Plugin => ({
+  name: 'okuyucu-dosyalari',
+  apply: 'build',
+  generateBundle() {
+    for (const file of ['tesseract.js/dist/worker.min.js', 'tesseract.js-core/tesseract-core-simd-lstm.wasm.js']) {
+      this.emitFile({ type: 'asset', fileName: `okuyucu/${path.basename(file)}`, source: fs.readFileSync(path.resolve(__dirname, 'node_modules', file)) });
+    }
+  },
+});
 
 export default defineConfig(() => {
   return {
-    plugins: [react(), tailwindcss(), VitePWA({
+    plugins: [react(), tailwindcss(), readerFiles(), VitePWA({
       registerType: 'autoUpdate',
       workbox: {
         maximumFileSizeToCacheInBytes: 5000000,
         globPatterns: ['**/*.{js,css,html,ico,svg,woff2}'],
+        // Görüntü okuyucusu (~4 MB) yalnızca ilk görüntüde iner, uygulamayla birlikte değil; indikten sonra cihazda kalır
+        globIgnores: ['okuyucu/**', 'paylas.js'],
+        importScripts: ['/paylas.js'],
+        runtimeCaching: [{
+          urlPattern: ({ url }) => url.pathname.startsWith('/okuyucu/'),
+          handler: 'CacheFirst' as const,
+          options: { cacheName: 'okuyucu-1', cacheableResponse: { statuses: [200] } },
+        }],
         // /api istekleri asla index.html ile cevaplanmasın (SPA fallback bunları yutuyordu)
         navigateFallbackDenylist: [/^\/api\//],
         // Yeni sürüm yayınlanınca eski önbellek temizlensin ve yeni SW hemen devralsın
@@ -32,16 +52,22 @@ export default defineConfig(() => {
         start_url: '/',
         scope: '/',
         lang: 'tr',
-        // Uygulama açıkken gelen kısayol ya da paylaşım yeni pencere açmaz, açık olana gider (lib/launch)
-        launch_handler: { client_mode: ['focus-existing', 'auto'] },
+        // Uygulama açıkken gelen kısayol ya da paylaşım yeni pencere açmaz, açık olana gider. Sayfa o adrese geçer: paylaşılan görüntü
+        // yalnızca böyle ulaşır (lib/launch)
+        launch_handler: { client_mode: ['navigate-existing', 'auto'] },
         // Telefonda simgeye uzun basınca
         shortcuts: [
           { name: 'İşlem Ekle', url: '/?ac=islem', icons: [{ src: '/kisayol-islem.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Detaylı Analiz', url: '/?ac=analiz', icons: [{ src: '/kisayol-analiz.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Notlar', url: '/?ac=notlar', icons: [{ src: '/kisayol-notlar.png', sizes: '192x192', type: 'image/png' }] },
         ],
-        // TradingView'da "Paylaş" → Trading Journal: grafik linkiyle yeni işlem formu
-        share_target: { action: '/', method: 'GET', params: { title: 'paylas_baslik', text: 'paylas_metin', url: 'paylas_link' } },
+        // "Paylaş" → Trading Journal: TradingView'dan grafik linkiyle yeni işlem formu, galeriden ekran görüntüsüyle Görüntüden Kayıt
+        share_target: {
+          action: '/paylas',
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: { title: 'paylas_baslik', text: 'paylas_metin', url: 'paylas_link', files: [{ name: 'goruntu', accept: ['image/*'] }] },
+        },
         icons: [
           {
             src: '/tj-icon-v6-64.png',

@@ -1,4 +1,4 @@
-import { ASIA_RANGE_TYPES, Trade } from '../types';
+import { ASIA_RANGE_TYPES, type Trade, type TradeFill } from '../types';
 import { titleCase, renameValue } from '../constants/constants';
 import { roundTo } from './format';
 import { canonicalSession } from './sessions';
@@ -102,6 +102,18 @@ export const LEVEL_SPLIT_CUTOFF = Date.UTC(2026, 11, 12, 21, 0, 0);
 export const ENTRY_CLOCK_SINCE = '2026-12-23';
 export const asksEntryClock = (t: { createdAt?: number }): boolean =>
   typeof t.createdAt === 'number' && Number.isFinite(t.createdAt) ? nyDateKey(t.createdAt) >= ENTRY_CLOCK_SINCE : true;
+
+/** Platformdaki fiyatlar: giriş, çıkış ve kapanış anı yoksa kayıt işe yaramaz, düşer */
+function cleanFill(v: unknown): TradeFill | undefined {
+  if (!v || typeof v !== 'object') return undefined;
+  const f = v as Record<string, unknown>;
+  const num = (k: string) => (typeof f[k] === 'number' && Number.isFinite(f[k]) && (f[k] as number) > 0 ? { [k]: f[k] as number } : {});
+  const out = { ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...num('openedAt'), ...num('closedAt'), ...(typeof f.ticket === 'string' && f.ticket ? { ticket: f.ticket.slice(0, 40) } : {}) } as TradeFill;
+  return out.entry && out.exit && out.closedAt ? out : undefined;
+}
+
+/** Saklanan piyasa kaydı en çok bu kadar yer tutar (bir günlük mumlar ~2.5 KB) */
+const MARKET_MAX = 20_000;
 
 export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(raw: T): Trade {
   const t: Record<string, any> = { ...raw };
@@ -231,6 +243,12 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   if (t.accountCategory !== undefined && !['FUNDED', 'CHALLENGE', 'DEMO'].includes(t.accountCategory)) delete t.accountCategory;
   if (t.quickEntry !== undefined && typeof t.quickEntry !== 'boolean') delete t.quickEntry;
   if (t.onPlan !== undefined && typeof t.onPlan !== 'boolean') delete t.onPlan;
+  if (t.fill !== undefined) {
+    const f = cleanFill(t.fill);
+    if (f) t.fill = f;
+    else delete t.fill;
+  }
+  if (t.market !== undefined && (typeof t.market !== 'string' || t.market.length > MARKET_MAX)) delete t.market;
   if (t.prop !== undefined && t.prop !== true) delete t.prop;
   if (typeof t.notes !== 'string') t.notes = t.notes == null ? '' : String(t.notes);
   if (t.screenshot !== null && typeof t.screenshot !== 'string') t.screenshot = null;
@@ -248,7 +266,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
 
 /** Metin alanları için üst sınır (kuraldaki 200 ile aynı) */
 const TEXT_MAX = 200;
-const OPTIONAL_TEXT_KEYS = ['timeframe', 'htfTimeframe', 'poiTimeframe', 'level', 'target', 'session', 'planFidelity', 'trend', 'premiumDiscount', 'strategy', 'asiaRangeFvg', 'platform'] as const;
+const OPTIONAL_TEXT_KEYS = ['reason', 'timeframe', 'htfTimeframe', 'poiTimeframe', 'level', 'target', 'session', 'planFidelity', 'trend', 'premiumDiscount', 'strategy', 'asiaRangeFvg', 'platform'] as const;
 const OPTIONAL_NUMBER_KEYS = ['stopPips', 'tpPips', 'asiaRangePips', 'riskPct', 'riskAmount', 'accountStage'] as const;
 
 /**

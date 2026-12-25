@@ -8,6 +8,8 @@ test('kısayol ve paylaşılan grafik linki okunur; ilgisiz adres hiçbir şey a
   assert.deepEqual(u('?ac=islem'), { trade: true, chart: null });
   assert.deepEqual(u('?ac=analiz'), { tab: 'deep-analysis' });
   assert.deepEqual(u('?ac=notlar'), { tab: 'notes' });
+  // Telefonda paylaşılan ekran görüntüsünü servis çalışanı kutuya koyar, adres yalnızca haber verir
+  assert.deepEqual(u('?ac=goruntu'), { shots: true });
   // TradingView linki metnin içinde gönderir
   const q = new URLSearchParams({ paylas_baslik: 'EURUSD', paylas_metin: 'EURUSD chart https://www.tradingview.com/x/AbC123/ by me' });
   assert.deepEqual(u(`?${q}`), { trade: true, chart: 'https://www.tradingview.com/x/AbC123/' });

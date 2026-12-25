@@ -23,7 +23,7 @@ test('R eğrisi: kayan nokta artığı birikmez, geçersiz R sıfır sayılır',
 });
 
 test('kırılımlar formdaki girdilerle birebir ve yalnızca onlar', () => {
-  assert.deepEqual(BREAKDOWN_KEYS, ['trend', 'direction', 'session', 'asset', 'hour']);
+  assert.deepEqual(BREAKDOWN_KEYS, ['trend', 'reason', 'direction', 'session', 'asset', 'hour']);
 });
 
 test('pariteler tek biçimde gruplanır, sıralama net R azalan (eşitse ada göre)', () => {

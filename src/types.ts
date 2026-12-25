@@ -26,6 +26,12 @@ export interface Trade {
   entryClock?: string;
   /** Plana uygun muydu: haftada bir tek dokunuşla işaretlenir (Haftalık). Sorulmadıysa alan yok */
   onPlan?: boolean;
+  /** İşlemin platformdaki hali (ekran görüntüsünden): fiyatlar, gerçek anlar, işlem numarası */
+  fill?: TradeFill;
+  /** Fiyattan hesaplanan kayıt (lib/market/read · MarketRecord), JSON metni: grafik, giriş sebebi, girişten sonra ne olduğu */
+  market?: string;
+  /** Giriş sebebi elle düzeltildiyse; yoksa `market`'tekidir */
+  reason?: string;
   /**
    * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde
    * yok. Eski kayıtlarda saklı kalır (silinmez); işlem detayında ve dışa aktarımda yalnızca doluysa görünür.
@@ -68,6 +74,18 @@ export interface Trade {
   asiaRangeFvg?: string;    // Asia Range FVG (1H)
   newsDay?: boolean;        // News Day / Bank Holiday: true = Var, false = Yok
   planFidelity?: string | null; // Setup Kalitesi (A+ / A / B-C): kaldırıldı
+}
+
+/** İşlemin MT5'teki / platformdaki hali: grafiği çizmek ve aynı işlemi iki kez eklememek için kayıtla birlikte saklanır */
+export interface TradeFill {
+  entry: number;
+  exit: number;
+  stop?: number;
+  target?: number;
+  /** Gerçek an (ms) */
+  openedAt?: number;
+  closedAt: number;
+  ticket?: string;
 }
 
 /** Alınan payout: Prop sekmesinde kaydedilir (hesap takibi yok) */

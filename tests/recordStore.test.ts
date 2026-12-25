@@ -13,7 +13,9 @@ import {
   byJournalDateDesc,
 } from '../src/lib/recordStore';
 import { trade } from './fixtures';
-import type { JournalEntry, Note } from '../src/types';
+import type { JournalEntry, Note, Trade } from '../src/types';
+import { normalizeTrade } from '../src/lib/tradeModel';
+import { entryTimestamp } from '../src/lib/tradingTime';
 
 const ids = (l: { id: string }[]) => l.map((x) => x.id).join(',');
 
@@ -142,4 +144,17 @@ test('aynı saate girilmiş işlemler: sonra kaydedilen önde; buluttan hangi s�
   assert.deepEqual(local.map((x) => x.id), [second.id, first.id]);
   // Bulut belgeleri kimlik sırasıyla döner
   assert.deepEqual([first, second].sort(byCreatedDesc).map((x) => x.id), local.map((x) => x.id));
+});
+
+test('Platformdan gelen fiyatlar okundukları işlemindir: günü, saati, paritesi ya da yönü değişince düşer', () => {
+  const createdAt = entryTimestamp('2027-03-02', '08:10')!;
+  const fill = { entry: 1.205, exit: 1.2056, openedAt: Date.UTC(2027, 2, 2, 13, 10, 25), closedAt: Date.UTC(2027, 2, 2, 14, 20) };
+  const old = { id: 'x', asset: 'EURUSD', type: 'SHORT', rr: -1, status: 'LOSS', notes: '', screenshot: null, createdAt, entryNy: '08:10', fill } as Trade;
+  const save = (data: Partial<Trade>) => prepareTradeSave([old], { id: 'x', ...data }, 1, () => 'y').trade;
+  assert.deepEqual(save({ notes: 'yeni', rr: -0.9 }).fill, fill);
+  for (const change of [{ entryNy: '08:15' }, { createdAt: createdAt + 86_400_000 }, { asset: 'GBPUSD' }, { type: 'LONG' as const }]) assert.equal(save(change).fill, undefined, JSON.stringify(change));
+  // Bozuk fiyat kaydı okunurken temizlenir
+  assert.equal(normalizeTrade({ ...old, fill: { entry: 'x' } as never }).fill, undefined);
+  assert.deepEqual(normalizeTrade({ ...old, fill: { ...fill, stop: -1, fazla: 1 } }).fill, fill);
+  assert.equal(normalizeTrade({ ...old, market: 5 as never }).market, undefined);
 });
