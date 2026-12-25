@@ -6,7 +6,7 @@ import { gapOf } from '../../lib/market/reason';
 import { unpackCandles } from '../../lib/market/series';
 import { digitsOf } from '../../lib/market/sources';
 import { getNyParts } from '../../lib/tradingTime';
-import { CHART_FONT, TradeDrawing } from './chartDrawing';
+import { CHART_FONT, TradeDrawing, type DrawingData } from './chartDrawing';
 
 /**
  * İşlemin grafiğini bir kutuya çizer: kendi TradingView grafiğinin motoru (Lightweight Charts), renkleri ve 3M indikatörünün seviyeleri.
@@ -27,6 +27,8 @@ export interface ChartSpec {
   target?: number;
   /** Giriş sebebi: bölgelerden yalnızca o çizilir */
   reason?: string | null;
+  /** 5M onayı elle "Yok" yapıldıysa false: kırılan seviye çizilmez */
+  confirmed?: boolean;
   minutes: Minutes;
   /** İşlemden sonrası da görünsün: saklanan bütün mumlar */
   after?: boolean;
@@ -49,9 +51,12 @@ export const naturalMinutes = (record: MarketRecord, after = false): Minutes =>
 /** Eksen New York saatini yazsın: motor saati UTC sayar, an New York saati kadar kaydırılır */
 const toNy = (ts: number): UTCTimestamp => (Date.parse(`${getNyParts(ts)!.date}T${nyClock(ts)}:00Z`) / 1000) as UTCTimestamp;
 
+/** 5M onayında kırılan dip ya da tepe: oluştuğu mumdan kırıldığı muma */
+const brokeOf = ({ plan }: MarketRecord, confirmed: boolean): DrawingData['broke'] => (confirmed && plan?.turn && plan.broke ? { ...plan.broke, at: plan.turn - 5 * MIN } : null);
+
 export interface DrawnChart { chart: IChartApi; bars: Candle[] }
 
-export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record: stored, asset, type, target, reason = stored.reason, minutes, after = false, full = false }: ChartSpec): DrawnChart | null {
+export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLElement, { record: stored, asset, type, target, reason = stored.reason, confirmed = true, minutes, after = false, full = false }: ChartSpec): DrawnChart | null {
   const until = after ? Infinity : lastSeen(stored);
   const candles = unpackCandles(stored.bars).filter((b) => b.t <= until);
   const bars = toBars(candles, minutes);
@@ -88,7 +93,7 @@ export function drawChart(lw: typeof import('lightweight-charts'), el: HTMLEleme
 
   const series = chart.addSeries(lw.CandlestickSeries, { upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN, borderVisible: false, lastValueVisible: false, priceLineVisible: false, priceFormat });
   series.setData(bars.map((b) => ({ time: toNy(b.t), open: b.o, high: b.h, low: b.l, close: b.c })));
-  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target, gap: gapOf(stored.gaps, reason), ...(after && record.out ? { closedAt: record.out } : {}) }));
+  series.attachPrimitive(new TradeDrawing({ bars, barMs, record, type, target, gap: gapOf(stored.gaps, reason), broke: brokeOf(stored, confirmed), ...(after && record.out ? { closedAt: record.out } : {}) }));
   const tag = (price: number | null | undefined, color: string, text: string) => price && series.createPriceLine({ price, color, lineVisible: false, axisLabelVisible: true, axisLabelColor: color, axisLabelTextColor: text, title: '' });
   tag(target, '#2A7270', '#F8FAFA');
   tag(record.stop, '#8A4F6A', '#F8F5F6');

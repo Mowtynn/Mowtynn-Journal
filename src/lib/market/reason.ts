@@ -141,6 +141,8 @@ export function smtLevel(own: readonly ChartLevel[], other: readonly ChartLevel[
 /** Giriş sebebi tektir: girişten önce değilen FVG, değilmediyse SMT */
 export const REASONS = ['4H FVG', 'Daily FVG', 'Weekly FVG', 'SMT Sweep'] as const;
 export type Reason = (typeof REASONS)[number];
+/** Bulunan sebep elle "yok" yapıldıysa işlemde bu saklanır */
+export const NO_REASON = 'Yok';
 export const gapName = (g: Pick<GapBox, 'tf'>): Reason => `${g.tf} FVG`;
 export const entryReason = (gap: GapBox | null, smt: unknown): Reason | null => (gap ? gapName(gap) : smt ? 'SMT Sweep' : null);
 /** Giriş sebebi olan bölge: grafikte yalnızca o çizilir. Sebep SMT ise ya da bilinmiyorsa null */

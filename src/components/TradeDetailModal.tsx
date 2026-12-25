@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useLayoutEffect, useRef } from "react";
 import toast from "react-hot-toast";
-import { Trade, DefinitionTitles } from "../types";
+import { Trade, TradeFix, DefinitionTitles } from "../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString } from "../constants/constants";
 import { fileSlug } from "../utils/exportTrades";
 import { saveSheet } from "../lib/sheetImage";
@@ -27,7 +27,7 @@ import { expectancyWithout } from "../lib/tradeInsight";
 import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
-import { dueMarket, marketRecord, reasonOf } from "../lib/market/stored";
+import { confirmedOf, dueMarket, marketRecord, reasonOf } from "../lib/market/stored";
 import { retryMarket, useOpenedMarket } from "../hooks/useMarketRecords";
 import { PRICES_KEPT } from "../lib/market/query";
 import { marketOf } from "../lib/market/sources";
@@ -41,8 +41,8 @@ interface TradeDetailModalProps {
   /** Gezinme listesi (ekranda görünen sırayla); verilirse ← / → ile işlemler arası geçilir */
   navList?: Trade[] | null;
   onNavigate?: (trade: Trade) => void;
-  /** Fiyattan bulunan giriş sebebi yanlışsa düzeltilir */
-  onReason?: (id: string, reason: string | undefined) => void;
+  /** Fiyattan bulunan giriş sebebi ya da 5M onayı yanlışsa düzeltilir */
+  onFix?: (id: string, fix: TradeFix) => void;
 }
 
 /**
@@ -70,7 +70,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
   definitionTitles = DEFAULT_DEFINITION_TITLES,
   navList,
   onNavigate,
-  onReason,
+  onFix,
 }: TradeDetailModalProps) {
   // Grafiği uygulamanın içinde tam ekran büyütme (Esc / tıklama ile kapanır)
   const [zoomOpen, setZoomOpen] = useState(false);
@@ -467,7 +467,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
               {/* Girdiler, formdaki sırayla; ardından fiyattan bulunanlar. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
               <FactGrid facts={tradeFacts(currentTrade, definitionTitles)} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
-              <RulesPanel trade={currentTrade} onReason={onReason} className="max-lg:mx-(--card-x) max-lg:px-0!" />
+              <RulesPanel trade={currentTrade} onFix={onFix} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               <LeftPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
               {dayCtx && (
@@ -532,6 +532,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   type={currentTrade.type}
                   target={currentTrade.fill?.target}
                   reason={reasonOf(currentTrade)}
+                  confirmed={confirmedOf(currentTrade)}
                   minutes={chartView === 'shot' ? null : chartView}
                   onView={showView}
                   shot={hasShot}

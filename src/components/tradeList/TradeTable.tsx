@@ -101,9 +101,9 @@ const COLS: { key: keyof DefinitionTitles | 'reason'; label: string; width: stri
   { key: 'sessions', label: 'Session', width: '8%', center: true },
 ];
 
-/** Eylem sütunu olmayan tabloda (pencerede) son sütun kenar boşluğunu da taşır: yerini Sonuç'un çubuğu verir */
+/** Eylem sütunu olmayan tabloda (pencerede) son sütun kenar boşluğunu da taşır: yerini Sonuç'un çubuğu verir. Masada kalan listesinde çubuk yoktur */
 const widthOf = (col: (typeof COLS)[number], actions: boolean, left: boolean): string =>
-  actions ? col.width : col.key === 'rr' ? (left ? '14%' : '17%') : col.key === 'sessions' ? (left ? '13%' : '10%') : col.width;
+  actions ? col.width : col.key === 'rr' ? (left ? '11%' : '17%') : col.key === 'sessions' ? (left ? '16%' : '10%') : col.width;
 
 const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => void; onDelete?: (t: Trade) => void }) => (
   <span className="flex justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity [@media(hover:none)]:opacity-100" onClick={(e) => e.stopPropagation()}>
@@ -173,9 +173,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
       <td>
         <span className="flex items-center gap-4 pr-6">
           <b className={`w-12 text-right font-semibold tabular-nums ${rTone(r)}`}>{rText(r)}</b>
-          <span className="flex-1 max-w-[150px]">
-            <RBar r={r} max={max} />
-          </span>
+          {!left && <span className="flex-1 max-w-[150px]"><RBar r={r} max={max} /></span>}
         </span>
       </td>
       <td>

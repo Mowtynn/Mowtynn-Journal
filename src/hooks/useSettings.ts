@@ -34,7 +34,8 @@ import {
   type DefinitionListName,
   type ImportedSettings,
 } from '../lib/appStorage';
-import { saveSettings, settingsDoc } from '../lib/cloudSettings';
+import { saveSettings, settingsDoc, writeSettings } from '../lib/cloudSettings';
+import { awaySettings, mergeAwaySetting, noteAwaySetting, settleAwaySettings } from '../lib/awayChanges';
 import { cleanStatsStart, loadStatsStart, STATS_START_KEY } from '../lib/statsStart';
 import { migrateStrategyList, pendingListMigration, splitSharedLevels, STRATEGY_LIST_NAMES } from '../lib/strategyLists';
 import { reportCloudError } from '../lib/cloudErrors';
@@ -84,6 +85,12 @@ const loadTitles = (): DefinitionTitles => {
   }
   return DEFAULT_DEFINITION_TITLES;
 };
+
+/** Değişen ayar buluta yazılır; oturum kapalıysa girişte yazılmak üzere işaretlenir */
+function syncSetting(user: User | null, field: string, before: unknown, value: unknown, context?: string, message?: string): void {
+  if (user) saveSettings(user.uid, { [field]: value }, context, message);
+  else if (!sameJson(before, value)) noteAwaySetting(field, before);
+}
 
 const DEFINITIONS_REVISION_KEY = 'trading_definitions_revision';
 const DEFINITIONS_REVISION = '2026_10_inputs_v3';
@@ -142,6 +149,7 @@ export function useSettings(user: User | null) {
   /** Listeyi biçimler, cihaza ve (istenirse) buluta yazar; kaydedilen listeyi döndürür */
   const persistList = useCallback((name: DefinitionListName, incoming: unknown, syncCloud = true): string[] => {
     const updated = normalizeList(name, incoming);
+    const before = listsRef.current[name];
     listsRef.current = { ...listsRef.current, [name]: updated };
     setLists((prev) => (sameJson(prev[name], updated) ? prev : { ...prev, [name]: updated }));
     try {
@@ -149,8 +157,7 @@ export function useSettings(user: User | null) {
     } catch (e) {
       console.error(e);
     }
-    const u = userRef.current;
-    if (syncCloud && u) saveSettings(u.uid, { [name]: updated });
+    if (syncCloud) syncSetting(userRef.current, name, before, updated);
     return updated;
   }, []);
 
@@ -211,6 +218,7 @@ export function useSettings(user: User | null) {
   const learnFromTrade = useCallback(
     (t: { asset?: string; trend?: string }) => {
       const patch: Partial<Lists> = {};
+      const before = listsRef.current;
       const asset = canonicalAsset(t.asset);
       if (asset && !listsRef.current.assets.some((a) => canonicalAsset(a) === asset)) {
         patch.assets = persistList('assets', [...listsRef.current.assets, asset], false);
@@ -218,25 +226,29 @@ export function useSettings(user: User | null) {
       const types = listsRef.current.trendTypes;
       if (t.trend && !types.includes(t.trend)) patch.trendTypes = persistList('trendTypes', [...types, t.trend], false);
       const u = userRef.current;
-      if (u && Object.keys(patch).length) {
-        saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');
-      }
+      const fields = Object.keys(patch) as DefinitionListName[];
+      if (!fields.length) return;
+      if (u) saveSettings(u.uid, patch, 'tanım listesi güncelleme', 'Yeni tanımlar buluta kaydedilemedi; cihazda tutuluyor.');
+      else fields.forEach((name) => noteAwaySetting(name, before[name]));
     },
     [persistList],
   );
 
   /* ---------------- Form başlıkları ---------------- */
   const [definitionTitles, setDefinitionTitles] = useState<DefinitionTitles>(loadTitles);
+  const titlesRef = useRef(definitionTitles);
+  titlesRef.current = definitionTitles;
   const persistDefinitionTitles = useCallback((updated: DefinitionTitles, syncCloud = true) => {
     const sanitized = sanitizeDefinitionTitles(updated);
+    const before = titlesRef.current;
+    titlesRef.current = sanitized;
     setDefinitionTitles((prev) => (sameJson(prev, sanitized) ? prev : sanitized));
     try {
       localStorage.setItem(DEFINITION_TITLES_KEY, JSON.stringify(sanitized));
     } catch (e) {
       console.error(e);
     }
-    const u = userRef.current;
-    if (syncCloud && u) saveSettings(u.uid, { definitionTitles: sanitized });
+    if (syncCloud) syncSetting(userRef.current, 'definitionTitles', before, sanitized);
   }, []);
 
   useEffect(migrateLegacyKeys, []);
@@ -249,6 +261,7 @@ export function useSettings(user: User | null) {
   payoutsRef.current = payouts;
   const persistPayouts = useCallback((updated: Payout[], syncCloud = true) => {
     const clean = sanitizePayouts(updated);
+    const before = payoutsRef.current;
     payoutsRef.current = clean;
     setPayouts((prev) => (sameJson(prev, clean) ? prev : clean));
     try {
@@ -256,8 +269,7 @@ export function useSettings(user: User | null) {
     } catch (e) {
       console.error(e);
     }
-    const u = userRef.current;
-    if (syncCloud && u) saveSettings(u.uid, { payouts: clean }, 'payout kaydı', "Payout'lar buluta kaydedilemedi; cihazda tutuluyor.");
+    if (syncCloud) syncSetting(userRef.current, 'payouts', before, clean, 'payout kaydı', "Payout'lar buluta kaydedilemedi; cihazda tutuluyor.");
   }, []);
   useEffect(() => {
     // Eski hesaplardan taşınan liste cihaza yazılır (bulut, ilk ayar senkronunda tamamlanır)
@@ -276,6 +288,7 @@ export function useSettings(user: User | null) {
   /** Boş metin başlangıcı kaldırır (bulutta null: diğer cihazlarda da kalkar) */
   const persistStatsStart = useCallback((day: unknown, syncCloud = true) => {
     const clean = cleanStatsStart(day);
+    const before = statsStartRef.current;
     statsStartRef.current = clean;
     setStatsStart(clean);
     try {
@@ -284,8 +297,7 @@ export function useSettings(user: User | null) {
     } catch (e) {
       console.error(e);
     }
-    const u = userRef.current;
-    if (syncCloud && u) saveSettings(u.uid, { statsStart: clean || null }, 'başlangıç tarihi kaydı', 'Başlangıç tarihi buluta kaydedilemedi; cihazda tutuluyor.');
+    if (syncCloud) syncSetting(userRef.current, 'statsStart', before || null, clean || null, 'başlangıç tarihi kaydı', 'Başlangıç tarihi buluta kaydedilemedi; cihazda tutuluyor.');
   }, []);
 
   /* ---------------- Toplu işlemler ---------------- */
@@ -367,9 +379,12 @@ export function useSettings(user: User | null) {
   /* ---------------- Bulut ayar belgesi ---------------- */
   // Zorunlu alan ayarı değişince buluta yazılır (Tanımlamalar > Zorunlu Alanlar)
   useEffect(() => {
-    if (!user) return;
-    const onChange = () =>
-      saveSettings(user.uid, { requiredFields: loadRequiredFields() }, 'ayar kaydı', 'Zorunlu alan ayarı buluta kaydedilemedi; cihazda tutuluyor.');
+    let before = loadRequiredFields();
+    const onChange = () => {
+      const now = loadRequiredFields();
+      syncSetting(user, 'requiredFields', before, now, 'ayar kaydı', 'Zorunlu alan ayarı buluta kaydedilemedi; cihazda tutuluyor.');
+      before = now;
+    };
     window.addEventListener(REQUIRED_FIELDS_EVENT, onChange);
     return () => window.removeEventListener(REQUIRED_FIELDS_EVENT, onChange);
   }, [user]);
@@ -397,6 +412,23 @@ export function useSettings(user: User | null) {
           const split = splitSharedLevels(raw.levels);
           cloudDoc = { ...raw, ...split };
           if (!snap.metadata.fromCache) saveSettings(uid, split, 'Seviye / Target listelerini ayırma');
+        }
+        // Oturum kapalıyken değişen ayarlar buluttakiyle birleşir; ilk sunucu görüntüsünde buluta da yazılır
+        const away = awaySettings();
+        const awayFields = Object.keys(away);
+        if (awayFields.length) {
+          const here: Record<string, unknown> = {
+            ...listsRef.current, definitionTitles: titlesRef.current, payouts: payoutsRef.current,
+            statsStart: statsStartRef.current || null, requiredFields: loadRequiredFields(),
+          };
+          const merged = Object.fromEntries(awayFields.map((f) => [f, mergeAwaySetting(away[f], here[f], cloudDoc?.[f])]));
+          cloudDoc = { ...cloudDoc, ...merged };
+          if (!initialSyncDone && !snap.metadata.fromCache) {
+            writeSettings(uid, merged).then(
+              () => settleAwaySettings(awayFields),
+              (err) => reportCloudError('oturum kapalıyken değişen ayarları aktarma', err, 'Oturum kapalıyken değişen ayarlar buluta aktarılamadı; cihazda tutuluyor.'),
+            );
+          }
         }
         // İlk SUNUCU okumasında bulutta hiç olmayan ayarlar (misafirken ya da çevrimdışıyken yapılmış tanım listeleri,
         // payout'lar) buluta tamamlanır; böylece diğer cihazlar da görür.

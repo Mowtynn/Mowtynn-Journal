@@ -97,6 +97,8 @@ test('Journal’da olan işlem ikinci kez eklenmez', () => {
   // Aynı gün, başka saatteki işlem ayrı sayılır ama sorulur: saati elle yanlış yazılmış aynı işlem olabilir
   const near = (t: Partial<Trade>) => toDrafts(parseShot(TEXT).positions, [{ ...typed, entryNy: '09:32', ...t }], ['EURUSD']).find((d) => d.trade.asset === 'EURUSD')!;
   assert.deepEqual([near({}).existing, near({}).similar?.id], [null, 'a']);
+  // Aynı işlemse yenisi eklenmez: kaydın saati düzeltilir, fiyatları eklenir
+  assert.deepEqual(fillPatch(near({})), { id: 'a', createdAt: eur.trade.createdAt, entryNy: '08:12', session: 'NY', fill: eur.fill });
   assert.equal(near({ rr: 2, status: 'WIN' }).similar, null, 'sonucu ters');
   assert.equal(near({ fill: { ...eur.fill, openedAt: eur.fill.openedAt! + 80 * 60_000, closedAt: eur.fill.closedAt + 90 * 60_000 } }).similar, null, 'fiyatları kayıtlı, başka işlem');
 });
@@ -138,6 +140,20 @@ test('Aynı fikrin pozisyonları tek işlemdir: iki hesap, sonradan ekleme; kapa
   // İlk hesaptan kaydedilmişse ikinci hesabın görüntüsünde yeni işlem çıkmaz; sonraki giriş çıkar
   const saved = { ...d[1].trade, id: 'a', fill: d[1].fill, rr: 2, notes: '', screenshot: null } as Trade;
   assert.deepEqual(toDrafts([list[1], list[2]], [saved], ['EURUSD']).map((x) => x.existing?.id ?? null), [null, 'a']);
+});
+
+test('Saati yanlış yazılmış kayıt en çok bir satıra benzer: sonucu, sonra saati en yakın olana', () => {
+  const rows = [row('10:05', '11:20', 1.203, 1.2041, { stop: 1.2041 }), row('14:35', '16:20', 1.203, 1.2041, { stop: 1.2041 }), row('17:35', '18:20', 1.203, 1.2009, { stop: 1.204 })];
+  const saved = (rr: number, entryNy: string) => ({ id: 'a', asset: 'EURUSD', type: 'SHORT', rr, entryNy, createdAt: Date.parse('2027-03-02T17:00:00Z'), notes: '', screenshot: null }) as unknown as Trade;
+  const ids = (t: Trade) => toDrafts(rows, [t], ['EURUSD']).map((d) => d.similar?.id ?? null);
+  // Yeniden eskiye: 17:35 (+2.1R), 14:35 (-1R), 10:05 (-1R); kayıt New York saatiyle
+  assert.deepEqual(ids(saved(-1, '08:30')), [null, 'a', null]);
+  assert.deepEqual(ids(saved(-1, '04:10')), [null, null, 'a']);
+  assert.deepEqual(ids(saved(2, '04:10')), ['a', null, null]);
+  assert.deepEqual(ids(saved(0, '04:10')), [null, null, null]);
+  // Giriş saati görünmeyen satır kaydın saatini düzeltemez
+  const [closed] = toDrafts([{ ...rows[1], openedAt: null }], [saved(-1, '08:30')], ['EURUSD']);
+  assert.deepEqual([closed.similar?.id, fillPatch(closed)], ['a', null]);
 });
 
 test('Saatsiz kayıt o günün aynı yönlü işlemiyle, R farklı yazılmış olsa da kazancı ve kaybıyla eşleşir', () => {

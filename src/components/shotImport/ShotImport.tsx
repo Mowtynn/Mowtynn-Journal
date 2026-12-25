@@ -18,7 +18,7 @@ import { EmptyState } from '../ui/EmptyState';
  * Ekran görüntüsünden kayıt (MT5, Atlas, The5ers ve işlem geçmişini tablo olarak gösteren öteki platformlar): görüntülerdeki işlemler
  * okunur, listelenir ve birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
  * açılan aynı işlem tek satırdır. Journal'da zaten olan işlem yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve
- * analizleri bununla çıkar).
+ * analizleri bununla çıkar), saati elle yanlış yazılmışa benziyorsa işaretlenince düzeltilir.
  */
 interface ShotImportProps {
   open: boolean;
@@ -105,8 +105,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
 
   const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets) : []), [result, trades, assets]);
   const unread = result ? result.lost.length + unknownPairs(result.positions) : 0;
-  const fresh = drafts.filter((d) => !d.existing);
   const due = drafts.filter((d) => fillPatch(d));
+  const fresh = drafts.filter((d) => !d.existing && !fillPatch(d));
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
   const preset = (d: ShotDraft) => !d.suspect && !d.similar && (!!d.existing || !(complete && due.length > 0));
@@ -117,7 +117,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
   const typedOf = (d: ShotDraft) => { const g = guessR(d); return typed[d.key] ?? (g === null ? '' : String(Math.abs(g))); };
   const rOf = (d: ShotDraft): number | null => {
-    if (d.existing) return d.existing.rr;
+    const saved = d.existing ?? (fillPatch(d) ? d.similar : null);
+    if (saved) return saved.rr;
     if (d.r !== null) return d.r;
     const v = parseFloat(typedOf(d).replace(',', '.'));
     return Number.isFinite(v) ? roundR(signOf(d) * v) : null;
@@ -165,11 +166,11 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
           type={typeOf(d)}
           r={rOf(d)}
           typed={typedOf(d)}
-          wanted={tried && !d.existing && isOn(d) && rOf(d) === null}
+          wanted={tried && isOn(d) && rOf(d) === null}
           onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
           onToggle={() => toggle(d.key)}
           onType={() => setOwn((o) => ({ ...o, [d.key]: trendTypes[(trendTypes.indexOf(typeOf(d)) + 1) % trendTypes.length] }))}
-          onOpen={() => onEdit(record(d))}
+          onOpen={() => onEdit(record({ ...d, similar: null }))}
         />
       ))}
     </ul>
@@ -237,7 +238,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
             {tried && picked.length > 0 && missing.length > 0 && <p role="alert" className="text-sm text-rose-300">Eksik: {missing.join(', ')}</p>}
             {fresh.length || due.length ? (
               <button type="button" onClick={save} disabled={!picked.length && !patches.length} className="btn-primary h-12 text-base">
-                <Check size={18} /> {saveText(picked.length, patches.length)}
+                <Check size={18} /> {saveText(picked.length, patches.length, !fresh.length)}
               </button>
             ) : (
               <button type="button" onClick={onClose} className="btn-secondary h-12">Kapat</button>
@@ -250,8 +251,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
 }
 
 /** Kaydet düğmesinin yazısı: yeni işlemler, tamamlanacaklar ya da ikisi birden */
-const saveText = (added: number, completed: number): string =>
-  added && completed ? `${added} İşlemi Kaydet, ${completed} İşlemi Tamamla` : completed ? `${completed} İşlemi Tamamla` : added > 1 ? `${added} İşlemi Kaydet` : 'İşlemi Kaydet';
+const saveText = (added: number, completed: number, onlyKnown: boolean): string =>
+  added && completed ? `${added} İşlemi Kaydet, ${completed} İşlemi Tamamla` : completed ? `${completed} İşlemi Tamamla` : added > 1 ? `${added} İşlemi Kaydet` : onlyKnown ? 'İşlemi Tamamla' : 'İşlemi Kaydet';
 
 const Pick = ({ label, error, children }: { label: string; error: boolean; children: React.ReactNode }) => (
   <div className="grid grid-cols-[5.25rem_minmax(0,1fr)] items-center gap-3">
@@ -281,7 +282,7 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
 
 /** Kaydetmeden önce bakılacaklar */
 const warnings = (d: ShotDraft): string[] => [
-  ...(d.similar ? [`Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
+  ...(d.similar ? [fillPatch(d) ? `Kayıttaki Saat ${d.similar.entryNy}, Seçersen Düzeltilir` : `Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
   ...(d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
   ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
 ];
@@ -324,7 +325,7 @@ function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: R
           <b className="text-base font-semibold text-zinc-100">{t.asset}</b>
           <span className="text-sm"><Direction type={t.type} /></span>
         </button>
-        {d.r === null && !d.existing ? (
+        {d.r === null && !d.existing && !patch ? (
           <label className={`relative flex items-baseline justify-end gap-0.5 min-w-16 border-b text-lg font-semibold leading-none tabular-nums transition-ui after:absolute after:-inset-x-2 after:-inset-y-3 ${wanted ? 'border-rose-400/70' : 'border-zinc-700 focus-within:border-blue-400/70'} ${flat ? 'text-zinc-500' : lost ? 'text-rose-300' : 'text-emerald-300'}`}>
             {!(typed && flat) && <span aria-hidden>{lost ? '-' : '+'}</span>}
             <input type="text" inputMode="decimal" value={typed} placeholder="0.0" aria-label={`${name} Sonuç, R`} onChange={(e) => onR(e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5))} style={{ width: `${typed.length || 3}ch` }} className="min-h-0! bg-transparent text-right outline-none py-0.5 placeholder:text-zinc-600" />
@@ -334,7 +335,7 @@ function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: R
           <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
-        {d.existing ? (
+        {d.existing || patch ? (
           <span className="text-label text-zinc-400 tabular-nums">{differs ? `Platformda ${rText(d.r)}` : ''}</span>
         ) : type ? (
           <button type="button" onClick={onType} aria-label={`İşlem Tipi: ${type}, Değiştir`} className="relative inline-flex items-center gap-1.5 text-label text-zinc-300 cursor-pointer after:absolute after:-inset-2.5"><span lang="en">{type}</span> <ArrowLeftRight size={12} className="text-zinc-500" /></button>

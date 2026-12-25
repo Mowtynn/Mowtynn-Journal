@@ -229,10 +229,11 @@ const BackupRescue = React.memo(function BackupRescue({
             asiaRange: typeof item.asiaRange === 'string' ? item.asiaRange : undefined,
             sweepTime: typeof item.sweepTime === 'string' ? item.sweepTime : undefined,
             entryNy: typeof item.entryNy === 'string' ? item.entryNy : undefined,
-            // Platform fiyatları, saklanan grafik ve elle düzeltilen giriş sebebi (biçimleri normalizeTrade'de denetlenir)
+            // Platform fiyatları, saklanan grafik ve fiyattan bulunanların elle düzeltilmesi (biçimleri normalizeTrade'de denetlenir)
             fill: item.fill && typeof item.fill === 'object' ? item.fill : undefined,
             market: typeof item.market === 'string' ? item.market : undefined,
             reason: typeof item.reason === 'string' && item.reason.trim() ? item.reason.trim() : undefined,
+            confirmed: typeof item.confirmed === 'boolean' ? item.confirmed : undefined,
             // Önceki sürümün yedeği: Türkiye saatli giriş (App içe alırken New York saatine çevirir)
             entryClock: typeof item.entryClock === 'string' ? item.entryClock : undefined,
             poiTimeframe: typeof item.poiTimeframe === 'string' ? item.poiTimeframe : undefined,

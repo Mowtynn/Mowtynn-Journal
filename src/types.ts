@@ -30,8 +30,10 @@ export interface Trade {
   fill?: TradeFill;
   /** Fiyattan hesaplanan kayıt (lib/market/read · MarketRecord), JSON metni: grafik, giriş sebebi, girişten sonra ne olduğu */
   market?: string;
-  /** Giriş sebebi elle düzeltildiyse; yoksa `market`'tekidir */
+  /** Giriş sebebi elle düzeltildiyse ("Yok" da olabilir); yoksa `market`'tekidir */
   reason?: string;
+  /** 5M onayı elle düzeltildiyse (var, yok); yoksa `market`'tekidir */
+  confirmed?: boolean;
   /**
    * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde
    * yok. Eski kayıtlarda saklı kalır (silinmez); işlem detayında ve dışa aktarımda yalnızca doluysa görünür.
@@ -75,6 +77,9 @@ export interface Trade {
   newsDay?: boolean;        // News Day / Bank Holiday: true = Var, false = Yok
   planFidelity?: string | null; // Setup Kalitesi (A+ / A / B-C): kaldırıldı
 }
+
+/** Fiyattan bulunanların elle düzeltilmesi; `undefined` düzeltmeyi kaldırır */
+export type TradeFix = Partial<Pick<Trade, 'reason' | 'confirmed'>>;
 
 /** İşlemin MT5'teki / platformdaki hali: grafiği çizmek ve aynı işlemi iki kez eklememek için kayıtla birlikte saklanır */
 export interface TradeFill {

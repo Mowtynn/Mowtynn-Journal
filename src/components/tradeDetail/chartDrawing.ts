@@ -6,10 +6,11 @@ import { gapName } from '../../lib/market/reason';
 
 /**
  * TradingView motorunun üstüne çizilenler, kendi grafiğindeki renklerle: Asia kutusu, girişe sebep olan FVG, pozisyon, on seviye,
- * SMT. Seviyenin adı indikatördeki gibi çizginin sağ ucunun yanındadır.
+ * SMT ve 5M onayında kırılan seviye. Seviyenin adı indikatördeki gibi çizginin sağ ucunun yanındadır.
  */
 const LEVEL: Record<LevelGroup, string> = { AS: '#8A8A8A', CRT: '#7A8696', PD: '#8A7B55', PW: '#968259', PM: '#B39A66' };
 const LAVENDER = '#9C94BE';
+const ONAY = '#C9C9C9';
 /** TradingView'ın yazı tipi sırası */
 export const CHART_FONT = `-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif`;
 
@@ -21,6 +22,8 @@ export interface DrawingData {
   target?: number;
   /** Girişe sebep olan FVG */
   gap: GapBox | null;
+  /** 5M onayında kırılan dip ya da tepe: oluştuğu ve kırıldığı mum */
+  broke: { from: number; at: number; price: number } | null;
   /** Devamı görünürken işlemin kapandığı an: ince dikey çizgi */
   closedAt?: number;
 }
@@ -169,7 +172,7 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
 
   private lines(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { type, closedAt, record: { smt, entry, exit, at, stop } } = this.d;
+    const { type, closedAt, broke, record: { smt, entry, exit, at, stop } } = this.d;
     if (closedAt) { const x = this.x(closedAt, s.r); this.line(s, x, 0, x, s.h, 'rgba(170,170,170,0.3)', 1, [3, 4]); }
     for (const { l, end } of this.shown()) {
       const y = this.y(l.price, s.r);
@@ -193,12 +196,19 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       s.c.fill();
     }
     if (smt) this.line(s, this.x(smt.from, s.r), this.y(smt.fromPrice, s.r), this.x(smt.to, s.r), this.y(smt.toPrice, s.r), LAVENDER);
+    if (broke) { const [a, b] = this.brokeSpan(s, broke), y = this.y(broke.price, s.r); this.line(s, a, y, b, y, ONAY); }
+  }
+
+  /** Kırılan seviyenin çizgisi: kendi çizdiği gibi dipten kıran mumun biraz ötesine, büyük mumda bile görünecek kadar */
+  private brokeSpan(s: Scope, { from, at }: NonNullable<DrawingData['broke']>): [number, number] {
+    const [a, b] = [this.x(from, s.r), this.x(at, s.r)];
+    return [Math.min(a, b - 12 * s.r), b + 8 * s.r];
   }
 
   /** Yazılar mumların üstünde: arkalarındaki ince koyu kenar, mumun üstüne gelince de okutur */
   private names(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { closedAt, gap, record: { smt } } = this.d;
+    const { type, closedAt, gap, broke, record: { smt } } = this.d;
     // Üstteki değer satırının altında
     if (closedAt) this.text(s, 'Çıkış', this.x(closedAt, s.r) + 6 * s.r, 40 * s.r, '#9C9C9C', 'left');
     const put: { x: number; y: number }[] = [];
@@ -219,10 +229,21 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       const out = smt.toPrice >= smt.fromPrice ? -1 : 1;
       this.text(s, `SMT ${smt.against}`, (a + b) / 2 - (Math.abs(q - p) / long) * away, (p + q) / 2 + out * ((b - a) / long) * away, LAVENDER, 'center', 600);
     }
-    // Bölgenin adı, kutunun ekranda görünen kısmının ortasında
+    // Kırılmadan önce fiyat seviyenin içinde kalır: yazı öteki yanda, dipte altta, tepede üstte
+    if (broke) {
+      const [a, b] = this.brokeSpan(s, broke);
+      this.text(s, 'Onay', (a + b) / 2, this.y(broke.price, s.r) + (type === 'SHORT' ? 1 : -1) * 8 * s.r, ONAY, 'center', 600);
+    }
+    // Bölgenin adı, kutunun ekranda görünen kısmının ortasında; orada bir seviyenin adı duruyorsa kutunun içinde ona en yakın boş yerde
     if (gap) {
       const [top, bottom] = [Math.max(0, this.y(gap.high, s.r)), Math.min(s.h, this.y(gap.low, s.r))];
-      if (bottom >= 0 && top <= s.h) this.text(s, gapName(gap), this.gapEnd(s, gap) - 5 * s.r, (top + bottom) / 2 + s.r * 0.5, LAVENDER, 'right', 600);
+      if (bottom < 0 || top > s.h) return;
+      const right = this.gapEnd(s, gap) - 5 * s.r, middle = (top + bottom) / 2 + s.r * 0.5, line = 12 * s.r;
+      const near = put.filter((o) => o.x < right && o.x + 60 * s.r > right - gapRoom(gap) * s.r);
+      const free = (y: number) => near.every((o) => Math.abs(o.y - y) >= line);
+      let y = middle;
+      for (let away = 1; !free(y) && middle + away <= bottom - line / 2; away++) y = free(middle + away) ? middle + away : middle - away;
+      this.text(s, gapName(gap), right, free(y) ? y : middle, LAVENDER, 'right', 600);
     }
   }
 

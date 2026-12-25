@@ -94,6 +94,7 @@ export function missingInCloud(cloud: Trade, local: Trade): Partial<Trade> | nul
   if (same && !cloud.fill && local.fill) patch.fill = local.fill;
   if (same && !cloud.market && local.market) patch.market = local.market;
   if (!cloud.reason && local.reason) patch.reason = local.reason;
+  if (cloud.confirmed === undefined && local.confirmed !== undefined) patch.confirmed = local.confirmed;
   return Object.keys(patch).length ? patch : null;
 }
 

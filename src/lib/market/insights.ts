@@ -1,8 +1,10 @@
 import type { Trade } from '../../types';
 import { rOf } from '../tradeModel';
-import { endOf, STOPPED_R, TARGETS, walk, type Early, type ExitRule, type Path } from './model';
+import { weekClose } from './history';
+import { endOf, FAR, STOPPED_R, TARGETS, walk, type ExitRule, type Path } from './model';
 import type { Run } from './read';
-import { M5, unpackCandles } from './series';
+import { flat, M5, unpackCandles } from './series';
+import { earlyOf, tookOf, type LeftKey } from './steps';
 import { marketRecord, type StoredMarket } from './stored';
 
 /**
@@ -42,18 +44,23 @@ const ranOf = (trades: readonly Trade[]): Ran[] => trades.flatMap((t) => { const
    Kural, işlemle birlikte saklanan mumlarda baştan oynatılır: sunucuya sorulmaz, kaynağın sildiği eski fiyatlar gerekmez. Yeni bir kural
    yalnızca burada yazılır, bütün eski işlemlerde de çalışır. */
 const paths = new WeakMap<StoredMarket, Path | null>();
-/** Mumların girişten sonrasını da taşıdığı ilk sürüm; öncekinde yalnızca kaybedenlerin yolu tamdı */
-const WHOLE_PATH = 4;
+/** Mumların sonuç belli olana ya da hafta kapanana kadar taşındığı ilk sürüm */
+const WHOLE_PATH = 7;
+/** Hedefin girişe uzaklığı (R) */
+const goalR = (m: StoredMarket): number | null => (m.plan?.goal && m.stop !== null ? Math.abs(m.plan.goal.price - m.entry) / Math.abs(m.entry - m.stop) : null);
 
-/** İşlemin saklanan mumlardaki yolu; stopu bilinmiyorsa, günü dolmadıysa ya da kayıt eskiyse null */
+/** İşlemin saklanan mumlardaki yolu; stopu bilinmiyorsa, sonu henüz yaşanmadıysa ya da kayıt eskiyse null */
 export function pathOf(t: Trade): Path | null {
   const m = marketRecord(t);
   if (!m || m.v < WHOLE_PATH || m.stop === null) return null;
   let path = paths.get(m);
   if (path === undefined) {
     const bars = unpackCandles(m.bars);
+    const until = weekClose(m.at);
     const entered = bars.findIndex((b) => b.t <= m.at && m.at < b.t + M5);
-    path = entered < 0 ? null : walk({ bars, entered, entry: m.entry, stop: m.stop, short: t.type === 'SHORT', out: m.est ? null : m.out, stopped: rOf(t) <= STOPPED_R });
+    // Erken kapanan cumada son mum haftanın kapanışından önce biter
+    if (m.run?.end != null) bars.push(flat(bars[bars.length - 1], Math.max(until, bars[bars.length - 1].t + M5)));
+    path = entered < 0 ? null : walk({ bars, entered, entry: m.entry, stop: m.stop, short: t.type === 'SHORT', out: m.est ? null : m.out, stopped: rOf(t) <= STOPPED_R, until }, Math.max(FAR, goalR(m) ?? 0));
     paths.set(m, path);
   }
   return path;
@@ -88,8 +95,7 @@ export function exitTest(trades: readonly Trade[], rule: ExitRule): ExitTest | n
     const m = marketRecord(t);
     if (!m?.run || m.stop === null) return [];
     const path = pathOf(t) ?? (rule === 'hold' ? { ...m.run, back: null } : null);
-    const goal = m.plan?.goal ? Math.abs(m.plan.goal.price - m.entry) / Math.abs(m.entry - m.stop) : null;
-    return path ? [{ path, goal, r: rOf(t), rand: rule === 'hold' ? m.run.rand : m.run.managed?.[rule] }] : [];
+    return path ? [{ path, goal: goalR(m), r: rOf(t), rand: rule === 'hold' ? m.run.rand : m.run.managed?.[rule] }] : [];
   });
   const aimed = all.filter((x) => x.goal !== null);
   const list = aimed.length ? aimed : all;
@@ -132,37 +138,43 @@ export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
 export interface EarlyGroup { r: number; trades: Trade[] }
 export interface EarlySide {
   n: number;
-  /** Masada kalan ve böyle davranmanın kazandırdığı (ikisi de artı sayı) */
-  left: EarlyGroup;
-  saved: EarlyGroup;
+  /** Kaybettirdiği ve kazandırdığı (ikisi de artı sayı) */
+  lost: EarlyGroup;
+  won: EarlyGroup;
 }
 export interface LeftSummary {
-  /** Hedefi, stopu ve çıkışı bilinen işlemler */
+  /** Hedefi, stopu ve çıkışı bilinen, sonu yaşanmış işlemler */
   n: number;
   /** Erken kapama, onaydan önce giriş, onaydan sonra giriş */
-  exit: EarlySide;
-  entry: EarlySide;
-  late: EarlySide;
-  /** Bu işlemlerin gerçek toplamı */
+  sides: Record<LeftKey, EarlySide>;
+  /** Bu işlemlerin gerçek toplamı ve hepsinde onayda girilip hedefe tutulsaydı kalacak toplam */
   own: number;
-  /** Onayda girilip hedefe tutulsaydı toplam ne kadar değişirdi: artıysa masada kaldı, eksiyse böylesi kazandırdı */
-  net: number;
+  model: number;
 }
 
-/** Masada kalan R: hedefe kadar tutulsaydı ve onayda girilseydi ne değişirdi. İki yan birlikte sayılır; rastgele bir piyasada net sıfıra yakındır */
+/**
+ * Masada kalan R. Her satır tek bir şeyi değiştirir ve gerçek sonuçla kıyaslanır, bu yüzden satırlar toplanmaz; ikisi birden değişseydi ne
+ * olacağını `model` söyler. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır.
+ */
 export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
-  const list = trades.flatMap((t) => { const left = marketRecord(t)?.left; return left ? [{ t, left }] : []; });
+  const list = trades.flatMap((t) => {
+    const m = marketRecord(t);
+    const early = earlyOf(t);
+    if (!m?.left || m.left.wait || !early) return [];
+    const enter = early.entry ?? early.late;
+    return [{ t, early, model: rOf(t) + (enter ? enter.model! - tookOf(m) : early.exit?.r ?? 0) }];
+  });
   if (!list.length) return null;
-  const side = (pick: (l: (typeof list)[number]['left']) => Early | null | undefined): EarlySide => {
-    const early = list.flatMap(({ t, left }) => { const x = pick(left); return x ? [{ t, r: x.r }] : []; });
+  const side = (key: LeftKey): EarlySide => {
+    const rows = list.flatMap(({ t, early }) => { const x = early[key]; return x ? [{ t, r: x.r }] : []; });
     const group = (sign: 1 | -1): EarlyGroup => {
-      const g = early.filter((x) => x.r * sign > 0).sort((a, b) => (b.r - a.r) * sign);
+      const g = rows.filter((x) => x.r * sign > 0).sort((a, b) => (b.r - a.r) * sign);
       return { r: g.reduce((s, x) => s + x.r * sign, 0), trades: g.map((x) => x.t) };
     };
-    return { n: early.length, left: group(1), saved: group(-1) };
+    return { n: rows.length, lost: group(1), won: group(-1) };
   };
-  const [exit, entry, late] = [side((l) => l.exit), side((l) => l.entry), side((l) => l.late)];
-  return { n: list.length, exit, entry, late, own: list.reduce((s, { t }) => s + rOf(t), 0), net: [exit, entry, late].reduce((s, x) => s + x.left.r - x.saved.r, 0) };
+  const sum = (pick: (x: (typeof list)[number]) => number) => list.reduce((s, x) => s + pick(x), 0);
+  return { n: list.length, sides: { exit: side('exit'), entry: side('entry'), late: side('late') }, own: sum((x) => rOf(x.t)), model: sum((x) => x.model) };
 }
 
 export interface Adverse {

@@ -87,7 +87,7 @@ const shotLinkOf = (t: Trade): string => {
 const PRICE = 'fiyat:';
 const priceKeyOf = (t: Trade): string => {
   const r = marketRecord(t);
-  return r ? `${PRICE}${t.id}|${r.key}|${r.v}|${r.next}|${t.reason ?? ''}` : '';
+  return r ? `${PRICE}${t.id}|${r.key}|${r.v}|${r.next}|${t.reason ?? ''}|${t.confirmed ?? ''}` : '';
 };
 const chartLinkOf = (t: Trade): string => shotLinkOf(t) || priceKeyOf(t);
 

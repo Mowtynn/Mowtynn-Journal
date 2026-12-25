@@ -3,6 +3,7 @@ import { tradeConfirmations } from '../tradeModel';
 import type { GapBox } from './levels';
 import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
 import type { MarketQuery, MarketRecord } from './read';
+import { NO_REASON } from './reason';
 
 /** İşlemde saklanan piyasa kaydı: okunması, ne zaman yenileneceği ve giriş sebebi */
 
@@ -47,9 +48,15 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
  * işaretlenen Seviye ve Confirmations okunur. Bilinmiyorsa null.
  */
 export function reasonOf(t: Trade): string | null {
-  if (t.reason) return t.reason;
+  if (t.reason) return t.reason === NO_REASON ? null : t.reason;
   const r = marketRecord(t);
   if (r?.reason) return r.reason;
   if (tradeConfirmations(t).includes('SMT Sweep')) return 'SMT Sweep';
   return t.level === 'FVG' && !/^(5|15|30)M|1H/i.test(t.poiTimeframe ?? '') ? '4H FVG' : null;
+}
+
+/** Girişten önce 5M onayı var mıydı: elle düzeltildiyse o, yoksa fiyattan bulunan. Fiyat kaydı yoksa undefined */
+export function confirmedOf(t: Trade): boolean | undefined {
+  const plan = marketRecord(t)?.plan;
+  return t.confirmed ?? (plan ? plan.turn !== null : undefined);
 }

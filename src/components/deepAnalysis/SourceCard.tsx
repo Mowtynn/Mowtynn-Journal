@@ -8,7 +8,7 @@ import { rTone } from '../../lib/tone';
  */
 /** Çubukların en dar ölçeği (R): çok küçük farklar büyükmüş gibi görünmesin */
 const LEAST = 0.5;
-const GRID = 'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_4rem] sm:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)_4rem]';
+const GRID = 'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_auto]';
 
 export function SourceCard({ data }: { data: EdgeSources }) {
   const steps = [
@@ -22,7 +22,7 @@ export function SourceCard({ data }: { data: EdgeSources }) {
   const x = (v: number) => ((v - lo) / span) * 100;
   const bar = (from: number, r: number) => ({ left: `${x(Math.min(from, from + r))}%`, width: `${Math.max(0.8, (Math.abs(r) / span) * 100)}%` });
   const Track = ({ from, r, own = false }: { from: number; r: number; own?: boolean }) => (
-    <span className="relative block h-2.5 max-sm:col-span-2 max-sm:order-last max-sm:mt-2.5" aria-hidden>
+    <span className="relative block col-span-2 order-last mt-2.5 h-2.5" aria-hidden>
       <span className="absolute inset-0 rounded-full bg-zinc-800/50" />
       <span className={`bar-grow absolute inset-y-0 rounded-[3px] ${own ? 'bg-blue-400/80' : r >= 0 ? 'bg-emerald-400/75' : 'bg-rose-400/75'}`} style={bar(from, r)} />
       <span className="absolute -inset-y-1 w-px bg-zinc-500" style={{ left: `${x(0)}%` }} />
@@ -36,6 +36,7 @@ export function SourceCard({ data }: { data: EdgeSources }) {
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
         <p className="-mt-1 text-sm text-zinc-400">İşlem başına kazandığın R, üç kaynağa ayrılmış hali.</p>
+        {/* Yanındaki kart daha uzunsa satırlar boşluğu paylaşır */}
         <ul className="mt-3 flex-1 flex flex-col justify-around">
           {steps.map((s) => (
             <li key={s.name} className={`${GRID} py-2.5`}>

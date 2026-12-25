@@ -16,3 +16,16 @@ test('işlem girdileri: formdaki sıra; eski alanlar yalnızca doluysa, kullanı
   assert.equal(tradeFacts(eski).at(-1)?.value, 'SMT, LRLR');
   assert.equal(tradeFacts(yeni, { ...DEFAULT_DEFINITION_TITLES, sessions: 'Oturum Saati' })[2].label, 'Oturum Saati');
 });
+
+test('yazılan sonuç platform fiyatlarını tutmuyorsa fiyata göre sonuç da görünür', () => {
+  const at = entryTimestamp('2026-12-29', '05:20')!;
+  const sold = (rr: number, fill: object) => trade({ status: rr < 0 ? 'LOSS' : 'WIN', rr, type: 'SHORT', createdAt: at, entryNy: '05:20', fill: { entry: 1.2, exit: 1.197, stop: 1.202, openedAt: at, closedAt: at + 3_600_000, ...fill } });
+  const seen = (t: ReturnType<typeof sold>) => tradeFacts(t).find((f) => f.key === 'priceR')?.value;
+  assert.equal(seen(sold(2.4, {})), '+1.5R');
+  // Küçük fark komisyon ve yuvarlamadır
+  assert.equal(seen(sold(1.7, {})), undefined);
+  // Stop bilinmiyorsa ya da girişin öteki yanındaysa söylenecek bir şey yoktur
+  assert.equal(seen(sold(2.4, { stop: undefined })), undefined);
+  assert.equal(seen(sold(2.4, { stop: 1.199 })), undefined);
+  assert.equal(seen(sold(-1, { exit: 1.202 })), undefined);
+});

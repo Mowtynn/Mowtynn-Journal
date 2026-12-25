@@ -156,7 +156,7 @@ test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işl
   const bare = trade({ id: 'b', status: 'LOSS', rr: -1 });
   const rows = prepareTradeExportRows([priced, bare]) as Record<string, unknown>[];
   const names = ['Giriş Sebebi', 'Sweep', '5M Onay', 'Plana Uygun', 'Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Masada Kalan, Erken Kapama (R)'];
-  assert.deepEqual(names.map((k) => rows[0][k]), ['4H FVG', 'Asia High 02:05', '05:15', 'Evet', 1.0851, 1.0824, 1.086, 2]);
+  assert.deepEqual(names.map((k) => rows[0][k]), ['4H FVG', 'Asia High 02:05', 'Var, 05:15', 'Evet', 1.0851, 1.0824, 1.086, 2]);
   assert.deepEqual(names.map((k) => rows[1][k]), names.map(() => '-'));
   assert.equal('Masada Kalan, Erken Giriş (R)' in rows[0], false);
   assert.deepEqual(names.filter((k) => k in (prepareTradeExportRows([bare])[0] as Record<string, unknown>)), []);

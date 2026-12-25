@@ -243,6 +243,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   if (t.accountCategory !== undefined && !['FUNDED', 'CHALLENGE', 'DEMO'].includes(t.accountCategory)) delete t.accountCategory;
   if (t.quickEntry !== undefined && typeof t.quickEntry !== 'boolean') delete t.quickEntry;
   if (t.onPlan !== undefined && typeof t.onPlan !== 'boolean') delete t.onPlan;
+  if (t.confirmed !== undefined && typeof t.confirmed !== 'boolean') delete t.confirmed;
   if (t.fill !== undefined) {
     const f = cleanFill(t.fill);
     if (f) t.fill = f;
@@ -293,6 +294,7 @@ export function isValidTrade(t: unknown): t is Trade {
     (x.afterExitTp === undefined || x.afterExitTp === null || typeof x.afterExitTp === 'boolean') &&
     (x.prop === undefined || x.prop === null || typeof x.prop === 'boolean') &&
     (x.onPlan === undefined || x.onPlan === null || typeof x.onPlan === 'boolean') &&
+    (x.confirmed === undefined || x.confirmed === null || typeof x.confirmed === 'boolean') &&
     ['sweepTime', 'entryNy', 'entryClock'].every((k) => x[k] === undefined || x[k] === null || (typeof x[k] === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(x[k])))
   );
 }

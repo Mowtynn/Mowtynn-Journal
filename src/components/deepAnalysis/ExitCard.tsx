@@ -20,7 +20,7 @@ const RULES: { value: ExitRule; label: string }[] = [
   { value: 'half', label: 'Yarısını Kapat' },
 ];
 const TELLS: Record<ExitRule, string> = {
-  hold: 'Stop ilk yerinde kalır. Bir günde hedefe de stopa da varmayan işlem o anki yerinden kapanmış sayılır.',
+  hold: 'Stop ilk yerinde kalır. Cuma kapanışına kadar hedefe de stopa da varmayan işlem o anki yerinden kapanmış sayılır.',
   be: "Fiyat 1R'yi görünce stop girişe çekilir.",
   half: "1R'de yarısı kapanır, kalanın stopu girişe çekilir.",
 };

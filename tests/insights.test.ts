@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { adverseMoves, edgeSources, exitTest, leftSummary, pathOf } from '../src/lib/market/insights';
 import { TARGETS } from '../src/lib/market/model';
+import { RECORD_VERSION } from '../src/lib/market/query';
 import type { MarketRecord } from '../src/lib/market/read';
 import type { Candle } from '../src/lib/market/levels';
 import { M5, packCandles } from '../src/lib/market/series';
@@ -13,7 +14,7 @@ const at = (h: number, m = 0) => Date.UTC(2026, 11, 28, h + 5, m);
 let n = 0;
 const trade = (record: Partial<MarketRecord> | null, t: Partial<Trade> = {}): Trade => ({
   id: `t${n++}`, asset: 'EURUSD', type: 'SHORT', rr: 2, status: 'WIN', notes: '', screenshot: null, createdAt: at(4), entryNy: '04:00', ...t,
-  ...(record ? { market: JSON.stringify({ v: 4, key: '', next: 0, at: at(4), out: at(8), entry: 1, exit: 1, stop: 1, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...record }) } : {}),
+  ...(record ? { market: JSON.stringify({ v: RECORD_VERSION, key: '', next: 0, at: at(4), out: at(8), entry: 1, exit: 1, stop: 1, bars: packCandles([], 1e-5), ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: null, plan: null, dir: null, run: null, left: null, ...record }) } : {}),
 });
 const zone = (tf: '4H' | 'Daily' | 'Weekly') => ({ tf, from: 0, high: 2, low: 1, touchedAt: at(3) });
 const swept = { group: 'AS', side: 'high', at: at(2, 5) } as const;
@@ -22,7 +23,7 @@ const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} �
 
 test('Kural Kontrolü: süpürme, giriş sebebi ve 5M onay; üçü de tamsa modele uygun', () => {
   const full = trade({ gaps: [zone('4H'), zone('Daily')], reason: '4H FVG', plan: { swept, goal, turn: at(3, 40) } });
-  assert.deepEqual(stepsOf(full)!.map((s) => [s.label, s.ok, s.value]), [['Sweep', true, 'Asia High 02:05'], ['Giriş Sebebi', true, '4H FVG'], ['5M Onay', true, '03:40']]);
+  assert.deepEqual(stepsOf(full)!.map((s) => [s.label, s.ok, s.value]), [['Sweep', true, 'Asia High 02:05'], ['Giriş Sebebi', true, '4H FVG'], ['5M Onay', true, 'Var, 03:40']]);
   assert.equal(planOf(full), true);
   assert.equal(planOf({ ...full, onPlan: false }), false, 'elle verilen cevap geçerlidir');
   const bare = trade({ plan: { swept: null, goal: null, turn: null } });
@@ -33,6 +34,11 @@ test('Kural Kontrolü: süpürme, giriş sebebi ve 5M onay; üçü de tamsa mode
   // Continuation işleminde süpürme aranmaz, varsa yazılır
   assert.deepEqual([stepsOf({ ...bare, trend: 'Continuation' })!.map((s) => s.key), stepsOf({ ...full, trend: 'Continuation' })!.length], [['reason', 'turn'], 3]);
   assert.equal(planOf({ ...late, trend: 'Continuation', market: late.market!.replace('"turn":null', `"turn":${at(3, 50)}`) }), true);
+  // 5M onayı elle düzeltilir: bulunamadıysa saatsiz "Var", yanlış bulunduysa "Yok"; plana uygunluk da ona göre
+  const turn = (t: Trade) => stepsOf(t)!.find((s) => s.key === 'turn')!;
+  assert.deepEqual([turn({ ...late, confirmed: true }), turn({ ...full, confirmed: false })].map((s) => [s.ok, s.value]), [[true, 'Var'], [false, 'Yok']]);
+  assert.deepEqual([turn({ ...full, confirmed: true }).value, turn({ ...late, confirmed: false }).value], ['Var, 03:40', 'Yok']);
+  assert.equal(planOf({ ...full, confirmed: false }), false);
   // Fiyat kaydı yoksa bilinmez, haftalıkta sorulur
   assert.deepEqual([stepsOf(trade(null)), planOf(trade(null)), planOf(trade(null, { onPlan: true }))], [null, undefined, true]);
 });
@@ -46,37 +52,51 @@ test('Giriş sebebinin yazısı: tek bölge ya da SMT’nin eşi; elle düzeltil
   assert.equal(reasonText(trade({})), '');
 });
 
-test('Masada kalan R satırları: ne kadar, ne oldu', () => {
-  const show = (left: MarketRecord['left']) => leftRows(trade({ left }))!.map((x) => [x.label, x.amount, x.text]);
-  assert.deepEqual(show({ exit: { r: 2.01, by: 'target', at: at(12) }, entry: { r: -3.61, by: 'small', at: at(4, 25) } }), [
-    ['Erken Kapama', '2R Masada', 'Kapattıktan 4 saat sonra hedefe gitti.'],
-    ['Erken Giriş', '3.6R Kazandırdı', 'Onay girişten 25 dakika sonra geldi, hedefe 2R kalmamıştı.'],
-  ]);
-  assert.deepEqual(show({ exit: { r: -2.8, by: 'stop', at: at(9, 10) }, entry: { r: 3.5, by: 'target', at: at(6) } }), [
+/** 04:00'te 100'den long, stop 99; `exit`'te kapatıldı */
+const sold = (exit: number, left: MarketRecord['left'], turn: number | null = null, t: Partial<Trade> = {}) => trade({ entry: 100, stop: 99, exit, left, plan: { swept: null, goal: null, turn } }, { type: 'LONG', rr: exit - 100, ...t });
+
+test('Masada kalan R satırları: gerçek sonuca göre ne kadar, ne olurdu', () => {
+  const show = (...a: Parameters<typeof sold>) => leftRows(sold(...a))!.map((x) => [x.label, x.amount, x.text]);
+  assert.deepEqual(show(101.8, { exit: { r: -2.8, by: 'stop', at: at(9, 10) }, entry: { r: -1.8, by: 'small', at: at(5, 23), model: 0 } }), [
     ['Erken Kapama', '2.8R Korudun', 'Kapattıktan 70 dakika sonra stopa döndü.'],
-    ['Erken Giriş', '3.5R Masada', 'Onay girişten 2 saat sonra geldi, o giriş hedefe gitti.'],
+    ['Erken Giriş', '1.8R Kazandırdı', 'Onay girişten 83 dakika sonra geldi, orada hedefe 2R yoktu.'],
   ]);
-  assert.deepEqual(show({ exit: null, entry: null, late: { r: 2.2, by: 'target', at: at(3, 8) } }), [['Geç Giriş', '2.2R Masada', 'Onaydan 52 dakika sonra girdin, onayda girsen hedefe giderdi.']]);
-  assert.deepEqual(show({ exit: null, entry: null, late: { r: -4.5, by: 'small', at: at(3, 45) } }), [['Geç Giriş', '4.5R Kazandırdı', 'Onaydan 15 dakika sonra girdin, onayda hedefe 2R yoktu.']]);
-  assert.deepEqual(show({ exit: { r: 0.02, by: 'time' }, entry: { r: 1, by: 'none' } }).map((x) => x[1]), ['Fark Yok', '1R Masada']);
-  assert.deepEqual(show({ exit: null, entry: null }), []);
+  assert.deepEqual(show(101, { exit: { r: 2.01, by: 'target', at: at(12) }, entry: { r: 0.5, by: 'own', at: at(4, 25), model: 4 } }), [
+    ['Erken Kapama', '2R Masada', 'Kapattıktan 4 saat sonra hedefe gitti.'],
+    ['Erken Giriş', '0.5R Kaybettirdi', 'Onay girişten 25 dakika sonra geldi, orada girip aynı yerde kapatsan 1.5R olurdu.'],
+  ]);
+  assert.deepEqual(show(99, { exit: null, entry: { r: 4.5, by: 'target', at: at(6), model: 3.5 } }), [['Erken Giriş', '4.5R Kaybettirdi', 'Onay girişten 2 saat sonra geldi, orada girsen hedefe giderdi.']]);
+  assert.deepEqual(show(99, { exit: { r: 0.02, by: 'time' }, entry: { r: 1, by: 'none', model: 0 } }).map((x) => x.slice(1)), [['Fark Yok', 'Kapattıktan sonra hafta kapanana kadar ne hedefe ne stopa gitti.'], ['1R Kaybettirdi', 'Onay gelmedi, beklesen işlem açılmazdı.']]);
+  assert.deepEqual(leftRows(sold(101, { exit: null, entry: null })), []);
   assert.equal(leftRows(trade({ left: null })), null);
 });
 
-test('Masada kalan R toplamı: iki yan ayrı, net ve gerçek sonuç birlikte', () => {
+test('Erken ve geç giriş: girişten önce onay varsa geç, yoksa erken; elle düzeltmek satırı da değiştirir', () => {
+  const left: MarketRecord['left'] = { exit: null, entry: { r: 1, by: 'none', model: 0 }, late: { r: -1.6, by: 'stop', at: at(3, 8), model: -1 } };
+  const keys = (t: Trade) => leftRows(t)!.map((x) => x.key);
+  const [found, none] = [sold(100.6, left, at(3, 8)), sold(100.6, { ...left, late: null })];
+  assert.deepEqual([keys(found), keys(none)], [['late'], ['entry']]);
+  assert.deepEqual([keys({ ...found, confirmed: false }), keys({ ...none, confirmed: true })], [['entry'], []]);
+  assert.deepEqual([leftRows(found)![0].amount, leftRows(found)![0].text], ['1.6R Kazandırdı', 'Onay girişten 52 dakika önce geldi, orada girsen stop olurdun.']);
+});
+
+test('Masada kalan R toplamı: iki yan ayrı; onayda girilip hedefe tutulsaydı kalacak toplam', () => {
   const list = [
-    trade({ left: { exit: { r: 2, by: 'target' }, entry: { r: -3, by: 'small' } } }),
-    trade({ left: { exit: { r: -1.5, by: 'stop' }, entry: null } }),
-    trade({ left: { exit: { r: 6, by: 'target' }, entry: null } }),
-    trade({ left: { exit: null, entry: { r: 0, by: 'stop' } } }),
-    trade({ left: { exit: null, entry: null, late: { r: 1.25, by: 'target' } } }),
-    trade({ left: { exit: null, entry: null, late: { r: -0.75, by: 'stop' } } }),
+    sold(102, { exit: { r: 2, by: 'target' }, entry: { r: -2, by: 'small', model: 0 } }), // erken girdi, erken kapattı: modelde açılmazdı
+    sold(101, { exit: { r: -2, by: 'stop' }, entry: null }, at(4)), // onayda girdi, tutsa stop
+    sold(101, { exit: { r: 6, by: 'target' }, entry: null }, at(4)), // onayda girdi, tutsa 7R
+    sold(99, { exit: null, entry: { r: 0, by: 'stop', model: -1 } }), // beklese de stop
+    sold(103, { exit: null, entry: null, late: { r: 1.25, by: 'target', model: 4.25 } }, at(3)),
+    sold(99, { exit: null, entry: null, late: { r: 0, by: 'stop', model: -1 } }, at(3)),
+    sold(104, { exit: null, entry: null, wait: true }), // sonu yaşanmadı
     trade({}), trade(null),
   ];
   const s = leftSummary(list)!;
-  assert.deepEqual([s.n, s.exit.n, s.entry.n, s.late.n], [6, 3, 2, 2]);
-  assert.deepEqual([s.exit.left.r, s.exit.saved.r, s.entry.left.r, s.entry.saved.r, s.late.left.r, s.late.saved.r, s.own, s.net], [8, 1.5, 0, 3, 1.25, 0.75, 12, 4]);
-  assert.deepEqual(s.exit.left.trades.map((t) => t.id), [list[2].id, list[0].id], 'büyükten küçüğe');
+  assert.deepEqual([s.n, s.sides.exit.n, s.sides.entry.n, s.sides.late.n], [6, 3, 2, 2]);
+  assert.deepEqual([s.sides.exit.lost.r, s.sides.exit.won.r, s.sides.entry.lost.r, s.sides.entry.won.r, s.sides.late.lost.r, s.sides.late.won.r], [8, 2, 0, 2, 1.25, 0]);
+  assert.deepEqual(s.sides.exit.lost.trades.map((t) => t.id), [list[2].id, list[0].id], 'büyükten küçüğe');
+  assert.equal(s.own, 2 + 1 + 1 - 1 + 3 - 1);
+  assert.equal(s.model, 0 - 1 + 7 - 1 + 4.25 - 1);
   assert.equal(leftSummary([trade({}), trade(null)]), null);
 });
 
@@ -117,9 +137,11 @@ test('Çıkış testi saklanan mumlarda oynatılır: karşı uç, breakeven ve y
     ran([101.4, 100, 104], 104, 4), // 1R'den girişe döner, sonra hedefe
     ran([101.2, 98.5], 103, -1), // 1R'yi görür, stop olur
     ran([98.8], 102.5, -1), // doğrudan stop
-    ran([102.5, 101.5], 105, 1.5), // girişe hiç dönmez, hedefe varmaz
+    ran([102.5, 101.5], 105, 1.5, { run: { best: 2.5, end: 1.5, rand: [0, 0, 0, 0, 0, 0.3], managed: { be: [0, 0, 0, 0, 0, 0.1], half: [0, 0, 0, 0, 0, 0.2] } } }), // girişe hiç dönmez, hedefe varmadan hafta kapanır
   ];
-  assert.deepEqual(pathOf(list[0]), { best: 4, end: 4, back: 1.4 });
+  assert.deepEqual(pathOf(list[0]), { best: 4, end: null, back: 1.4 });
+  assert.deepEqual(pathOf(list[3]), { best: 2.5, end: 1.5, back: null });
+  assert.equal(pathOf(ran([102.5, 101.5], 105, 1.5)), null, 'sonu yaşanmadı');
   const avg = (rule: 'hold' | 'be' | 'half') => exitTest(list, rule)!.rows.map((x) => [x.target, x.wins, Math.round(x.netR * 100) / 100]);
   assert.deepEqual(avg('hold'), [[1, 3, 2], [1.5, 2, 1], [2, 2, 2], [2.5, 2, 3], [3, 2, 2.5], [null, 2, 3.5]]);
   assert.deepEqual(avg('be'), [[1, 3, 2], [1.5, 1, 0.5], [2, 1, 1], [2.5, 1, 1.5], [3, 1, 0.5], [null, 1, 0.5]]);
@@ -132,7 +154,7 @@ test('Çıkış testi saklanan mumlarda oynatılır: karşı uç, breakeven ve y
   assert.equal(exitTest([...list, ran([103], null, 2)], 'hold')!.n, 4);
   assert.deepEqual(exitTest([ran([103], null, 2)], 'hold')!.rows.map((x) => x.target), [...TARGETS]);
   // Mumları kısa saklanmış eski kayıt: stop yerinde ölçülmüş yolla, öteki kurallarda yok
-  const old = { ...list[0], market: list[0].market!.replace('"v":4', '"v":3').replace('"best":0,"end":null', '"best":2.2,"end":0.5') };
+  const old = { ...list[0], market: list[0].market!.replace(`"v":${RECORD_VERSION}`, '"v":3').replace('"best":0,"end":null', '"best":2.2,"end":0.5') };
   assert.equal(pathOf(old), null);
   assert.deepEqual(exitTest([old], 'hold')!.rows.map((x) => x.netR), [1, 1.5, 2, 0.5, 0.5, 0.5]);
   assert.equal(exitTest([old], 'be'), null);

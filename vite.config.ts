@@ -61,7 +61,7 @@ export default defineConfig(() => {
           { name: 'Detaylı Analiz', url: '/?ac=analiz', icons: [{ src: '/kisayol-analiz.png', sizes: '192x192', type: 'image/png' }] },
           { name: 'Notlar', url: '/?ac=notlar', icons: [{ src: '/kisayol-notlar.png', sizes: '192x192', type: 'image/png' }] },
         ],
-        // "Paylaş" → Trading Journal: TradingView'dan grafik linkiyle yeni işlem formu, galeriden ekran görüntüsüyle Görüntüden Kayıt
+        // "Paylaş" → Trading Journal: TradingView'dan grafik linkiyle yeni işlem formu, galeriden ekran görüntüsüyle İşlem Geçmişi
         share_target: {
           action: '/paylas',
           method: 'POST',

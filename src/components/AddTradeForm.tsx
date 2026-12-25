@@ -304,9 +304,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
       }}
     >
       <DialogHead title={editingTrade ? (editingTrade.quickEntry ? "İşlemi Tamamla" : "İşlemi Düzenle") : isQuick ? "Hızlı Kayıt" : "Yeni İşlem"} onClose={onCancelEdit}>
+        {/* Telefonda altta, Kaydet'in yanındadır */}
         {!editingTrade && onPickShot && (
-          <button type="button" aria-label="İşlem Geçmişi" onClick={onPickShot} className="btn-icon w-auto px-3 gap-2 text-sm">
-            <ImageUp size={16} /> <span className="max-sm:hidden">İşlem Geçmişi</span>
+          <button type="button" onClick={onPickShot} className="btn-icon w-auto px-3 gap-2 text-sm max-sm:hidden">
+            <ImageUp size={16} /> İşlem Geçmişi
           </button>
         )}
         {!editingTrade && lastTrade && (
@@ -414,7 +415,12 @@ const AddTradeForm = React.memo(function AddTradeForm({
           )}
           <div className="flex items-center gap-3 max-md:w-full justify-end">
             <button type="button" onClick={onCancelEdit} className="btn-secondary h-11 max-sm:hidden">Vazgeç</button>
-            <button type="submit" className="btn-primary h-11 px-6 max-md:flex-1">
+            {!editingTrade && onPickShot && (
+              <button type="button" onClick={onPickShot} className="btn-secondary h-11 sm:hidden max-sm:flex-1 max-sm:px-2">
+                <ImageUp size={16} className="max-[359px]:hidden" /> İşlem Geçmişi
+              </button>
+            )}
+            <button type="submit" className="btn-primary h-11 px-6 max-md:flex-1 max-sm:px-2">
               <Check size={18} /> {editingTrade ? "Değişiklikleri Kaydet" : "İşlemi Kaydet"}
             </button>
           </div>

@@ -196,6 +196,9 @@ export function continuous(bars: readonly Candle[]): Candle[] {
   return out;
 }
 
+/** Fiyatın olmadığı sürede duran mum */
+export const flat = ({ c }: Candle, t: number): Candle => ({ t, o: c, h: c, l: c, c });
+
 /* ---------- işlemle birlikte saklanan mumlar ----------
    Açılış bir önceki kapanış olduğundan yazılmaz; kalan üç sayı `tick` cinsinden farktır. Bir günün 5M mumları ~1.3 KB tutar. */
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';

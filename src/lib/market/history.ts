@@ -13,6 +13,12 @@ const monthOf = (day: string): string => day.slice(0, 7);
 /** İşlem gününün başladığı an */
 export const dayStart = (day: string): number => nyInputToTs(`${shiftDay(day, -1)}T17:00`)!;
 const nyAt = (day: string, clock: string): number => nyInputToTs(`${day}T${clock}`)!;
+/** Haftanın kapanışı: açık işlem cuma 16:00'da kapatılır, hafta sonuna bırakılmaz. Ondan sonra açılan işlemde cuma 17:00 */
+export function weekClose(ts: number): number {
+  const friday = shiftDay(weekOf(dayOf(ts)), 4);
+  const close = nyAt(friday, '16:00');
+  return ts < close ? close : close + HOUR;
+}
 
 interface Extremes { high: number; low: number; highAt: number; lowAt: number }
 

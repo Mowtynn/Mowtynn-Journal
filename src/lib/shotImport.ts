@@ -42,7 +42,7 @@ export interface ShotDraft {
   suspect: 'price' | 'read' | null;
   /** Journal'da zaten olan aynı işlem */
   existing: Trade | null;
-  /** Aynı günün benzer kaydı, saati başka: elle yanlış yazılmış aynı işlem olabilir. Kendiliğinden eklenmez, sorulur */
+  /** Aynı günün benzer kaydı, saati başka: elle yanlış yazılmış aynı işlem olabilir. Kendiliğinden düzeltilmez de eklenmez de, sorulur */
   similar: Trade | null;
   /** Aynı fikrin kaç pozisyonu var (iki hesap, parça parça giriş) */
   count: number;
@@ -91,21 +91,11 @@ function findExisting(d: Read, trades: readonly Trade[]): Trade | null {
   }) ?? null;
 }
 
-/**
- * Giriş saatinin sorulmadığı dönemin (23 Aralık 2026 öncesi) işlemleri: aynı parite ve yön, aynı gün, ikisi de kazanç ya da ikisi de kayıp;
- * birden çoksa R'si en yakın olan. Gece açılan işlem bir gün farkla yazılmış olabilir, o zaman R de tutmalıdır. Her kayıt en çok bir
- * satırla eşleşir.
- */
-function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[], Trade> {
+/** Satırların kayıtlarla eşleşmesi, en yakından başlayarak: her kayıt en çok bir satırındır. `cost` null ise ikisi aynı işlem olamaz */
+function pairUp(groups: Read[][], trades: readonly Trade[], cost: (d: Read, t: Trade) => number | null): Map<Read[], Trade> {
   const pairs = groups.flatMap((g) => trades.flatMap((t) => {
-    if (t.entryNy || t.fill || instrumentKey(t.asset) !== instrumentKey(g[0].trade.asset) || t.type !== g[0].trade.type) return [];
-    const costs = g.flatMap((d) => {
-      const days = dayGap(t.createdAt, d.trade.createdAt);
-      const off = d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr);
-      const won = d.r === null ? outcome(d) : Math.sign(d.r);
-      const alike = won === Math.sign(t.rr) || (off <= SAME_RESULT_R && (!won || !t.rr));
-      return days > 1 || !alike || (days && off > SAME_RESULT_R) ? [] : [days * 10 + off];
-    });
+    if (instrumentKey(t.asset) !== instrumentKey(g[0].trade.asset) || t.type !== g[0].trade.type) return [];
+    const costs = g.flatMap((d) => cost(d, t) ?? []);
     return costs.length ? [{ g, t, cost: Math.min(...costs) }] : [];
   })).sort((a, b) => a.cost - b.cost);
   const out = new Map<Read[], Trade>();
@@ -118,10 +108,28 @@ function matchClockless(groups: Read[][], trades: readonly Trade[]): Map<Read[],
   return out;
 }
 
-/** Elle girilmiş (fiyatı olmayan) aynı parite, yön, gün ve sonuç; giriş saati tutmuyor */
-const looksLike = (d: Read, t: Trade): boolean =>
-  !t.fill && !!t.entryNy && instrumentKey(t.asset) === instrumentKey(d.trade.asset) && t.type === d.trade.type && !dayGap(t.createdAt, d.trade.createdAt)
-  && (d.r === null ? outcome(d) : Math.sign(d.r)) === Math.sign(t.rr) && (d.r === null || Math.abs(d.r - t.rr) <= 2 * SAME_RESULT_R);
+/** Ekrandaki sonucun kayıttakinden farkı (R); ekranda stop yoksa bilinmez */
+const resultGap = (d: Read, t: Trade): number => (d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr));
+const wonBy = (d: Read): number => (d.r === null ? outcome(d) : Math.sign(d.r));
+
+/**
+ * Giriş saatinin sorulmadığı dönemin (23 Aralık 2026 öncesi) işlemi: aynı gün, ikisi de kazanç ya da ikisi de kayıp; birden çoksa R'si en
+ * yakın olan. Gece açılan işlem bir gün farkla yazılmış olabilir, o zaman R de tutmalıdır.
+ */
+const clockless = (d: Read, t: Trade): number | null => {
+  if (t.entryNy || t.fill) return null;
+  const days = dayGap(t.createdAt, d.trade.createdAt);
+  const [off, won] = [resultGap(d, t), wonBy(d)];
+  const alike = won === Math.sign(t.rr) || (off <= SAME_RESULT_R && (!won || !t.rr));
+  return days > 1 || !alike || (days && off > SAME_RESULT_R) ? null : days * 10 + off;
+};
+
+/** Elle girilmiş (fiyatı olmayan) aynı günün aynı sonuçlu işlemi, giriş saati tutmuyor. Sonucu aynıysa saati yakın olan önce gelir */
+const looksLike = (d: Read, t: Trade): number | null => {
+  const [rank, other] = [entryRank(d.trade.entryNy), entryRank(t.entryNy)];
+  const off = resultGap(d, t);
+  return t.fill || other === null || dayGap(t.createdAt, d.trade.createdAt) || wonBy(d) !== Math.sign(t.rr) || off > 2 * SAME_RESULT_R ? null : off + Math.abs((rank ?? other) - other) / 1e4;
+};
 
 /** İşlemin paritesi; ekranda görünmüyor ve fiyattan da anlaşılmıyorsa boş. Fiyatı o paritenin olamayacak ad yanlış okunmuştur ("CADUSD", 3647) */
 const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbol && priceFits(p.symbol, p.entry) ? p.symbol : assetByPrice(p.entry) || p.symbol, names);
@@ -161,20 +169,20 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
     else groups.push([d]);
   }
   const found = new Map(groups.map((g) => [g, g.map((d) => findExisting(d, trades)).find(Boolean) ?? null] as const));
-  const old = matchClockless(groups.filter((g) => !found.get(g)), trades);
+  const old = pairUp(groups.filter((g) => !found.get(g)), trades, clockless);
   const taken = new Set([...found.values(), ...old.values()].map((t) => t?.id));
+  const near = pairUp(groups.filter((g) => !found.get(g) && !old.has(g)), trades.filter((t) => !taken.has(t.id)), looksLike);
   return groups.map((g) => {
     const existing = found.get(g) ?? old.get(g) ?? null;
     // Sayıları tutan, stopu bilinen (kayıtlı işlemde sonucu en yakın olan) pozisyon; yoksa ilk açılan
     const score = (d: Read) => (d.suspect ? 100 : 0) + (d.r === null ? 50 : existing ? Math.min(20, Math.abs(d.r - existing.rr)) : 0);
     const lead = [...g].reverse().sort((a, b) => score(a) - score(b))[0];
-    const similar = existing ? null : trades.find((t) => !taken.has(t.id) && g.some((d) => looksLike(d, t))) ?? null;
-    return { ...lead, existing, similar, count: g.length };
+    return { ...lead, existing, similar: near.get(g) ?? null, count: g.length };
   });
 }
 
-/** Kayıtlı işleme ekranın bildikleri: gerçek giriş saati ve fiyatlar. İşlemin geri kalanı olduğu gibi durur */
-export const fillPatch = (d: ShotDraft): Partial<Trade> | null =>
-  d.existing && !d.existing.fill && d.fill.openedAt
-    ? { id: d.existing.id, createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? d.existing.session, fill: d.fill }
-    : null;
+/** Kayıtlı işleme (benzeriyse saati düzeltilerek) ekranın bildikleri: gerçek giriş saati ve fiyatlar. İşlemin geri kalanı olduğu gibi durur */
+export const fillPatch = (d: ShotDraft): Partial<Trade> | null => {
+  const t = d.existing ?? d.similar;
+  return t && !t.fill && d.fill.openedAt ? { id: t.id, createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session, fill: d.fill } : null;
+};

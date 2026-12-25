@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { toast } from 'react-hot-toast';
 import { Check, Cloud, Database, Download, Filter, LogIn, LogOut, Pencil, Settings, SlidersHorizontal, User as UserIcon, X } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import type { AccountCategory } from '../../types';
 import { AccountSwitcher } from '../AccountSwitcher';
 import { Popover } from '../ui/Popover';
 import { useEscapeLayer } from '../../hooks/useEscapeLayer';
+import { usePhone } from '../../hooks/useMedia';
 import { useOutsideClose } from '../../hooks/useOutsideClose';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { InstallGuide } from './InstallGuide';
@@ -94,6 +96,13 @@ export const AppHeader = React.memo(function AppHeader({
   const closeProfile = React.useCallback(() => setProfileOpen(false), []);
   useOutsideClose(profileOpen, profileRef, closeProfile);
   useEscapeLayer(profileOpen, closeProfile);
+
+  // Telefonda bildirim, menünün açıldığı yerde durur: menü açılınca kalkar
+  const phone = usePhone();
+  const menuOpen = settingsOpen || profileOpen;
+  useEffect(() => {
+    if (phone && menuOpen) toast.dismiss();
+  }, [phone, menuOpen]);
 
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [installGuide, setInstallGuide] = useState(false);
