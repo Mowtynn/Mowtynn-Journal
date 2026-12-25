@@ -151,7 +151,7 @@ test('özet sayfası: ortalama kazanç / kayıp, breakeven oranı ve en derin d�
 
 test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işlem varsa yazılır', () => {
   const at = nyInputToTs('2026-12-29T05:20')!;
-  const market = JSON.stringify({ v: 4, key: '', next: 0, at, out: at + 3_600_000, entry: 1.0851, exit: 1.0824, stop: 1.086, bars: { t: at, tick: 1e-5, base: 0, data: '' }, ema: [1, 1], levels: [], asia: null, gaps: [{ tf: '4H', from: 0, high: 1.09, low: 1.085, touchedAt: at }], smt: null, reason: '4H FVG', plan: { swept: { group: 'AS', side: 'high', at: nyInputToTs('2026-12-29T02:05') }, goal: { group: 'AS', side: 'low', price: 1.08 }, turn: nyInputToTs('2026-12-29T05:15') }, dir: null, run: null, left: { exit: { r: 2.04, by: 'target' }, entry: null } });
+  const market = JSON.stringify({ v: 7, key: '', next: 0, at, out: at + 3_600_000, entry: 1.0851, exit: 1.0824, stop: 1.086, bars: { t: at, tick: 1e-5, base: 0, data: '' }, ema: [1, 1], levels: [], asia: null, gaps: [{ tf: '4H', from: 0, high: 1.09, low: 1.085, touchedAt: at }], smt: null, reason: '4H FVG', plan: { swept: { group: 'AS', side: 'high', at: nyInputToTs('2026-12-29T02:05') }, goal: { group: 'AS', side: 'low', price: 1.08 }, turn: nyInputToTs('2026-12-29T05:15') }, dir: null, run: null, left: { exit: { r: 2.04, by: 'target' }, entry: null } });
   const priced = trade({ id: 'p', status: 'WIN', rr: 3, type: 'SHORT', createdAt: at, entryNy: '05:20', market, fill: { entry: 1.0851, exit: 1.0824, stop: 1.086, openedAt: at, closedAt: at + 3_600_000 } });
   const bare = trade({ id: 'b', status: 'LOSS', rr: -1 });
   const rows = prepareTradeExportRows([priced, bare]) as Record<string, unknown>[];

@@ -305,6 +305,9 @@ test('İlk sürümle yazılmış kayıt okunur, fiyatı alınabiliyorsa yeniden 
   assert.deepEqual([read.gaps, read.plan, read.left], [[{ tf: '4H', from: 1, high: 2, low: 1, touchedAt: 3 }], null, null]);
   assert.ok(dueMarket(old, now));
   assert.equal(dueMarket(old, now + 70 * DAY), null, 'eski grafik olduğu gibi kalır');
+  // Masada kalan R yedinci sürüme kadar başka bir şeyle kıyaslanıyordu: yenilenemeyen kayıtta yazmaz
+  const measured = (v: number) => marketRecord({ market: JSON.stringify({ ...record({ entry: 1.08 }), v, key: '', left: { exit: { r: 1, by: 'target' }, entry: null } }) })!.left;
+  assert.deepEqual([measured(6), measured(7)?.exit?.r], [null, 1]);
 });
 
 test('Giriş sebebi: elle düzeltilen, fiyattan bulunan, eski işaret; sırayla', () => {
