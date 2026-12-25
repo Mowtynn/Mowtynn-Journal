@@ -26,6 +26,7 @@ import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
 import { dueMarket, marketRecord, REASONS } from "../lib/market/stored";
+import { retryMarket, useOpenedMarket } from "../hooks/useMarketRecords";
 import { PRICES_KEPT } from "../lib/market/query";
 import { marketOf } from "../lib/market/sources";
 
@@ -125,6 +126,9 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
   // Fiyat grafiği: mumlar ve seviyeler işlemle birlikte saklanır. Kendi TradingView görseli varsa önce o görünür; seçim gezerken kalır
   const record = currentTrade ? marketRecord(currentTrade) : null;
+  // Kaydı henüz hazırlanmamış işlem açılınca sıranın başına geçer
+  const preparing = !!currentTrade && !record && !!dueMarket(currentTrade, Date.now());
+  const trouble = useOpenedMarket(trade ? currentTrade?.id : undefined, preparing);
   const [chartView, setChartView] = useState<ChartView | null>(null);
   const [imgAspect, setImgAspect] = useState<number | null>(null);
   // Pencerenin çerçevesi listedeki grafiklerin ortanca oranına göre, yalnızca açılışta seçilir: gezerken değişmez
@@ -369,13 +373,20 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
 
   if (!currentTrade) return null;
 
-  // Görseli de fiyat kaydı da olmayan işlem: grafik hazırlanıyor, giriş saatini bekliyor ya da (eski işlem) yalnızca linkle eklenir
+  // Görseli de fiyat kaydı da olmayan işlem: grafik hazırlanıyor ya da hazırlanamadı, giriş saatini bekliyor, ya da (eski işlem) yalnızca linkle eklenir
   const recent = Date.now() - currentTrade.createdAt < PRICES_KEPT && !!marketOf(currentTrade.asset);
-  const empty: { title: string; hint?: string; button?: string } = dueMarket(currentTrade, Date.now())
-    ? { title: 'Grafik Hazırlanıyor', hint: 'Mumlar ve seviyeler birkaç saniyede burada olur.' }
+  const edit = () => { onEdit(currentTrade); onClose(); };
+  const empty: { title: string; hint?: string; button?: string; onClick?: () => void } = preparing
+    ? trouble === 'retry' && !navigator.onLine
+      ? { title: 'İnternet Yok', hint: 'Bağlantı gelince grafik kendiliğinden hazırlanır.', button: 'Yeniden Dene', onClick: retryMarket }
+      : trouble === 'retry'
+        ? { title: 'Fiyat Alınamadı', hint: 'Fiyat kaynağı yanıt vermedi, birazdan yeniden denenecek.', button: 'Yeniden Dene', onClick: retryMarket }
+        : trouble === 'none'
+          ? { title: 'Fiyat Bulunamadı', hint: 'Yazdığın giriş anında piyasa kapalı görünüyor. Günü ve saati kontrol et.', button: 'Düzenle', onClick: edit }
+          : { title: 'Grafik Hazırlanıyor', hint: 'Mumlar ve seviyeler birkaç saniyede burada olur.' }
     : recent && !currentTrade.entryNy
-      ? { title: 'Grafik Yok', hint: 'Giriş saatini yazınca grafik kendiliğinden çizilir.', button: 'Saati Ekle' }
-      : { title: 'Grafik Linki Yok', button: 'Link Ekle' };
+      ? { title: 'Grafik Yok', hint: 'Giriş saatini yazınca grafik kendiliğinden çizilir.', button: 'Saati Ekle', onClick: edit }
+      : { title: 'Grafik Linki Yok', button: 'Link Ekle', onClick: edit };
 
   const formatDate = (timestamp: number) => {
     return nyWallDate(timestamp).toLocaleDateString('tr-TR', {
@@ -600,13 +611,13 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               ) : (
                 // Telefonda tek satır, pencerenin diğer yazılarıyla aynı hizada; masaüstünde grafik alanının ortasında
                 <div className="flex items-center justify-between gap-3 w-full px-[calc(var(--card-x)-0.5rem)] py-1 lg:w-auto lg:flex-col lg:justify-center lg:p-6 lg:text-center">
-                  <Monitor size={32} className="hidden lg:block text-zinc-700" />
+                  {preparing && !empty.button ? <Loader2 size={24} className="max-lg:order-last shrink-0 animate-spin text-zinc-500 lg:mb-1" /> : <Monitor size={32} className="hidden lg:block text-zinc-700" />}
                   <div className="min-w-0">
                     <p className="text-sm font-medium text-zinc-400">{empty.title}</p>
                     {empty.hint && <p className="mt-1 text-label text-zinc-500 lg:max-w-60">{empty.hint}</p>}
                   </div>
                   {empty.button && (
-                    <button type="button" onClick={() => { onEdit(currentTrade); onClose(); }} className="btn-secondary shrink-0">{empty.button}</button>
+                    <button type="button" onClick={empty.onClick} className="btn-secondary shrink-0">{empty.button}</button>
                   )}
                 </div>
               )}

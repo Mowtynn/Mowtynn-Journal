@@ -1,5 +1,5 @@
 /** Kayıtların (işlem, not, haftalık değerlendirme) buluta yazılması ve silinmesi. Red ve yeniden deneme kuralları: cloudWrite */
-import { deleteDoc, doc, setDoc, type WriteBatch, writeBatch } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc, updateDoc, type WriteBatch, writeBatch } from 'firebase/firestore';
 import { cleanForFirestore } from './appStorage';
 import { createCloudWriter, retryDenied } from './cloudWrite';
 import { db, refreshSession } from './firebase';
@@ -33,6 +33,10 @@ export async function saveRecord<T extends object>(
 }
 
 export const removeRecord = (col: RecordCollection, id: string): Promise<void> => writer.remove(id, () => deleteDoc(doc(db, col, id)));
+
+/** Kayıtların yalnızca verilen alanlarını yazar. Her kayıt ayrı gider: biri reddedilirse (başka cihazda silinmişse) ötekiler etkilenmez */
+export const patchRecord = (col: RecordCollection, id: string, patch: object): Promise<boolean> =>
+  retryDenied(() => updateDoc(doc(db, col, id), cleanForFirestore({ ...patch })), refreshSession);
 
 /** Toplu yazım, Firestore sınırının altında (400) parçalarla */
 export async function batchWrite<T>(items: readonly T[], add: (batch: WriteBatch, item: T) => void): Promise<void> {

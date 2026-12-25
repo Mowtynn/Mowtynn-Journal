@@ -79,6 +79,24 @@ export function prepareTradeSave(
   return { trade: merged, isNew, previous };
 }
 
+/**
+ * Giriş yapılmadan (ya da buluta ulaşmadan) tamamlanan işlem: cihazda giriş saati, fiyatlar, fiyat kaydı varken buluttaki halinde yoksa
+ * bunlar bulut kaydına eklenir, yoksa ilk eşitlemede silinip giderlerdi. Öteki alanlarda bulut geçerlidir. Eklenecek bir şey yoksa null.
+ */
+export function missingInCloud(cloud: Trade, local: Trade): Partial<Trade> | null {
+  const patch: Partial<Trade> = {};
+  if (!cloud.entryNy && local.entryNy && Math.abs(Date.parse(nyDateKey(cloud.createdAt)) - Date.parse(nyDateKey(local.createdAt))) <= 86_400_000) {
+    patch.entryNy = local.entryNy;
+    patch.createdAt = local.createdAt;
+    if (local.session) patch.session = local.session;
+  }
+  const same = cloud.asset === local.asset && cloud.type === local.type && (patch.entryNy ?? cloud.entryNy) === local.entryNy;
+  if (same && !cloud.fill && local.fill) patch.fill = local.fill;
+  if (same && !cloud.market && local.market) patch.market = local.market;
+  if (!cloud.reason && local.reason) patch.reason = local.reason;
+  return Object.keys(patch).length ? patch : null;
+}
+
 /** Not kaydı hazırlığı (kimlik yoksa yeni) */
 export function prepareNoteSave(
   list: Note[],

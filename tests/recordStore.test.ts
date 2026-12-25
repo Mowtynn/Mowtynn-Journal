@@ -1,17 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  upsertById,
-  removeById,
-  rollbackUpsert,
-  restoreDeleted,
-  prepareTradeSave,
-  prepareNoteSave,
-  mergeCloudSnapshot,
-  mergeImported,
-  byCreatedDesc,
-  byJournalDateDesc,
-} from '../src/lib/recordStore';
+import { byCreatedDesc, byJournalDateDesc, mergeCloudSnapshot, mergeImported, missingInCloud, prepareNoteSave, prepareTradeSave, removeById, restoreDeleted, rollbackUpsert, upsertById } from '../src/lib/recordStore';
 import { trade } from './fixtures';
 import type { JournalEntry, Note, Trade } from '../src/types';
 import { normalizeTrade } from '../src/lib/tradeModel';
@@ -157,4 +146,18 @@ test('Platformdan gelen fiyatlar okundukları işlemindir: günü, saati, parite
   assert.equal(normalizeTrade({ ...old, fill: { entry: 'x' } as never }).fill, undefined);
   assert.deepEqual(normalizeTrade({ ...old, fill: { ...fill, stop: -1, fazla: 1 } }).fill, fill);
   assert.equal(normalizeTrade({ ...old, market: 5 as never }).market, undefined);
+});
+
+test('Giriş yapılmadan tamamlanan işlem eşitlemede kaybolmaz: saat, fiyat ve grafik bulut kaydına eklenir, gerisinde bulut geçerlidir', () => {
+  const day = Date.UTC(2026, 11, 11, 17);
+  const cloud = { id: 'a', asset: 'EURUSD', type: 'SHORT', rr: 2, status: 'WIN', notes: 'bulut', screenshot: null, createdAt: day } as Trade;
+  const fill = { entry: 1.2, exit: 1.19, openedAt: day - 3_600_000, closedAt: day };
+  const local = { ...cloud, notes: 'cihaz', createdAt: day - 3_600_000, entryNy: '06:18', session: 'NY', fill, market: '{}', reason: 'SMT Sweep' } as Trade;
+  assert.deepEqual(missingInCloud(cloud, local), { entryNy: '06:18', createdAt: day - 3_600_000, session: 'NY', fill, market: '{}', reason: 'SMT Sweep' });
+  assert.equal(missingInCloud({ ...cloud, ...missingInCloud(cloud, local) }, local), null, 'bir kez eklenir');
+  assert.equal(missingInCloud(cloud, cloud), null);
+  // Başka cihazda saati ya da paritesi değişen işleme eski fiyatlar yapışmaz
+  assert.deepEqual(missingInCloud({ ...cloud, entryNy: '07:00' }, local), { reason: 'SMT Sweep' });
+  assert.deepEqual(missingInCloud({ ...cloud, asset: 'XAUUSD', entryNy: '06:18' }, local), { reason: 'SMT Sweep' });
+  assert.equal(missingInCloud({ ...cloud, createdAt: day - 5 * 86_400_000 }, { ...local, reason: undefined }), null, 'başka güne taşınmış');
 });

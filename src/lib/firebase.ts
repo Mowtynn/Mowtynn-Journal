@@ -1,13 +1,14 @@
 import { initializeApp } from 'firebase/app';
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager } from 'firebase/firestore';
-import { 
-  getAuth,
-  GoogleAuthProvider, 
-  signInWithPopup, 
+import {
+  browserLocalPersistence,
+  browserPopupRedirectResolver,
+  GoogleAuthProvider,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  signInWithPopup,
   signInWithRedirect,
   signOut,
-  setPersistence,
-  browserLocalPersistence
 } from 'firebase/auth';
 import config from '../../firebase-applet-config.json';
 
@@ -17,11 +18,15 @@ export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
 }, config.firestoreDatabaseId);
 
-export const auth = getAuth(app);
+/**
+ * Oturum tek yerde, localStorage'da durur. Sonradan yeri değiştirilmez (`getAuth` + `setPersistence`): öyleyken oturum her açılışta iki
+ * depo arasında taşınıyor, sayfa tam o sırada yenilenirse (yeni sürüm gelince olur) kayboluyordu. IndexedDB'de kalmış eski oturum da okunur.
+ */
+export const auth = initializeAuth(app, {
+  persistence: [browserLocalPersistence, indexedDBLocalPersistence],
+  popupRedirectResolver: browserPopupRedirectResolver,
+});
 auth.languageCode = 'tr';
-
-// Ensure persistence is explicitly local
-setPersistence(auth, browserLocalPersistence).catch(console.error);
 
 /** Oturum anahtarını tazeler; aynı anda gelen istekler tek çağrıyı paylaşır */
 let refreshing: Promise<unknown> | null = null;

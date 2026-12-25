@@ -14,7 +14,7 @@ import { canonicalAsset, normalizeTrade, normalizeTrades, isValidTrade, hasRenam
 import { auth, db, logout, refreshSession } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, reportWriteError, muteAuthErrors } from "./lib/cloudErrors";
-import { batchWrite, heldRecords, isBeingWritten, isOnlyOnDevice, removeRecord, saveRecord } from "./lib/cloudRecords";
+import { batchWrite, heldRecords, isBeingWritten, isOnlyOnDevice, patchRecord, removeRecord, saveRecord } from "./lib/cloudRecords";
 import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS } from "./lib/syncedIds";
 import { watchCloud } from "./lib/cloudWatch";
 import { planQuestion } from "./lib/weeklyReview";
@@ -22,7 +22,7 @@ import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
 import { takeSharedShots, watchLaunch } from "./lib/launch";
 import { useMarketRecords, type MarketUpdate } from "./hooks/useMarketRecords";
 import { DropVeil, useShotInput } from "./components/shotImport/useShotInput";
-import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
+import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, missingInCloud, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
@@ -307,8 +307,9 @@ export default function App() {
   }, []);
   const formPanelRef = useRef<HTMLDivElement>(null);
   const [isLoading, setIsLoading] = useState(false);
-  // Buluttaki işlemler geldi: fiyat kayıtları ancak bundan sonra tamamlanır (cihazdaki eski kopya üzerinden hesap yapılmaz)
-  const [cloudReady, setCloudReady] = useState(false);
+  const loggingOut = useRef(false);
+  /** Cihazda tamamlanıp buluta eklenmekte olan işlemler */
+  const joining = useRef(new Set<string>());
 
   // İşlem formu HAZIR bekler: yeni işlem formu açılıştan kısa süre sonra arka planda (gizli) kurulur,
   // "İşlem Ekle"ye basınca yalnızca görünür olur — eksiksiz ve beklemeden. Kapanınca bir sonraki için
@@ -391,6 +392,9 @@ export default function App() {
         try {
           localStorage.setItem(DATA_OWNER_KEY, currentUser.uid);
         } catch (e) {}
+      } else if (!loggingOut.current && localStorage.getItem(DATA_OWNER_KEY)) {
+        // Oturum kendiliğinden kapanmış: yeni kayıtlar buluta gitmiyor, bunu bilmek gerekir
+        toast("Oturumun kapanmış, yeni kayıtlar yalnızca bu cihazda duruyor. Sağ üstten giriş yap.", { id: "oturum", duration: 9000 });
       }
       setUser(currentUser);
     });
@@ -416,7 +420,8 @@ export default function App() {
       // bulut tek doğru kaynaktır; başka cihazda silinen kayıt geri yüklenmez (bkz. syncedIds).
       let tradesInitialSyncDone = false;
       unsubscribeTrades = watchCloud<QuerySnapshot>(
-        (next, fail) => onSnapshot(qTrades, next, fail),
+        // `includeMetadataChanges`: önbellek sunucuyla aynıysa bile onay haberi gelir (gelmezse gönderilmemiş kayıtlar ve grafikler bekler)
+        (next, fail) => onSnapshot(qTrades, { includeMetadataChanges: true }, next, fail),
         (querySnapshot) => {
           const fromCache = querySnapshot.metadata.fromCache;
           const cloudTrades: Trade[] = [];
@@ -436,6 +441,24 @@ export default function App() {
             setTrades([]);
             return;
           }
+          // Giriş yapılmadan tamamlanan işlemler: cihazdaki saat, fiyat ve grafik bulut kaydına eklenir
+          const mine = new Map(tradesRef.current.map((t) => [t.id, t] as const));
+          const completed: { id: string; patch: Partial<Trade> }[] = [];
+          cloudTrades.forEach((t, i) => {
+            const local = mine.get(t.id);
+            const patch = local && !isBeingWritten(t.id) ? missingInCloud(t, local) : null;
+            if (!patch) return;
+            cloudTrades[i] = { ...t, ...patch };
+            if (!joining.current.has(t.id)) completed.push({ id: t.id, patch });
+          });
+          completed.forEach(({ id, patch }) => {
+            joining.current.add(id);
+            patchRecord("trades", id, patch).then(
+              () => joining.current.delete(id),
+              // Reddedilen ekleme bu oturumda yeniden denenmez (her red yeni bir görüntü getirir, döngüye girerdi); cihazda durur
+              (e) => reportCloudError("tamamlanan işlemi buluta ekleme", e),
+            );
+          });
           // Birleştirme saf fonksiyonla (lib/recordStore); yan etkiler (yükleme) güncelleyicinin dışında
           const opts = { fromServer: !fromCache, held: heldRecords, synced: loadSyncedIds("trades"), sort: byCreatedDesc<Trade> };
           if (!fromCache && !tradesInitialSyncDone) {
@@ -452,7 +475,6 @@ export default function App() {
           // Liste güncel durumdan birleştirilir (aynı anda yapılan iyimser ekleme kaybolmasın)
           setTrades((prev) => mergeCloudSnapshot(cloudTrades, prev, opts).list);
           setIsLoading(false);
-          if (!fromCache) setCloudReady(true);
         },
         (err) => {
           reportCloudError("işlemleri okuma", err, "İşlemler buluttan okunamadı; cihazdaki kopya gösteriliyor.");
@@ -472,7 +494,7 @@ export default function App() {
       ) => {
         let initialSyncDone = false;
         return watchCloud<QuerySnapshot>(
-          (next, fail) => onSnapshot(query(collection(db, colName), where("userId", "==", user.uid)), next, fail),
+          (next, fail) => onSnapshot(query(collection(db, colName), where("userId", "==", user.uid)), { includeMetadataChanges: true }, next, fail),
           (snap) => {
             const cloud: T[] = [];
             // Buluttaki bozuk / eksik alanlı kayıt ekranı çökertmez: onarılır ya da atlanır
@@ -507,7 +529,6 @@ export default function App() {
     }
 
     return () => {
-      setCloudReady(false);
       if (unsubscribeTrades) unsubscribeTrades();
       if (unsubscribeNotes) unsubscribeNotes();
       if (unsubscribeJournals) unsubscribeJournals();
@@ -550,6 +571,7 @@ export default function App() {
       const left = { trades: unsent(tradesRef.current), notes: unsent(notesRef.current), journals: unsent(journalsRef.current) };
       const leftCount = left.trades.length + left.notes.length + left.journals.length;
       muteAuthErrors();
+      loggingOut.current = true;
       if (leftCount) toast(`${leftCount} kayıt buluta ulaşmadı, bu cihazda duruyor. Aynı hesapla girince gönderilecek.`, { duration: 7000 });
       else if (!flushed) toast("Bazı değişiklikler henüz buluta ulaşmadı. Aynı hesapla tekrar girince gönderilecek.");
       await logout();
@@ -562,6 +584,8 @@ export default function App() {
       forgetAccount();
     } catch (err) {
       console.error("Logout error:", err);
+    } finally {
+      loggingOut.current = false;
     }
   }, [setTrades, setNotes, setJournals, forgetAccount]);
 
@@ -638,16 +662,18 @@ export default function App() {
     [user, setTrades, learnFromTrade],
   );
 
-  // Fiyat kayıtları (grafik, giriş sebebi, girişten sonrası) arka planda hesaplanır; işlemin yalnızca o alanı yazılır
+  // Fiyat kayıtları (grafik, giriş sebebi, girişten sonrası) arka planda hesaplanır; işlemin yalnızca o alanı yazılır. Girişi ve bulutu
+  // beklemez: buluta yazılamayan kayıt cihazda durur, bulut görüntüsü gelince eklenir (missingInCloud)
   const saveMarketRecords = useCallback((list: MarketUpdate[]) => {
     const byId = new Map(list.map((x) => [x.id, x.market]));
     setTrades((prev) => prev.map((t) => (byId.has(t.id) ? { ...t, market: byId.get(t.id) } : t)));
     if (!user) return;
-    // O sırada yazılan ya da buluta hiç ulaşmamış işlem atlanır: eksik kalan kayıt bir sonrakinde yeniden hesaplanır
-    batchWrite(list.filter((x) => !isOnlyOnDevice(x.id) && !isBeingWritten(x.id)), (batch, x) => batch.update(doc(db, "trades", x.id), { market: x.market }))
-      .catch((err) => console.warn("Fiyat kaydı buluta yazılamadı:", err));
+    // O sırada yazılan ya da buluta hiç ulaşmamış işlem atlanır: kaydı cihazda durur, bir sonraki bulut görüntüsünde eklenir
+    list.filter((x) => !isOnlyOnDevice(x.id) && !isBeingWritten(x.id)).forEach((x) => {
+      patchRecord("trades", x.id, { market: x.market }).catch((err) => console.warn("Fiyat kaydı buluta yazılamadı:", err));
+    });
   }, [user, setTrades]);
-  useMarketRecords(trades, !!user && cloudReady, saveMarketRecords);
+  useMarketRecords(trades, saveMarketRecords);
 
   // Fiyattan bulunan giriş sebebinin elle düzeltilmesi
   const handleReason = useCallback((id: string, reason: string) => {
