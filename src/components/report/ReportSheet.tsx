@@ -3,6 +3,7 @@ import type { DefinitionTitles, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS, DEFAULT_DEFINITION_TITLES, getTradeAccountKind } from '../../constants/constants';
 import { formatPct, formatR } from '../../lib/format';
 import { rText, rTone } from '../../lib/tone';
+import { exactClocks } from '../../lib/dayOrder';
 import { edgeOfTrades } from '../../lib/edgeStats';
 import { breakevenWinRateOf } from '../../lib/stats';
 import { countedIn, startMark, statsStartFrom, statsStartTitle } from '../../lib/statsStart';
@@ -53,6 +54,7 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
     return { ...edgeOfTrades(list), longs: list.filter((t) => t.type === 'LONG').length, breakeven: breakevenWinRateOf(list), span: spanOf(trades, range), since, mark: startMark(trades, since) };
   }, [trades, range, start]);
   // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Demo): tabloda sütun yerine başlıkta yazar
+  const clocks = exactClocks(trades);
   const kind = trades.length ? ACCOUNT_KIND_LABELS[getTradeAccountKind(trades[0])] : '';
   const columns = 6;
 
@@ -108,13 +110,14 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
           {trades.map((t) => {
             const r = rOf(t);
             const type = trendOf(t);
+            const clock = clocks.get(t.id) ?? t.entryNy;
             return (
               <Fragment key={t.id}>
               {t.id === s.mark && <FullRow columns={columns} className="py-2 text-center text-label text-zinc-400">{statsStartTitle(s.since)}</FullRow>}
               <tr className="align-baseline [&>td]:py-2 [&>td]:pr-3">
                 <td className="text-zinc-400 whitespace-nowrap">
                   {day(t.createdAt)}
-                  {t.entryNy && <span className="@xl:hidden block text-label text-zinc-500">{t.entryNy}</span>}
+                  {clock && <span className="@xl:hidden block text-label text-zinc-500">{clock}</span>}
                 </td>
                 <td className="font-medium text-zinc-100 break-words">
                   {t.asset}
@@ -123,7 +126,7 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
                 <td className={t.type === 'LONG' ? 'text-emerald-300' : 'text-rose-300'}>{t.type === 'LONG' ? 'Long' : 'Short'}</td>
                 <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{type || '—'}</td>
                 {/* Eski kayıtlarda giriş saati yok */}
-                <td className={`text-center tabular-nums ${WIDE} ${t.entryNy ? 'text-zinc-300' : 'text-zinc-500'}`}>{t.entryNy || '—'}</td>
+                <td className={`text-center tabular-nums ${WIDE} ${clock ? 'text-zinc-300' : 'text-zinc-500'}`}>{clock || '—'}</td>
                 <td className={`pr-0! text-right whitespace-nowrap font-semibold ${rTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
               </tr>
               </Fragment>

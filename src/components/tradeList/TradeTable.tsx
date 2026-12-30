@@ -8,7 +8,9 @@ import { asksEntryClock, rOrNull } from '../../lib/tradeModel';
 import { trendOf } from '../../lib/market/stored';
 import { leftRows, leftTone } from '../../lib/market/steps';
 import { prefetchChart } from '../../lib/chartLink';
+import { exactClocks } from '../../lib/dayOrder';
 import { dayClusterKey } from '../../lib/edgeStats';
+import { useAllTrades } from '../../lib/allTradesContext';
 import type { DaySummary } from '../../lib/dayContext';
 import { usePhone } from '../../hooks/useMedia';
 import { peekEnter, peekHide, peekLeave, peekMove } from './ChartPeek';
@@ -66,6 +68,8 @@ interface RowInfo {
   first: boolean;
   /** Günde birden çok işlem varsa günün özeti (yalnızca ilk satırda) */
   day: DaySummary | null;
+  /** Giriş saati; aynı dakikada açılmış başka işlem varsa saniyesiyle */
+  clock?: string;
 }
 
 export interface TradeTableProps {
@@ -176,7 +180,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
         <span lang="en" className={type ? 'text-zinc-300' : 'text-zinc-600'}>{type || '—'}</span>
       </td>
       <td className="col-center">
-        <span className={`tabular-nums ${t.entryNy ? 'text-zinc-300' : 'text-zinc-600'}`}>{t.entryNy || (asksEntryClock(t) ? '—' : '')}</span>
+        <span className={`tabular-nums ${row.clock ? 'text-zinc-300' : 'text-zinc-600'}`}>{row.clock || (asksEntryClock(t) ? '—' : '')}</span>
       </td>
       {left ? (
         <td className="text-right"><LeftAmount t={t} /></td>
@@ -216,7 +220,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
         </span>
         <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
-          <span className="text-zinc-300">{[date, weekday, t.entryNy].filter(Boolean).join(' ')}</span>
+          <span className="text-zinc-300">{[date, weekday, row.clock].filter(Boolean).join(' ')}</span>
           {type && <span lang="en">{type}</span>}
           {t.session && <span lang="en">{t.session}</span>}
         </span>
@@ -255,17 +259,19 @@ function SortHead({ col, width, label, sortBy, onSort }: { col: (typeof COLS)[nu
 
 export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdit, onDelete, sortBy, onSort, days, mark, freshId, left, titles }: TradeTableProps) {
   const phone = usePhone();
+  const clocks = exactClocks(useAllTrades() ?? trades);
   const rows = useMemo<RowInfo[]>(() => {
     let prev = '';
     return trades.map((trade) => {
-      if (!days) return { trade, first: true, day: null };
+      const clock = clocks.get(trade.id) ?? trade.entryNy;
+      if (!days) return { trade, first: true, day: null, clock };
       const k = dayClusterKey(trade);
       const first = k !== prev;
       prev = k;
       const day = days.get(k);
-      return { trade, first, day: first && day && day.n > 1 ? day : null };
+      return { trade, first, day: first && day && day.n > 1 ? day : null, clock };
     });
-  }, [trades, days]);
+  }, [trades, days, clocks]);
   // Ölçek: listedeki en büyük kazanç (3R ile 8R arası; tek uç işlem diğerlerini ezmesin)
   const max = useMemo(() => Math.min(8, Math.max(3, ...trades.map((t) => rOrNull(t) || 0))), [trades]);
   const longDate = useMemo(() => { const now = Date.now(); return trades.some((t) => showsYear(t.createdAt, now)); }, [trades]);

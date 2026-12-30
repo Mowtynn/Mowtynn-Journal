@@ -1,6 +1,7 @@
 import type { FocusKept, JournalEntry, Note, Trade } from '../types';
 import { FOCUS_KEPT_VALUES } from '../types';
 import { titleCase } from '../constants/constants';
+import { openedSecond } from './tradeModel';
 import { nyDateKey, toNyInput, trInput } from './tradingTime';
 
 /**
@@ -11,9 +12,9 @@ import { nyDateKey, toNyInput, trInput } from './tradingTime';
 
 type WithId = { id: string };
 
-/** En yeni önce. Aynı saate girilmiş işlemlerde sonra kaydedilen önce gelir: buluttan geri gelen liste satırların yerini değiştirmez */
-export const byCreatedDesc = <T extends Pick<Trade, 'createdAt' | 'id'>>(a: T, b: T) =>
-  (b.createdAt || 0) - (a.createdAt || 0) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
+/** En yeni önce. Aynı dakikada açılmış işlemlerde platformun saniyesine göre sonraki, saniye yoksa sonra kaydedilen önce gelir: buluttan geri gelen liste satırların yerini değiştirmez */
+export const byCreatedDesc = <T extends Pick<Trade, 'createdAt' | 'id' | 'fill'>>(a: T, b: T) =>
+  (b.createdAt || 0) - (a.createdAt || 0) || openedSecond(b) - openedSecond(a) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 export const byUpdatedDesc = <T extends Pick<Note, 'updatedAt'>>(a: T, b: T) => (b.updatedAt || 0) - (a.updatedAt || 0);
 /** Günlük: YYYY-MM-DD metin sırası tarih sırasıdır (saat dilimine bağlı Date ayrıştırması yok); aynı günde son güncellenen önce */
 export const byJournalDateDesc = <T extends Pick<JournalEntry, 'date' | 'updatedAt'>>(a: T, b: T) =>

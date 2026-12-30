@@ -1,5 +1,5 @@
 import type { Trade } from '../../types';
-import { afterLoss, oneADay, stageOf, type DaySide, type TradeDay } from '../../lib/dayOrder';
+import { afterLoss, oneADay, type DaySide, type TradeDay } from '../../lib/dayOrder';
 import { formatR, rnum } from '../../lib/format';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { rTone } from '../../lib/tone';
@@ -12,24 +12,24 @@ import { Metric } from './Metric';
 const tone = (v: number) => rTone(v, 'text-zinc-100');
 const CELL = 'py-2.5 pl-3 text-right';
 
-/** Kullanılan ve sırası kanıtlanamadığı için dışarıda kalan günler */
+/** Kullanılan ve kanıtlanamadığı için dışarıda kalan günler */
 const Days = ({ used, unclear }: { used: number; unclear: number }) => (
   <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{used} Gün{unclear > 0 && `, ${unclear} Belirsiz`}</span>
 );
 
-export function DayCard({ days, shown, onOpen }: { /** Bütün kayıtların günleri: sıra filtreye bakmaz */ days: readonly TradeDay[]; /** Ekranda sayılan işlemler */ shown: ReadonlySet<string>; onOpen: (title: string, trades: Trade[]) => void }) {
+export function DayCard({ days, shown, onOpen }: { /** Havuzun bütün kayıtlarının günleri: sıra filtreye bakmaz */ days: readonly TradeDay[]; /** Ekranda sayılan işlemler */ shown: ReadonlySet<string>; onOpen: (title: string, trades: Trade[]) => void }) {
   const one = oneADay(days, shown);
   const after = afterLoss(days, shown);
-  // Aşama yalnızca eski kayıtlarda yazar; bilinmiyorsa satırları yoktur
-  const stages = (['Challenge', 'Funded'] as const).flatMap((name) => { const o = oneADay(days.filter((d) => stageOf(d) === name), shown); return o.days ? [{ name, o }] : []; });
   if (!one.days && !one.unclear) return null;
   const extra = one.all.n - one.first.n;
-  /** Bir ölçü: iki yan ve (toplanabiliyorsa) farkı. Hiç işlemi olmayan yanda değer yoktur */
-  const row = (label: string, read: (s: DaySide) => number, { all, first } = one, more = extra) => (
-    <tr key={label}>
+  const { clock, tie, r: apart } = one.doubts;
+  const why = [clock && `${clock} günde giriş saati eksik`, tie && `${tie} günde ilk girişler aynı anda`, apart && `${apart} günde kopyaların ortak R'si bilinmiyor`].filter(Boolean).join(', ');
+  /** Bir ölçü: iki yan ve farkı. Hiç işlemi olmayan yanda değer yoktur */
+  const row = (label: string, read: (s: DaySide) => number) => (
+    <tr>
       <th scope="row" className="py-2.5 text-left font-normal text-zinc-400">{label}</th>
-      {[all, first].map((s, i) => <td key={i} className={`${CELL} font-semibold ${s.n ? tone(read(s)) : 'text-zinc-600'}`}>{s.n ? formatR(read(s)) : '—'}</td>)}
-      <td className={`${CELL} font-semibold ${more ? tone(read(all) - read(first)) : 'text-zinc-600'}`}>{more ? formatR(read(all) - read(first)) : '—'}</td>
+      {[one.all, one.first].map((s, i) => <td key={i} className={`${CELL} font-semibold ${s.n ? tone(read(s)) : 'text-zinc-600'}`}>{s.n ? formatR(read(s)) : '—'}</td>)}
+      <td className={`${CELL} font-semibold ${extra ? tone(read(one.all) - read(one.first)) : 'text-zinc-600'}`}>{extra ? formatR(read(one.all) - read(one.first)) : '—'}</td>
     </tr>
   );
   return (
@@ -41,7 +41,10 @@ export function DayCard({ days, shown, onOpen }: { /** Bütün kayıtların gün
             <Days used={one.days} unclear={one.unclear} />
           </div>
           <div className="card-body pt-0! flex-1 flex flex-col">
-            <p className="-mt-1 text-sm text-zinc-400">Her gün yalnızca ilk işlemini alsaydın ne değişirdi?</p>
+            <p className="-mt-1 text-sm text-zinc-400">
+              Her gün yalnızca ilk işlemini alsaydın ne değişirdi?
+              {one.days > 0 && (one.multi ? <> <b className="font-medium text-zinc-200">{one.multi} günde birden fazla giriş var</b>, fark oradan gelir.</> : ' Hiçbir günde ikinci giriş yok.')}
+            </p>
             <table className="mt-4 w-full text-sm tabular-nums">
               <thead>
                 <tr className="text-label text-zinc-500">
@@ -61,10 +64,14 @@ export function DayCard({ days, shown, onOpen }: { /** Bütün kayıtların gün
                   <th scope="row" className="py-2.5 text-left font-normal text-zinc-400">İşlem</th>
                   {[one.all.n, one.first.n, extra].map((n, i) => <td key={i} className={`${CELL} text-zinc-300`}>{n}</td>)}
                 </tr>
-                {stages.map(({ name, o }) => row(`${name}, ${o.days} Gün`, (s) => s.netR, o, o.all.n - o.first.n))}
               </tbody>
             </table>
-            {one.unclear > 0 && <p className="mt-auto pt-3 text-label text-zinc-500">Belirsiz günde işlemlerin sırası bilinmiyor: saati yazılmamış ya da aynı anda açılmış.</p>}
+            {(why || one.bySecond > 0) && (
+              <p className="mt-auto pt-3 text-label text-zinc-500">
+                {why && `Belirsiz günler iki yana da girmez: ${why}. `}
+                {one.bySecond > 0 && `${one.bySecond} günde ilk girişler aynı dakikada, sıra saniyeden belli.`}
+              </p>
+            )}
           </div>
         </div>
         <div className="min-w-0 flex flex-col border-t lg:border-t-0 lg:border-l border-zinc-800">
@@ -82,7 +89,7 @@ export function DayCard({ days, shown, onOpen }: { /** Bütün kayıtların gün
                 ) : after.days ? `0/${after.days} Gün` : '—'}
                 cls={after.days ? undefined : 'text-zinc-600'}
               />
-              <Metric label="Toplam Katkı" value={after.n ? formatR(after.netR) : '—'} cls={after.n ? tone(after.netR) : 'text-zinc-600'} />
+              <Metric label="Toplam Katkı" value={after.n ? formatR(after.netR) : '—'} cls={after.n ? tone(after.netR) : 'text-zinc-600'} note={after.n ? `${after.n} İşlem` : undefined} />
               <Metric label="İşlem Başı" value={after.n ? formatR(after.avgR) : '—'} cls={after.n ? tone(after.avgR) : 'text-zinc-600'} note={after.n >= MIN_SAMPLE ? `%95: ${rnum(after.lo)} ile ${rnum(after.hi)}R Arası` : undefined} />
             </dl>
             {(after.open > 0 || after.unclear > 0) && (
@@ -94,7 +101,10 @@ export function DayCard({ days, shown, onOpen }: { /** Bütün kayıtların gün
           </div>
         </div>
       </div>
-      <p className="card-x py-3.5 border-t border-zinc-800 text-label text-zinc-500">Pozisyon bazlı: her kayıt ayrı bir işlemdir, alınmamış fırsatlar sayılmaz. Hesap numarası saklanmadığı için aynı günün işlemleri tek sıradadır.</p>
+      <div className="card-x py-3.5 border-t border-zinc-800 text-label text-zinc-500">
+        <p>Fark, ilk girişten sonraki bütün işlemleri sayar, İlk Zarar Sonrası ise yalnızca zararla kapanan ilk işlemden sonra açılan ikinciyi, bu yüzden iki sayı ayrı olabilir.</p>
+        <p className="mt-1">Pozisyon bazlı: her kayıt ayrı bir işlemdir, alınmamış fırsatlar sayılmaz. Bütün hesaplar aynı günlük sırayı paylaşır.</p>
+      </div>
     </section>
   );
 }

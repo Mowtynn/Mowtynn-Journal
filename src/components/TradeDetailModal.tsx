@@ -21,6 +21,7 @@ import { TradeSheet, tradeSheetWidth } from "./tradeDetail/TradeSheet";
 import { ChartZoom } from "./tradeDetail/ChartZoom";
 import { PaneLoader } from "./common/PaneLoader";
 import { Dialog } from "./ui/Dialog";
+import { exactClocks } from "../lib/dayOrder";
 import { tradeFacts } from "../lib/tradeFacts";
 import { rOf, rOrNull } from "../lib/tradeModel";
 import { expectancyWithout } from "../lib/tradeInsight";
@@ -101,6 +102,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     () => (currentTrade && allTrades ? expectancyWithout(currentTrade, sinceStart(allTrades, statsStart)) : null),
     [currentTrade, allTrades, statsStart],
   );
+  // Aynı dakikada açılmış başka işlem varsa giriş saati saniyesiyle yazar
+  const clock = (currentTrade && allTrades && exactClocks(allTrades).get(currentTrade.id)) || currentTrade?.entryNy;
   // Aynı gün açılan diğer işlemler (aynı hesap türünde)
   const dayCtx = React.useMemo(() => (currentTrade ? dayContextOf(currentTrade, allTrades) : null), [currentTrade, allTrades]);
   // İşlemler arası geçiş: liste ekrandaki sırayı izler (← önceki, → sonraki)
@@ -322,7 +325,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       // Ekranda hangisi görünüyorsa o iner; görsel açılmazsa fiyat grafiği yerine geçer
       const shot = t.screenshot && !priceView ? await chartAsData(t.screenshot) : null;
       const chart = shot ?? (record ? await priceChartAsData(t, record, after, chartView === 'shot' ? null : chartView) : null);
-      await saveSheet(<TradeSheet trade={t} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
+      await saveSheet(<TradeSheet trade={t} clock={clock} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
       if ((t.screenshot || record) && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
       else toast.success("Görsel İndirildi");
     } catch (error) {
@@ -433,7 +436,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <span className="text-sm font-medium"><Direction type={currentTrade.type} /></span>
             </h2>
             <p className="text-sm text-zinc-400 truncate">
-              {[formatDate(currentTrade.createdAt), currentTrade.entryNy].filter(Boolean).join(' ')}
+              {[formatDate(currentTrade.createdAt), clock].filter(Boolean).join(' ')}
             </p>
           </div>
 
@@ -473,7 +476,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={rOf(currentTrade)} />
 
               {/* Girdiler, formdaki sırayla; ardından fiyattan bulunanlar. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
-              <FactGrid facts={tradeFacts(currentTrade, definitionTitles)} onType={onFix && switchType} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
+              <FactGrid facts={tradeFacts(currentTrade, definitionTitles, clock)} onType={onFix && switchType} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
               <RulesPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               <LeftPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}

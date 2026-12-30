@@ -23,12 +23,14 @@ export const statusOfR = (r: number): Trade['status'] => (r > 0 ? 'WIN' : r < 0 
 const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Kapatıldı'] as const;
 
 /**
- * Kronolojik sıra (eskiden yeniye). Aynı dakikaya girilmiş işlemlerde sıra kayıt kimliğiyle belirlenir (kimlik kayıt
- * anını içerir: önce kaydedilen önce gelir). Böylece eğri, max drawdown, "günün kaçıncı işlemi" ve "önceki işlemin
+ * Kronolojik sıra (eskiden yeniye). Aynı dakikaya girilmiş işlemlerde sıra platformun yazdığı saniyeden, o da yoksa kayıt kimliğinden
+ * gelir (kimlik kayıt anını içerir: önce kaydedilen önce gelir). Böylece eğri, max drawdown, "günün kaçıncı işlemi" ve "önceki işlemin
  * sonucu" gibi sıraya bağlı analizler işlemlerin saklandığı / buluttan geldiği sıraya göre değişmez.
  */
-export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id'>, b: Pick<Trade, 'createdAt' | 'id'>): number =>
-  a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+export const byEntryTime = (a: Pick<Trade, 'createdAt' | 'id' | 'fill'>, b: Pick<Trade, 'createdAt' | 'id' | 'fill'>): number =>
+  a.createdAt - b.createdAt || openedSecond(a) - openedSecond(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+/** Platformun yazdığı gerçek açılış anı; bilinmiyorsa 0, aynı dakikadakilerin önünde durur */
+export const openedSecond = (t: Pick<Trade, 'fill'>): number => t.fill?.openedAt ?? 0;
 
 /**
  * Tek işlem modeli. Eski sürümlerden kalan alanlar (Liquidity Sweep, `entry` metni, 1H bias, spread, çıkış nedeni)

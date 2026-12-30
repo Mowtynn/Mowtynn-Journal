@@ -22,9 +22,9 @@ export interface TradeFact {
 
 /**
  * İşlemin girdileri, formdaki sırayla (detay penceresi ve indirilen görsel). Formdan kalkan alanlar yalnızca değeri olan eski
- * işlemlerde bulunur. İşlem Tipi seçilmediyse fiyattan bulunandır.
+ * işlemlerde bulunur. İşlem Tipi seçilmediyse fiyattan bulunandır. `clock`: aynı dakikada açılmış başka işlem varsa saniyesiyle giriş saati.
  */
-export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITION_TITLES): TradeFact[] {
+export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITION_TITLES, clock = t.entryNy): TradeFact[] {
   const fact = (key: keyof DefinitionTitles, value?: string): TradeFact => ({
     key,
     label: cleanDefinitionTitleString(titles[key]) || DEFAULT_DEFINITION_TITLES[key] || '',
@@ -41,7 +41,7 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
   const byPrice = priceR(t);
   return [
     fact('trendTypes', trendOf(t) ?? ''),
-    ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', t.entryNy)] : []),
+    ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', clock)] : []),
     fact('sessions', t.session),
     ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
     ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : []),

@@ -13,8 +13,8 @@ const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', y
 export const tradeSheetWidth = (hasChart: boolean) => (hasChart ? 1380 : 620);
 
 /** İşlemin indirilen hali: solda sonuç, girdiler, Kural Kontrolü ve masada kalan R, sağda grafik, altta not. Boş alan yazılmaz */
-export function TradeSheet({ trade, chart, expectancy, titles }: { trade: Trade; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null; titles: DefinitionTitles }) {
-  const facts = tradeFacts(trade, titles).filter((f) => f.value);
+export function TradeSheet({ trade, clock, chart, expectancy, titles }: { trade: Trade; /** Saniyesiyle giriş saati (lib/dayOrder · exactClocks) */ clock?: string; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null; titles: DefinitionTitles }) {
+  const facts = tradeFacts(trade, titles, clock).filter((f) => f.value);
   return (
     <div className="px-10 py-9">
       <header className="flex items-center justify-between gap-8 pb-7">

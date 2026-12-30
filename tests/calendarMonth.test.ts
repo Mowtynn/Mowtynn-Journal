@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarMonth, dayTint, weekdayRows } from '../src/lib/calendarMonth';
+import { calendarMonth, dayTint, rangeText, weekdaysOf } from '../src/lib/calendarMonth';
 import { entryTimestamp, nyDateKey } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
@@ -50,11 +50,22 @@ test('gün zemini: işarete göre renk, büyüklüğe göre koyuluk; breakeven n
   assert.equal(dayTint(-2.5, 5), 'rgb(226 128 128 / 0.18)');
 });
 
-test('haftanın günleri: işlem yapılan gün sayısı, toplam ve gün başına ortalama; işlemsiz gün paydaya girmez', () => {
+test('haftanın günleri: aralık, işlem yapılan gün, toplam, gün başına ortalama ve en iyi gün hariç kalan', () => {
   // 7 ve 14 Aralık 2026 Pazartesi, 8 Aralık Salı, 12 Aralık Cumartesi; 21 Aralık Pazartesi işlemsiz
-  const rows = weekdayRows([at('2026-12-07', 2), at('2026-12-07', -1, '20:30'), at('2026-12-14', -1), at('2026-12-08', 3), at('2026-12-12', 1)]);
-  assert.deepEqual(rows.map((r) => [r.days, r.netR, r.avgR]), [[2, 0, 0], [1, 3, 3], [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 1, 1], [0, 0, 0]]);
+  const w = weekdaysOf([at('2026-12-14', -1), at('2026-12-07', 2), at('2026-12-07', -1, '20:30'), at('2026-12-08', 3), at('2026-12-12', 1)])!;
+  assert.deepEqual([w.from, w.to], ['2026-12-07', '2026-12-14']);
+  assert.deepEqual(w.rows.map((r) => [r.days, r.netR, r.avgR, r.rest]), [[2, 0, 0, -1], [1, 3, 3, null], [0, 0, 0, null], [0, 0, 0, null], [0, 0, 0, null], [1, 1, 1, null], [0, 0, 0, null]]);
+  assert.deepEqual(w.all, { days: 4, netR: 4, avgR: 1, rest: 1 }, 'tek gözlemde kalan yoktur');
+  // Üç salı: toplam en iyi günden geliyor
+  const tuesdays = weekdaysOf([at('2026-11-03', -1.5), at('2026-11-17', 3.2), at('2026-12-08', 2.5), at('2026-12-08', -1, '09:00')])!.rows[1];
+  assert.deepEqual([tuesdays.days, tuesdays.netR, tuesdays.rest], [3, 3.2, 0]);
+  // Hepsi kayıpken en az kaybettiren gün çıkar
+  assert.equal(weekdaysOf([at('2026-11-03', -1), at('2026-11-17', -2)])!.rows[1].rest, -2);
   // Gece girilen işlem Türkiye'de ertesi günündür: takvimdeki hücresiyle aynı sütun
-  assert.deepEqual(weekdayRows([at('2026-12-09', 1, '18:30')]).filter((r) => r.days).map((r) => r.index), [2]);
-  assert.ok(weekdayRows([]).every((r) => r.days === 0));
+  assert.deepEqual(weekdaysOf([at('2026-12-09', 1, '18:30')])!.rows.findIndex((r) => r.days), 2);
+  assert.equal(weekdaysOf([]), null);
+});
+
+test('aralık yazısı: tek gün, aynı ay, iki ay ve yıl geçişi', () => {
+  assert.deepEqual([['2026-11-03', '2026-11-03'], ['2026-11-03', '2026-11-07'], ['2026-11-05', '2026-12-09'], ['2026-12-28', '2027-01-05']].map(([a, b]) => rangeText(a, b)), ['3 Kas 2026', '3–7 Kas 2026', '5 Kas – 9 Ara 2026', '28 Ara 2026 – 5 Oca 2027']);
 });

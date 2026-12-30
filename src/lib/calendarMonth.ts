@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { netROf } from './tradeModel';
+import { cleanR, netROf } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 /** Takvimin bir ayı: haftalar, günler ve toplamlar. Ekrandaki takvim ile indirilen görsel aynı hesabı kullanır. Saf fonksiyon. */
@@ -89,17 +89,25 @@ export function calendarMonth(trades: readonly Trade[], year: number, month: num
   };
 }
 
-export interface WeekdayRow {
-  /** 0 = Pazartesi … 6 = Pazar */
-  index: number;
+export interface DayTotals {
   /** İşlem yapılan gün sayısı; işlemsiz gün sayılmaz */
   days: number;
   netR: number;
   /** İşlem yapılan gün başına */
   avgR: number;
+  /** En iyi işlem günü çıkarılınca kalan toplam; tek günde kalan gözlem olmadığı için null */
+  rest: number | null;
 }
-/** Haftanın yedi günü: o günlerde kaç gün işlem yapıldı, toplam ve gün başına R */
-export function weekdayRows(trades: readonly Trade[]): WeekdayRow[] {
+export interface Weekdays {
+  /** İşlem yapılan ilk ve son gün (YYYY-MM-DD) */
+  from: string;
+  to: string;
+  /** Pazartesi'den Pazar'a */
+  rows: DayTotals[];
+  all: DayTotals;
+}
+/** Haftanın günleri: verilen işlemlerin tamamından, görünen aydan bağımsız. İşlem yoksa null */
+export function weekdaysOf(trades: readonly Trade[]): Weekdays | null {
   const byDay = new Map<string, Trade[]>();
   for (const t of trades) {
     const key = nyDateKey(t.createdAt);
@@ -107,11 +115,23 @@ export function weekdayRows(trades: readonly Trade[]): WeekdayRow[] {
     if (list) list.push(t);
     else byDay.set(key, [t]);
   }
-  return DAY_NAMES.map((_, index) => {
-    const days = [...byDay].filter(([key]) => (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7 === index);
-    const netR = netROf(days.flatMap(([, list]) => list));
-    return { index, days: days.length, netR, avgR: days.length ? netR / days.length : 0 };
-  });
+  const days = [...byDay].map(([key, list]) => ({ key, index: (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7, netR: netROf(list) })).sort((a, b) => (a.key < b.key ? -1 : 1));
+  if (!days.length) return null;
+  const totals = (list: typeof days): DayTotals => {
+    const rs = list.map((d) => d.netR);
+    const netR = cleanR(rs.reduce((s, r) => s + r, 0));
+    return { days: rs.length, netR, avgR: rs.length ? netR / rs.length : 0, rest: rs.length > 1 ? cleanR(netR - Math.max(...rs)) : null };
+  };
+  return { from: days[0].key, to: days[days.length - 1].key, rows: DAY_NAMES.map((_, index) => totals(days.filter((d) => d.index === index))), all: totals(days) };
+}
+
+/** İki günün arası: "3 Kas 2026", "3–7 Kas 2026", "5 Kas – 9 Ara 2026", "28 Ara 2026 – 5 Oca 2027" */
+export function rangeText(from: string, to: string): string {
+  const [[y1, m1, d1], [y2, m2, d2]] = [from, to].map((k) => k.split('-').map(Number));
+  const end = `${d2} ${MONTH_SHORT[m2 - 1]} ${y2}`;
+  if (from === to) return end;
+  if (y1 !== y2) return `${d1} ${MONTH_SHORT[m1 - 1]} ${y1} – ${end}`;
+  return m1 === m2 ? `${d1}–${end}` : `${d1} ${MONTH_SHORT[m1 - 1]} – ${end}`;
 }
 
 /** Günün zemini: rengi sonucun işaretinden, koyuluğu ayın en büyük gününe göre */
