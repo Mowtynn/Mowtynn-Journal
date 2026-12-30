@@ -4,6 +4,7 @@ import { tradeFacts } from '../src/lib/tradeFacts';
 import { DEFAULT_DEFINITION_TITLES } from '../src/constants/constants';
 import { entryTimestamp } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
+import { bare, sold as priced } from './priced';
 
 test('işlem girdileri: formdaki sıra; eski alanlar yalnızca doluysa, kullanıcının verdiği adlarla', () => {
   const yeni = trade({ status: 'WIN', rr: 2, createdAt: entryTimestamp('2026-12-29', '05:20')!, trend: 'Reversal', entryNy: '05:20', session: 'LON' });
@@ -28,4 +29,11 @@ test('yazılan sonuç platform fiyatlarını tutmuyorsa fiyata göre sonuç da g
   assert.equal(seen(sold(2.4, { stop: undefined })), undefined);
   assert.equal(seen(sold(2.4, { stop: 1.199 })), undefined);
   assert.equal(seen(sold(-1, { exit: 1.202 })), undefined);
+});
+
+test('platform stop yazmadıysa hesapta kullanılan stop tahmin diye yazar; ikisi de yoksa satırı yoktur', () => {
+  const stop = (t: ReturnType<typeof priced>) => tradeFacts(t).filter((f) => f.key === 'stop').map((f) => [f.label, f.value]);
+  const t = { ...priced(102, null), asset: 'BTCUSD' };
+  assert.deepEqual([stop(t), stop(bare(t))], [[['Stop', '99.0']], [['Tahmini Stop', '99.0']]]);
+  assert.deepEqual([stop({ ...bare(t), market: undefined }), stop({ ...t, fill: undefined })], [[], []]);
 });

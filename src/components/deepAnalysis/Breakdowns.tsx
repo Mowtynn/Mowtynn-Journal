@@ -5,7 +5,7 @@ import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { formatPct, formatR } from '../../lib/format';
 import { shortHour } from '../../lib/tradingTime';
 import { rTone } from '../../lib/tone';
-import { RBar } from '../tradeList/TradeTable';
+import { RBar } from '../charts/RBar';
 
 /**
  * Kırılımlar: formdaki her girdi için bir tablo. Satıra tıklayınca o işlemler açılır. 5 işlemden az

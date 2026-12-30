@@ -1,28 +1,45 @@
 import type { Trade } from '../../types';
+import { rnum, roundTo } from '../format';
 import { cleanR, netROf, rOf } from '../tradeModel';
 import { weekClose } from './history';
 import { leftOf } from './left';
 import type { Candle } from './levels';
 import { AFTER_BARS, endOf, FAR, STOPPED_R, TARGETS, unsure, walk, type ExitRule, type Path } from './model';
 import { flat, M5, unpackCandles } from './series';
-import { marketRecord, tookOf, type StoredMarket } from './stored';
+import { marketRecord, measuredR, stopSource, type StoredMarket } from './stored';
 
 /**
  * Fiyattan çıkan analizler: yön okuması (giriş zamanından bağımsız), çıkış testi (aynı girişler, başka hedef ve stop kuralıyla), işlem
  * başı kazancın kaynağı, masada kalan R ve kazananların ters gidişi. Saf fonksiyonlar.
  *
- * Kıyasın bütün yanları aynı işlemlerdir ve aynı R'dir: fiyattan, ilk stopa göre, maliyetsiz (`tookOf`). Kayıtlı net R burada kullanılmaz;
- * bir yanı bilinmeyen işlem kıyasın hepsinden düşer, payda küçülür.
+ * Kıyasın bütün yanları aynı işlemlerdir ve aynı R'dir: platformda yazan giriş, çıkış ve stoptan (`measuredR`). Kayıtlı R burada
+ * kullanılmaz; stopu platformda yazmayan (sonuçtan geriye hesaplanmış) ya da bir yanı bilinmeyen işlem kıyasın hepsinden düşer, payda küçülür.
  */
 
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
 
-/** Fiyat kaydı olan işlemler ve kapsamın dışında kalanlar: dışarıdakiler farklı kazanmışsa kartlar bütünü anlatmaz */
-export interface Coverage { known: number; all: number; /** Kayıtlı net R */ knownR: number; outR: number; outLong: number; outShort: number }
+/** Fiyat kaydı olan ve olmayan işlemler: dışarıdakiler farklı kazanmışsa kartlar bütünü anlatmaz */
+export interface Coverage {
+  known: number;
+  all: number;
+  /** Kayıtlı R toplamları */
+  knownR: number;
+  outR: number;
+  outLong: number;
+  outShort: number;
+  /** Stopu platformda yazan işlemler: R ölçen kartlar yalnızca bunları sayar. Toplamı fiyattan ve kayıttan */
+  sure: number;
+  priceR: number;
+  sureR: number;
+}
 export function priceCoverage(trades: readonly Trade[]): Coverage {
   const [known, out] = [true, false].map((v) => trades.filter((t) => !!marketRecord(t) === v));
+  const sure = known.filter((t) => measuredR(t) !== null);
   const outLong = out.filter((t) => t.type === 'LONG').length;
-  return { known: known.length, all: trades.length, knownR: netROf(known), outR: netROf(out), outLong, outShort: out.length - outLong };
+  return {
+    known: known.length, all: trades.length, knownR: netROf(known), outR: netROf(out), outLong, outShort: out.length - outLong,
+    sure: sure.length, priceR: cleanR(sure.reduce((x, t) => x + measuredR(t)!, 0)), sureR: netROf(sure),
+  };
 }
 
 export interface DirectionStat {
@@ -30,25 +47,25 @@ export interface DirectionStat {
   total: number;
   /** O yöndeki bütün işlemler, fiyatı bilinmeyenlerle */
   all: number;
-  /** Aynı günlerde rastgele girilseydi fiyatın lehte olma oranı (0..1) */
+  /** Rastgele girişte fiyatın lehte olma oranı (0..1): önceki ve sonraki 10 günün her saatinde, aynı yönde (lib/market/read · randomShares) */
   random: number;
 }
 export interface DirectionReading {
   short: DirectionStat;
   long: DirectionStat;
   /**
-   * Stop olanlar: girişten 12 saat sonra fiyat girişin hangi yanındaydı. Yalnızca stopu o andan önce değmiş işlemler. `random`: aynı uzaklıkta
-   * stopla rastgele girip stop olanlarda lehte olma oranı; biliniyorsa sayılar da yalnızca onu bilinen işlemlerdir
+   * Stop olanlar: girişten 12 saat sonra fiyat girişin hangi yanındaydı. Yalnızca stopu platformda yazan ve o andan önce değmiş işlemler.
+   * `random`: aynı uzaklıkta stopla rastgele girip stop olanlarda lehte olma oranı; biliniyorsa sayılar da yalnızca onu bilinen işlemlerdir
    */
   stops: { ahead: number; behind: number; /** Stop olan bütün işlemler, fiyatı bilinmeyenlerle */ all: number; random: number | null };
 }
 
 const enteredAt = (bars: readonly Candle[], at: number): number => bars.findIndex((b) => b.t <= at && at < b.t + M5);
-/** Stop olan işlem: fiyatından, fiyatı bilinmiyorsa kayıtlı sonucundan */
-const isStop = (t: Trade): boolean => { const m = marketRecord(t); return ((m && tookOf(m)) ?? rOf(t)) <= STOPPED_R; };
+/** Stop olan işlem: fiyatından, stopu bilinmiyorsa kayıtlı sonucundan */
+const isStop = (t: Trade): boolean => (measuredR(t) ?? rOf(t)) <= STOPPED_R;
 /** Stop, yönün ölçüldüğü andan önce mi değdi */
-function stoppedBefore(m: StoredMarket): boolean {
-  if (m.out === null || tookOf(m) === null) return false;
+function stoppedBefore(t: Trade, m: StoredMarket): boolean {
+  if (m.out === null || measuredR(t) === null) return false;
   const bars = unpackCandles(m.bars);
   const i = enteredAt(bars, m.at);
   const mark = i < 0 ? undefined : bars[i + AFTER_BARS];
@@ -63,7 +80,7 @@ export function directionReading(trades: readonly Trade[]): DirectionReading {
     return { right: list.filter((d) => d.ok).length, total: list.length, all: own.length, random: mean(list.map((d) => d.rand)) };
   };
   const stops = trades.filter(isStop);
-  const stopped = stops.flatMap((t) => { const m = marketRecord(t); return m?.dir && stoppedBefore(m) ? [m.dir] : []; });
+  const stopped = stops.flatMap((t) => { const m = marketRecord(t); return m?.dir && stoppedBefore(t, m) ? [m.dir] : []; });
   const matched = stopped.filter((d) => d.stopped !== undefined);
   const list = matched.length ? matched : stopped;
   return {
@@ -82,10 +99,10 @@ const WHOLE_PATH = 7;
 /** Hedefin girişe uzaklığı (R) */
 const goalR = (m: StoredMarket): number | null => (m.plan?.goal && m.stop !== null ? Math.abs(m.plan.goal.price - m.entry) / Math.abs(m.entry - m.stop) : null);
 
-/** İşlemin saklanan mumlardaki yolu; stopu bilinmiyorsa, sonu henüz yaşanmadıysa ya da kayıt eskiyse null */
+/** İşlemin saklanan mumlardaki yolu; stopu platformda yazmıyorsa, sonu henüz yaşanmadıysa ya da kayıt eskiyse null */
 export function pathOf(t: Trade): Path | null {
   const m = marketRecord(t);
-  if (!m || m.v < WHOLE_PATH || m.stop === null) return null;
+  if (!m || m.v < WHOLE_PATH || m.stop === null || stopSource(t) !== 'platform') return null;
   let path = paths.get(m);
   if (path === undefined) {
     const bars = unpackCandles(m.bars);
@@ -93,7 +110,7 @@ export function pathOf(t: Trade): Path | null {
     const entered = enteredAt(bars, m.at);
     // Erken kapanan cumada son mum haftanın kapanışından önce biter
     if (m.run?.end != null && bars.length) bars.push(flat(bars[bars.length - 1], Math.max(until, bars[bars.length - 1].t + M5)));
-    path = entered < 0 ? null : walk({ bars, entered, entry: m.entry, stop: m.stop, short: t.type === 'SHORT', out: m.est ? null : m.out, stopped: isStop(t), until }, Math.max(FAR, goalR(m) ?? 0));
+    path = entered < 0 ? null : walk({ bars, entered, entry: m.entry, stop: m.stop, short: t.type === 'SHORT', out: m.out, stopped: isStop(t), until }, Math.max(FAR, goalR(m) ?? 0));
     paths.set(m, path);
   }
   return path;
@@ -104,7 +121,7 @@ export interface ExitRow {
   target: number | null;
   wins: number;
   netR: number;
-  /** Aynı günlerde aynı yöne rastgele girilip aynı kuralla çıkılsaydı işlem başına kalacak R; bilinmiyorsa null */
+  /** Aynı yöne rastgele girilip (girişler EdgeSources · drift'tekiler) aynı kuralla çıkılsaydı işlem başına kalacak R; bilinmiyorsa null */
   random: number | null;
 }
 export interface ExitTest {
@@ -122,14 +139,14 @@ export interface ExitTest {
 const SAME = 0.05;
 
 /**
- * Çıkış testi: aynı girişler, aynı ilk stop; hedef ve stop hep aynı kuralla yönetilseydi. Bütün satırlar, gerçek çıkış ve rastgele giriş
+ * Çıkış testi: aynı girişler, aynı stop; her işlem, hedefi geçmiş ya da stop olmuş olsa da aynı kuralla yeniden kapatılsaydı. Bütün satırlar, gerçek çıkış ve rastgele giriş
  * aynı işlemlerdir: karşı ucu ya da rastgele kıyası bilinmeyen ve sırası belirsiz olan hiçbirine girmez. Stopu yerinde bırakma, mumları
  * kısa saklanmış eski kayıtta sunucunun ölçtüğü yolla hesaplanır.
  */
 export function exitTest(trades: readonly Trade[], rule: ExitRule): ExitTest | null {
   const known = trades.flatMap((t) => {
     const m = marketRecord(t);
-    const took = m && tookOf(m);
+    const took = measuredR(t);
     if (!m?.run || took === null) return [];
     const path = pathOf(t) ?? (rule === 'hold' ? { ...m.run, back: null } : null);
     return path ? [{ path, goal: goalR(m), took, rand: (rule === 'hold' ? m.run.rand : m.run.managed?.[rule]) ?? [] }] : [];
@@ -161,8 +178,10 @@ const BASE = TARGETS.indexOf(2);
 export interface EdgeSources {
   n: number;
   /**
-   * Piyasanın gidişi: rastgele girişlerin ortalaması. İşlemin on gün öncesinden on gün sonrasına, yarım saatte bir, günün her saatinden
-   * (session'a bakılmaz; cuma öğleden sonrası hariç); aynı yönde, işleminki kadar uzak stopla (lib/market/read · randomRuns)
+   * Piyasanın gidişi: rastgele girişlerin ortalaması. İşlemin 10 gün öncesinden 10 gün sonrasına, yarım saatte bir, günün her saatinden
+   * (session'a bakılmaz; cuma öğleden sonrası ve kaydın yapıldığı anda haftası kapanmamış girişler hariç); aynı yönde, işleminki kadar uzak
+   * stopla, hedefe, stopa ya da hafta kapanışına kadar (lib/market/read · randomRuns). Yönün rastgele oranı aynı pencerede başka bir ölçüdür:
+   * saatte bir giriş, 12 saat sonrası (randomShares)
    */
   drift: number;
   /** Girişlerin rastgeleden farkı, 2R hedefle. Saat, bölge, giriş modeli ve şans birlikte: hangisinin payı olduğu buradan bilinmez */
@@ -177,7 +196,7 @@ export interface EdgeSources {
 export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
   const list = trades.flatMap((t) => {
     const m = marketRecord(t);
-    const took = m && tookOf(m);
+    const took = measuredR(t);
     const random = m?.run?.rand?.[BASE];
     if (!m?.run || took === null || random === undefined) return [];
     const path = pathOf(t) ?? { ...m.run, back: null };
@@ -190,46 +209,79 @@ export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
 
 export interface EarlyGroup { r: number; trades: Trade[] }
 export interface LeftSummary {
-  /** Hedefi, stopu ve çıkışı bilinen, sonu yaşanmış işlemler */
+  /** Ölçülenler: stopu platformda yazan, hedefi ve sonu bilinen işlemler */
   n: number;
-  /** Bunlardan hedeften önce kapananlar; `broker` kadarı platformdaki TP'siyle, kalanı referans hedefle kıyaslanır */
+  /** Bunlardan hedeften önce elle kapananlar; `broker` kadarı platformdaki TP'siyle, kalanı referans hedefle kıyaslanır */
   early: number;
   broker: number;
-  /** Hedef ve stop aynı mumda görüldüğü için sayılmayanlar */
-  unsure: number;
+  /**
+   * Erken kapanmayanlar kıyasta gerçek çıkışında kalır: stopla kapananlar, çıkış fiyatı hedefte ya da ötesinde olanlar (fiyat oraya stoptan önce
+   * vardı) ve hedefin hemen önünde (NEAR_R) kapananlar. Sonuncusunda hedefe varıldığı söylenmez
+   */
+  stopped: number;
+  reached: number;
+  near: number;
+  /** Fiyatı bilindiği halde ölçülemeyenler: stopu yazmayan, hedefi bilinmeyen, sonu yaşanmamış, hedefi ve stopu aynı mumda görülen */
+  skipped: { stop: number; goal: number; wait: number; unsure: number };
   /** Erken kapamanın masada bıraktığı ve koruduğu (ikisi de artı sayı) */
   lost: EarlyGroup;
   won: EarlyGroup;
-  /** Bu işlemlerin gerçek toplamı ve hepsi hedefe kadar tutulsaydı kalacak toplam; ikisi de fiyattan */
+  /** Ölçülen işlemlerin gerçek toplamı ve yalnızca erken çıkışlar hedefe kadar tutulsaydı kalacak toplam; ikisi de fiyattan */
   own: number;
   held: number;
+  /** `held` − `own`, yuvarlanmadan: masada kalan eksi korunan */
+  diff: number;
 }
 
-/** Masada kalan R. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır */
+/** Çıkışla hedef arasında yuvarlamadan doğabilecek fark (R) */
+const TOUCH = 0.005;
+
+/** Masada kalan R. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır. Fiyatı bilinen işlem yoksa null, hiçbiri ölçülemiyorsa `n` 0 */
 export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
-  const seen = trades.flatMap((t) => { const v = leftOf(t); return v && !v.wait && v.aim ? [{ t, v }] : []; });
-  const list = seen.flatMap(({ t, v }) => (v.kept?.r === null ? [] : [{ t, took: v.took, held: v.kept ? v.kept.r : v.took, early: !!v.kept, broker: !!v.kept && v.aim!.source === 'tp' }]));
-  if (!list.length) return null;
+  const priced = trades.filter((t) => marketRecord(t));
+  if (!priced.length) return null;
+  const skipped = { stop: 0, goal: 0, wait: 0, unsure: 0 };
+  const list = priced.flatMap((t) => {
+    if (measuredR(t) === null) { skipped.stop++; return []; }
+    const v = leftOf(t);
+    if (v?.wait) { skipped.wait++; return []; }
+    if (!v?.aim) { skipped.goal++; return []; }
+    if (v.kept && v.kept.r === null) { skipped.unsure++; return []; }
+    const end = v.kept ? 'early' : v.took <= STOPPED_R ? 'stopped' : v.took >= v.aim.r - TOUCH ? 'reached' : 'near';
+    return [{ t, took: v.took, held: v.kept ? v.kept.r! : v.took, end, tp: v.aim.source === 'tp' }];
+  });
   const group = (sign: 1 | -1): EarlyGroup => {
-    const g = list.map((x) => ({ t: x.t, r: (x.held - x.took) * sign })).filter((x) => x.r > SAME).sort((a, b) => b.r - a.r);
-    return { r: g.reduce((s, x) => s + x.r, 0), trades: g.map((x) => x.t) };
+    const g = list.map((x) => ({ t: x.t, r: cleanR((x.held - x.took) * sign) })).filter((x) => x.r > 0).sort((a, b) => b.r - a.r);
+    return { r: g.reduce((x, y) => x + y.r, 0), trades: g.map((x) => x.t) };
   };
+  const ended = (end: (typeof list)[number]['end']) => list.filter((x) => x.end === end);
+  const [own, held] = [list.reduce((x, y) => x + y.took, 0), list.reduce((x, y) => x + y.held, 0)];
   return {
-    n: list.length,
-    early: list.filter((x) => x.early).length,
-    broker: list.filter((x) => x.broker).length,
-    unsure: seen.length - list.length,
-    lost: group(1),
-    won: group(-1),
-    own: cleanR(list.reduce((s, x) => s + x.took, 0)),
-    held: cleanR(list.reduce((s, x) => s + x.held, 0)),
+    n: list.length, early: ended('early').length, broker: ended('early').filter((x) => x.tp).length,
+    stopped: ended('stopped').length, reached: ended('reached').length, near: ended('near').length,
+    skipped, lost: group(1), won: group(-1), own: cleanR(own), held: cleanR(held), diff: held - own,
   };
+}
+
+/**
+ * Masada kalan R'nin sonucu, bir cümleyle. İşaret de tutar da aynı yuvarlamadan gelir (yazıdaki tek ondalık). Üç durum ayrıdır: ölçülebilen
+ * işlem yok, erken çıkış yok, erken çıkışların farkı sıfır
+ */
+export function leftVerdict(s: LeftSummary): string {
+  if (!s.n) return 'Bu grupta ölçülebilen işlem yok.';
+  if (!s.early) return 'Bu grupta ölçülebilen erken çıkış yok.';
+  const many = s.early > 1;
+  const aim = !s.broker ? 'referans hedefe' : s.broker < s.early ? 'hedeflerine' : many ? "platformdaki TP'lerine" : "platformdaki TP'sine";
+  const lead = `Erken kapattığın ${many ? 'işlemleri' : 'işlemi'} ${aim} kadar açık tutsaydın toplam sonuç`;
+  const diff = roundTo(s.diff, 1);
+  if (diff) return `${lead} ${rnum(Math.abs(diff), 1)}R daha ${diff > 0 ? 'yüksek' : 'düşük'} olurdu.`;
+  return `${lead} değişmezdi${roundTo(s.lost.r, 1) || roundTo(s.won.r, 1) ? ': masada kalan ile korunan birbirini götürüyor' : ''}.`;
 }
 
 export interface Adverse {
   /** Kazanan işlemlerin çıkıştan önceki en büyük ters gidişi (R, 0..1), küçükten büyüğe */
   worst: number[];
-  /** Bütün kazananlar, fiyatı bilinmeyenlerle */
+  /** Bütün kazananlar, ölçülemeyenlerle */
   all: number;
   median: number;
   /** Kazananların %80'i bundan az ters gitti */
@@ -239,7 +291,7 @@ export interface Adverse {
 /** Ters gidiş: kazanan işlemler stopa ne kadar yaklaştı. Stopun payı boşa mı gidiyor, dar mı kalıyor buradan görünür */
 export function adverseMoves(trades: readonly Trade[]): Adverse | null {
   const won = trades.filter((t) => rOf(t) > 0);
-  const worst = won.flatMap((t) => { const w = marketRecord(t)?.run?.worst; return w === undefined ? [] : [Math.min(1, w)]; }).sort((a, b) => a - b);
+  const worst = won.flatMap((t) => { const w = measuredR(t) === null ? undefined : marketRecord(t)?.run?.worst; return w === undefined ? [] : [Math.min(1, w)]; }).sort((a, b) => a - b);
   if (!worst.length) return null;
   const at = (q: number) => worst[Math.min(worst.length - 1, Math.ceil(q * worst.length) - 1)];
   const half = worst.length / 2;

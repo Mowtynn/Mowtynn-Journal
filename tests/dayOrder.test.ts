@@ -185,6 +185,36 @@ test('filtre ilk işlemi gizleyince sonraki ilk sıraya yükselmez', () => {
   assert.deepEqual(under({ globalSelectedAssets: ['GBPUSD'] }).one.days, 0);
 });
 
+test('ikinci hakkın oranı filtreden önceki günlerden, katkı yalnızca filtreden geçen ikinci işlemlerden', () => {
+  // İlk işlemi zararla kapanan dört gün: ikinci işlem birinde altında kazandı, birinde euroda kaybetti, birinde ilki açıkken açıldı, birinde hiç açılmadı
+  const all = [
+    filled('11-04T08:00:10', '11-04T09:00:10', -1), filled('11-04T10:00:10', '11-04T11:00:10', 2.6, { asset: 'XAUUSD', type: 'SHORT' }),
+    filled('11-05T08:00:10', '11-05T09:00:10', -1, { asset: 'XAUUSD' }), filled('11-05T10:00:10', '11-05T11:00:10', -1),
+    filled('11-11T08:00:10', '11-11T09:00:10', -1), filled('11-11T08:30:10', '11-11T11:00:10', 3, { asset: 'XAUUSD' }),
+    filled('11-12T08:00:10', '11-12T09:00:10', -1),
+    // İlki kazanan gün ve öteki havuz ne payda ne paydadadır
+    filled('11-16T08:00:10', '11-16T09:00:10', 2), filled('11-16T10:00:10', '11-16T11:00:10', 1.5),
+    filled('11-04T07:00:10', '11-04T07:30:10', -1, { prop: undefined, accountCategory: 'DEMO' }),
+  ];
+  const none = { activeAccountCategory: 'PROP', globalDateLimit: 'all', globalSelectedAssets: [], globalSelectedSessions: [], globalSelectedStatuses: [], globalSelectedTypes: [], globalSelectedTrendTypes: [] } as const;
+  const read = (f: object, range: object = {}) => {
+    const ids = (g: object) => new Set(applyGlobalFilters(all, { ...none, ...range, ...g } as never, utc('11-17T12:00:00')).map((t) => t.id));
+    const x = afterLoss(tradeDays(all), ids(f), ids({}));
+    return [x.used, x.days, x.open, x.n, x.netR, x.trades.map((t) => t.asset).join()];
+  };
+  assert.deepEqual(read({}), [2, 4, 1, 2, 1.6, 'XAUUSD,EURUSD']);
+  // Sonuca, pariteye ya da yöne göre seçmek oranı değiştirmez; gizlenen ikinci işlemin katkısı başkasına yazılmaz
+  assert.deepEqual(read({ globalSelectedStatuses: ['WIN'] }), [2, 4, 1, 1, 2.6, 'XAUUSD']);
+  assert.deepEqual(read({ globalSelectedStatuses: ['LOSS'] }), [2, 4, 1, 1, -1, 'EURUSD']);
+  assert.deepEqual(read({ globalSelectedStatuses: ['BREAKEVEN'] }), [2, 4, 1, 0, 0, '']);
+  assert.deepEqual(read({ globalSelectedAssets: ['EURUSD'] }), [2, 4, 1, 1, -1, 'EURUSD']);
+  assert.deepEqual(read({ globalSelectedAssets: ['XAUUSD'] }), [2, 4, 1, 1, 2.6, 'XAUUSD']);
+  assert.deepEqual(read({ globalSelectedAssets: ['EURUSD'], globalSelectedStatuses: ['WIN'] }), [2, 4, 1, 0, 0, '']);
+  // Tarih aralığı günleri seçer: son bir haftada (11 Kasım'dan bu yana) zararla başlayan iki gün var, ikisinde de hak kullanılmamış
+  assert.deepEqual(read({}, { globalDateLimit: '1w' }), [0, 2, 1, 0, 0, '']);
+  assert.deepEqual(read({}, { activeAccountCategory: 'DEMO' }), [0, 1, 0, 0, 0, '']);
+});
+
 test('açılışı ekranda görünmeyen pozisyonun günü bilinmez; boş veri sıfır gözlemdir', () => {
   const late: Trade = { ...filled('12-15T08:00:10', '12-15T09:00:10', -1), entryNy: undefined };
   delete late.fill!.openedAt;

@@ -4,6 +4,7 @@ import type { Trade } from '../../types';
 import { rnum } from '../../lib/format';
 import { leftOf } from '../../lib/market/left';
 import { leftRows, leftTone, stepsOf } from '../../lib/market/steps';
+import { stopSource } from '../../lib/market/stored';
 import type { TradeFact } from '../../lib/tradeFacts';
 
 /** İşlem penceresinin sol sütunu ve indirilen işlem sayfası: girdiler, Kural Kontrolü, masada kalan R */
@@ -82,7 +83,7 @@ export function LeftPanel({ trade, className }: { trade: Trade; className?: stri
   const rows = leftRows(trade);
   const view = leftOf(trade);
   if (!rows || !view || (!rows.length && !view.wait)) return null;
-  const { aim, wait } = view;
+  const { aim, wait, est } = view;
   return (
     <Section title="Masada Kalan R" side={aim ? `${aim.source === 'tp' ? '' : 'Referans '}${aim.name}, ${rnum(aim.r, 1)}R` : undefined} className={className}>
       <ul className={`flex flex-col ${dense >= 2 ? 'mt-1 gap-1' : 'mt-2 gap-2.5'}`}>
@@ -96,6 +97,7 @@ export function LeftPanel({ trade, className }: { trade: Trade; className?: stri
           </li>
         ))}
         {wait && <li className="text-label text-zinc-500">Fiyat henüz hedefe de stopa da varmadı, varınca burada yazar.</li>}
+        {est && <li className="text-label text-amber-200/80">{stopSource(trade) === 'result' ? 'Platformda stop yazmıyor. Stop kayıtlı sonuçtan hesaplandı, buradaki R tahmindir.' : 'Giriş ve stop fiyattan tahmin edildi, buradaki R tahmindir.'}</li>}
       </ul>
     </Section>
   );

@@ -4,7 +4,6 @@
  */
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
-import { SMALL_SAMPLE } from './sampleSize';
 import { byEntryTime, rOf } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
@@ -49,9 +48,13 @@ export interface EdgeStats {
   netR: number;
   /** İşlem başına ortalama R */
   expectancy: number;
-  /** Gerçek ortalamanın %95 güven aralığı */
-  expLo: number;
-  expHi: number;
+  /**
+   * Gerçek ortalamanın %95 güven aralığı (Student-t, örneğin kendi standart sapmasıyla; varsayılan bir sapma eklenmez). Birim işlemdir; en az
+   * CLUSTER_MIN_DAYS ayrı gün varsa aynı günün işlemleri birlikte değişir sayılır. Örnekte hem kazanç hem kayıp yoksa null: tek yönlü
+   * sonuçlardan yayılım bilinemez, aralık ya tek noktaya çöker ya da uydurma olur
+   */
+  expLo: number | null;
+  expHi: number | null;
   /** Toplam kazanç ÷ toplam kayıp; kayıp yoksa null */
   profitFactor: number | null;
   avgWin: number;
@@ -59,7 +62,7 @@ export interface EdgeStats {
   maxDrawdownR: number;
 }
 
-const EMPTY_EDGE: EdgeStats = { n: 0, wins: 0, losses: 0, breakevens: 0, winRate: 0, netR: 0, expectancy: 0, expLo: 0, expHi: 0, profitFactor: null, avgWin: 0, avgLoss: 0, maxDrawdownR: 0 };
+const EMPTY_EDGE: EdgeStats = { n: 0, wins: 0, losses: 0, breakevens: 0, winRate: 0, netR: 0, expectancy: 0, expLo: null, expHi: null, profitFactor: null, avgWin: 0, avgLoss: 0, maxDrawdownR: 0 };
 
 /**
  * Gün kümesi düzeltmesinin devreye girdiği en az farklı gün sayısı. Kümeli varyans az kümede güvenilmez
@@ -91,11 +94,7 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
   const mean = netR / n;
   const variance = n > 1 ? rs.reduce((s, r) => s + (r - mean) * (r - mean), 0) / (n - 1) : 0;
   const sd = Math.sqrt(variance);
-  // Küçük örneklemde (SMALL_SAMPLE altı) sonuçlar neredeyse aynıysa (ör. −1, −1, −1, −1, −0.95R) örnek sapma ~0 çıkar
-  // ve güven aralığı tek noktaya çöker: birkaç ardışık kayıp "kesin sızıntı" sayılırdı. Aralık için sapma en az 1R
-  // alınır (stop'a sadık bir R sisteminde gerçekçi alt sınır); 30+ işlemde gerçek sapma kullanılır. Gösterilen sd değişmez.
-  const sdCi = n > 1 && n < SMALL_SAMPLE ? Math.max(sd, 1) : sd;
-  let se = n > 1 ? sdCi / Math.sqrt(n) : 0;
+  let se = n > 1 ? sd / Math.sqrt(n) : 0;
   let df = n - 1;
   if (clusters && clusters.length === n && n > 1) {
     const sums = new Map<string, number>();
@@ -111,9 +110,8 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
       }
     }
   }
-  const tc = tCrit95(df);
-  const expLo = n > 1 && Number.isFinite(tc) ? mean - tc * se : mean;
-  const expHi = n > 1 && Number.isFinite(tc) ? mean + tc * se : mean;
+  // Yalnızca kayıplar (ör. altı −1R) ya da yalnızca kazançlar: aralık yok
+  const spread = wins > 0 && losses > 0 ? tCrit95(df) * se : null;
 
   const posR = rs.filter((r) => r > 0).reduce((s, r) => s + r, 0);
   const negR = Math.abs(rs.filter((r) => r < 0).reduce((s, r) => s + r, 0));
@@ -140,8 +138,8 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
     winRate: round((wins / n) * 100, KEEP),
     netR: round(netR, KEEP),
     expectancy: round(mean, KEEP),
-    expLo: round(expLo, KEEP),
-    expHi: round(expHi, KEEP),
+    expLo: spread === null ? null : round(mean - spread, KEEP),
+    expHi: spread === null ? null : round(mean + spread, KEEP),
     profitFactor: lossSum > 0 ? round(round(posR, 9) / lossSum, KEEP) : null,
     avgWin: winners.length ? round(posR / winners.length, KEEP) : 0,
     avgLoss: losers.length ? round(-negR / losers.length, KEEP) : 0,

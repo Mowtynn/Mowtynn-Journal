@@ -6,8 +6,8 @@ import { MIN_SAMPLE } from '../../lib/sampleSize';
 const Mark = ({ at }: { at: number }) => <span className="absolute -inset-y-1 w-0.5 -ml-px rounded-full bg-zinc-100 ring-2 ring-zinc-900" style={{ left: `${at}%` }} />;
 
 /**
- * Yön ve stop: girişten 12 saat sonra fiyat işlemin yönünde miydi? Yanındaki çizgi, aynı günlerde rastgele girilseydi çıkacak
- * orandır; trendin payı böyle ayrılır. İsabet (kaçında lehte) ile kapsam (kaçının fiyatı biliniyor) ayrı yazar. Stop olanlarda yalnızca
+ * Yön ve stop: girişten 12 saat sonra fiyat işlemin yönünde miydi? Yanındaki çizgi rastgele girişin oranıdır (önceki ve sonraki 10 günün her
+ * saatinde, aynı yönde); trendin payı böyle ayrılır. İsabet (kaçında lehte) ile kapsam (kaçının fiyatı biliniyor) ayrı yazar. Stop olanlarda yalnızca
  * görülen yazar, neden stop olunduğu buradan çıkmaz: stoptan sonra, 12. saatte fiyat girişin hangi yanındaydı. En altta kazananların ters
  * gidişi: stop dar mı, boşa mı geniş?
  */
@@ -49,7 +49,7 @@ export function DirectionCard({ data, all, adverse }: { data: DirectionReading; 
         <span className="text-label text-zinc-500 tabular-nums">{short.total + long.total}/{all} İşlem</span>
       </div>
       <div className="card-body pt-0! grid gap-5 sm:grid-cols-2 sm:gap-10">
-        <p className="sm:col-span-2 -mt-1 text-sm text-zinc-400">Girişten 12 saat sonra fiyat senin yönünde miydi? Beyaz çizgi, aynı günlerde rastgele girilseydi çıkacak oran.</p>
+        <p className="sm:col-span-2 -mt-1 text-sm text-zinc-400">Girişten 12 saat sonra fiyat senin yönünde miydi? Beyaz çizgi rastgele giriş: önceki ve sonraki 10 gün, saatte bir, aynı yön.</p>
         {short.all > 0 && <Line name="Short" s={short} />}
         {long.all > 0 && <Line name="Long" s={long} />}
       </div>
@@ -68,7 +68,7 @@ export function DirectionCard({ data, all, adverse }: { data: DirectionReading; 
             <span><b className="font-semibold text-zinc-100 tabular-nums">{stops.ahead}</b> Fiyat Lehte</span>
             <span className="text-right"><b className="font-semibold text-zinc-100 tabular-nums">{stops.behind}</b> Fiyat Aleyhte</span>
           </div>
-          <p className="mt-1 text-label text-zinc-500">Yalnızca stopu 12 saat dolmadan değmiş işlemler.{stops.random !== null && ` Beyaz çizgi: rastgele girip stop olanların ${formatPct(stops.random * 100)} kadarında fiyat lehteydi.`}</p>
+          <p className="mt-1 text-label text-zinc-500">Yalnızca stopu platformda yazan ve 12 saat dolmadan değen işlemler.{stops.random !== null && ` Beyaz çizgi: aynı rastgele girişlerden stop olanların ${formatPct(stops.random * 100)} kadarında fiyat lehteydi.`}</p>
         </div>
       )}
       {adverse && adverse.worst.length >= MIN_SAMPLE && (

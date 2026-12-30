@@ -1,13 +1,15 @@
 import type { Trade } from '../../types';
 import { afterLoss, oneADay, type DaySide, type TradeDay } from '../../lib/dayOrder';
-import { formatR, rnum } from '../../lib/format';
+import { formatR } from '../../lib/format';
+import { rangeNote } from '../../lib/rangeNote';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 import { rTone } from '../../lib/tone';
 import { Metric } from './Metric';
 
 /**
  * Günlük tek işlem: aynı günlerde gerçekleşen toplam ile yalnızca günün ilk işleminin toplamı yan yana. Yanında ilk zarar kapandıktan sonra
- * açılan ikinci işlemlerin kattığı. Kayıtların tekrarıdır, alınmamış fırsata sonuç yazılmaz; gözlem yoksa sıfır değil "—" görünür.
+ * açılan ikinci işlemlerin kattığı. Kayıtların tekrarıdır, alınmamış fırsata sonuç yazılmaz; gözlem yoksa sıfır değil "—" görünür. Filtre
+ * açıkken sıra ve ikinci hakkın oranı yine bütün işlemlerdendir, toplamlar yalnızca filtredekilerden; öyle olduğu yazar.
  */
 const tone = (v: number) => rTone(v, 'text-zinc-100');
 const CELL = 'py-2.5 pl-3 text-right';
@@ -17,9 +19,22 @@ const Days = ({ used, unclear }: { used: number; unclear: number }) => (
   <span className="text-label text-zinc-500 tabular-nums whitespace-nowrap">{used} Gün{unclear > 0 && `, ${unclear} Belirsiz`}</span>
 );
 
-export function DayCard({ days, shown, onOpen }: { /** Havuzun bütün kayıtlarının günleri: sıra filtreye bakmaz */ days: readonly TradeDay[]; /** Ekranda sayılan işlemler */ shown: ReadonlySet<string>; onOpen: (title: string, trades: Trade[]) => void }) {
+interface DayCardProps {
+  /** Havuzun bütün kayıtlarının günleri: sıra filtreye bakmaz */
+  days: readonly TradeDay[];
+  /** Ekranda sayılan işlemler */
+  shown: ReadonlySet<string>;
+  /** Aynı tarih aralığının bütün işlemleri, filtreler uygulanmadan */
+  pool: ReadonlySet<string>;
+  /** Sonuç filtresi açık: ortalamanın aralığı yazılmaz */
+  byResult: boolean;
+  onOpen: (title: string, trades: Trade[]) => void;
+}
+
+export function DayCard({ days, shown, pool, byResult, onOpen }: DayCardProps) {
   const one = oneADay(days, shown);
-  const after = afterLoss(days, shown);
+  const after = afterLoss(days, shown, pool);
+  const filtered = shown.size < pool.size;
   if (!one.days && !one.unclear) return null;
   const extra = one.all.n - one.first.n;
   const { clock, tie, r: apart } = one.doubts;
@@ -66,8 +81,9 @@ export function DayCard({ days, shown, onOpen }: { /** Havuzun bütün kayıtlar
                 </tr>
               </tbody>
             </table>
-            {(why || one.bySecond > 0) && (
+            {(why || one.bySecond > 0 || filtered) && (
               <p className="mt-auto pt-3 text-label text-zinc-500">
+                {filtered && 'Sıra filtreden önce belirlenir, toplamlar yalnızca filtredeki işlemlerden. '}
                 {why && `Belirsiz günler iki yana da girmez: ${why}. `}
                 {one.bySecond > 0 && `${one.bySecond} günde ilk girişler aynı dakikada, sıra saniyeden belli.`}
               </p>
@@ -85,15 +101,16 @@ export function DayCard({ days, shown, onOpen }: { /** Havuzun bütün kayıtlar
               <Metric
                 label="İkinci Hak"
                 value={after.n ? (
-                  <button type="button" onClick={() => onOpen('İlk Zarar Sonrası', after.trades)} className="cursor-pointer underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400">{after.n}/{after.days} Gün</button>
-                ) : after.days ? `0/${after.days} Gün` : '—'}
+                  <button type="button" onClick={() => onOpen('İlk Zarar Sonrası', after.trades)} className="cursor-pointer underline decoration-zinc-700 underline-offset-4 hover:decoration-blue-400">{after.used}/{after.days} Gün</button>
+                ) : after.days ? `${after.used}/${after.days} Gün` : '—'}
                 cls={after.days ? undefined : 'text-zinc-600'}
               />
               <Metric label="Toplam Katkı" value={after.n ? formatR(after.netR) : '—'} cls={after.n ? tone(after.netR) : 'text-zinc-600'} note={after.n ? `${after.n} İşlem` : undefined} />
-              <Metric label="İşlem Başı" value={after.n ? formatR(after.avgR) : '—'} cls={after.n ? tone(after.avgR) : 'text-zinc-600'} note={after.n >= MIN_SAMPLE ? `%95: ${rnum(after.lo)} ile ${rnum(after.hi)}R Arası` : undefined} />
+              <Metric label="İşlem Başı" value={after.n ? formatR(after.avgR) : '—'} cls={after.n ? tone(after.avgR) : 'text-zinc-600'} note={after.n >= MIN_SAMPLE ? rangeNote(after.edge, byResult) : undefined} />
             </dl>
-            {(after.open > 0 || after.unclear > 0) && (
+            {(after.open > 0 || after.unclear > 0 || filtered) && (
               <p className="mt-auto pt-3 text-label text-zinc-500">
+                {filtered && 'İkinci hakkın oranı filtreden önceki bütün günlerden, katkı yalnızca filtredeki işlemlerden. '}
                 {after.open > 0 && `${after.open} günde ikinci işlem ilki açıkken açılmış, sayılmadı. `}
                 {after.unclear > 0 && 'Belirsiz günde sıra ya da ilk işlemin kapanış saati bilinmiyor.'}
               </p>

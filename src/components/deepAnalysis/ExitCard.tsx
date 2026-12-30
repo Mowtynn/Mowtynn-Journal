@@ -4,13 +4,13 @@ import { formatPct, formatR, rnum } from '../../lib/format';
 import { exitTest, type ExitTest } from '../../lib/market/insights';
 import type { ExitRule } from '../../lib/market/model';
 import { rTone } from '../../lib/tone';
-import { RBar } from '../tradeList/TradeTable';
+import { RBar } from '../charts/RBar';
 import { Segmented } from '../ui/Segmented';
 
 /**
- * Çıkış testi: aynı girişler, aynı ilk stop. Üstte stopun kuralı seçilir, satırlar hedeflerdir: hep böyle yönetilseydi işlem başına ne
- * kalırdı. Kural, işlemlerle birlikte saklanan 5M mumlarda oynatılır. Beyaz çizgi aynı günlerde rastgele girişin aynı kuraldaki sonucudur.
- * Son satır gerçek çıkış, o da fiyattan: bütün satırlar aynı işlemler ve aynı R'dir.
+ * Çıkış testi: aynı girişler, aynı stop. Üstte stopun kuralı seçilir, satırlar hedeflerdir: her işlem, hedefi geçmiş ya da stop olmuş olsa da
+ * kurala göre yeniden kapatılır. Kural, işlemlerle birlikte saklanan 5M mumlarda oynatılır. Beyaz çizgi rastgele girişin aynı kuraldaki
+ * sonucudur (lib/market/read · randomRuns). Son satır gerçek çıkış, o da fiyattan: bütün satırlar aynı işlemler ve aynı R'dir.
  */
 const GRID = 'grid items-center gap-x-4 grid-cols-[6.25rem_minmax(0,1fr)_2.75rem_3.75rem]';
 
@@ -57,7 +57,7 @@ export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades:
         <span className="text-label text-zinc-500 tabular-nums">{data?.n ?? 0}/{trades.length} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
-        <p className="-mt-1 text-sm text-zinc-400">Aynı girişleri hep aynı kuralla kapatsaydın işlem başına ne kalırdı?{compared && ' Beyaz çizgi rastgele giriş.'}</p>
+        <p className="-mt-1 text-sm text-zinc-400">Her işlem seçilen kurala göre yeniden kapatılsaydı işlem başına ne kalırdı?{compared && ' Beyaz çizgi rastgele giriş: önceki ve sonraki 10 gün, haftası kapanmış olanlar, aynı kural.'}</p>
         <Segmented options={RULES} value={rule} onChange={setRule} label="Çıkış Kuralı" className="mt-4" itemClassName="sm:basis-0 max-sm:px-2" />
         {/* En uzun cümlenin yeri hep durur: kural değişince tablo oynamaz */}
         <p className="mt-3 min-h-16 sm:min-h-11 text-sm text-zinc-300">{TELLS[rule]} {data && verdict(data)}</p>

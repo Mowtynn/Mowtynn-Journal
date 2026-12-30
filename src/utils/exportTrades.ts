@@ -8,7 +8,7 @@ import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
 import { leftRows, planOf, stepsOf, type Step } from '../lib/market/steps';
-import { marketRecord, trendOf } from '../lib/market/stored';
+import { marketRecord, measuredR, trendOf } from '../lib/market/stored';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -171,7 +171,7 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
   { key: 'asiaRange', label: 'Asia Range', text: (t) => t.asiaRange || '-' },
 ];
 
-/** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken kapamak korumuştur */
+/** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken kapamak korumuştur; stopu platformda yazmayan işlemde tahmin olacağı için yazılmaz */
 const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = [
   { label: 'Sweep', value: (t) => stepText(t, 'sweep') },
   { label: 'Hedef', value: (t) => stepText(t, 'goal') },
@@ -179,8 +179,8 @@ const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = 
   { label: 'Giriş Fiyatı', value: (t) => t.fill?.entry ?? '-' },
   { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
   { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
-  { label: 'Masada Kalan (R)', value: (t) => { const x = leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
-  { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = marketRecord(t)?.left?.later; return x ? roundTo(x.best, 1) : '-'; } },
+  { label: 'Masada Kalan (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
+  { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = measuredR(t) === null ? undefined : marketRecord(t)?.left?.later; return x ? roundTo(x.best, 1) : '-'; } },
 ];
 const stepText = (t: Trade, key: Step['key']): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
 

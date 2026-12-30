@@ -2,7 +2,7 @@ import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString, DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { formatR } from './format';
 import { priceText } from './market/sources';
-import { trendOf } from './market/stored';
+import { marketRecord, stopSource, trendOf } from './market/stored';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
 /** Yazılan sonuç fiyatlarınkinden bu kadar (R) ayrılıyorsa ikisi de görünür */
@@ -39,12 +39,14 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
   ];
   const f = t.fill;
   const byPrice = priceR(t);
+  // Platform stopu yazmadıysa grafikte ve hesapta kullanılan stop kayıtlı sonuçtan bulunmuştur: öyle yazar
+  const guessed = f && stopSource(t) === 'result' ? marketRecord(t)!.stop : null;
   return [
     fact('trendTypes', trendOf(t) ?? ''),
     ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', clock)] : []),
     fact('sessions', t.session),
     ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
-    ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : []),
+    ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : guessed ? [{ key: 'stop', label: 'Tahmini Stop', value: priceText(t.asset, guessed) }] : []),
     ...(byPrice !== null && Math.abs(byPrice - t.rr) >= APART ? [{ key: 'priceR', label: 'Fiyata Göre', value: formatR(byPrice, 1) }] : []),
     ...(t.onPlan === undefined ? [] : [{ key: 'onPlan', label: 'Plana Uygun', value: t.onPlan ? 'Evet' : 'Hayır' }]),
     ...old.filter((x) => x.value),

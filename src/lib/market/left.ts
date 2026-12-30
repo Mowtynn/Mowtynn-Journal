@@ -3,15 +3,15 @@ import { weekClose } from './history';
 import { levelName, type Candle } from './levels';
 import { NEAR_R, playOut, STOPPED_R, type Ending, type Later } from './model';
 import { M5, unpackCandles } from './series';
-import { marketRecord, tookOf, type StoredMarket } from './stored';
+import { marketRecord, stopSource, tookOf, type StoredMarket } from './stored';
 
 /**
  * Masada kalan R'nin hesabı. Üç ayrı hedef vardır ve karıştırılmaz: eski kayıttaki Target etiketi (fiyatı yazmaz, hesapta kullanılmaz),
  * platformda yazan TP ve fiyattan bulunan referans hedef (süpürülen seviyenin karşı ucu). TP'ye varmadan elle kapatılan işlem TP'siyle,
- * ötekiler referansla kıyaslanır; hangisi olduğu yazar. Kıyasın iki yanı da fiyattandır: aynı giriş, aynı ilk stop, maliyetsiz R.
- * Saf fonksiyonlar.
+ * ötekiler referansla kıyaslanır; hangisi olduğu yazar. Kıyasın iki yanı da fiyattandır: aynı giriş, aynı stop, aynı R. Stop platformda
+ * yazmıyorsa tahmindir (`est`): işlem penceresinde öyle yazar, toplamlara girmez. Saf fonksiyonlar.
  */
-export interface Aim { source: 'tp' | 'ref'; price: number; /** Girişe uzaklığı, ilk stopa göre */ r: number; name: string }
+export interface Aim { source: 'tp' | 'ref'; price: number; /** Girişe uzaklığı, kayıttaki stopa göre */ r: number; name: string }
 
 const farOf = (m: StoredMarket, price: number): number | null => (m.stop === null || m.stop === m.entry ? null : (price - m.entry) / (m.entry - m.stop));
 const aim = (source: Aim['source'], price: number | undefined, name: string, m: StoredMarket): Aim | null => {
@@ -33,6 +33,8 @@ export interface LeftView {
   later: Later | null;
   /** Sonu henüz yaşanmadı */
   wait: boolean;
+  /** Stop platformda yazmıyor: R'lerin hepsi tahmin */
+  est: boolean;
 }
 
 /** Stopun değdiği mum hedefi de içeriyor mu */
@@ -55,7 +57,7 @@ function viewOf(t: Trade): LeftView | null {
   if (!m?.left || took === null || m.stop === null || m.out === null) return null;
   const short = t.type === 'SHORT';
   const ref = referenceAim(m);
-  const base = { took, aim: ref, kept: null, later: null, wait: false };
+  const base = { took, aim: ref, kept: null, later: null, wait: false, est: stopSource(t) !== 'platform' };
   if (took <= STOPPED_R) return base;
   const out = m.out;
 

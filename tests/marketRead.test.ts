@@ -5,14 +5,14 @@ import { levelsAt, weekClose } from '../src/lib/market/history';
 import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
-import { contractsFor, readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
+import { contractsFor, readMarket, type LoadCandles, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
 import { daily, fourHour } from '../src/lib/market/history';
 import { alignByCarry, alignToSpot, continuous, fillShift, fitted, M5, packCandles, rollsIn, unpackCandles, withoutStrays } from '../src/lib/market/series';
 import { marketOf, MARKETS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, trendOf } from '../src/lib/market/stored';
 import { normalizeTrade } from '../src/lib/tradeModel';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
-import { at, candle, DAY, euro, gold, load, open } from './feed';
+import { at, candle, DAY, euro, gold, load, open, wave } from './feed';
 
 test('Vadeli mumlar spota oturur: sözleşme mumun ortasında değişse de fiyat atlamaz, eksik saat spottan gelir', async () => {
   const [from, to] = [at(12, 9, 0), at(12, 12, 0)];
@@ -186,6 +186,36 @@ test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, ger�
   assert.ok(Math.abs(run.worst! - Math.max(0, ...inside.map((b) => (b.h - q.entry!) / 0.0012))) < 0.15);
 });
 
+test('Rastgele girişin iki ölçüsü de önceki ve sonraki 10 günden; hedefe kadar tutulanlarda haftası kapanmamış girişler yoktur', async () => {
+  /** Dalgalı bir yol; `bend` ona eklenen fiyat. Yönün oranı (saatte bir, 12 saat sonrası) ve 2R hedefin ortalaması (yarım saatte bir) */
+  const read = async (when: number, bend: (t: number) => number = () => 0) => {
+    const price = (t: number) => 100_000 * (1 + wave(t)) + bend(t);
+    const feed: LoadCandles = async (_, step, from, to) => {
+      const [size, out] = [step === '5m' ? M5 : HOUR, [] as Candle[]];
+      for (let t = Math.ceil(from / size) * size; t < to; t += size) if (open(t)) out.push(candle(t, size, price));
+      return out;
+    };
+    const [entry, exit] = [price(when), price(when + HOUR)];
+    const m = (await readMarket({ asset: 'BTCUSD', side: 'LONG', at: when, out: when + HOUR, entry, exit, stop: entry - 300, r: (exit - entry) / 300 }, feed, when + 12 * DAY))!;
+    return { share: m.dir!.rand, held: m.run!.rand![2] };
+  };
+  const falls = (until: number) => (t: number) => (Math.max(0, until - t) / DAY) * 4000;
+  const climbs = (since: number) => (t: number) => (Math.max(0, t - since) / DAY) * 4000;
+  const [monday, wednesday] = [at(12, 7, 4), at(12, 9, 4)];
+  for (const when of [monday, wednesday]) {
+    const plain = await read(when);
+    assert.deepEqual(await read(when, falls(when - 10 * DAY)), plain, 'on günden öncesi ikisine de girmez');
+    const before = await read(when, falls(when - 4 * DAY));
+    assert.ok(before.share < plain.share - 0.05 && before.held < plain.held - 0.05, 'on günün içi ikisine de girer');
+    // İşlemin haftası kapandıktan sonraki günler
+    const next = await read(when, climbs(weekClose(when)));
+    assert.ok(next.share > plain.share + 0.05, 'yön sonraki haftayı da sayar');
+    // Pazartesinin on günü bir sonraki haftanın ortasında biter; o haftanın kapanışı kayıtta yoktur
+    if (when === monday) assert.equal(next.held, plain.held);
+    else assert.ok(next.held > plain.held + 0.05);
+  }
+});
+
 test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', async () => {
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
   const m = (await readMarket(q, load, at(12, 11, 9)))!;
@@ -212,7 +242,7 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   const whole = (await readMarket(q, load, at(12, 14, 9)))!;
   const kept = unpackCandles(whole.bars);
   assert.equal(kept.length - 1 - kept.findIndex((b) => b.t <= q.at && q.at < b.t + M5), 576);
-  const t = { ...trade({ asset: 'BTCUSD', entryNy: '03:45', rr: 1.4, status: 'WIN' }), market: packMarket(q, whole) };
+  const t = { ...trade({ asset: 'BTCUSD', type: 'SHORT', entryNy: '03:45', rr: 1.4, status: 'WIN' }), market: packMarket(q, whole), fill: { entry: q.entry!, exit: q.exit!, stop: q.stop!, closedAt: q.out! } };
   const { best, end } = pathOf(t)!;
   assert.ok(Math.abs(best - whole.run!.best) < 0.02 && end === null === (whole.run!.end === null), `${best} ${whole.run!.best}`);
   // Devamı yaşanmadan o satır bilinmez, üç saat sonra yeniden hesaplanır; belli olan satır beklemez
@@ -346,7 +376,7 @@ test('İşlem Tipi: elle seçilen, yoksa fiyattan bulunan; eski kayıtta bilinme
 
 test('Yön okuması ve hedef testi', () => {
   // Fiyatları bilinen işlemler: 1.000'dan short, stop 1.001; çıkış kayıtlı sonuçla aynı
-  const priced = (r: number, o: Partial<MarketRecord>, t: Partial<Trade> = {}) => stored({ stop: 1.001, exit: 1 - r / 1000, ...o }, { rr: r, status: r > 0 ? 'WIN' : 'LOSS', ...t });
+  const priced = (r: number, o: Partial<MarketRecord>, t: Partial<Trade> = {}) => stored({ stop: 1.001, exit: 1 - r / 1000, ...o }, { rr: r, status: r > 0 ? 'WIN' : 'LOSS', fill: { entry: 1, exit: o.exit ?? 1 - r / 1000, stop: o.stop ?? 1.001, closedAt: at(12, 9, 12) }, ...t });
   const list = [
     priced(2, { dir: { ok: true, rand: 0.6 }, run: { best: 2.2, end: null } }),
     priced(-1, { dir: { ok: true, rand: 0.5, stopped: 0.2 }, run: { best: 1.2, end: null } }),

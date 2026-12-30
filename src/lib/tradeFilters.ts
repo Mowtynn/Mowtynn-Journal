@@ -59,6 +59,9 @@ export interface GlobalTradeFilters {
   globalExtra?: ExtraTradeFilters;
 }
 
+/** İşlemler sonucuna göre seçilmiş mi (yalnızca kazançlar, kayıplar …): o ortalama stratejinin beklentisi değildir. Üçü birden seçiliyse seçim yoktur */
+export const picksResult = (statuses: readonly string[]): boolean => statuses.length > 0 && !['WIN', 'LOSS', 'BREAKEVEN'].every((s) => statuses.includes(s));
+
 const isAnalyzable = (t: Trade): boolean =>
   Number.isFinite(t.createdAt) &&
   (t.status === 'WIN' || t.status === 'LOSS' || t.status === 'BREAKEVEN') &&

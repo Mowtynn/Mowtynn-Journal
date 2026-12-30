@@ -43,8 +43,34 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
   return !r || r.v < RECORD_VERSION || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
 
-/** İşlemin fiyatlarından çıkan sonucu: ilk stopa göre, maliyetsiz R. Kayıtlı net R ile karıştırılmaz. Stopu ya da çıkışı bilinmiyorsa null */
+/**
+ * Kayıttaki stopun kaynağı. `platform`: aktarılan işlemde yazıyor ve kayıt onunla hesaplanmış (platform son stopu yazar, yolda taşındıysa ilk
+ * hali bilinmez). `result`: yazmıyor, kayıtlı sonuçtan geriye hesaplanmış (çıkış kaç R ise stop o kadar yakın, lib/market/read · knownStop).
+ * `price`: fiyatı hiç yazmayan işlemde fiyatın yaptığı uçtan tahmin edilmiş. Bulunamadıysa null.
+ */
+export type StopSource = 'platform' | 'result' | 'price';
+/** Kayıttaki fiyatlar yuvarlanmıştır; stop bu kadar payla (uzaklığının oranı) aynı sayılır */
+const SAME_STOP = 0.02;
+export function stopSource(t: Pick<Trade, 'fill' | 'type' | 'market'>): StopSource | null {
+  const m = marketRecord(t);
+  if (!m || m.stop === null) return null;
+  const f = t.fill;
+  if (!f || m.est) return 'price';
+  const risk = f.stop ? (f.entry - f.stop) * (t.type === 'LONG' ? 1 : -1) : 0;
+  return risk > 0 && Math.abs(m.stop - f.stop!) <= SAME_STOP * risk ? 'platform' : 'result';
+}
+
+/** İşlemin fiyatlarından çıkan sonucu: kayıttaki stopa göre R. Kayıtlı R ile karıştırılmaz. Stopu ya da çıkışı bilinmiyorsa null */
 export const tookOf = (r: Pick<MarketRecord, 'entry' | 'exit' | 'stop'>): number | null => (r.stop === null || r.exit === null || r.stop === r.entry ? null : (r.exit - r.entry) / (r.entry - r.stop));
+
+/**
+ * Ölçülebilen fiyat sonucu: yalnızca stopu platformda yazan işlemde. Geriye hesaplanmış ya da tahmin edilmiş stopla bulunan R, kayıtlı sonucun
+ * kendisidir ya da tahmindir; R toplayan ve karşılaştıran hiçbir ölçüye girmez.
+ */
+export const measuredR = (t: Pick<Trade, 'fill' | 'type' | 'market'>): number | null => {
+  const m = marketRecord(t);
+  return m && stopSource(t) === 'platform' ? tookOf(m) : null;
+};
 
 /** İşlem Tipi: elle seçildiyse o, yoksa fiyattan bulunan. Bilinmiyorsa null */
 export const trendOf = (t: Pick<Trade, 'trend' | 'market'>): string | null => t.trend || marketRecord(t)?.kind || null;

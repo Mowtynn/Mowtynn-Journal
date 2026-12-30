@@ -7,12 +7,12 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { tradeDays } from '../lib/dayOrder';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
-import { fixed, formatPct, formatR, rnum } from '../lib/format';
-import { MIN_SAMPLE } from '../lib/sampleSize';
+import { fixed, formatPct, formatR } from '../lib/format';
+import { rangeNote } from '../lib/rangeNote';
 import { rTone } from '../lib/tone';
 import { useAllTrades, useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
-import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage, type Coverage } from '../lib/market/insights';
+import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
@@ -20,6 +20,7 @@ import { SubTabs, type SubTab } from './common/SubTabs';
 import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
 import { Breakdowns } from './deepAnalysis/Breakdowns';
+import { CoverageNote } from './deepAnalysis/CoverageNote';
 import { DayCard } from './deepAnalysis/DayCard';
 import { DirectionCard } from './deepAnalysis/DirectionCard';
 import { ExitCard } from './deepAnalysis/ExitCard';
@@ -49,7 +50,12 @@ const loadView = (): View => {
 };
 
 interface DeepAnalysisProps {
+  /** Filtrelerden geçen işlemler */
   trades: Trade[];
+  /** Aynı hesap türü ve tarih aralığının bütün işlemleri, öteki filtreler olmadan */
+  pool: Trade[];
+  /** Sonuç filtresi açık (yalnızca kazançlar, kayıplar …) */
+  byResult?: boolean;
   onEdit?: (trade: Trade) => void;
   onDelete?: (id: string) => void;
   /** Eğrideki noktaya tıklanınca işlemin ayrıntısını açar */
@@ -63,18 +69,7 @@ interface DeepAnalysisProps {
 
 const tone = (v: number) => rTone(v, 'text-zinc-100');
 
-/** Fiyat kartlarının kaç işlemi saydığı; dışarıda kalanlar başka türlü kazanmışsa kartlar bütünü anlatmaz */
-function CoverageNote({ known, all, knownR, outR, outLong, outShort }: Coverage) {
-  const out = all - known;
-  const sides = outLong && outShort ? `${outLong} Long, ${outShort} Short` : out > 1 ? `hepsi ${outLong ? 'Long' : 'Short'}` : outLong ? 'Long' : 'Short';
-  return (
-    <p className="-mt-1 text-center text-label text-zinc-500">
-      Bu kartlar fiyatı bilinen {known}/{all} işlemi sayar ({formatR(knownR)}).{out > 0 && ` Dışarıda kalan ${out} işlem ${formatR(outR)}, ${sides}.`} Kartlardaki R fiyattan hesaplanır, maliyetsizdir. Az işlemde fark şans olabilir.
-    </p>
-  );
-}
-
-const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false, onPickShot }: DeepAnalysisProps) {
+const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult = false, onEdit, onDelete, onViewDetails, definitionTitles = DEFAULT_DEFINITION_TITLES, filteredOut = false, onPickShot }: DeepAnalysisProps) {
   const { day: statsStart, edit: editStart } = useStatsStart();
   const [view, setViewState] = useState<View>(loadView);
   const paneRef = usePaneMotion(VIEWS.findIndex((v) => v.id === view));
@@ -108,6 +103,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const everything = useAllTrades();
   const days = useMemo(() => tradeDays(everything ?? trades), [everything, trades]);
   const shown = useMemo(() => new Set(sorted.map((t) => t.id)), [sorted]);
+  const range = useMemo(() => new Set(sinceStart(pool, statsStart).map((t) => t.id)), [pool, statsStart]);
   const all = sorted.length;
   // Fiyattan çıkan analizler; biri eksikse kalanlar yan yana kayar, tek kalan satırı doldurur
   const cards = [
@@ -157,7 +153,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
-              <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={edge.n >= MIN_SAMPLE ? `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası` : undefined} />
+              <Metric label="İşlem Başı" value={formatR(edge.expectancy)} cls={tone(edge.expectancy)} note={rangeNote(edge, byResult)} />
               <Metric label="Kazanma Oranı" value={formatPct(edge.winRate, 1)} note={be !== null ? `Breakeven ${formatPct(be)}` : undefined} />
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
@@ -165,7 +161,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
             </dl>
           </section>
-          <DayCard days={days} shown={shown} onOpen={openList} />
+          <DayCard days={days} shown={shown} pool={range} byResult={byResult} onOpen={openList} />
           {cards.length > 0 && (
             <div className={`grid gap-[inherit] xl:grid-cols-2 ${cards.length % 2 ? 'xl:[&>:last-child]:col-span-2' : ''}`}>{cards}</div>
           )}

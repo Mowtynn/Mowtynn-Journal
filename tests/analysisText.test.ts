@@ -1,0 +1,78 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createElement, type ComponentProps, type ComponentType } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { Trade } from '../src/types';
+import { CoverageNote } from '../src/components/deepAnalysis/CoverageNote';
+import { DayCard } from '../src/components/deepAnalysis/DayCard';
+import { DirectionCard } from '../src/components/deepAnalysis/DirectionCard';
+import { ExitCard } from '../src/components/deepAnalysis/ExitCard';
+import { LeftCard } from '../src/components/deepAnalysis/LeftCard';
+import { SourceCard } from '../src/components/deepAnalysis/SourceCard';
+import { tradeDays } from '../src/lib/dayOrder';
+import { directionReading, edgeSources, leftSummary, priceCoverage } from '../src/lib/market/insights';
+import { bare, cut, ran, sold, trade } from './priced';
+
+/** Kartların ekranda yazdığı metin, satır satır */
+const lines = <P extends object>(card: ComponentType<P>, props: P): string[] =>
+  renderToStaticMarkup(createElement(card, props)).replace(/<\/(p|li|dt|dd|h3|tr|div|button)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s*\n\s*/g, '\n').replace(/[^\S\n]+/g, ' ').split('\n').map((x) => x.trim()).filter(Boolean);
+const left = (list: Trade[]) => lines(LeftCard, { data: leftSummary(list)!, all: list.length, onOpen: () => {} });
+const coverage = (list: Trade[]) => lines(CoverageNote, priceCoverage(list));
+
+test('Masada Kalan R kartı: görünen farkla cümle aynı şeyi söyler; yalnızca erken çıkışların değiştiği başlıkta yazar', () => {
+  const card = left([cut(103.62, 'target', 0.38)]);
+  assert.deepEqual(card.slice(0, 3), ['Masada Kalan R', '1/1 İşlem', 'Yalnızca erken kapattığın işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.']);
+  assert.ok(card.includes('Erken kapattığın işlemi referans hedefe kadar açık tutsaydın toplam sonuç 0.4R daha yüksek olurdu.'));
+  assert.deepEqual(card.slice(-4), ['Gerçek Çıkışın, Fiyattan', '+3.6R', 'Erken Çıkışlar Hedefe Kadar', '+4R']);
+  assert.ok(!card.join(' ').includes('-0R'));
+});
+
+test('Masada Kalan R kartı: stopla kapananlar ve hedefi geçenler için hedefe kadar tutulmuş denmez, iki yan uydurulmaz', () => {
+  const stops = left([sold(99, { exit: null }), sold(99, { exit: null }), trade(null, { type: 'LONG', rr: -1 })]);
+  assert.deepEqual(stops.slice(1, 2).concat(stops.slice(3)), ['2/3 İşlem', 'Bu grupta ölçülebilen erken çıkış yok.', '2 işlem stopla kapandı.', 'Gerçek Çıkışın, Fiyattan', '-2R']);
+  const past = left([sold(104.6, { exit: null }), sold(103.93, { exit: null })]);
+  assert.deepEqual(past.slice(3, 5), ['Bu grupta ölçülebilen erken çıkış yok.', '1 işlem hedefte ya da ötesinde, 1 işlem hedefin hemen önünde kapandı.']);
+  // Ölçülemeyen örneklem nötr sonuç değildir: neden sayılmadığı yazar, toplam yazmaz
+  const blank = left([bare(cut(103.62, 'target', 0.38))]);
+  assert.deepEqual(blank.slice(1, 2).concat(blank.slice(3)), ['0/1 İşlem', 'Bu grupta ölçülebilen işlem yok.', 'Sayılmayan: 1 işlemin stopu platformda yazmıyor.']);
+});
+
+test('Kapsam satırı: kayıtlı R, fiyattan R ve kapsam dışı adıyla yazar; stopu yazmayan işlem fiyattan toplama girmez', () => {
+  const apart = trade({ entry: 200, stop: 210, exit: 186 }, { rr: 2.5 });
+  const [line, note] = coverage([apart, trade(null, { rr: 4.4 })]);
+  assert.equal(line, '1/2 İşlem · Kayıtlı +2.5R · Fiyattan +1.4R · Kapsam Dışı 1 İşlem, Kayıtlı +4.4R, Short');
+  assert.ok(!/maliyet/i.test(note), 'fark maliyet diye açıklanmaz');
+  assert.equal(coverage([apart, bare(trade({}, { rr: 2 })), trade(null, { rr: -1 }), trade(null, { rr: 3, type: 'LONG' })])[0], '2/4 İşlem · Kayıtlı +4.5R · Stopu Yazan 1 İşlem: Kayıtlı +2.5R, Fiyattan +1.4R · Kapsam Dışı 2 İşlem, Kayıtlı +2R, 1 Long, 1 Short');
+  assert.equal(coverage([bare(trade({}, { rr: 2 }))])[0], '1/1 İşlem · Kayıtlı +2R · Stopu Yazan İşlem Yok');
+});
+
+test('Rastgele giriş üç kartta aynı pencereyle anlatılır, farkları yazar', () => {
+  const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
+  const texts = [
+    lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { trades: list }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null }),
+  ].map((x) => x.join(' '));
+  for (const x of texts) assert.match(x, /[Rr]astgele giriş: önceki ve sonraki 10 gün/);
+  assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
+  assert.ok(texts.every((x) => !/aynı günlerde/.test(x)));
+});
+
+test('İlk Zarar Sonrası kartı: oran filtreden önceki günlerden, katkı filtredeki işlemlerden; filtre açıkken kapsamı yazar', () => {
+  const day = (d: number, h: number, rr: number, asset = 'EURUSD'): Trade => {
+    const open = Date.UTC(2026, 11, d, h, 0, 10);
+    return { ...trade(null), id: `d${d}${h}`, asset, prop: true, rr, status: rr > 0 ? 'WIN' : 'LOSS', createdAt: open, entryNy: `0${h - 5}:00`, fill: { entry: 1, exit: 1 + rr / 100, stop: 0.99, openedAt: open, closedAt: open + 1_800_000 } };
+  };
+  const all = [day(14, 8, -1), day(14, 10, 2.6, 'XAUUSD'), day(15, 8, -1), day(16, 8, -1)];
+  const card = (shown: Trade[], byResult = false) => {
+    const ids = (list: Trade[]) => new Set(list.map((t) => t.id));
+    const x = lines(DayCard, { days: tradeDays(all), shown: ids(shown), pool: ids(all), byResult, onOpen: () => {} } satisfies ComponentProps<typeof DayCard>);
+    return x.slice(x.indexOf('İkinci Hak')).slice(0, 6);
+  };
+  assert.deepEqual(card(all), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '+2.6R 1 İşlem', 'İşlem Başı', '+2.6R']);
+  // Yalnızca kayıplar ya da yalnızca EURUSD: günler aynı, altının katkısı yazılmaz
+  for (const shown of [all.filter((t) => t.rr < 0), all.filter((t) => t.asset === 'EURUSD')]) assert.deepEqual(card(shown, true), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '—', 'İşlem Başı', '—']);
+  assert.deepEqual(card(all.filter((t) => t.rr > 0), true).slice(0, 4), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '+2.6R 1 İşlem']);
+  const ids = new Set(all.filter((t) => t.rr > 0).map((t) => t.id));
+  const text = (shown: Set<string>) => lines(DayCard, { days: tradeDays(all), shown, pool: new Set(all.map((t) => t.id)), byResult: true, onOpen: () => {} }).join(' ');
+  assert.match(text(ids), /İkinci hakkın oranı filtreden önceki bütün günlerden, katkı yalnızca filtredeki işlemlerden\./);
+  assert.doesNotMatch(text(new Set(all.map((t) => t.id))), /filtre/);
+});

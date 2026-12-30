@@ -7,7 +7,7 @@ import { Trade, Note, JournalEntry, AccountCategory, TradeFix } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { edgeOfTrades } from "./lib/edgeStats";
 import { formatR } from "./lib/format";
-import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS } from "./lib/tradeFilters";
+import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS, picksResult } from "./lib/tradeFilters";
 import { getTradeAccountKind, getTradeAccountName, titleCase } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
 import { canonicalAsset, normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
@@ -1328,6 +1328,14 @@ export default function App() {
     [trades, dateWindowTick, globalExtra, activeAccountCategory, globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes],
   );
 
+  // Aynı hesap türü ve tarih aralığı, öteki filtreler olmadan: günün sırası ve ikinci hakkın kullanım oranı filtreden önceki günlerden çıkar
+  const rangeTrades = useMemo(
+    () => applyGlobalFilters(trades, { activeAccountCategory, globalDateLimit, globalSelectedAssets: [], globalSelectedSessions: [], globalSelectedStatuses: [], globalSelectedTypes: [], globalSelectedTrendTypes: [] }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [trades, dateWindowTick, activeAccountCategory, globalDateLimit],
+  );
+  const byResult = picksResult(globalSelectedStatuses);
+
   // İstatistiğe giren işlemler: başlangıç günü seçiliyse o günden bu yana olanlar. Liste, takvim ve haftalar hepsini gösterir
   const statsStartValue = useMemo(() => ({ day: statsStart, edit: openGlobalFilter }), [statsStart, openGlobalFilter]);
   const statTrades = useMemo(() => sinceStart(filteredGlobalTrades, statsStart), [filteredGlobalTrades, statsStart]);
@@ -1430,7 +1438,7 @@ export default function App() {
                     </Collapse>
                     <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     <SectionErrorBoundary sectionName="Özet">
-                      <StatsDashboard edge={overallEdge} trades={statTrades} hour={hourTick} hidden={filteredGlobalTrades.length - statTrades.length} />
+                      <StatsDashboard edge={overallEdge} trades={statTrades} byResult={byResult} hour={hourTick} hidden={filteredGlobalTrades.length - statTrades.length} />
                     </SectionErrorBoundary>
 
                     {/* Kurulum alanı boş işlemler (gizlenebilir; yeni eksik işlem olursa yeniden görünür) */}
@@ -1458,6 +1466,8 @@ export default function App() {
                     <SectionErrorBoundary sectionName="Detaylı Analiz">
                       <DeepAnalysis
                         trades={filteredGlobalTrades}
+                        pool={rangeTrades}
+                        byResult={byResult}
                         onViewDetails={openTradeDetail}
                         filteredOut={scopedTrades.length > 0 && filteredGlobalTrades.length === 0}
                         onEdit={handleStartEdit}

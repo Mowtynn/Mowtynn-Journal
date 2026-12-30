@@ -202,7 +202,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
 
   const goal = goalOf(taken, levels, entry, risk, q.at, q.side);
 
-  // Girişten 12 saat sonrası ve aynı günlerde rastgele girişin oranı
+  // Girişten 12 saat sonrası ve önceki / sonraki 10 günde rastgele girişin oranı
   const later = m5[i + AFTER_BARS];
   const ahead = later ? { ok: (later.c - entry) * sign > 0, ...randomShares(own.h1, q.at, sign, risk) } : null;
 

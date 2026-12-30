@@ -162,6 +162,10 @@ test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işl
   assert.equal(LATER in rows[0], false);
   const held = { ...priced, market: market.replace('"exit":{"r":2.04,"by":"target"}', '"exit":null,"later":{"best":5.24,"at":1,"end":null}') };
   assert.equal((prepareTradeExportRows([held])[0] as Record<string, unknown>)[LATER], 5.2);
+  // Stopu platformda yazmayan işlemde bu R'ler tahmindir: tabloya sayı diye girmez
+  const { stop: _, ...unknown } = priced.fill!;
+  const guess = prepareTradeExportRows([{ ...priced, fill: unknown }, { ...held, id: 'h', fill: unknown }, held, { ...priced, id: 'q' }]) as Record<string, unknown>[];
+  assert.deepEqual([guess[0]['Stop'], guess[0]['Masada Kalan (R)'], guess[1][LATER], guess[0]['Hedef']], ['-', '-', '-', 'Kayıtlı Sonuç 3R']);
   assert.deepEqual(names.filter((k) => k in (prepareTradeExportRows([bare])[0] as Record<string, unknown>)), ['İşlem Tipi']);
   // Fiyat sütununa ortak ondalık verilmez
   assert.equal(tableSheet('x', rows as never).columns.find((c) => c.header === 'Giriş Fiyatı')?.format, undefined);

@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { dayClusterKey, edgeFromR } from './edgeStats';
+import { dayClusterKey, edgeFromR, type EdgeStats } from './edgeStats';
 import { entryInstant } from './market/query';
 import { instrumentKey } from './market/names';
 import { cleanR, rOf } from './tradeModel';
@@ -147,18 +147,22 @@ export interface OneADay {
 }
 
 export interface AfterLoss {
-  /** İlk işlemi zararla kapanan, sonrası bilinen günler */
+  /**
+   * Hak kullanım oranı: `used` / `days`. Payda ilk işlemi zararla kapanan ve sonrası bilinen bütün günler, pay ilk zarar tamamen kapandıktan
+   * sonra ikinci işlemin açıldığı günler. Parite, yön, seans ve sonuç filtrelerine bakmaz: günler sonuca göre seçilseydi oran genel
+   * kullanım olmaktan çıkardı
+   */
   days: number;
+  used: number;
   unclear: number;
   /** İkinci işlemin ilki daha açıkken açıldığı günler: gün sayılır, işlem sayılmaz */
   open: number;
-  /** İlk zarar tamamen kapandıktan sonra açılan ikinci işlemler */
+  /** O ikinci işlemlerden ekranda sayılanlar (filtreler uygulanmış) ve kattıkları */
   n: number;
   netR: number;
   avgR: number;
-  /** Ortalamanın %95 aralığı */
-  lo: number;
-  hi: number;
+  /** Aynı işlemlerin ölçüleri: ortalamanın %95 aralığı buradan */
+  edge: EdgeStats;
   /** Her karardan bir kayıt */
   trades: Trade[];
 }
@@ -191,14 +195,14 @@ export function oneADay(days: readonly TradeDay[], shown: ReadonlySet<string>): 
 
 /**
  * Günün ilk kararı zararla tamamen kapandıktan sonra açılan ikinci karar. Breakeven ve kazanç sonrası, üçüncü işlem ve ilki açıkken açılan
- * pozisyon girmez; ikinci işlemin açılmadığı gün yalnızca paydadadır.
+ * pozisyon girmez; ikinci işlemin açılmadığı gün yalnızca paydadadır. `pool`: havuzun seçili tarih aralığındaki bütün kayıtları, oran
+ * bunlardan; `shown`: filtrelerden geçenler, katkı yalnızca bunlardan.
  */
-export function afterLoss(days: readonly TradeDay[], shown: ReadonlySet<string>): AfterLoss {
-  const seen = (p: Position) => p.trades.some((t) => shown.has(t.id));
-  let [known, unclear, open] = [0, 0, 0];
+export function afterLoss(days: readonly TradeDay[], shown: ReadonlySet<string>, pool: ReadonlySet<string> = shown): AfterLoss {
+  let [known, used, unclear, open] = [0, 0, 0, 0];
   const second: { trade: Trade; r: number }[] = [];
   for (const { first, positions } of days) {
-    if (!positions.some(seen)) continue;
+    if (!positions.some((p) => p.trades.some((t) => pool.has(t.id)))) continue;
     // Sıra bilinmese de günün hiçbir işlemi zarar değilse ilki de değildir
     if (first ? first.lost === false : positions.every((p) => p.lost === false)) continue;
     if (!first?.lost) { unclear++; continue; }
@@ -206,18 +210,19 @@ export function afterLoss(days: readonly TradeDay[], shown: ReadonlySet<string>)
     if (!rest.length) { known++; continue; }
     // İkinci olabilecekler: kendisinden kesin olarak önce açılan başka giriş olmayanlar. Eşitlik varsa birden çoktur
     const next = rest.filter((q) => !rest.some((p) => before(p, q)));
-    if (!next.some(seen)) continue;
     const end = first.closed;
     if (end && next.every((q) => q.opened![1] <= end[0])) { known++; open++; continue; }
     const [only] = next;
     // Kapanışı bilinmiyor, aynı dakikada kapanıp açılmış ya da ikincinin hangisi olduğu belirsiz: zarardan sonra olduğu varsayılmaz
     if (!end || next.length > 1 || only.opened![0] < end[1] || only.r === null) { unclear++; continue; }
     known++;
-    second.push({ trade: only.trades.find((t) => shown.has(t.id))!, r: only.r });
+    used++;
+    const trade = only.trades.find((t) => shown.has(t.id));
+    if (trade) second.push({ trade, r: only.r });
   }
   const rs = second.map((x) => x.r);
-  const e = edgeFromR(rs);
-  return { days: known, unclear, open, n: rs.length, netR: cleanR(rs.reduce((s, r) => s + r, 0)), avgR: e.expectancy, lo: e.expLo, hi: e.expHi, trades: second.map((x) => x.trade) };
+  const edge = edgeFromR(rs);
+  return { days: known, used, unclear, open, n: rs.length, netR: cleanR(rs.reduce((s, r) => s + r, 0)), avgR: edge.expectancy, edge, trades: second.map((x) => x.trade) };
 }
 
 const clocks = new WeakMap<readonly Trade[], ReadonlyMap<string, string>>();

@@ -63,7 +63,7 @@ test('haftanın cevabı fiyattan: adımlar tamsa uydu, değerlendirilemeyen uyma
   const now = Date.parse('2027-01-02T09:00:00Z');
   const plan = (price: number) => ({ swept: { group: 'AS' as const, side: 'high' as const, at: at('2026-12-29', '02:05') }, goal: { group: 'AS' as const, side: 'low' as const, price } });
   const read = (x: Trade, price: number): Trade => {
-    const priced = { ...x, asset: 'EURUSD', entryNy: '05:20' };
+    const priced = { ...x, asset: 'EURUSD', entryNy: '05:20', fill: { entry: 1, exit: 1, stop: x.type === 'LONG' ? 0.99 : 1.01, closedAt: x.createdAt } };
     const q = queryOf(priced)!;
     return { ...priced, market: packMarket(q, { v: RECORD_VERSION, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: x.type === 'LONG' ? 0.99 : 1.01, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(price), dir: null, run: null, left: null }) };
   };

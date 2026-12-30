@@ -4,7 +4,7 @@ import { nyDateKey } from '../tradingTime';
 import { brokerAim, leftOf, referenceAim, type LeftView } from './left';
 import { levelName, nyClock } from './levels';
 import { MIN_GOAL_R, type Later } from './model';
-import { dueMarket, marketRecord, tookOf, trendOf, type StoredMarket } from './stored';
+import { dueMarket, marketRecord, stopSource, tookOf, trendOf, type StoredMarket } from './stored';
 
 /**
  * Fiyat kaydının işlem penceresinde, haftalıkta ve çıktılarda yazan hali: modelin iki adımı (Kural Kontrolü) ve masada kalan R. Saf
@@ -23,10 +23,14 @@ const passed = (key: Step['key'], label: string, value: string): Step => ({ key,
 /** Yazıda 2.0R görünen hedef 2R sayılır */
 const ENOUGH = MIN_GOAL_R - 0.05;
 
-/** En az 2R'lik hedef: platformdaki TP, o yoksa referans hedef, o da yakınsa 2R'nin ötesinde kapanmış olması */
+/**
+ * En az 2R'lik hedef: platformdaki TP, o yoksa referans hedef, o da yakınsa 2R'nin ötesinde kapanmış olması. Stop platformda yazmıyorsa
+ * uzaklıklar tahmindir, o zaman yalnızca yazdığın sonuç ölçüdür
+ */
 function goalStep(t: Trade, m: StoredMarket): Step {
   const [tp, ref, took] = [brokerAim(t, m), referenceAim(m), tookOf(m)];
   const yes = (value: string) => passed('goal', 'Hedef', value);
+  if (m.stop !== null && stopSource(t) !== 'platform') return t.rr >= ENOUGH ? yes(`Kayıtlı Sonuç ${rnum(t.rr, 1)}R`) : unknown('goal', 'Hedef', 'Stop Tahmini', 'Stop Platformda Yok');
   if (tp && tp.r >= ENOUGH) return yes(`TP ${rnum(tp.r, 1)}R`);
   if (!tp && ref && ref.r >= ENOUGH) return yes(`Referans ${ref.name}, ${rnum(ref.r, 1)}R`);
   if (took !== null && took >= ENOUGH) return yes(`Çıkış ${rnum(took, 1)}R`);

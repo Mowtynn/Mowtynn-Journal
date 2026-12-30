@@ -1,12 +1,13 @@
 import type { Trade } from '../../types';
 import { formatR, rnum } from '../../lib/format';
-import type { EarlyGroup, LeftSummary } from '../../lib/market/insights';
+import { leftVerdict, type EarlyGroup, type LeftSummary } from '../../lib/market/insights';
 import { rTone } from '../../lib/tone';
 
 /**
  * Masada kalan R: hedefe kadar tutulsaydı gerçek çıkışa göre ne değişirdi. Hedef platformdaki TP'dir, bilinmiyorsa fiyattan bulunan referans
  * (süpürülen seviyenin karşı ucu); hangisi olduğu yazar. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken kapamanın koruduğu da aynı
- * ölçekte yanında durur. Alttaki iki sayı aynı işlemler ve aynı R'dir (fiyattan). Sayıya dokununca o işlemler açılır.
+ * ölçekte yanında durur. Kıyasta yalnızca erken çıkışlar değişir; her işlemi kurala göre yeniden kapatan Çıkış Testi'yle bu yüzden aynı sonucu
+ * vermez. Alttaki iki sayı aynı işlemler ve aynı R'dir (fiyattan). Sayıya dokununca o işlemler açılır.
  */
 type OnOpen = (title: string, trades: Trade[], left: true) => void;
 
@@ -25,17 +26,19 @@ function Amount({ group, name, right = false, onOpen }: { group: EarlyGroup; nam
   );
 }
 
-/** Bu kadar küçük fark yazıya dökülmez (R) */
-const EVEN = 0.5;
-const verdict = ({ early, lost, won }: LeftSummary): string => {
-  if (!early) return 'Hepsini hedefe kadar tutmuşsun.';
-  const net = lost.r - won.r;
-  return Math.abs(net) < EVEN ? 'Hepsini hedefe kadar tutsaydın toplamda değişen bir şey olmazdı.' : `Hepsini hedefe kadar tutsaydın toplamda ${rnum(Math.abs(net), 1)}R ${net > 0 ? 'fazla' : 'daha az'} kazanırdın.`;
-};
-
-/** Neye göre ölçüldüğü: planlanan hedef bilinmiyorsa referanstır, öyle yazar */
+/** Neye göre ölçüldüğü */
 const measure = ({ early, broker }: LeftSummary): string =>
-  !early || !broker ? 'Referans hedefe göre: süpürülen seviyenin karşı ucu.' : broker === early ? "Platformda yazan TP'ye göre." : `${broker} işlem platformdaki TP'ye, ${early - broker} işlem referans hedefe göre.`;
+  !broker ? 'Referans hedef, süpürülen seviyenin karşı ucudur.' : broker === early ? "Kıyas platformda yazan TP'yedir." : `${broker} işlem platformdaki TP'ye, ${early - broker} işlem referans hedefe (süpürülen seviyenin karşı ucu) göredir.`;
+/** Erken çıkış yoksa ölçülen işlemlerin nasıl kapandığı */
+const closings = ({ stopped, reached, near }: LeftSummary): string => {
+  const parts = [stopped && `${stopped} işlem stopla`, reached && `${reached} işlem hedefte ya da ötesinde`, near && `${near} işlem hedefin hemen önünde`].filter(Boolean);
+  return parts.length ? `${parts.join(', ')} kapandı.` : '';
+};
+/** Fiyatı bilindiği halde sayılmayanlar ve nedeni */
+const missing = ({ skipped: x }: LeftSummary): string => {
+  const parts = [x.stop && `${x.stop} işlemin stopu platformda yazmıyor`, x.goal && `${x.goal} işlemin hedefi bilinmiyor`, x.wait && `${x.wait} işlemin sonu henüz yaşanmadı`, x.unsure && `${x.unsure} işlemde hedef ve stop aynı mumda`].filter(Boolean);
+  return parts.length ? `Sayılmayan: ${parts.join(', ')}.` : '';
+};
 
 export function LeftCard({ data, all, onOpen }: { data: LeftSummary; /** Sayılan bütün işlemler */ all: number; onOpen: OnOpen }) {
   const max = Math.max(1, data.lost.r, data.won.r);
@@ -47,7 +50,7 @@ export function LeftCard({ data, all, onOpen }: { data: LeftSummary; /** Sayıla
         <span className="text-label text-zinc-500 tabular-nums">{data.n}/{all} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
-        <p className="-mt-1 text-sm text-zinc-400">Hedeften önce kapamak sana ne kaybettirdi, ne korudu?</p>
+        <p className="-mt-1 text-sm text-zinc-400">Yalnızca erken kapattığın işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.</p>
         {data.early > 0 && (
           <div className="my-auto py-6">
             <div className="flex items-end justify-between gap-4">
@@ -63,20 +66,20 @@ export function LeftCard({ data, all, onOpen }: { data: LeftSummary; /** Sayıla
             </span>
           </div>
         )}
-        <p className={`text-sm text-zinc-300 ${data.early ? '' : 'mt-4'}`}>{verdict(data)}</p>
-        <p className="mt-1 text-label text-zinc-500">{measure(data)}{data.unsure > 0 && ` ${data.unsure} işlem sayılmadı: hedef ve stop aynı mumda görüldü.`}</p>
+        <p className={`text-sm text-zinc-300 ${data.early ? '' : 'mt-4'}`}>{leftVerdict(data)}</p>
+        <p className="mt-1 text-label text-zinc-500">{[data.early ? measure(data) : closings(data), missing(data)].filter(Boolean).join(' ')}</p>
       </div>
-      <dl className="grid grid-cols-2 divide-x divide-zinc-800 border-t border-zinc-800">
+      {data.n > 0 && <dl className={`grid ${data.early ? 'grid-cols-2 divide-x' : ''} divide-zinc-800 border-t border-zinc-800`}>
         {[
           { label: 'Gerçek Çıkışın, Fiyattan', r: data.own },
-          { label: 'Hedefe Kadar Tutsaydın', r: data.held },
+          ...(data.early ? [{ label: 'Erken Çıkışlar Hedefe Kadar', r: data.held }] : []),
         ].map((x) => (
           <div key={x.label} className="card-x py-4 flex flex-col justify-between">
             <dt className="text-label text-zinc-500">{x.label}</dt>
             <dd className={`mt-0.5 text-xl font-semibold tabular-nums ${rTone(x.r, 'text-zinc-100')}`}>{formatR(x.r, 1)}</dd>
           </div>
         ))}
-      </dl>
+      </dl>}
     </section>
   );
 }
