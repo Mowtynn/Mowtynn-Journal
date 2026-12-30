@@ -24,10 +24,10 @@ import { TurkishDatePicker } from './TurkishDatePicker';
 import { normalizeChartLink, isHttpLink } from '../lib/chartUrls';
 
 /** Alan: ad, altında giriş. Boş bırakılmış zorunlu alanın adı kırmızı olur */
-function Field({ label, error, name, className = "", children }: { label: string; error?: boolean; name?: string; className?: string; children: React.ReactNode }) {
+function Field({ label, hint, error, name, className = "", children }: { label: string; /** Adın karşısında, soluk */ hint?: string; error?: boolean; name?: string; className?: string; children: React.ReactNode }) {
   return (
     <div data-field={name} className={`min-w-0 ${className}`}>
-      <span className={`block mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>{label}</span>
+      <span className={`flex items-baseline justify-between gap-3 mb-2 text-sm ${error ? "text-rose-300" : "text-zinc-400"}`}>{label}{hint && <span className="text-label text-zinc-500">{hint}</span>}</span>
       {children}
     </div>
   );
@@ -161,13 +161,12 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
   // Kaydı engelleyen boş alanlar, formdaki sırayla. Kaydetme denenince hepsi birden gösterilir, doldukça kalkar.
   const rr = rrValue === "" || !Number.isFinite(Number(rrValue)) ? null : roundR(Number(rrValue));
-  const setupMissing = missingRequired({ createdAt: tradeDay, trend: selectedTrend, entryNy: entryClock }, requiredFields);
+  const setupMissing = missingRequired({ createdAt: tradeDay, entryNy: entryClock }, requiredFields);
   const setupBlanks = isQuick ? [] : setupMissing;
   const blanks = [
     { name: "asset", label: titles.H("assets", "Parite"), blank: !asset.trim() },
     { name: "direction", label: titles.T("direction"), blank: !type },
     { name: "account", label: titles.H("platforms", "Hesap"), blank: !accountKind },
-    { name: "trend", label: titles.H("trendTypes", "İşlem Tipi"), blank: setupBlanks.includes("trend") },
     { name: "entryClock", label: titles.T("entryClock"), blank: setupBlanks.includes("entryClock") },
     { name: "rr", label: titles.T("rr"), blank: rr === null },
   ].filter((x) => x.blank);
@@ -216,7 +215,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
       // Durum (kazanç / kayıp / breakeven) sonucun işaretinden gelir
       status: statusOfR(rr),
       rr,
-      trend: selectedTrend || undefined,
+      // Dokunulmadıysa kayıttaki hali kalır: fiyattan bulunan tip elle seçilmiş sayılmaz
+      trend: selectedTrend === init.trend ? editingTrade?.trend : selectedTrend || undefined,
       entryNy: entryClock || undefined,
       session: session || undefined,
       notes: notes.trim() || undefined,
@@ -278,14 +278,13 @@ const AddTradeForm = React.memo(function AddTradeForm({
     return () => window.clearTimeout(t);
   }, [editingTrade, active]);
 
-  // Son işlemin kurulumunu kopyala (sonuç, not ve giriş saati kopyalanmaz: bunlar işleme özgü)
+  // Son işlemin kurulumunu kopyala (işlem tipi, sonuç, not ve giriş saati kopyalanmaz: bunlar işleme özgü)
   const applyLastSetup = () => {
     const t = lastTrade;
     if (!t) return;
     if (t.asset) setAsset(t.asset);
     if (t.type) setType(t.type);
     setAccountKind(getTradeAccountKind(t));
-    setSelectedTrend(t.trend || "");
   };
 
   const trendOptions = withSelected(trendTypes.length ? trendTypes : DEFAULT_TREND_TYPES, selectedTrend ? [selectedTrend] : []);
@@ -368,8 +367,8 @@ const AddTradeForm = React.memo(function AddTradeForm({
           {/* Kurulum: session giriş saatinden kendiliğinden gelir, tıklayınca değişir */}
           <Collapse open={!isQuick} gap="var(--tf-gap)">
             <div className="tf-row">
-              <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} error={failed("trend")} className="col-span-2">
-                <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className={`h-11 ${failed("trend") ? "border-rose-400/70!" : ""}`} itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
+              <Field name="trend" label={titles.H("trendTypes", "İşlem Tipi")} hint={selectedTrend ? undefined : "Boşsa Fiyattan Bulunur"} className="col-span-2">
+                <Segmented lang="en" label={titles.H("trendTypes", "İşlem Tipi")} value={selectedTrend} onChange={(v) => setSelectedTrend(v === selectedTrend ? "" : v)} className="h-11" itemClassName="h-full" options={trendOptions.map((v) => ({ value: v, label: v }))} />
               </Field>
               <Field name="entryClock" label={titles.T("entryClock")} error={failed("entryClock")}>
                 <EntryTimePicker value={entryClock} onChange={changeClock} label={titles.T("entryClock")} error={failed("entryClock")} />

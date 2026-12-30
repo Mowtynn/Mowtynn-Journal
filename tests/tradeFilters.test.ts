@@ -58,17 +58,19 @@ test('eksik hızlı kayıt filtresi; kaldırılan filtrelerin kayıtlı seçimle
   const run = (globalExtra: GlobalTradeFilters['globalExtra']) => ids(applyGlobalFilters([a, b], f({ activeAccountCategory: 'DEMO', globalExtra }), NOW));
   assert.deepEqual(run(EMPTY_EXTRA_FILTERS), ['fa', 'fb']);
   assert.deepEqual(run({ ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true }), ['fb']);
-  // Giriş sebebi: elle düzeltilen ya da eski işaretten bilinen; bilinmeyen işlem seçim varken düşer
-  const smt = { ...a, id: 'smt', reason: 'SMT Sweep' };
-  const run2 = (reasons: string[]) => ids(applyGlobalFilters([smt, b], f({ activeAccountCategory: 'DEMO', globalExtra: { ...EMPTY_EXTRA_FILTERS, reasons } }), NOW));
-  assert.deepEqual([run2(['SMT Sweep']), run2(['4H FVG']), run2(['4H FVG', 'SMT Sweep'])], [['smt'], [], ['smt']]);
-  assert.deepEqual(sanitizeExtraFilters({ reasons: ['SMT Sweep', 'Order Block', 3] }), { reasons: ['SMT Sweep'], onlyIncomplete: false });
-  assert.deepEqual(sanitizeExtraFilters({ reasons: 'SMT' }), EMPTY_EXTRA_FILTERS);
+  assert.deepEqual(sanitizeExtraFilters({ reasons: ['SMT Sweep'], onlyIncomplete: true }), { onlyIncomplete: true }, 'kaldırılan giriş sebebi süzgeci');
   assert.equal(countExtraFilters({ ...EMPTY_EXTRA_FILTERS, onlyIncomplete: true }), 1);
   const eski = sanitizeExtraFilters({ asiaRanges: ['Swept'], newsDay: 'YES', tpTargets: ['PDH / PDL'], dims: { weekday: ['Salı'], entryHour1h: ['02:00–03:00'], management: ['x'] } });
   assert.deepEqual(eski, EMPTY_EXTRA_FILTERS);
   assert.deepEqual(run(eski), ['fa', 'fb']);
   for (const bad of [null, undefined, 5, 'x', []]) assert.deepEqual(sanitizeExtraFilters(bad as never), EMPTY_EXTRA_FILTERS);
+});
+
+test('İşlem Tipi süzgeci: elle seçilmemişse fiyattan bulunan tipe bakar', () => {
+  const kind = (id: string, k: string | null, trend?: string) => trade({ id, status: 'WIN', rr: 1, trend, market: JSON.stringify({ v: 8, key: '', bars: { t: 0, tick: 1, base: 1, data: '' }, levels: [], gaps: [], entry: 1, kind: k }) });
+  const list = [kind('bulunan', 'Reversal'), kind('elle', 'Reversal', 'Continuation'), kind('bos', null)];
+  const run = (v: string) => ids(applyGlobalFilters(list, f({ activeAccountCategory: 'DEMO', globalSelectedTrendTypes: [v] }), NOW));
+  assert.deepEqual([run('Reversal'), run('CONTINUATION')], [['bulunan'], ['elle']]);
 });
 
 test('durumu ya da yönü bozuk kayıt analizlere girmez (net R ile WR / Long-Short toplamları tutarlı kalır)', () => {

@@ -2,7 +2,7 @@ import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString, DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { formatR } from './format';
 import { priceText } from './market/sources';
-import { reasonText, stepsOf } from './market/steps';
+import { trendOf } from './market/stored';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
 /** Yazılan sonuç fiyatlarınkinden bu kadar (R) ayrılıyorsa ikisi de görünür */
@@ -22,7 +22,7 @@ export interface TradeFact {
 
 /**
  * İşlemin girdileri, formdaki sırayla (detay penceresi ve indirilen görsel). Formdan kalkan alanlar yalnızca değeri olan eski
- * işlemlerde bulunur. Fiyat kaydı olan işlemde giriş sebebi Kural Kontrolü'nde yazar.
+ * işlemlerde bulunur. İşlem Tipi seçilmediyse fiyattan bulunandır.
  */
 export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITION_TITLES): TradeFact[] {
   const fact = (key: keyof DefinitionTitles, value?: string): TradeFact => ({
@@ -37,14 +37,12 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     fact('premiumDiscounts', tradeConfirmations(t).join(', ')),
     fact('asiaRange', t.asiaRange),
   ];
-  const reason = stepsOf(t) ? '' : reasonText(t);
   const f = t.fill;
   const byPrice = priceR(t);
   return [
-    fact('trendTypes', t.trend),
+    fact('trendTypes', trendOf(t) ?? ''),
     ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', t.entryNy)] : []),
     fact('sessions', t.session),
-    ...(reason ? [{ key: 'reason', label: 'Giriş Sebebi', value: reason }] : []),
     ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
     ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : []),
     ...(byPrice !== null && Math.abs(byPrice - t.rr) >= APART ? [{ key: 'priceR', label: 'Fiyata Göre', value: formatR(byPrice, 1) }] : []),

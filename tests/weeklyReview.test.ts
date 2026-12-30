@@ -59,22 +59,23 @@ test('haftanın sorusu: hafta sonu bu hafta, hafta içi geçen hafta; hepsi işa
   assert.equal(planQuestion([], now('2027-01-02T09:00:00Z')), null);
 });
 
-test('haftanın cevabı fiyattan: üç adım tamsa uydu; fiyatı gelecek olan ve kurallardan önceki işlem sorulmaz', () => {
+test('haftanın cevabı fiyattan: adımlar tamsa uydu; fiyatı gelecek olan ve kurallardan önceki işlem sorulmaz', () => {
   const now = Date.parse('2027-01-02T09:00:00Z');
-  const plan = (turn: number | null) => ({ swept: { group: 'AS' as const, side: 'high' as const, at: at('2026-12-29', '02:05') }, goal: { group: 'AS' as const, side: 'low' as const, price: 1 }, turn });
-  const read = (x: Trade, turn: number | null): Trade => {
+  const plan = (price: number) => ({ swept: { group: 'AS' as const, side: 'high' as const, at: at('2026-12-29', '02:05') }, goal: { group: 'AS' as const, side: 'low' as const, price } });
+  const read = (x: Trade, price: number): Trade => {
     const priced = { ...x, asset: 'EURUSD', entryNy: '05:20' };
     const q = queryOf(priced)!;
-    return { ...priced, market: packMarket(q, { v: 4, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: null, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(turn), dir: null, run: null, left: null }) };
+    return { ...priced, market: packMarket(q, { v: 4, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: x.type === 'LONG' ? 0.99 : 1.01, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(price), dir: null, run: null, left: null }) };
   };
-  const kept = read(t('a', '2026-12-29', 2), at('2026-12-29', '05:15'));
-  const early = read(t('b', '2026-12-30', -1), null);
+  const away = (x: Trade, r: number) => read(x, x.type === 'LONG' ? 1 + r / 100 : 1 - r / 100);
+  const kept = away(t('a', '2026-12-29', 2), 3);
+  const early = away(t('b', '2026-12-30', -1), 1.2);
   const s = planStats([kept, early]);
   assert.deepEqual([s.on.n, s.off.n, s.open], [1, 1, 0]);
-  assert.deepEqual([missedSteps(kept), missedSteps(early), missedSteps({ ...early, onPlan: false })], [[], ['5M Onay'], []]);
+  assert.deepEqual([missedSteps(kept), missedSteps(early), missedSteps({ ...early, onPlan: false })], [[], ['Hedef 2R Altında'], []]);
   assert.equal(planQuestion([kept, early], now), null);
   // Kurallar 24 Aralık 2026'da son halini aldı: daha eskisi elle işaretlenir, Ana Panel'de sorulmaz
-  const before = read(t('c', '2026-12-23', 1), null);
+  const before = away(t('c', '2026-12-23', 1), 1.2);
   assert.deepEqual([planOf(before), asksPlan(before, now), asksOnPanel(before, now)], [undefined, true, false]);
   // Kaydı birazdan hesaplanacak işlem beklenir; saati yazılmamış olan sorulur
   const soon = { ...t('d', '2026-12-31', 1), asset: 'EURUSD', entryNy: '05:20' };

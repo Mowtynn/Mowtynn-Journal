@@ -1371,3 +1371,14 @@ Kutu içindeki yazılar kutusuna göre büyüktü. Yazı bir kademe küçüldü,
 - **Fiyata Göre:** yazılan sonuç platform fiyatlarının verdiği sonuçtan 0.3R'den çok ayrılıyorsa işlem penceresinde ikisi de görünür.
 - **Arayüz:** "Edge Nereden Geliyor" satırları kartı doldurur, çubuklar tam genişliktedir; grafikte bölgenin adı seviye adının üstüne binmez; masada kalan listesindeki kırıntı çubuklar kalktı; telefonda menü açılınca bildirim yolundan çekilir.
 - **Veri:** fiyat kaydı yedinci sürüme geçti; fiyatı hâlâ alınabilen işlemler arka planda bir kez yeniden hesaplanır. Kural yayını gerekmez.
+
+## 4H ve D grafikleri, yazısız işaretler, İşlem Tipi fiyattan (30 Aralık 2026)
+- **4H ve D:** işlem grafiğinde 5M ve 15M'nin yanında 4H (yaklaşık son bir ay) ve D (yaklaşık son altı ay) var. Mumlar işlemin kaydında saklanır, fiyat kaynağı eski günleri silse de grafik kalır (`lib/market/frames`). 4H'te PD, PW ve PM, D'de PW ve PM seviyeleri çizilir. İndirilen görsel ekrandaki görünümü taşır.
+- **Yazısız işaretler:** girişte ok, çıkışta nokta, girişle stop arasında sola uzayan soluk bant. 4H ve D'de işlemin olduğu mumlar dikey şeritle belli olur. Yazı yalnızca seviyelerin adıdır.
+- **Kalkanlar:** Giriş Sebebi, grafikteki FVG kutusu ve 5M Onay. Bölgenin ne olduğunu (FVG, order block, arz talep) grafiği okuyan bilir; bant yalnızca yerini gösterir. Eski işlemlerdeki kayıtları silinmez, gösterilmez.
+- **Kural Kontrolü** iki satırdır: Sweep (bir uç alınmış, karşısı duruyor) ve Hedef (en az 2R). Continuation'da sweep aranmaz.
+- **İşlem Tipi** seçilmezse fiyattan bulunur (`kindOf`, `lib/market/model`): dönüşün ucu bir seviye aldıysa Reversal, işlem Asia'nın alınmış ucuna doğruysa ya da hiçbir uç alınmamışken Asia'nın içinden girildiyse Continuation. İşlem penceresinde dokununca değişir, seçim kalıcıdır. Artık zorunlu alan değildir; İşlem Geçmişi ekranında da sorulmaz.
+- **Masada Kalan R** tek soruya iner: daha geç kapansaydı ne olurdu? Erken kapananda hedefe kadar tutmanın sonucu, hedefte kapananda fiyatın sonradan en çok nereye gittiği, ne kadar sonra gittiği ve nasıl bittiği yazar. Sayım ilk stopta ya da cuma kapanışında durur.
+- **Tarayıcı hafızası dolduğunda** çıkan bildirim ne olduğunu söyler: değişiklik bu cihaza yazılamadı, Google hesabı açıksa bulutta duruyor.
+- **Veri:** fiyat kaydı sekizinci sürüme geçti; fiyatı hâlâ alınabilen işlemler arka planda bir kez yeniden hesaplanır. Yeni alan yok, kural yayını gerekmez.
+- Doğrulama: 339 testin hepsi geçti; TypeScript ve derleme temiz. Kayıtlar 41 gerçek pozisyonda gerçek fiyatlarla hesaplandı: 4H ve D mumları eksiksiz, en uzun kayıt sınırın yarısında. İşlem penceresi, form, içe aktarma, analiz, haftalık değerlendirme, rapor ve indirmeler bilgisayar ve telefon boyutunda gözle denendi.

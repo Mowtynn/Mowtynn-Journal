@@ -7,7 +7,8 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
-import { leftRows, planOf, reasonText, stepsOf, type LeftKey } from '../lib/market/steps';
+import { leftRows, planOf, stepsOf, type Step } from '../lib/market/steps';
+import { marketRecord, trendOf } from '../lib/market/stored';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -170,21 +171,18 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
   { key: 'asiaRange', label: 'Asia Range', text: (t) => t.asiaRange || '-' },
 ];
 
-/** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken davranmak kazandırmıştır */
+/** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken kapamak korumuştur */
 const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = [
-  { label: 'Giriş Sebebi', value: (t) => reasonText(t) || '-' },
   { label: 'Sweep', value: (t) => stepText(t, 'sweep') },
-  { label: '5M Onay', value: (t) => stepText(t, 'turn') },
+  { label: 'Hedef', value: (t) => stepText(t, 'goal') },
   { label: 'Plana Uygun', value: (t) => { const plan = planOf(t); return plan === undefined ? '-' : plan ? 'Evet' : 'Hayır'; } },
   { label: 'Giriş Fiyatı', value: (t) => t.fill?.entry ?? '-' },
   { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
   { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
-  { label: 'Masada Kalan, Erken Kapama (R)', value: (t) => leftOf(t, 'exit') },
-  { label: 'Masada Kalan, Erken Giriş (R)', value: (t) => leftOf(t, 'entry') },
-  { label: 'Masada Kalan, Geç Giriş (R)', value: (t) => leftOf(t, 'late') },
+  { label: 'Masada Kalan (R)', value: (t) => { const x = leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
+  { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = marketRecord(t)?.left?.later; return x ? roundTo(x.best, 1) : '-'; } },
 ];
-const stepText = (t: Trade, key: 'sweep' | 'turn'): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
-const leftOf = (t: Trade, key: LeftKey): string | number => { const x = leftRows(t)?.find((r) => r.key === key); return x ? roundTo(x.r, 1) : '-'; };
+const stepText = (t: Trade, key: Step['key']): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
 
 /**
  * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").
@@ -224,7 +222,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       [`${T('rr', 'Sonuç')} (R)`]: Number(t.rr) || 0,
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
-      [T('trendTypes', 'İşlem Tipi')]: t.trend || '-',
+      [T('trendTypes', 'İşlem Tipi')]: trendOf(t) || '-',
       [T('entryClock', 'Giriş Saati')]: t.entryNy || '-',
       [T('sessions', 'Session')]: t.session || '-',
       ...Object.fromEntries(priced.map((f) => [f.label, f.value(t)])),

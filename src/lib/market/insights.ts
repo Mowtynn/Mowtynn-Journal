@@ -4,7 +4,6 @@ import { weekClose } from './history';
 import { endOf, FAR, STOPPED_R, TARGETS, walk, type ExitRule, type Path } from './model';
 import type { Run } from './read';
 import { flat, M5, unpackCandles } from './series';
-import { earlyOf, tookOf, type LeftKey } from './steps';
 import { marketRecord, type StoredMarket } from './stored';
 
 /**
@@ -136,45 +135,32 @@ export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
 }
 
 export interface EarlyGroup { r: number; trades: Trade[] }
-export interface EarlySide {
-  n: number;
-  /** Kaybettirdiği ve kazandırdığı (ikisi de artı sayı) */
-  lost: EarlyGroup;
-  won: EarlyGroup;
-}
 export interface LeftSummary {
   /** Hedefi, stopu ve çıkışı bilinen, sonu yaşanmış işlemler */
   n: number;
-  /** Erken kapama, onaydan önce giriş, onaydan sonra giriş */
-  sides: Record<LeftKey, EarlySide>;
-  /** Bu işlemlerin gerçek toplamı ve hepsinde onayda girilip hedefe tutulsaydı kalacak toplam */
+  /** Bunlardan hedeften önce kapananlar */
+  early: number;
+  /** Erken kapamanın masada bıraktığı ve koruduğu (ikisi de artı sayı) */
+  lost: EarlyGroup;
+  won: EarlyGroup;
+  /** Bu işlemlerin gerçek toplamı ve hepsi hedefe kadar tutulsaydı kalacak toplam */
   own: number;
-  model: number;
+  held: number;
 }
 
-/**
- * Masada kalan R. Her satır tek bir şeyi değiştirir ve gerçek sonuçla kıyaslanır, bu yüzden satırlar toplanmaz; ikisi birden değişseydi ne
- * olacağını `model` söyler. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır.
- */
+/** Masada kalan R. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır */
 export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
   const list = trades.flatMap((t) => {
     const m = marketRecord(t);
-    const early = earlyOf(t);
-    if (!m?.left || m.left.wait || !early) return [];
-    const enter = early.entry ?? early.late;
-    return [{ t, early, model: rOf(t) + (enter ? enter.model! - tookOf(m) : early.exit?.r ?? 0) }];
+    return m?.left && !m.left.wait && m.plan?.goal ? [{ t, r: m.left.exit?.r ?? 0, early: !!m.left.exit }] : [];
   });
   if (!list.length) return null;
-  const side = (key: LeftKey): EarlySide => {
-    const rows = list.flatMap(({ t, early }) => { const x = early[key]; return x ? [{ t, r: x.r }] : []; });
-    const group = (sign: 1 | -1): EarlyGroup => {
-      const g = rows.filter((x) => x.r * sign > 0).sort((a, b) => (b.r - a.r) * sign);
-      return { r: g.reduce((s, x) => s + x.r * sign, 0), trades: g.map((x) => x.t) };
-    };
-    return { n: rows.length, lost: group(1), won: group(-1) };
+  const group = (sign: 1 | -1): EarlyGroup => {
+    const g = list.filter((x) => x.r * sign > 0).sort((a, b) => (b.r - a.r) * sign);
+    return { r: g.reduce((s, x) => s + x.r * sign, 0), trades: g.map((x) => x.t) };
   };
-  const sum = (pick: (x: (typeof list)[number]) => number) => list.reduce((s, x) => s + pick(x), 0);
-  return { n: list.length, sides: { exit: side('exit'), entry: side('entry'), late: side('late') }, own: sum((x) => rOf(x.t)), model: sum((x) => x.model) };
+  const own = list.reduce((s, x) => s + rOf(x.t), 0);
+  return { n: list.length, early: list.filter((x) => x.early).length, lost: group(1), won: group(-1), own, held: own + list.reduce((s, x) => s + x.r, 0) };
 }
 
 export interface Adverse {

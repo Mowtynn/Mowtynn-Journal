@@ -4,18 +4,17 @@ import { asksEntryClock } from './tradeModel';
 /**
  * Zorunlu alan ayarı: tam kayıtta (Hızlı Kayıt hariç) boş bırakılamayacak alanlar.
  * Parite, yön, sonuç / R ve hesap her zaman zorunludur; burada analizleri besleyen ek alanlar seçilir.
- * Session zorunlu değildir: giriş saatinden otomatik gelir (formda değiştirilebilir).
+ * Session ve İşlem Tipi zorunlu değildir: biri giriş saatinden, öteki fiyattan kendiliğinden gelir (ikisi de değiştirilebilir).
  */
 export const REQUIRABLE_FIELDS = [
-  { id: 'trend', label: 'İşlem Tipi', missing: (t: Partial<Trade>) => !t.trend },
   // Giriş saati sorulmadan önceki tarihli işlemler (eski kayıtlar) saatsiz de kaydedilebilir
   { id: 'entryClock', label: 'Giriş Saati', missing: (t: Partial<Trade>) => !t.entryNy && asksEntryClock(t) },
 ] as const;
 
 export type RequirableField = (typeof REQUIRABLE_FIELDS)[number]['id'];
 
-/** Varsayılan: İşlem Tipi ve giriş saati (saat ve session analizleri buna dayanır) */
-export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = ['trend', 'entryClock'];
+/** Varsayılan: giriş saati (grafik, işlem tipi, session ve fiyattan çıkan bütün analizler buna dayanır) */
+export const DEFAULT_REQUIRED_FIELDS: RequirableField[] = ['entryClock'];
 
 /** Eski varsayılanlar: bunlardan biri kayıtlıysa bir kez yeni varsayılana geçilir (kullanıcının özel seçimi korunur) */
 const LEGACY_DEFAULTS: string[][] = [

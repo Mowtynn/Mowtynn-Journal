@@ -4,6 +4,7 @@
  */
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString } from '../constants/constants';
+import { trendOf } from './market/stored';
 import { asksEntryClock } from './tradeModel';
 
 export interface SetupField {
@@ -18,7 +19,7 @@ export interface SetupField {
 }
 
 export const SETUP_FIELDS: readonly SetupField[] = [
-  { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!t.trend },
+  { field: 'trend', label: 'İşlem Tipi', titleKey: 'trendTypes', filled: (t) => !!trendOf(t) },
   { field: 'entryClock', label: 'Giriş Saati', titleKey: 'entryClock', filled: (t) => !!t.entryNy, asked: asksEntryClock },
   { field: 'session', label: 'Session', titleKey: 'sessions', filled: (t) => !!t.session },
 ];

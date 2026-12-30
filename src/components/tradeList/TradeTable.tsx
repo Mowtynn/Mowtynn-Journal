@@ -5,8 +5,8 @@ import { formatR, rnum } from '../../lib/format';
 import { rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
 import { asksEntryClock, rOrNull } from '../../lib/tradeModel';
-import { reasonOf } from '../../lib/market/stored';
-import { LEFT_LABELS, leftRows, leftTone, type LeftKey } from '../../lib/market/steps';
+import { trendOf } from '../../lib/market/stored';
+import { leftRows, leftTone } from '../../lib/market/steps';
 import { prefetchChart } from '../../lib/chartLink';
 import { dayClusterKey } from '../../lib/edgeStats';
 import type { DaySummary } from '../../lib/dayContext';
@@ -82,28 +82,24 @@ export interface TradeTableProps {
   /** Az önce kaydedilen işlem: satırı kısa süre vurgulanır */
   freshId?: string | null;
   /** Masada kalan R'den açılan liste: her işlemde ne kadar kaldığı Session'ın yerinde yazar */
-  left?: LeftKey;
+  left?: boolean;
   titles?: Partial<DefinitionTitles>;
 }
 
-/** Dar tabloda gizlenen sütun (tablonun kendi genişliğine bakar) */
-const WIDE = '@max-[920px]:hidden';
-
 /** Sütun adları formdaki alan adlarıdır (Tanımlamalar'dan değişebilir). `center`: kısa ve eşit boylu değerler başlığın ortasında durur */
-const COLS: { key: keyof DefinitionTitles | 'reason'; label: string; width: string; center?: boolean; wide?: boolean; sort?: [SortBy, SortBy] }[] = [
-  { key: 'tradeDate', label: 'Tarih', width: '18%', sort: ['dateDes', 'dateAsc'] },
-  { key: 'assets', label: 'Parite', width: '10%', sort: ['assetAsc', 'assetDes'] },
-  { key: 'direction', label: 'Yön', width: '9.5%', sort: ['typeAsc', 'typeDes'] },
-  { key: 'rr', label: 'Sonuç', width: '19%', sort: ['rrDes', 'rrAsc'] },
-  { key: 'trendTypes', label: 'İşlem Tipi', width: '12.5%' },
-  { key: 'reason', label: 'Giriş Sebebi', width: '12%', wide: true },
-  { key: 'entryClock', label: 'Giriş Saati', width: '11%', center: true, sort: ['timeAsc', 'timeDes'] },
+const COLS: { key: keyof DefinitionTitles; label: string; width: string; center?: boolean; sort?: [SortBy, SortBy] }[] = [
+  { key: 'tradeDate', label: 'Tarih', width: '20%', sort: ['dateDes', 'dateAsc'] },
+  { key: 'assets', label: 'Parite', width: '12%', sort: ['assetAsc', 'assetDes'] },
+  { key: 'direction', label: 'Yön', width: '11.5%', sort: ['typeAsc', 'typeDes'] },
+  { key: 'rr', label: 'Sonuç', width: '21%', sort: ['rrDes', 'rrAsc'] },
+  { key: 'trendTypes', label: 'İşlem Tipi', width: '15%' },
+  { key: 'entryClock', label: 'Giriş Saati', width: '12%', center: true, sort: ['timeAsc', 'timeDes'] },
   { key: 'sessions', label: 'Session', width: '8%', center: true },
 ];
 
 /** Eylem sütunu olmayan tabloda (pencerede) son sütun kenar boşluğunu da taşır: yerini Sonuç'un çubuğu verir. Masada kalan listesinde çubuk yoktur */
 const widthOf = (col: (typeof COLS)[number], actions: boolean, left: boolean): string =>
-  actions ? col.width : col.key === 'rr' ? (left ? '11%' : '17%') : col.key === 'sessions' ? (left ? '16%' : '10%') : col.width;
+  actions ? col.width : col.key === 'rr' ? (left ? '13%' : '19%') : col.key === 'sessions' ? (left ? '16.5%' : '10.5%') : col.width;
 
 const Actions = ({ t, onEdit, onDelete }: { t: Trade; onEdit?: (t: Trade) => void; onDelete?: (t: Trade) => void }) => (
   <span className="flex justify-end gap-0.5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity [@media(hover:none)]:opacity-100" onClick={(e) => e.stopPropagation()}>
@@ -125,10 +121,10 @@ const Mark = ({ text }: { text: string }) => (
   <span className="flex items-center gap-4 text-label text-zinc-400 before:h-px before:flex-1 before:bg-zinc-700/70 after:h-px after:flex-1 after:bg-zinc-700/70">{text}</span>
 );
 
-/** İşlemde masada kalan ya da erken davranmanın kazandırdığı R; hangisi olduğu pencerenin adında yazar */
-function LeftAmount({ t, side }: { t: Trade; side: LeftKey }) {
-  const x = leftRows(t)?.find((r) => r.key === side);
-  return x ? <b className={`font-semibold tabular-nums ${leftTone(x)}`}>{rnum(Math.abs(x.r), 1)}R</b> : <span className="text-zinc-600">—</span>;
+/** Erken kapamanın masada bıraktığı ya da koruduğu R; hangisi olduğu pencerenin adında yazar */
+function LeftAmount({ t }: { t: Trade }) {
+  const x = leftRows(t)?.[0];
+  return x && x.r !== null ? <b className={`font-semibold tabular-nums ${leftTone(x)}`}>{rnum(Math.abs(x.r), 1)}R</b> : <span className="text-zinc-600">—</span>;
 }
 
 const Quick = () => <span className="text-label font-medium text-amber-300">Hızlı</span>;
@@ -137,7 +133,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
   const r = rOrNull(t);
-  const reason = reasonOf(t);
+  const type = trendOf(t);
   return (
     <tr
       data-row=""
@@ -177,16 +173,13 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
         </span>
       </td>
       <td>
-        <span lang="en" className={t.trend ? 'text-zinc-300' : 'text-zinc-600'}>{t.trend || '—'}</span>
-      </td>
-      <td className={WIDE}>
-        <span lang="en" className={reason ? 'text-zinc-300' : 'text-zinc-600'}>{reason || '—'}</span>
+        <span lang="en" className={type ? 'text-zinc-300' : 'text-zinc-600'}>{type || '—'}</span>
       </td>
       <td className="col-center">
         <span className={`tabular-nums ${t.entryNy ? 'text-zinc-300' : 'text-zinc-600'}`}>{t.entryNy || (asksEntryClock(t) ? '—' : '')}</span>
       </td>
       {left ? (
-        <td className="text-right"><LeftAmount t={t} side={left} /></td>
+        <td className="text-right"><LeftAmount t={t} /></td>
       ) : (
         <td className="col-center">
           <span lang="en" className={t.session ? 'text-zinc-300' : 'text-zinc-600'}>{t.session || '—'}</span>
@@ -201,10 +194,11 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
   );
 });
 
-const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }: { row: RowInfo; max: number; fresh: boolean; left?: LeftKey; onOpen: (t: Trade) => void }) {
+const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }: { row: RowInfo; max: number; fresh: boolean; left?: boolean; onOpen: (t: Trade) => void }) {
   const t = row.trade;
   const [date, weekday] = dateParts(t.createdAt);
   const r = rOrNull(t);
+  const type = trendOf(t);
   return (
     <li data-id={t.id}>
       <button
@@ -223,13 +217,13 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
         <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
           <span className="text-zinc-300">{[date, weekday, t.entryNy].filter(Boolean).join(' ')}</span>
-          {t.trend && <span lang="en">{t.trend}</span>}
+          {type && <span lang="en">{type}</span>}
           {t.session && <span lang="en">{t.session}</span>}
         </span>
         <span className="self-center w-16">
           <RBar r={r} max={max} />
         </span>
-        {left && <span className="col-span-2 text-label text-zinc-500">{LEFT_LABELS[left]} <LeftAmount t={t} side={left} /></span>}
+        {left && <span className="col-span-2 text-label text-zinc-500">Erken Kapama <LeftAmount t={t} /></span>}
         {row.day && (
           <span className="col-span-2 text-label text-zinc-500">
             Aynı Gün {row.day.n} İşlem, Toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
@@ -243,7 +237,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
 function SortHead({ col, width, label, sortBy, onSort }: { col: (typeof COLS)[number]; width: string; label: string; sortBy?: SortBy; onSort?: (s: SortBy) => void }) {
   // Sonuç sütununda sayılar sağa yaslı: başlık da onların sağ kenarında biter
   const text = col.key === 'rr' ? <span className="inline-block min-w-12 text-right">{label}</span> : label;
-  const cls = col.center ? 'col-center' : col.wide ? WIDE : undefined;
+  const cls = col.center ? 'col-center' : undefined;
   if (!onSort || !col.sort) return <th className={cls} style={{ width }}>{text}</th>;
   const [first, second] = col.sort;
   const on = sortBy === first || sortBy === second;
@@ -296,9 +290,9 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       <thead>
         <tr>
           {COLS.map((c) => (left && c.key === 'sessions' ? (
-            <th key="left" className="text-right!" style={{ width: widthOf(c, actions, true) }}>{LEFT_LABELS[left]}</th>
+            <th key="left" className="text-right!" style={{ width: widthOf(c, actions, true) }}>Erken Kapama</th>
           ) : (
-            <SortHead key={c.key} col={c} width={widthOf(c, actions, !!left)} label={(c.key !== 'reason' && titles?.[c.key]) || c.label} sortBy={sortBy} onSort={onSort} />
+            <SortHead key={c.key} col={c} width={widthOf(c, actions, !!left)} label={titles?.[c.key] || c.label} sortBy={sortBy} onSort={onSort} />
           )))}
           {actions && <th className="w-[84px]" aria-label="Eylemler" />}
         </tr>
@@ -306,12 +300,8 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       <tbody>
         {rows.map((row) => (
           <React.Fragment key={row.trade.id}>
-            {/* Gizli sütun sayılırsa tablo boş bir sütun daha açar: dar tabloda ayraç bir sütun eksik uzar */}
             {row.trade.id === mark?.id && (
-              <tr className="mark-row">
-                <td colSpan={span} className={WIDE}><Mark text={mark.text} /></td>
-                <td colSpan={span - 1} className="@min-[920px]:hidden"><Mark text={mark.text} /></td>
-              </tr>
+              <tr className="mark-row"><td colSpan={span}><Mark text={mark.text} /></td></tr>
             )}
             <TableRow row={row} max={max} fresh={row.trade.id === freshId} longDate={longDate} left={left} onOpen={onOpen} onEdit={onEdit} onDelete={onDelete} />
           </React.Fragment>

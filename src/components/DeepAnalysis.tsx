@@ -13,7 +13,6 @@ import { useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
 import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
-import type { LeftKey } from '../lib/market/steps';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
 import { SubTabs, type SubTab } from './common/SubTabs';
@@ -89,8 +88,8 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
     }
   };
 
-  const [list, setList] = useState<{ title: string; trades: Trade[]; left?: LeftKey } | null>(null);
-  const openList = useCallback((title: string, items: Trade[], left?: LeftKey) => setList({ title, trades: items, left }), []);
+  const [list, setList] = useState<{ title: string; trades: Trade[]; left?: boolean } | null>(null);
+  const openList = useCallback((title: string, items: Trade[], left?: boolean) => setList({ title, trades: items, left }), []);
 
   // Performans başlangıç gününden bu yana sayar; takvim bütün işlemleri gösterir
   const sorted = useMemo(() => [...sinceStart(trades, statsStart)].sort(byEntryTime), [trades, statsStart]);

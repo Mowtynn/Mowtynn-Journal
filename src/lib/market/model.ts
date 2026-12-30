@@ -1,8 +1,8 @@
 /**
- * Stratejinin mumlardan okunan adımları: dönüş onayı ve hedef. Bunlarla sorulara cevap verilir: işlem hedefe kadar tutulsaydı, onayda
- * girilseydi, stop başka türlü yönetilseydi ne olurdu? Cevaplar artı ya da eksi olabilir; yalnızca kaçırılanı saymak yanıltırdı. Saf fonksiyonlar.
+ * Stratejinin mumlardan okunanları: işlem tipi ve hedef. Bunlarla sorulara cevap verilir: işlem hedefe kadar tutulsaydı, stop başka türlü
+ * yönetilseydi ne olurdu? Cevaplar artı ya da eksi olabilir; yalnızca kaçırılanı saymak yanıltırdı. Saf fonksiyonlar.
  */
-import { MIN, type Candle, type ChartLevel, type LevelGroup } from './levels';
+import { HOUR, type Candle, type ChartLevel, type LevelGroup } from './levels';
 import type { Side } from './reason';
 import { M5 } from './series';
 
@@ -109,121 +109,43 @@ export function goalOf(swept: readonly ChartLevel[], levels: readonly ChartLevel
   return end ? { group: end.group, side: end.side, price: end.price } : null;
 }
 
-/* ---------- 5M onayı ----------
-   Dönüşün ucundan sonra bir 5M mum, son küçük dibin (long'da tepenin) fitilinin ötesinde gövdesiyle kapanır. Bu, "bölgenin kırılması"dır:
-   uçtan önceki dip de, iki tepenin arasındaki dip de, uca giden son itişin başladığı dar bölge de olabilir. */
+/** İşlem Tipi: dönüş ya da devam */
+export const KINDS = ['Reversal', 'Continuation'] as const;
+export type Kind = (typeof KINDS)[number];
 
-/** Kapanışlar, önceki dört saatin ortalama mumunun bu kadarı geri dönünce bir dip ya da tepe oluşmuştur */
-const LEG = 0.25;
-/** Ortalama mumun hesaplandığı mum sayısı (dört saat) */
-const CALM = 48;
-/** Dipler süpürmenin bu kadar mum öncesinden toplanır */
-const WARM_UP = 90;
-
-/** Kırılım: kıran mumun sırası, kırılan dibin ya da tepenin sırası ve fiyatı */
-export interface Break { at: number; from: number; level: number }
-/** Şimdiye kadarki uç ve ondan sonra gelen son onay */
-export interface Turn { tip: number; done: Break | null }
-export interface TurnScan {
-  /** `k` mumuna kadar (o da içinde) ilerler. Yolda gelen ilk onayda durması istenirse `stop`; onayın mumunu ya da null döndürür */
-  to: (k: number, stop?: boolean) => Break | null;
-  turn: () => Turn;
+export interface KindQuery {
+  levels: readonly ChartLevel[];
+  side: Side;
+  at: number;
+  entry: number;
+  /** İşlem gününün başı */
+  today: number;
+  /** Girişi doğuran hareketin mumları: stop bunların ucunun arkasındadır */
+  leg: readonly Candle[];
+  /** Bu kadar yaklaşan fiyat seviyeyi almış sayılır: iki aracı kurumun mumu bu kadar farklıdır */
+  blur: number;
 }
 
 /**
- * Dönüşün taranması. `from`: süpürmenin ya da bölgeye değmenin mumu. `blur`: iki kaynağın mumu bu kadar farklı olabilir; ucu ya da dibi bu
- * kadar aşmayan mum aşmamış sayılır. Yeni uç, önceki onayı geçersiz kılar.
+ * İşlem Tipi fiyattan. Dönüşün ucu bir seviye aldıysa Reversal. Almadıysa: işlem Asia'nın alınmış ucuna doğruysa Continuation; gün içinde
+ * arkada alınmış bir seviyenin karşı ucu hâlâ duruyorsa (geç ya da ikinci giriş) Reversal; hiçbir uç alınmamışken Asia'nın içinden
+ * girildiyse Continuation. Asia bitmeden girilen, hiçbir seviye almamış işlemde bilinmez: null
  */
-export function scanTurns(bars: readonly Candle[], from: number, short: boolean, blur: number): TurnScan {
-  // Her şey short gibi hesaplanır, long'da fiyatlar ters çevrilir
-  const sign = short ? 1 : -1;
-  const high = (b: Candle) => (short ? b.h : -b.l);
-  const low = (b: Candle) => (short ? b.l : -b.h);
-  const start = Math.max(1, from - WARM_UP);
-  let next = start;
-  let tip = from;
-  let rise = 0;
-  let top = start - 1, bottom = start - 1;
-  type Dip = { from: number; wick: number; body: number };
-  const wicks: Dip[] = [], bodies: Dip[] = [];
-  let base: { from: number; level: number } | null = null;
-  // Öncelik: fitilin ötesinde kapanış, son itişin başladığı yer, yalnızca gövdenin ötesi
-  let byWick: Break | null = null, byBase: Break | null = null, byBody: Break | null = null;
-  const found = () => byWick ?? byBase ?? byBody;
-
-  const calm = (k: number): number => {
-    let sum = 0;
-    const first = Math.max(0, k - CALM);
-    for (let j = first; j < k; j++) sum += bars[j].h - bars[j].l;
-    return sum / Math.max(1, k - first);
-  };
-  /** Uca giden son itişin başladığı yer; itişten önce fiyat dar bir bölgede durduysa o bölgenin alt kenarı */
-  const baseOf = (at: number): { from: number; level: number } | null => {
-    const usual = calm(at);
-    const body = (j: number) => (bars[j].c - bars[j].o) * sign;
-    let j = body(at) < 0 ? at - 1 : at;
-    const last = j;
-    for (let big = 0; j > 0 && body(j) >= 0; j--) {
-      big = Math.max(big, body(j));
-      if (big > 0.8 * usual && body(j) < 0.25 * big) break;
-    }
-    const first = j + 1;
-    if (first > last) return null;
-    const open = bars[first].o * sign;
-    let level = open;
-    let k = first - 1;
-    for (; k > 0 && first - k <= 6 && Math.abs(body(k)) <= 0.35 * usual && Math.abs(bars[k].o * sign - open) <= 0.6 * usual; k--) level = Math.min(level, bars[k].o * sign, bars[k].c * sign);
-    return { from: k + 1, level };
-  };
-
-  const step = (k: number): Break | null => {
-    const b = bars[k];
-    const close = b.c * sign;
-    if (k === from || (k > from && high(b) > high(bars[tip]) + blur)) {
-      tip = k;
-      byWick = byBase = byBody = null;
-      base = baseOf(k);
-    }
-    const leg = Math.max(LEG * calm(k), blur);
-    const [topClose, bottomClose] = [bars[top].c * sign, bars[bottom].c * sign];
-    if (rise >= 0) {
-      if (close >= topClose) top = k;
-      else if (topClose - close >= leg) { rise = -1; bottom = k; }
-    }
-    if (rise <= 0 && bottom !== k) {
-      if (close <= bottomClose) bottom = k;
-      else if (close - bottomClose >= leg) {
-        rise = 1;
-        top = k;
-        const dip = { from: bottom, wick: Math.min(...bars.slice(Math.max(0, bottom - 1), bottom + 2).map(low)), body: bottomClose };
-        wicks.push(dip);
-        bodies.push(dip);
-      }
-    }
-    // Bir mum birden çok dibi kırabilir: en derini sayılır
-    const breaks = (dips: Dip[], level: (d: Dip) => number, slack: number): Break | null => {
-      let hit: Break | null = null;
-      while (dips.length && close < level(dips[dips.length - 1]) + slack) { const d = dips.pop()!; hit = { at: k, from: d.from, level: level(d) * sign }; }
-      return k >= tip && k >= from ? hit : null;
-    };
-    const [w, y] = [breaks(wicks, (d) => d.wick, blur), breaks(bodies, (d) => d.body, 0)];
-    if (w) byWick = w;
-    if (y) byBody = y;
-    const z = !byBase && base && k > tip && close < base.level + blur / 2 ? { at: k, from: base.from, level: base.level * sign } : null;
-    if (z) byBase = z;
-    return w ?? z ?? y;
-  };
-
-  return {
-    to: (k, stop = false) => {
-      for (; next <= k && next < bars.length; ) {
-        const hit = step(next++);
-        if (hit && stop) return hit;
-      }
-      return null;
-    },
-    turn: () => ({ tip, done: found() }),
-  };
+export function kindOf({ levels, side, at, entry, today, leg, blur }: KindQuery): Kind | null {
+  const short = side === 'SHORT';
+  const back = short ? 'high' : 'low';
+  // Asia 00:00'da, CRT 05:00'te, önceki günün uçları gün başında seviye olur: ondan önceki mum seviyeyi yapmıştır, almış sayılmaz
+  const born = (l: ChartLevel) => today + (l.group === 'AS' ? 7 : l.group === 'CRT' ? 12 : 0) * HOUR;
+  // Önceki günlerde alınmış seviye artık seviye değildir
+  const known = levels.filter((l) => at >= born(l) && !(l.takenAt !== null && l.takenAt < today));
+  const taken = (l: ChartLevel) => l.takenAt !== null && l.takenAt <= at;
+  const [behind, ahead] = [known.filter((l) => l.side === back), known.filter((l) => l.side !== back)];
+  if (behind.some((l) => leg.some((b) => b.t >= born(l) && (short ? b.h >= l.price - blur : b.l <= l.price + blur)))) return 'Reversal';
+  if (ahead.some((l) => l.group === 'AS' && taken(l))) return 'Continuation';
+  if (behind.some((l) => taken(l) && ahead.some((x) => x.group === l.group && !taken(x)))) return 'Reversal';
+  if (known.some(taken)) return 'Continuation';
+  const asia = known.filter((l) => l.group === 'AS').map((l) => l.price);
+  return asia.length === 2 && entry >= Math.min(...asia) - blur && entry <= Math.max(...asia) + blur ? 'Continuation' : null;
 }
 
 export type Ending = 'target' | 'stop' | 'time';
@@ -243,26 +165,29 @@ export function playOut(bars: readonly Candle[], from: number, entry: number, st
   }
 }
 
-/**
- * Böyle yapılmasaydı ne olurdu. `r`: gerçek sonuçtan farkı; artıysa kaybettirdi, eksiyse kazandırdı. `by`: 'own' işlemin kapatıldığı yerde
- * kapanırdı, 'none' onay hiç gelmedi, 'small' onayda hedefe 2R yoktu (ikisinde de işlem açılmazdı)
- */
+/** Erken kapanmasaydı ne olurdu. `r`: gerçek sonuçtan farkı; artıysa masada kaldı, eksiyse erken kapamak korudu */
 export interface Early {
   r: number;
-  by: Ending | 'own' | 'none' | 'small';
-  /** Erken kapamada fiyatın hedefe ya da stopa vardığı an, erken ve geç girişte onayın geldiği an */
+  by: Ending;
+  /** Fiyatın hedefe ya da stopa vardığı an */
   at?: number;
-  /** Onayda girilip hedefe tutulsaydı kalacak R; işlem açılmazsa 0 */
-  model?: number;
+}
+/** Kapanıştan sonra, ilk stop değene ya da hafta kapanana kadar */
+export interface Later {
+  /** En uzak yer (R, girişe göre) ve oraya varılan an. Daha ileri gidilmediyse çıkışın kendisi */
+  best: number;
+  at: number;
+  /** Hafta kapanırken durduğu yer (R); stop değdiyse null */
+  end: number | null;
+  /** Haftası henüz kapanmadı, stop da değmedi */
+  open?: true;
 }
 export interface Left {
   /** Hedefe kadar tutulsaydı. Hedefte, stopta ya da hedefin ötesinde kapandıysa null */
   exit: Early | null;
-  /** Girişten sonraki ilk onay beklenseydi. Girişten önce onay varsa sayılmaz; onayın aranacağı yer belli değilse null */
-  entry: Early | null;
-  /** Girişten önceki son onayda girilseydi. Onayda girildiyse ya da onay yoksa null */
-  late?: Early | null;
-  /** Bir kısmının sonu henüz yaşanmadı */
+  /** Hedefte kapandıysa (ya da hedefi bilinmiyorsa) sonrası */
+  later?: Later;
+  /** Sonu henüz yaşanmadı */
   wait?: true;
 }
 
@@ -270,75 +195,40 @@ export interface Left {
 export const STOPPED_R = -0.85;
 /** Hedefin bu kadar yakınında kapanan işlem hedefte kapanmış sayılır (R) */
 const NEAR_R = 0.1;
-/** Onaydan bu kadar sonrasına kadar girilen işlem onayda girilmiş sayılır */
-export const ON_TIME = 15 * MIN;
 
 export interface LeftQuery {
   bars: readonly Candle[];
-  /** Giriş anı */
-  at: number;
-  /** Giriş ve çıkış mumunun sırası */
-  entered: number;
+  /** Çıkış mumunun sırası ve çıkış anı */
   closed: number;
+  out: number;
   entry: number;
   exit: number;
   stop: number;
-  goal: number;
+  goal: number | null;
   short: boolean;
-  /** Dönüşün giriş mumuna kadar yapılmış taraması; onayın aranacağı bir süpürme ya da bölge yoksa null */
-  scan: TurnScan | null;
-  /** Taramanın başladığı mum: stop, buradan sonraki en uç fiyata konur */
-  from: number;
-  /** Onayın son beklendiği an: işlem gününün sonu */
-  until: number;
   /** Haftanın kapanışı */
   close: number;
 }
 
-/** Masada kalan R. Sonu henüz yaşanmamış satır null kalır, `wait` yazar */
-export function leftOn(q: LeftQuery): Left {
-  const { bars, short, entry, stop, goal, closed, close } = q;
-  const gain = (from: number, to: number, risk: number) => (short ? from - to : to - from) / risk;
-  const own = Math.abs(entry - stop);
-  const took = gain(entry, q.exit, own);
-  const stopped = took <= STOPPED_R;
-  let wait = false;
-
-  let exit: Early | null = null;
-  if (!stopped && gain(entry, goal, own) - took > NEAR_R) {
+/** Masada kalan R: hedeften önce kapandıysa hedefe kadar tutulsaydı, hedefte kapandıysa fiyat sonra nereye gitti. Stop olan işlemde ikisi de yok */
+export function leftOn({ bars, closed, out, entry, exit, stop, goal, short, close }: LeftQuery): Left {
+  const risk = Math.abs(entry - stop);
+  const r = (p: number) => (short ? entry - p : p - entry) / risk;
+  const took = r(exit);
+  if (took <= STOPPED_R) return { exit: null };
+  if (goal !== null && r(goal) - took > NEAR_R) {
     const kept = playOut(bars, closed + 1, entry, stop, goal, short, close);
-    if (kept) exit = { r: round(kept.r - took), by: kept.by, ...(kept.by === 'time' ? {} : { at: kept.at }) };
-    else wait = true;
+    return kept ? { exit: { r: round(kept.r - took), by: kept.by, ...(kept.by === 'time' ? {} : { at: kept.at }) } } : { exit: null, wait: true };
   }
-
-  /**
-   * `k` mumunun kapanışında, stop dönüşün ucunda girilseydi. Hedefe 2R yoksa işlem açılmazdı. Gerçek işlem elle kapatıldıysa bu da aynı
-   * yerde kapanır: yalnızca girişin farkı ölçülür. İşlem stop olduysa ya da onay çıkıştan sonra geldiyse hedefe kadar tutulur.
-   */
-  const enterAt = (k: number): Early | null => {
-    const at = bars[k].t + M5;
-    const price = bars[k].c;
-    const leg = bars.slice(q.from, k + 1);
-    const wall = short ? Math.max(...leg.map((b) => b.h)) : Math.min(...leg.map((b) => b.l));
-    const risk = Math.abs(wall - price);
-    if (!risk || gain(price, goal, risk) < MIN_GOAL_R) return { r: round(-took), by: 'small', at, model: 0 };
-    const model = playOut(bars, k + 1, price, wall, goal, short, close);
-    if (!model) { wait = true; return null; }
-    const shared = !stopped && k < closed && model.at >= bars[closed].t;
-    const r = shared ? gain(price, q.exit, risk) : model.r;
-    return { r: round(r - took), by: shared ? 'own' : model.by, at, model: round(model.r) };
-  };
-  const first = (): Early | null => {
-    for (let k = q.entered + 1; ; k++) {
-      const b = bars[k];
-      if (!b) { wait = true; return null; }
-      // Onay gelmeden gün bitti ya da fiyat hedefe gitti: işlem hiç açılmazdı
-      if (b.t >= q.until || (short ? b.l <= goal : b.h >= goal)) return { r: round(-took), by: 'none', model: 0 };
-      if (q.scan!.to(k, true)) return enterAt(k);
-    }
-  };
-  const done = q.scan?.turn().done;
-  const late = done && q.at - (bars[done.at].t + M5) > ON_TIME ? enterAt(done.at) : null;
-  const waited = q.scan && first();
-  return { exit, entry: waited, late, ...(wait ? { wait: true as const } : {}) };
+  const later: Later = { best: took, at: out, end: took };
+  for (let k = closed + 1; ; k++) {
+    const b = bars[k];
+    if (!b) { later.open = true; break; }
+    if (b.t >= close) break;
+    if (r(short ? b.h : b.l) <= -1) { later.end = null; break; }
+    const far = r(short ? b.l : b.h);
+    if (far > later.best) { later.best = far; later.at = b.t; }
+    later.end = r(b.c);
+  }
+  return { exit: null, later: { ...later, best: round(later.best), end: later.end === null ? null : round(later.end) } };
 }

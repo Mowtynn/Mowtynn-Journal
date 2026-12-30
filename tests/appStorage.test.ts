@@ -45,7 +45,7 @@ test('yedekten gelen ayarlar: yalnızca bilinen alanlar; listeler kırpılır, h
 });
 
 test('yedekten gelen ayarlar: zorunlu alanlar taşınır, tanınmayan düşer, eski yedekte dokunulmaz', () => {
-  assert.deepEqual(sanitizeImportedSettings({ requiredFields: ['trend', 'level', 5] })?.requiredFields, ['trend']);
+  assert.deepEqual(sanitizeImportedSettings({ requiredFields: ['trend', 'entryClock', 'level', 5] })?.requiredFields, ['entryClock']);
   assert.deepEqual(sanitizeImportedSettings({ requiredFields: [] })?.requiredFields, [], 'hiçbiri zorunlu değil de geçerli bir seçimdir');
   assert.equal(sanitizeImportedSettings({ trendTypes: ['Reversal'] })?.requiredFields, undefined);
 });

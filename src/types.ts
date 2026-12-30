@@ -19,7 +19,8 @@ export interface Trade {
   prop?: boolean;
   accountCategory?: PlatformCategory; // DEMO = Demo; eski kayıtlarda Challenge / Funded
   session?: string;         // Session: ASIA, LON ya da NY; giriş saatinden otomatik, formda değiştirilebilir
-  trend?: string;           // İşlem Tipi (eski adı Trend Yapısı): Continuation / Reversal
+  /** İşlem Tipi (Continuation / Reversal), elle seçildiyse. Boşsa fiyattan bulunan geçerlidir; okumak için `trendOf` (lib/market/stored) */
+  trend?: string;
   /** Giriş saati, New York saatiyle "HH:mm" (23 Aralık 2026'dan beri; POI Sweep Time'ın yerine) */
   entryNy?: string;
   /** Eski biçim: Türkiye saatiyle giriş. Okunurken `entryNy`'ye çevrilir ve silinir (normalizeTrade) */
@@ -28,11 +29,10 @@ export interface Trade {
   onPlan?: boolean;
   /** İşlemin platformdaki hali (ekran görüntüsünden): fiyatlar, gerçek anlar, işlem numarası */
   fill?: TradeFill;
-  /** Fiyattan hesaplanan kayıt (lib/market/read · MarketRecord), JSON metni: grafik, giriş sebebi, girişten sonra ne olduğu */
+  /** Fiyattan hesaplanan kayıt (lib/market/read · MarketRecord), JSON metni: grafikler, işlem tipi, girişten sonra ne olduğu */
   market?: string;
-  /** Giriş sebebi elle düzeltildiyse ("Yok" da olabilir); yoksa `market`'tekidir */
+  /** 25-30 Aralık 2026'da elle düzeltilmiş giriş sebebi ve 5M onayı: artık hiçbir ekranda yok, kayıtta durur */
   reason?: string;
-  /** 5M onayı elle düzeltildiyse (var, yok); yoksa `market`'tekidir */
   confirmed?: boolean;
   /**
    * Kaldırılmış girdiler (Aralık 2026): Seviye, POI Sweep Time, Target ve Confirmations formda, filtrelerde ve analizlerde
@@ -78,8 +78,8 @@ export interface Trade {
   planFidelity?: string | null; // Setup Kalitesi (A+ / A / B-C): kaldırıldı
 }
 
-/** Fiyattan bulunanların elle düzeltilmesi; `undefined` düzeltmeyi kaldırır */
-export type TradeFix = Partial<Pick<Trade, 'reason' | 'confirmed'>>;
+/** Fiyattan bulunanın elle düzeltilmesi; `undefined` düzeltmeyi kaldırır */
+export type TradeFix = Partial<Pick<Trade, 'trend'>>;
 
 /** İşlemin MT5'teki / platformdaki hali: grafiği çizmek ve aynı işlemi iki kez eklememek için kayıtla birlikte saklanır */
 export interface TradeFill {

@@ -1,7 +1,6 @@
 import type { Trade } from '../../types';
 import type { MarketRecord } from '../../lib/market/read';
 import { marketOf } from '../../lib/market/sources';
-import { confirmedOf, reasonOf } from '../../lib/market/stored';
 import { CHART_FONT } from './chartDrawing';
 import { drawChart } from './chartEngine';
 
@@ -17,7 +16,7 @@ export async function chartShot(trade: Trade, record: MarketRecord, width: numbe
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px;pointer-events:none`;
   document.body.append(host);
-  const drawn = drawChart(lw, host, { record, asset: trade.asset, type: trade.type, target: trade.fill?.target, reason: reasonOf(trade), confirmed: confirmedOf(trade), minutes: 15 });
+  const drawn = drawChart(lw, host, { record, asset: trade.asset, type: trade.type, target: trade.fill?.target, minutes: 15 });
   try {
     if (!drawn) return null;
     await frame();

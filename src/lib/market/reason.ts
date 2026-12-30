@@ -115,13 +115,6 @@ export function freshGap(tf: GapFrame, gaps: readonly Gap[], a: Approach, candle
   return best;
 }
 
-/** Hareketin ucunun içinde durduğu bölge, sebep olup olmadığına bakılmadan: giriş sebebi elle değiştirilirse grafikte bu çizilir */
-export function zoneAt(tf: GapFrame, gaps: readonly Gap[], a: Approach, tip: number, touchedAt: number): GapBox | null {
-  const short = a.side === 'SHORT';
-  const found = gaps.filter((g) => holds(g, a) && g.from <= touchedAt && (short ? tip >= g.low - a.slack : tip <= g.high + a.slack)).sort((m, n) => (short ? n.low - m.low : m.high - n.high))[0];
-  return found ? boxed(tf, found, touchedAt) : null;
-}
-
 /** Eşinin aynı seviyesi: DXY euronun tersi gittiğinden karşı ucuna bakılır (`inverse`) */
 const mirror = (l: ChartLevel, inverse: boolean): ChartLevel['side'] => (inverse ? (l.side === 'high' ? 'low' : 'high') : l.side);
 
@@ -139,11 +132,5 @@ export function smtLevel(own: readonly ChartLevel[], other: readonly ChartLevel[
 }
 
 /** Giriş sebebi tektir: girişten önce değilen FVG, değilmediyse SMT */
-export const REASONS = ['4H FVG', 'Daily FVG', 'Weekly FVG', 'SMT Sweep'] as const;
-export type Reason = (typeof REASONS)[number];
-/** Bulunan sebep elle "yok" yapıldıysa işlemde bu saklanır */
-export const NO_REASON = 'Yok';
-export const gapName = (g: Pick<GapBox, 'tf'>): Reason => `${g.tf} FVG`;
-export const entryReason = (gap: GapBox | null, smt: unknown): Reason | null => (gap ? gapName(gap) : smt ? 'SMT Sweep' : null);
-/** Giriş sebebi olan bölge: grafikte yalnızca o çizilir. Sebep SMT ise ya da bilinmiyorsa null */
-export const gapOf = (gaps: readonly GapBox[], reason: string | null | undefined): GapBox | null => gaps.find((g) => gapName(g) === reason) ?? null;
+export type Reason = `${GapFrame} FVG` | 'SMT Sweep';
+export const entryReason = (gap: GapBox | null, smt: unknown): Reason | null => (gap ? `${gap.tf} FVG` : smt ? 'SMT Sweep' : null);

@@ -146,7 +146,7 @@ export const WeekCard = React.memo(function WeekCard({
   );
 });
 
-/** "5M Onay (2), Sweep (1)": uymayan işlemlerde eksik kalan adımlar, çoktan aza */
+/** "Hedef 2R Altında (2), Sweep Yok (1)": işlemlerin uymadığı adımlar, çoktan aza */
 function missedText(trades: readonly Trade[]): string {
   const count = new Map<string, number>();
   for (const step of trades.flatMap(missedSteps)) count.set(step, (count.get(step) ?? 0) + 1);
@@ -184,7 +184,7 @@ function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade
             </b>
             {(missed || open > 0) && (
               <span className="mt-0.5 flex flex-wrap gap-x-5 text-label text-zinc-500">
-                {missed && <span>Eksik Adım: {missed}</span>}
+                {missed && <span>{missed}</span>}
                 {open > 0 && <span>{open} İşlem İşaretlenmedi</span>}
               </span>
             )}

@@ -1,5 +1,5 @@
 /**
- * Grafikteki seviyeler ve bölgeler: 3M indikatörünün on seviyesi aynı kurallarla, FVG ve SMT. Çizgi, seviyeyi oluşturan mumdan
+ * Grafikteki seviyeler: 3M indikatörünün on seviyesi aynı kurallarla, Asia kutusu ve SMT. Çizgi, seviyeyi oluşturan mumdan
  * başlar, fiyat dokununca biter. Saf fonksiyonlar: mumların birleştirilmesi, dikey ölçek.
  */
 import { getNyParts } from '../tradingTime';
@@ -53,7 +53,7 @@ export function toBars(candles: readonly Candle[], minutes: number): Candle[] {
 }
 
 /**
- * Dikey ölçek: görünen mumlar ve `extra` (işlemin kutusu, 4H FVG) hep sığar, `near` yalnızca yakınsa: işlem sırasında varılmamış PDH
+ * Dikey ölçek: görünen mumlar ve `extra` (işlemin kutusu) hep sığar, `near` yalnızca yakınsa: işlem sırasında varılmamış PDH
  * görünür, uzaktaki aylık seviye ise mumları ezmez.
  */
 export function priceRange(bars: readonly Candle[], extra: readonly number[], near: readonly number[], reach = 0.45): { lo: number; hi: number } {

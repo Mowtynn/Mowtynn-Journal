@@ -12,7 +12,7 @@ import {
   isHttpLink } from '../../lib/chartLink';
 import { chartRatio, DEFAULT_CHART_RATIO, rememberChartRatio } from '../../lib/chartRatio';
 import { isImageRef } from '../../lib/imageStore';
-import { marketRecord, reasonOf } from '../../lib/market/stored';
+import { marketRecord } from '../../lib/market/stored';
 import { rText, rTone } from '../../lib/tone';
 import { rOrNull } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
@@ -87,7 +87,7 @@ const shotLinkOf = (t: Trade): string => {
 const PRICE = 'fiyat:';
 const priceKeyOf = (t: Trade): string => {
   const r = marketRecord(t);
-  return r ? `${PRICE}${t.id}|${r.key}|${r.v}|${r.next}|${t.reason ?? ''}|${t.confirmed ?? ''}` : '';
+  return r ? `${PRICE}${t.id}|${r.key}|${r.v}|${r.next}` : '';
 };
 const chartLinkOf = (t: Trade): string => shotLinkOf(t) || priceKeyOf(t);
 
@@ -388,7 +388,6 @@ export function ChartPeekLayer() {
   const t = cur.trade;
   const date = Number.isFinite(t.createdAt) ? dateFmt.format(nyWallDate(t.createdAt)) : '';
   const long = t.type === 'LONG';
-  const reason = reasonOf(t);
 
   return createPortal(
     <div ref={pinRef} aria-hidden="true" className="chart-peek fixed left-0 top-0 z-[2000] pointer-events-none" style={{ transform: 'translate3d(-9999px, -9999px, 0)' }}>
@@ -425,7 +424,6 @@ export function ChartPeekLayer() {
             <span className="font-bold text-zinc-100">{t.asset}</span>
             <span className={`font-semibold ${long ? 'text-emerald-400/80' : 'text-rose-400/80'}`}>{long ? 'Long' : 'Short'}</span>
             {date && <span className="text-zinc-500">{date}</span>}
-            {reason && <span className="text-zinc-500">{reason}</span>}
           </span>
           <b className={`font-semibold text-label ${rTone(rOrNull(t))}`}>{rText(rOrNull(t))}</b>
         </div>

@@ -211,25 +211,28 @@ const put = (n: number): string => {
   return s;
 };
 
-export interface PackedCandles { t: number; tick: number; base: number; data: string }
+/** `step`: mumun süresi, 5M değilse */
+export interface PackedCandles { t: number; tick: number; base: number; data: string; step?: number }
 
-export function packCandles(bars: readonly Candle[], tick: number): PackedCandles {
+export function packCandles(bars: readonly Candle[], tick: number, step = M5): PackedCandles {
   const unit = (p: number) => Math.round(p / tick);
-  const out: PackedCandles = { t: bars[0]?.t ?? 0, tick, base: bars.length ? unit(bars[0].o) : 0, data: '' };
+  const out: PackedCandles = { t: bars[0]?.t ?? 0, tick, base: bars.length ? unit(bars[0].o) : 0, data: '', ...(step === M5 ? {} : { step }) };
   let prev = out.base;
   let next = out.t;
   for (const b of bars) {
     // Aradaki kapalı süre "." ile, ardından yeni açılış gelir
-    if (b.t !== next) { const o = unit(b.o); out.data += `.${put((b.t - next) / M5)}${put(o >= prev ? (o - prev) * 2 : (prev - o) * 2 - 1)}`; prev = o; }
+    const o = unit(b.o);
+    // Büyük mumlar öncekinin kapanışından açılmayabilir
+    if (b.t !== next || (step !== M5 && o !== prev)) { out.data += `.${put((b.t - next) / M5)}${put(o >= prev ? (o - prev) * 2 : (prev - o) * 2 - 1)}`; prev = o; }
     const c = unit(b.c);
     out.data += put(c >= prev ? (c - prev) * 2 : (prev - c) * 2 - 1) + put(unit(b.h) - Math.max(prev, c)) + put(Math.min(prev, c) - unit(b.l));
     prev = c;
-    next = b.t + M5;
+    next = b.t + step;
   }
   return out;
 }
 
-export function unpackCandles({ t, tick, base, data }: PackedCandles): Candle[] {
+export function unpackCandles({ t, tick, base, data, step = M5 }: PackedCandles): Candle[] {
   const out: Candle[] = [];
   let i = 0;
   const take = (): number => {
@@ -253,7 +256,7 @@ export function unpackCandles({ t, tick, base, data }: PackedCandles): Candle[] 
     const h = Math.max(open, c) + take(), l = Math.min(open, c) - take();
     out.push({ t, o: price(open), h: price(h), l: price(l), c: price(c) });
     open = c;
-    t += M5;
+    t += step;
   }
   return out;
 }

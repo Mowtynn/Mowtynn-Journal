@@ -691,7 +691,7 @@ export default function App() {
     [user, setTrades, learnFromTrade],
   );
 
-  // Fiyat kayıtları (grafik, giriş sebebi, girişten sonrası) arka planda hesaplanır; işlemin yalnızca o alanı yazılır. Girişi ve bulutu
+  // Fiyat kayıtları (grafikler, işlem tipi, girişten sonrası) arka planda hesaplanır; işlemin yalnızca o alanı yazılır. Girişi ve bulutu
   // beklemez: buluta yazılamayan kayıt cihazda durur, bulut görüntüsü gelince eklenir (missingInCloud)
   const saveMarketRecords = useCallback((list: MarketUpdate[]) => {
     const byId = new Map(list.map((x) => [x.id, x.market]));
@@ -704,7 +704,7 @@ export default function App() {
   }, [user, setTrades]);
   useMarketRecords(trades, saveMarketRecords);
 
-  // Fiyattan bulunan giriş sebebinin ve 5M onayının elle düzeltilmesi; bulunana dönülünce düzeltme kalkar
+  // Fiyattan bulunan İşlem Tipi'nin elle düzeltilmesi; bulunana dönülünce düzeltme kalkar
   const handleFix = useCallback((id: string, fix: TradeFix) => {
     const before = tradesRef.current.find((t) => t.id === id);
     if (!before) return;
@@ -714,7 +714,7 @@ export default function App() {
       return;
     }
     saveRecord(user.uid, "trades", id, { ...before, ...fix }, { isNew: false }).catch((err) => {
-      reportWriteError("kural düzeltmesi", err, "Düzeltme buluta kaydedilemedi, geri alındı.");
+      reportWriteError("işlem tipi", err, "Düzeltme buluta kaydedilemedi, geri alındı.");
       const undone = Object.fromEntries(Object.keys(fix).map((k) => [k, before[k as keyof TradeFix]]));
       setTrades((prev) => prev.map((t) => (t.id === id ? { ...t, ...undone } : t)));
     });
@@ -1681,7 +1681,6 @@ export default function App() {
               onPick={shotsComplete ? pickMissingShots : pickNewShots}
               trades={trades}
               assets={assets}
-              trendTypes={trendTypes}
               defaultAccountKind={defaultAccountKind}
               onSave={handleImportShots}
               onEdit={editShot}

@@ -1,11 +1,9 @@
 import type { Trade } from '../../types';
-import { tradeConfirmations } from '../tradeModel';
 import type { GapBox } from './levels';
 import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
 import type { MarketQuery, MarketRecord } from './read';
-import { NO_REASON } from './reason';
 
-/** İşlemde saklanan piyasa kaydı: okunması, ne zaman yenileneceği ve giriş sebebi */
+/** İşlemde saklanan piyasa kaydı: okunması, ne zaman yenileneceği ve işlem tipi */
 
 /** `key`: hangi soruya cevap verdiği (parite, yön, giriş, sonuç); işlem düzenlenince kayıt yeniden hesaplanır */
 export type StoredMarket = MarketRecord & { key: string };
@@ -13,7 +11,7 @@ export type StoredMarket = MarketRecord & { key: string };
 export const packMarket = (q: MarketQuery, record: MarketRecord): string => JSON.stringify({ key: queryKey(q), ...record });
 
 const cache = new Map<string, StoredMarket | null>();
-/** Eski kayıtta tek bölge (4H) vardı; adımlar ve masada kalan R yoktu */
+/** İlk kayıtta tek bölge (4H) vardı; adımlar ve masada kalan R yoktu */
 type FirstRecord = Omit<StoredMarket, 'gaps' | 'plan' | 'left'> & { gap: Omit<GapBox, 'tf'> | null };
 const upgraded = ({ gap, ...r }: FirstRecord): StoredMarket => ({ ...r, gaps: gap ? [{ ...gap, tf: '4H' }] : [], plan: null, left: null });
 /** Masada kalan R'nin gerçek sonuca göre ölçüldüğü ilk sürüm. Fiyatı artık alınamayan daha eski kayıtta gösterilmez */
@@ -45,20 +43,5 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
   return !r || r.v < RECORD_VERSION || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
 
-/**
- * İşlemin giriş sebebi: elle düzeltildiyse o, yoksa fiyattan bulunan. Fiyatı artık alınamayan eski işlemde bir zamanlar formda
- * işaretlenen Seviye ve Confirmations okunur. Bilinmiyorsa null.
- */
-export function reasonOf(t: Trade): string | null {
-  if (t.reason) return t.reason === NO_REASON ? null : t.reason;
-  const r = marketRecord(t);
-  if (r?.reason) return r.reason;
-  if (tradeConfirmations(t).includes('SMT Sweep')) return 'SMT Sweep';
-  return t.level === 'FVG' && !/^(5|15|30)M|1H/i.test(t.poiTimeframe ?? '') ? '4H FVG' : null;
-}
-
-/** Girişten önce 5M onayı var mıydı: elle düzeltildiyse o, yoksa fiyattan bulunan. Fiyat kaydı yoksa undefined */
-export function confirmedOf(t: Trade): boolean | undefined {
-  const plan = marketRecord(t)?.plan;
-  return t.confirmed ?? (plan ? plan.turn !== null : undefined);
-}
+/** İşlem Tipi: elle seçildiyse o, yoksa fiyattan bulunan. Bilinmiyorsa null */
+export const trendOf = (t: Pick<Trade, 'trend' | 'market'>): string | null => t.trend || marketRecord(t)?.kind || null;

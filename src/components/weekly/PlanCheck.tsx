@@ -90,9 +90,9 @@ export const PlanCheck = React.memo(function PlanCheck({
                   <span className="min-w-0">
                     <span className="flex items-baseline gap-2.5">
                       <b className="font-semibold text-zinc-100">{t.asset}</b><Direction type={t.type} />
-                      {missed && <span className="max-sm:hidden truncate text-label text-zinc-500">{missed} Yok</span>}
+                      {missed && <span className="max-sm:hidden truncate text-label text-zinc-500">{missed}</span>}
                     </span>
-                    <span className="sm:hidden block text-label text-zinc-500">{DAY.format(nyWallDate(t.createdAt))}{missed && `, ${missed} Yok`}</span>
+                    <span className="sm:hidden block text-label text-zinc-500">{DAY.format(nyWallDate(t.createdAt))}{missed && `, ${missed}`}</span>
                   </span>
                   <b className={`text-right font-semibold tabular-nums ${rTone(r)}`}>{rText(r)}</b>
                   <span className={`text-right font-medium ${bad ? 'text-rose-300' : 'text-zinc-500'}`}>{bad ? 'Uymadı' : 'Uydu'}</span>

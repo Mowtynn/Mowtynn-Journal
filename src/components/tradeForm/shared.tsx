@@ -1,6 +1,7 @@
 import React, { useMemo } from "react";
 import { Trade, DefinitionTitles, AccountCategory } from "../../types";
 import { DEFAULT_DEFINITION_TITLES, cleanDefinitionTitleString, getTradeAccountKind } from "../../constants/constants";
+import { trendOf } from '../../lib/market/stored';
 import { toNyInput, trInput } from '../../lib/tradingTime';
 
 /** İşlem formu: bölümlerin ortak sabitleri, türleri ve yardımcıları */
@@ -29,7 +30,7 @@ export function buildInitial(t: Trade | null) {
     // Yön yeni işlemde boş başlar (unutulup LONG kalmasın); kayıt için seçmek zorunlu
     type: (t?.type === "LONG" || t?.type === "SHORT" ? t.type : "") as Direction,
     accountKind: (t ? getTradeAccountKind(t) : null) as AccountCategory | null,
-    trend: t?.trend || "",
+    trend: (t && trendOf(t)) || "",
     entryClock: t?.entryNy || "",
     rrValue: numOr(t?.rr),
     notes: t?.notes || "",

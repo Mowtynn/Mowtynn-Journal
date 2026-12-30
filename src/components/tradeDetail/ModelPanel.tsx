@@ -1,11 +1,10 @@
 import React from 'react';
 import { ArrowLeftRight, Check, X } from 'lucide-react';
-import type { Trade, TradeFix } from '../../types';
+import type { Trade } from '../../types';
 import { rnum } from '../../lib/format';
 import { levelName } from '../../lib/market/levels';
-import { NO_REASON, REASONS } from '../../lib/market/reason';
-import { leftRows, leftTone, stepsOf, type Step } from '../../lib/market/steps';
-import { confirmedOf, marketRecord, reasonOf } from '../../lib/market/stored';
+import { leftRows, leftTone, stepsOf } from '../../lib/market/steps';
+import { marketRecord } from '../../lib/market/stored';
 import type { TradeFact } from '../../lib/tradeFacts';
 
 /** İşlem penceresinin sol sütunu ve indirilen işlem sayfası: girdiler, Kural Kontrolü, masada kalan R */
@@ -29,8 +28,8 @@ function Section({ title, side, className = '', children }: { title: string; sid
   );
 }
 
-/** Girdiler: üç sütun, ad üstte değer altta. Uzun değer satırın tamamını alır */
-export function FactGrid({ facts, className = '', children }: { facts: readonly TradeFact[]; className?: string; children?: React.ReactNode }) {
+/** Girdiler: üç sütun, ad üstte değer altta. Uzun değer satırın tamamını alır. `onType`: İşlem Tipi'ne dokununca öteki tip */
+export function FactGrid({ facts, onType, className = '', children }: { facts: readonly TradeFact[]; onType?: () => void; className?: string; children?: React.ReactNode }) {
   const dense = React.useContext(DenseCtx);
   if (!facts.length && !children) return null;
   return (
@@ -39,7 +38,13 @@ export function FactGrid({ facts, className = '', children }: { facts: readonly 
         {facts.map((f) => (
           <div key={f.key} className={`min-w-0 ${f.value.length > 16 ? 'col-span-3' : ''}`}>
             <dt className="text-label text-zinc-500 truncate">{f.label}</dt>
-            <dd lang="en" className={`text-sm break-words tabular-nums ${f.value ? 'font-medium text-zinc-100' : 'text-zinc-600'}`}>{f.value || '—'}</dd>
+            <dd lang="en" className={`text-sm break-words tabular-nums ${f.value ? 'font-medium text-zinc-100' : 'text-zinc-600'}`}>
+              {onType && f.key === 'trendTypes' ? (
+                <button type="button" onClick={onType} aria-label={`${f.label}: ${f.value || 'Boş'}, Değiştir`} className="group relative inline-flex items-center gap-1.5 cursor-pointer transition-ui hover:text-blue-300 after:absolute after:-inset-x-2 after:-inset-y-2.5">
+                  {f.value || '—'}<ArrowLeftRight size={12} className="shrink-0 text-zinc-500 transition-ui group-hover:text-blue-300" />
+                </button>
+              ) : f.value || '—'}
+            </dd>
           </div>
         ))}
       </dl>
@@ -48,52 +53,27 @@ export function FactGrid({ facts, className = '', children }: { facts: readonly 
   );
 }
 
-/** Giriş sebebine dokundukça sırayla gelenler; sonuncusu "Yok" */
-const CHOICES: readonly (string | null)[] = [...REASONS, null];
-
-/** Kural Kontrolü: modelin üç adımı, fiyattan. Giriş sebebi ya da 5M onayı yanlış bulunduysa satıra dokununca değişir */
-export function RulesPanel({ trade, onFix, className }: { trade: Trade; onFix?: (id: string, fix: TradeFix) => void; className?: string }) {
+/** Kural Kontrolü: modelin iki adımı, fiyattan */
+export function RulesPanel({ trade, className }: { trade: Trade; className?: string }) {
   const dense = React.useContext(DenseCtx);
   const steps = stepsOf(trade);
-  const record = marketRecord(trade);
-  if (!steps || !record) return null;
-  // Sıradaki değer; fiyattan bulunana dönülünce düzeltme kalkar
-  const next: Partial<Record<Step['key'], () => TradeFix>> = {
-    reason: () => {
-      const reason = CHOICES[(CHOICES.indexOf(reasonOf(trade)) + 1) % CHOICES.length];
-      return { reason: reason === record.reason ? undefined : reason ?? NO_REASON };
-    },
-    turn: () => {
-      const confirmed = !confirmedOf(trade);
-      return { confirmed: confirmed === (record.plan!.turn !== null) ? undefined : confirmed };
-    },
-  };
-  const row = `w-full flex items-center gap-2.5 text-sm ${dense >= 3 ? 'min-h-6' : dense === 2 ? 'min-h-7' : 'min-h-8 max-lg:min-h-10'}`;
+  if (!steps?.length) return null;
   return (
     <Section title="Kural Kontrolü" side={`${steps.filter((s) => s.ok).length} / ${steps.length}`} className={className}>
       <ul className={dense >= 2 ? 'mt-1' : 'mt-2 max-lg:mt-1'}>
-        {steps.map((s) => {
-          const fix = onFix && next[s.key];
-          const body = (
-            <>
-              {s.ok ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-emerald-400" aria-label="Uydu" /> : <X size={15} strokeWidth={2.4} className="shrink-0 text-rose-400" aria-label="Uymadı" />}
-              <span className="shrink-0 text-zinc-400">{s.label}</span>
-              <span lang="en" className={`ml-auto min-w-0 text-right tabular-nums transition-ui group-hover:text-blue-300 ${s.ok ? 'font-medium text-zinc-100' : 'text-zinc-400'}`}>{s.value}</span>
-              {fix && <ArrowLeftRight size={13} className="shrink-0 -ml-1 text-zinc-500 transition-ui group-hover:text-blue-300" />}
-            </>
-          );
-          return (
-            <li key={s.key}>
-              {fix ? <button type="button" aria-label={`${s.label}: ${s.value}, Değiştir`} onClick={() => onFix(trade.id, fix())} className={`group cursor-pointer ${row}`}>{body}</button> : <div className={row}>{body}</div>}
-            </li>
-          );
-        })}
+        {steps.map((s) => (
+          <li key={s.key} className={`flex items-center gap-2.5 text-sm ${dense >= 3 ? 'min-h-6' : dense === 2 ? 'min-h-7' : 'min-h-8'}`}>
+            {s.ok ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-emerald-400" aria-label="Uydu" /> : <X size={15} strokeWidth={2.4} className="shrink-0 text-rose-400" aria-label="Uymadı" />}
+            <span className="shrink-0 text-zinc-400">{s.label}</span>
+            <span lang="en" className={`ml-auto min-w-0 text-right tabular-nums ${s.ok ? 'font-medium text-zinc-100' : 'text-zinc-400'}`}>{s.value}</span>
+          </li>
+        ))}
       </ul>
     </Section>
   );
 }
 
-/** Masada kalan R: hedefe kadar tutulsaydı, onayda girilseydi. Sarı kaybettirdi, yeşil böylesi kazandırdı. Sonu yaşanmadıysa beklendiği yazar */
+/** Masada kalan R: pozisyon daha geç kapansaydı. Sarı masada kaldı, yeşil erken kapamak korudu. Sonu yaşanmadıysa beklendiği yazar */
 export function LeftPanel({ trade, className }: { trade: Trade; className?: string }) {
   const dense = React.useContext(DenseCtx);
   const rows = leftRows(trade);

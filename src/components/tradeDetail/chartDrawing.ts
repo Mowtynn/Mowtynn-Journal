@@ -1,16 +1,19 @@
 import type { IChartApi, IPrimitivePaneView, ISeriesApi, ISeriesPrimitive, Logical, SeriesAttachedParameter, Time } from 'lightweight-charts';
 import type { Trade } from '../../types';
-import { levelName, priceRange, type Candle, type GapBox, type LevelGroup } from '../../lib/market/levels';
+import { levelName, priceRange, type Candle, type LevelGroup } from '../../lib/market/levels';
 import type { MarketRecord } from '../../lib/market/read';
-import { gapName } from '../../lib/market/reason';
 
 /**
- * TradingView motorunun üstüne çizilenler, kendi grafiğindeki renklerle: Asia kutusu, girişe sebep olan FVG, pozisyon, on seviye,
- * SMT ve 5M onayında kırılan seviye. Seviyenin adı indikatördeki gibi çizginin sağ ucunun yanındadır.
+ * TradingView motorunun üstüne çizilenler, kendi grafiğindeki renklerle: Asia kutusu, on seviye, SMT ve işlem. İşlem yazısız işaretlenir:
+ * giriş mumunda ok, girişle stop arasında sola uzayan bant, çıkışta nokta. Yazı yalnızca seviyelerin adıdır, indikatördeki gibi çizginin sağ
+ * ucunun yanında. Bölge çizilmez: FVG, order block ya da arz talep olduğunu kullanıcı kendi okur, bant yalnızca yerini gösterir.
  */
 const LEVEL: Record<LevelGroup, string> = { AS: '#8A8A8A', CRT: '#7A8696', PD: '#8A7B55', PW: '#968259', PM: '#B39A66' };
 const LAVENDER = '#9C94BE';
-const ONAY = '#C9C9C9';
+const ARROW = { LONG: '#6CC2B8', SHORT: '#D69AAA' } as const;
+/** 4H ve Daily grafikte Asia ve CRT birkaç piksele sıkışıp girilen bölgeyi örter; günlük grafikte önceki gün de */
+const SHOWN = { day: ['AS', 'CRT', 'PD', 'PW', 'PM'], h4: ['PD', 'PW', 'PM'], d: ['PW', 'PM'] } as const satisfies Record<string, readonly LevelGroup[]>;
+export type DrawingFrame = keyof typeof SHOWN;
 /** TradingView'ın yazı tipi sırası */
 export const CHART_FONT = `-apple-system, BlinkMacSystemFont, 'Trebuchet MS', Roboto, Ubuntu, sans-serif`;
 
@@ -20,18 +23,12 @@ export interface DrawingData {
   record: MarketRecord;
   type: Trade['type'];
   target?: number;
-  /** Girişe sebep olan FVG */
-  gap: GapBox | null;
-  /** 5M onayında kırılan dip ya da tepe: oluştuğu ve kırıldığı mum */
-  broke: { from: number; at: number; price: number } | null;
+  frame: DrawingFrame;
   /** Devamı görünürken işlemin kapandığı an: ince dikey çizgi */
   closedAt?: number;
 }
 
 type Scope = { c: CanvasRenderingContext2D; w: number; h: number; r: number };
-
-/** Bölgenin adına ayrılan genişlik (px) */
-const gapRoom = (g: GapBox) => (g.tf === '4H' ? 50 : g.tf === 'Daily' ? 60 : 70);
 
 export class TradeDrawing implements ISeriesPrimitive<Time> {
   private chart: IChartApi | null = null;
@@ -49,7 +46,7 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
         }),
       }),
     });
-    this.views = [view('bottom', (s) => this.boxes(s)), view('normal', (s) => this.lines(s)), view('top', (s) => this.names(s))];
+    this.views = [view('bottom', (s) => this.boxes(s)), view('normal', (s) => this.lines(s)), view('top', (s) => { this.names(s); this.marks(s); })];
   }
 
   attached({ chart, series }: SeriesAttachedParameter<Time>) {
@@ -61,19 +58,16 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
 
   paneViews() { return this.views; }
 
-  /** Görünen mumlara göre dikey ölçek: işlem ve 4H FVG hep sığar; alınmamış seviye ve Daily ya da Weekly bölgenin değilen kenarı yakınsa */
+  /** Görünen mumlara göre dikey ölçek: işlem hep sığar, alınmamış seviye yakınsa */
   autoscaleInfo(start: Logical, end: Logical) {
-    const { bars, barMs, type, target, gap, record: { at, out, entry, exit, stop, levels } } = this.d;
+    const { bars, barMs, target, record: { at, out, entry, exit, stop } } = this.d;
     const shown = bars.slice(Math.max(0, Math.floor(start)), Math.min(bars.length, Math.ceil(end) + 1));
     if (!shown.length) return null;
     const last = shown[shown.length - 1].t + barMs;
     const until = out ?? at;
     const inView = (a: number, b: number) => a < last && b > shown[0].t;
     const extra = inView(at, until + barMs) ? [entry, exit, stop, target].filter((p): p is number => !!p) : [];
-    const trading = inView(at, until + barMs);
-    if (trading && gap?.tf === '4H') extra.push(gap.high, gap.low);
-    const edges = trading && gap && gap.tf !== '4H' ? [type === 'SHORT' ? gap.low : gap.high] : [];
-    const { lo, hi } = priceRange(shown, extra, [...levels.filter((l) => l.from < last && l.takenAt === null).map((l) => l.price), ...edges]);
+    const { lo, hi } = priceRange(shown, extra, this.levels().filter((l) => l.from < last && l.takenAt === null).map((l) => l.price));
     return { priceRange: { minValue: lo, maxValue: hi } };
   }
 
@@ -121,8 +115,9 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
   /** Mumların altındaki kutular */
   private boxes(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { target, gap, record: { asia, entry, exit, stop } } = this.d;
-    if (asia) {
+    const { target, frame, record: { asia, entry, exit, stop } } = this.d;
+    const day = frame === 'day';
+    if (asia && day) {
       const [a, b] = [this.x(asia.from, s.r), this.x(asia.to, s.r)];
       const [top, bottom] = this.rect(s, a, b, asia.high, asia.low, 'rgba(154,154,154,0.08)');
       s.c.strokeStyle = 'rgba(154,154,154,0.25)';
@@ -131,18 +126,24 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       const mid = this.y((asia.high + asia.low) / 2, s.r);
       this.line(s, a, mid, b, mid, '#6A6A6A', 1, [5, 4]);
     }
-    if (gap) {
-      const [a, b] = [this.x(gap.from, s.r), this.gapEnd(s, gap)];
-      const [top, bottom] = this.rect(s, a, b, gap.high, gap.low, 'rgba(140,130,190,0.1)');
-      const edge = 'rgba(150,132,200,0.43)';
-      for (const y of [top, bottom]) this.line(s, a, y, b, y, edge);
-      this.line(s, b, top, b, bottom, edge);
-      // Orta çizgi yazıdan önce biter, içinden geçmez
-      const mid = Math.round((top + bottom) / 2);
-      this.line(s, a, mid, b - Math.round(gapRoom(gap) * s.r), mid, 'rgba(156,148,190,0.5)', 1, [6, 5]);
+    const [x1, x2] = this.span(s);
+    // Girilen bölge: girişle stop arası, sola doğru uzar; eski mumlarda nereye denk geldiği görünür
+    const edge = this.zoneEdge();
+    if (edge !== null) {
+      const [a, b] = this.band(s, entry, edge);
+      const right = day ? x1 : s.w;
+      s.c.fillStyle = `rgba(214,214,228,${day ? 0.05 : 0.09})`;
+      s.c.fillRect(0, a, right, b - a);
+      for (const y of [a, b]) this.line(s, 0, y, right, y, 'rgba(214,214,228,0.2)');
+    }
+    if (!day) {
+      // Birkaç mumluk işlemin yeri: giriş mumundan çıkışa soluk şerit
+      const pad = Math.max(0, Math.round((10 * s.r - (x2 - x1)) / 2));
+      s.c.fillStyle = 'rgba(214,214,228,0.08)';
+      s.c.fillRect(x1 - pad, 0, x2 - x1 + pad * 2, s.h);
+      return;
     }
     // Pozisyon: TradingView'daki gibi iki bölge, gerçekleşen kısım bir ton koyu
-    const [x1, x2] = this.span(s);
     if (target) this.rect(s, x1, x2, entry, target, 'rgba(79,163,155,0.12)');
     if (stop) this.rect(s, x1, x2, entry, stop, 'rgba(192,139,150,0.12)');
     if (exit && (stop || target)) this.rect(s, x1, x2, entry, exit, this.won() ? `rgba(79,163,155,${target ? 0.07 : 0.14})` : 'rgba(192,139,150,0.07)');
@@ -150,67 +151,97 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
 
   private won() { const { type, record: { entry, exit } } = this.d; return type === 'LONG' ? exit! > entry : exit! < entry; }
 
-  /** Pozisyonun sol ve sağ kenarı; çıkışı bilinmeyen işlemde yalnızca giriş mumu */
+  /** İşlemin sol ve sağ kenarı: 5M'de girişten çıkışa, büyük mumlarda bu mumların kenarlarından. Çıkışı bilinmeyende yalnızca giriş mumu */
   private span(s: Scope): [number, number] {
-    const { at, out } = this.d.record;
-    const x1 = this.x(at, s.r);
-    return [x1, Math.max(this.x(out ?? at, s.r), x1 + Math.round(12 * s.r))];
+    const { frame, record: { at, out } } = this.d;
+    const x1 = this.x(at, s.r), end = this.x(out ?? at, s.r);
+    if (frame === 'day') return [x1, Math.max(end, x1 + Math.round(12 * s.r))];
+    const half = Math.round((this.chart!.timeScale().options().barSpacing * s.r) / 2);
+    return [x1 - half, Math.max(end, x1) + half];
   }
 
-  /** FVG kutusunun sağ kenarı: son mumdan biraz sonra, adı sığacak kadar */
-  private gapEnd(s: Scope, gap: GapBox) {
-    const { bars, barMs } = this.d;
-    return Math.min(this.x(bars[bars.length - 1].t + barMs, s.r) + Math.round((gapRoom(gap) - 4) * s.r), s.w - 2);
+  /** Bölgenin öteki kenarı: stop, bilinmiyorsa dönüşün ucu */
+  private zoneEdge(): number | null {
+    const { stop, tip } = this.d.record;
+    return stop ?? tip ?? null;
   }
+
+  /** İki fiyatın arası; büyük mumlarda bir iki piksele inmesin */
+  private band(s: Scope, p1: number, p2: number): [number, number] {
+    const [a, b] = [this.y(p1, s.r), this.y(p2, s.r)].sort((m, n) => m - n);
+    const grow = Math.max(0, Math.ceil((6 * s.r - (b - a)) / 2));
+    return [a - grow, b + grow];
+  }
+
+  private levels() { return this.d.record.levels.filter((l) => (SHOWN[this.d.frame] as readonly LevelGroup[]).includes(l.group)); }
 
   /** Çizilecek seviyeler: pencere açılmadan alınmış ya da silinmiş olanın çizgisi yoktur */
   private shown() {
-    const { bars, barMs, record: { levels } } = this.d;
+    const { bars, barMs } = this.d;
     const end = bars[bars.length - 1].t + barMs;
-    return levels.map((l) => ({ l, end: l.takenAt ?? Math.min(l.until ?? Infinity, end) })).filter((x) => x.end > bars[0].t && x.l.from < end);
+    return this.levels().map((l) => ({ l, end: l.takenAt ?? Math.min(l.until ?? Infinity, end) })).filter((x) => x.end > bars[0].t && x.l.from < end);
   }
 
   private lines(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { type, closedAt, broke, record: { smt, entry, exit, at, stop } } = this.d;
+    const { closedAt, frame, target, record: { smt, entry, exit, stop } } = this.d;
     if (closedAt) { const x = this.x(closedAt, s.r); this.line(s, x, 0, x, s.h, 'rgba(170,170,170,0.3)', 1, [3, 4]); }
     for (const { l, end } of this.shown()) {
       const y = this.y(l.price, s.r);
       this.line(s, this.x(l.from, s.r), y, this.x(end, s.r), y, LEVEL[l.group], l.group === 'PM' ? 2 : 1);
     }
+    if (smt && frame === 'day') this.line(s, this.x(smt.from, s.r), this.y(smt.fromPrice, s.r), this.x(smt.to, s.r), this.y(smt.toPrice, s.r), LAVENDER);
     const [x1, x2] = this.span(s);
     const y = this.y(entry, s.r);
-    if (exit && (stop || this.d.target)) {
+    if (frame !== 'day') {
+      if (target) { const g = this.y(target, s.r); this.line(s, x1, g, s.w, g, 'rgba(79,163,155,0.7)', 1, [5, 4]); }
+    } else if (exit && (stop || target)) {
       this.line(s, x1, y, x2, y, '#AAAAAA');
       this.line(s, x1, y, x2, this.y(exit, s.r), 'rgba(190,190,190,0.6)', 1, [4, 4]);
-    } else {
-      // Fiyatları bilinmeyen işlem: giriş mumunda TradingView'daki gibi küçük ok
-      const b = this.d.bars[Math.floor(this.index(at))];
-      const long = type === 'LONG', k = 5 * s.r;
-      const tip = this.y(long ? b.l : b.h, s.r) + (long ? 1 : -1) * 6 * s.r;
-      s.c.fillStyle = long ? '#4F8F8A' : '#A06A7C';
-      s.c.beginPath();
-      s.c.moveTo(x1, tip);
-      s.c.lineTo(x1 - k, tip + (long ? 1 : -1) * 8 * s.r);
-      s.c.lineTo(x1 + k, tip + (long ? 1 : -1) * 8 * s.r);
-      s.c.fill();
     }
-    if (smt) this.line(s, this.x(smt.from, s.r), this.y(smt.fromPrice, s.r), this.x(smt.to, s.r), this.y(smt.toPrice, s.r), LAVENDER);
-    if (broke) { const [a, b] = this.brokeSpan(s, broke), y = this.y(broke.price, s.r); this.line(s, a, y, b, y, ONAY); }
   }
 
-  /** Kırılan seviyenin çizgisi: kendi çizdiği gibi dipten kıran mumun biraz ötesine, büyük mumda bile görünecek kadar */
-  private brokeSpan(s: Scope, { from, at }: NonNullable<DrawingData['broke']>): [number, number] {
-    const [a, b] = [this.x(from, s.r), this.x(at, s.r)];
-    return [Math.min(a, b - 12 * s.r), b + 8 * s.r];
+  /** Girişin oku ve çıkışın noktası en üstte durur, seviye adları örtmez */
+  private marks(s: Scope) {
+    if (!this.chart || !this.series) return;
+    const { frame, record: { exit, out } } = this.d;
+    if (exit && out) this.dot(s, frame === 'day' ? this.span(s)[1] : this.x(out, s.r), this.y(exit, s.r));
+    this.arrow(s);
   }
 
-  /** Yazılar mumların üstünde: arkalarındaki ince koyu kenar, mumun üstüne gelince de okutur */
+  /** Çıkış: mumun rengine karışmayan küçük nokta */
+  private dot(s: Scope, x: number, y: number) {
+    s.c.beginPath();
+    s.c.arc(x, y, 3.5 * s.r, 0, Math.PI * 2);
+    s.c.fillStyle = '#EDEDF0';
+    s.c.fill();
+    s.c.lineWidth = 1.5 * s.r;
+    s.c.strokeStyle = '#121212';
+    s.c.stroke();
+  }
+
+  /** Giriş mumunda işlem yönünde ok: long'da mumun altından yukarı, short'ta üstünden aşağı */
+  private arrow(s: Scope) {
+    const { type, bars, record: { at } } = this.d;
+    const b = bars[Math.max(0, Math.floor(this.index(at)))];
+    if (!b) return;
+    const down = type === 'SHORT' ? -1 : 1, u = s.r;
+    const x = this.x(at, s.r), tip = this.y(down > 0 ? b.l : b.h, s.r) + down * 5 * u;
+    s.c.beginPath();
+    s.c.moveTo(x, tip);
+    for (const [dx, dy] of [[6, 7], [2, 7], [2, 15], [-2, 15], [-2, 7], [-6, 7]]) s.c.lineTo(x + dx * u, tip + down * dy * u);
+    s.c.closePath();
+    s.c.lineJoin = 'round';
+    s.c.lineWidth = 2.5 * u;
+    s.c.strokeStyle = 'rgba(18,18,18,0.85)';
+    s.c.stroke();
+    s.c.fillStyle = ARROW[type];
+    s.c.fill();
+  }
+
+  /** Seviyelerin adları, mumların üstünde: arkalarındaki ince koyu kenar, mumun üstüne gelince de okutur */
   private names(s: Scope) {
     if (!this.chart || !this.series) return;
-    const { type, closedAt, gap, broke, record: { smt } } = this.d;
-    // Üstteki değer satırının altında
-    if (closedAt) this.text(s, 'Çıkış', this.x(closedAt, s.r) + 6 * s.r, 40 * s.r, '#9C9C9C', 'left');
     const put: { x: number; y: number }[] = [];
     // Asia'yı kutusu anlatır, indikatörde de yazısı yoktur. Oluşur oluşmaz alınan seviyenin çizgisi yazısından kısadır, adı yazılmaz
     const list = this.shown().filter(({ l }) => l.group !== 'AS').map(({ l, end }) => ({ text: levelName(l), a: this.x(l.from, s.r), x: this.x(end, s.r), y: this.y(l.price, s.r), color: LEVEL[l.group] }))
@@ -220,36 +251,13 @@ export class TradeDrawing implements ISeriesPrimitive<Time> {
       let y = n.y;
       for (const o of put) if (Math.abs(o.x - n.x) < 48 * s.r && y - o.y < 12 * s.r) y = o.y + 12 * s.r;
       put.push({ x: n.x, y });
-      this.text(s, n.text, n.x + 9 * s.r, y, n.color, 'left');
-    }
-    if (smt) {
-      const [a, b] = [this.x(smt.from, s.r), this.x(smt.to, s.r)], [p, q] = [this.y(smt.fromPrice, s.r), this.y(smt.toPrice, s.r)];
-      // Yazı çizginin dış yanında: tepeleri birleştiren çizginin üstünde, dipleri birleştirenin altında
-      const long = Math.hypot(b - a, q - p) || 1, away = (9 + (Math.abs(q - p) / long) * 9) * s.r;
-      const out = smt.toPrice >= smt.fromPrice ? -1 : 1;
-      this.text(s, `SMT ${smt.against}`, (a + b) / 2 - (Math.abs(q - p) / long) * away, (p + q) / 2 + out * ((b - a) / long) * away, LAVENDER, 'center', 600);
-    }
-    // Kırılmadan önce fiyat seviyenin içinde kalır: yazı öteki yanda, dipte altta, tepede üstte
-    if (broke) {
-      const [a, b] = this.brokeSpan(s, broke);
-      this.text(s, 'Onay', (a + b) / 2, this.y(broke.price, s.r) + (type === 'SHORT' ? 1 : -1) * 8 * s.r, ONAY, 'center', 600);
-    }
-    // Bölgenin adı, kutunun ekranda görünen kısmının ortasında; orada bir seviyenin adı duruyorsa kutunun içinde ona en yakın boş yerde
-    if (gap) {
-      const [top, bottom] = [Math.max(0, this.y(gap.high, s.r)), Math.min(s.h, this.y(gap.low, s.r))];
-      if (bottom < 0 || top > s.h) return;
-      const right = this.gapEnd(s, gap) - 5 * s.r, middle = (top + bottom) / 2 + s.r * 0.5, line = 12 * s.r;
-      const near = put.filter((o) => o.x < right && o.x + 60 * s.r > right - gapRoom(gap) * s.r);
-      const free = (y: number) => near.every((o) => Math.abs(o.y - y) >= line);
-      let y = middle;
-      for (let away = 1; !free(y) && middle + away <= bottom - line / 2; away++) y = free(middle + away) ? middle + away : middle - away;
-      this.text(s, gapName(gap), right, free(y) ? y : middle, LAVENDER, 'right', 600);
+      this.text(s, n.text, n.x + 9 * s.r, y, n.color);
     }
   }
 
-  private text(s: Scope, text: string, x: number, y: number, color: string, align: CanvasTextAlign, weight = 400) {
-    s.c.font = `${weight} ${Math.round(10 * s.r)}px ${CHART_FONT}`;
-    s.c.textAlign = align;
+  private text(s: Scope, text: string, x: number, y: number, color: string) {
+    s.c.font = `400 ${Math.round(10 * s.r)}px ${CHART_FONT}`;
+    s.c.textAlign = 'left';
     s.c.textBaseline = 'middle';
     s.c.lineJoin = 'round';
     s.c.lineWidth = 3 * s.r;

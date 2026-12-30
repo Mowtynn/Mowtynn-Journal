@@ -6,10 +6,11 @@ import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
 import { contractsFor, readMarket, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
-import { gapOf } from '../src/lib/market/reason';
+import { daily, fourHour } from '../src/lib/market/history';
 import { alignByCarry, alignToSpot, continuous, fillShift, fitted, M5, packCandles, rollsIn, unpackCandles, withoutStrays } from '../src/lib/market/series';
 import { marketOf, MARKETS } from '../src/lib/market/sources';
-import { dueMarket, marketRecord, packMarket, reasonOf } from '../src/lib/market/stored';
+import { dueMarket, marketRecord, packMarket, trendOf } from '../src/lib/market/stored';
+import { normalizeTrade } from '../src/lib/tradeModel';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
 import { at, candle, DAY, euro, gold, load, open } from './feed';
 
@@ -185,30 +186,28 @@ test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, ger�
   assert.ok(Math.abs(run.worst! - Math.max(0, ...inside.map((b) => (b.h - q.entry!) / 0.0012))) < 0.15);
 });
 
-test('Uçtan uca: süpürülen seviye, 4H ve Daily FVG, dönüş onayı, hedef ve masada kalan R', async () => {
+test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', async () => {
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
   const m = (await readMarket(q, load, at(12, 11, 9)))!;
-  assert.deepEqual(m.plan!.swept, { group: 'AS', side: 'high', at: at(12, 9, 2, 5) });
-  assert.deepEqual(m.plan!.goal, { group: 'AS', side: 'low', price: 95_000 });
-  assert.equal(m.plan!.turn, null, 'girişte onay yoktu');
-  // Aynı düşüş 4H mumlarda da boşluk bırakır: sebep odur, grafikte yalnızca o çizilir. Daily, sebep elle değiştirilirse diye durur
-  assert.deepEqual(m.gaps.map((g) => g.tf), ['4H', 'Daily']);
-  assert.equal(gapOf(m.gaps, m.reason)!.touchedAt, at(12, 9, 3, 10));
-  const wide = m.gaps[1];
-  assert.ok(wide.low > 95_900 && wide.low < 96_100 && wide.high > 99_500, JSON.stringify(wide));
-  assert.equal(m.reason, '4H FVG');
-  // 1.36R’de kapattı, fiyat 2.79R’deki Asia Low’a indi: 1.43R masada. Onayda hedefe 2R kalmıyordu: beklese aldığı 1.36R olmazdı
-  assert.deepEqual([m.left!.exit!.r, m.left!.exit!.by, m.left!.entry!.r, m.left!.entry!.by], [1.43, 'target', -1.36, 'small']);
-  assert.ok(m.left!.exit!.at! > at(12, 9, 8) && m.left!.exit!.at! < at(12, 9, 9) && m.left!.entry!.at! > q.at && m.left!.entry!.at! <= at(12, 9, 4));
+  assert.deepEqual(m.plan, { swept: { group: 'AS', side: 'high', at: at(12, 9, 2, 5) }, goal: { group: 'AS', side: 'low', price: 95_000 } });
+  assert.equal(m.kind, 'Reversal');
+  assert.ok(m.tip! >= 96_300 && m.tip! < 96_330, `${m.tip}`);
+  // Aynı düşüş Daily mumlarda da boşluk bırakır: sebep değilen 4H'dir
+  assert.deepEqual([m.gaps.map((g) => g.tf), m.gaps[0].touchedAt, m.reason], [['4H'], at(12, 9, 3, 10), '4H FVG']);
+  // 1.36R’de kapattı, fiyat 2.79R’deki Asia Low’a indi: 1.43R masada
+  assert.deepEqual([m.left!.exit!.r, m.left!.exit!.by, m.left!.later], [1.43, 'target', undefined]);
+  assert.ok(m.left!.exit!.at! > at(12, 9, 8) && m.left!.exit!.at! < at(12, 9, 9));
   const bars = unpackCandles(m.bars);
   assert.ok(bars[bars.length - 1].l <= 95_000, 'grafik hedefe varışı da gösterir');
-  // Onaydan sonra girildiyse erken giriş yoktur; yirmi dakika sonra girildiyse geçtir. Asia Low 2R’den yakın kaldığından hedef PDL’dir
-  const late = (await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!;
-  assert.ok(late.plan!.turn! > at(12, 9, 3, 50) && late.plan!.turn! <= at(12, 9, 4));
-  assert.deepEqual([late.left!.late!.by, late.left!.late!.at], ['own', late.plan!.turn]);
-  // Onayda kırılan dip: tepeden önceki son geri çekilme
-  assert.deepEqual(late.plan!.broke, { from: at(12, 9, 2, 50), price: 95_700 });
-  assert.equal(late.plan!.goal!.group, 'PD');
+  // Hedefte kapattıysa sonrası: hafta kapanana kadar bekler, kapanınca kesinleşir
+  const full = { ...q, exit: 95_000, out: at(12, 9, 8, 30), r: 2.8 };
+  const open = (await readMarket(full, load, at(12, 11, 13)))!;
+  assert.ok(open.left!.later!.open && open.left!.exit === null);
+  assert.equal(open.next, at(12, 11, 16, 30), 'cuma kapanışından sonra');
+  const done = (await readMarket(full, load, at(12, 14, 9)))!.left!.later!;
+  assert.ok(!done.open && done.end !== null && done.best >= 2.79 && done.at >= full.out, JSON.stringify(done));
+  // Asia Low 2R’den yakın kalınca hedef PDL’dir
+  assert.equal((await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!.plan!.goal!.group, 'PD');
   // Saklanan mumlar girişten iki işlem günü sonrasına uzar; çıkış testi yolu sunucuyla aynı bulur
   const whole = (await readMarket(q, load, at(12, 14, 9)))!;
   const kept = unpackCandles(whole.bars);
@@ -218,7 +217,36 @@ test('Uçtan uca: süpürülen seviye, 4H ve Daily FVG, dönüş onayı, hedef v
   assert.ok(Math.abs(best - whole.run!.best) < 0.02 && end === null === (whole.run!.end === null), `${best} ${whole.run!.best}`);
   // Devamı yaşanmadan o satır bilinmez, üç saat sonra yeniden hesaplanır; belli olan satır beklemez
   const early = (await readMarket(q, load, at(12, 9, 7)))!;
-  assert.deepEqual([early.left!.exit, early.left!.entry!.by, early.left!.wait, early.next], [null, 'small', true, at(12, 9, 10)]);
+  assert.deepEqual([early.left, early.next], [{ exit: null, wait: true }, at(12, 9, 10)]);
+});
+
+test('4H ve Daily grafik: kaynağın mumlarıyla aynı, girişin öncesi ve sonrası; kayıt en uzun işlemde bile sığar', async () => {
+  const now = query.at + 12 * DAY;
+  for (const [asset, price, opensAt, tick] of [['EURUSD', euro, 17, 1e-5], ['XAUUSD', gold, 18, 0.1]] as const) {
+    const q = { ...query, asset, entry: price(query.at), exit: price(query.out!), stop: price(query.at) * 1.002 };
+    const m = (await readMarket(q, load, now))!;
+    const hours: Candle[] = [];
+    for (let t = at(5, 1, 0); t < now; t += HOUR) if (open(t) && !(opensAt === 18 && getNyParts(t)!.hour === 17)) hours.push(candle(t, HOUR, price));
+    for (const [frame, whole, ms, most] of [[m.wide!.h4, fourHour(hours, opensAt), 4 * HOUR, 123], [m.wide!.d, daily(hours), DAY, 121]] as const) {
+      const bars = unpackCandles(frame);
+      assert.ok(bars.length > 80 && bars.length <= most, `${asset} ${bars.length}`);
+      const k = bars.findIndex((b) => b.t <= q.at && q.at < b.t + ms);
+      assert.ok(k >= 70 && bars.length - 1 - k >= 6, `${asset} giriş ${k} / ${bars.length}`);
+      // Uydurma altında tek sözleşme değişimi vardır: ondan bir ay öncesine kadar kıyaslanır
+      for (const b of bars.slice(2, -1).filter((x) => asset === 'EURUSD' || x.t > at(10, 25, 0))) {
+        const real = whole.find((x) => Math.abs(x.t - b.t) < 2 * HOUR)!;
+        for (const key of ['h', 'l', 'c'] as const) assert.ok(Math.abs(b[key] - real[key]) < (asset === 'XAUUSD' ? 11 : 0.0005), `${asset} ${new Date(b.t).toISOString()} ${key} ${b[key]} ${real[key]}`);
+        assert.equal(getNyParts(b.t)!.hour % 4, opensAt % 4);
+      }
+      assert.ok(frame.ema.every((v) => Math.abs(v / price(q.at) - 1) < 0.1));
+    }
+    assert.equal(m.wide!.h4.tick, tick);
+    // Girişten cumaya kadar açık kalan işlem, dört günlük mumlar ve 4H ile Daily birlikte
+    const long = (await readMarket({ ...q, at: at(12, 7, 3), entry: price(at(12, 7, 3)), out: at(12, 11, 15, 30), exit: price(at(12, 11, 15, 30)) }, load, now))!;
+    const text = packMarket(q, long);
+    assert.ok(text.length < 16_000, `${asset} ${text.length}`);
+    assert.equal(normalizeTrade({ ...trade({ asset }), market: text }).market, text, 'okurken düşmez');
+  }
 });
 
 test('Fiyatsız işlemde stop dönüşün ucundadır ve yalnızca sonuçla tutuyorsa kabul edilir', async () => {
@@ -310,14 +338,10 @@ test('İlk sürümle yazılmış kayıt okunur, fiyatı alınabiliyorsa yeniden 
   assert.deepEqual([measured(6), measured(7)?.exit?.r], [null, 1]);
 });
 
-test('Giriş sebebi: elle düzeltilen, fiyattan bulunan, eski işaret; sırayla', () => {
-  assert.equal(reasonOf(stored({ reason: '4H FVG' })), '4H FVG');
-  assert.equal(reasonOf({ ...stored({ reason: '4H FVG' }), reason: 'SMT Sweep' }), 'SMT Sweep');
-  assert.equal(reasonOf({ ...stored({ reason: '4H FVG' }), reason: 'Yok' }), null, 'elle kaldırıldı');
-  assert.equal(reasonOf(trade({ confirmationTags: ['SMT Sweep'], level: 'FVG' })), 'SMT Sweep');
-  assert.equal(reasonOf(trade({ level: 'FVG', poiTimeframe: '4H' })), '4H FVG');
-  assert.equal(reasonOf(trade({ level: 'FVG', poiTimeframe: '1H' })), null);
-  assert.equal(reasonOf(trade({})), null);
+test('İşlem Tipi: elle seçilen, yoksa fiyattan bulunan; eski kayıtta bilinmez', () => {
+  assert.equal(trendOf(stored({ kind: 'Reversal' })), 'Reversal');
+  assert.equal(trendOf(stored({ kind: 'Reversal' }, { trend: 'Continuation' })), 'Continuation');
+  assert.deepEqual([trendOf(stored({ kind: null })), trendOf(stored({})), trendOf(trade({}))], [null, null, null]);
 });
 
 test('Yön okuması ve hedef testi', () => {

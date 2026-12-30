@@ -8,15 +8,16 @@ import type { Candle } from '../../lib/market/levels';
 import type { MarketRecord } from '../../lib/market/read';
 import { digitsOf, marketOf } from '../../lib/market/sources';
 import { CHART_FONT } from './chartDrawing';
-import { CHART_GROUND, DOWN, drawChart, naturalMinutes, UP, type Minutes } from './chartEngine';
+import { CHART_GROUND, DOWN, drawChart, MINUTE_NAMES, minutesOf, naturalMinutes, UP, type Minutes } from './chartEngine';
 
 /** Grafik kutusunda ne görünüyor: kendi TradingView görseli ya da fiyat grafiği (mum süresiyle) */
 export type ChartView = 'shot' | Minutes;
 
 /** Grafik kutusunun üst satırı: görünüm düğmeleri solda, eylemler sağda. Görselde de fiyat grafiğinde de aynı yerdedir */
-export function ChartBar({ view, onView, shot, after = false, onAfter, note, children }: {
+export function ChartBar({ view, onView, record, shot, after = false, onAfter, note, children }: {
   view: ChartView;
   onView: (v: ChartView) => void;
+  record: MarketRecord;
   shot?: boolean;
   after?: boolean;
   /** İşlemden sonrası da saklanmışsa: göster, gizle */
@@ -24,7 +25,7 @@ export function ChartBar({ view, onView, shot, after = false, onAfter, note, chi
   note?: string;
   children?: React.ReactNode;
 }) {
-  const views: [ChartView, string][] = [...(shot ? [['shot', 'Görsel'] as [ChartView, string]] : []), [5, '5M'], [15, '15M']];
+  const views: [ChartView, string][] = [...(shot ? [['shot', 'Görsel'] as [ChartView, string]] : []), ...minutesOf(record).map((m): [ChartView, string] => [m, MINUTE_NAMES[m]])];
   const button = (on: boolean, label: string, go: () => void) => (
     <button key={label} type="button" aria-pressed={on} onClick={go} className={`h-8 px-2.5 rounded-md text-sm font-medium transition-ui cursor-pointer ${on ? 'bg-zinc-700/60 text-zinc-100' : 'text-zinc-500 hover:text-zinc-300'}`}>{label}</button>
   );
@@ -44,10 +45,6 @@ interface TradeChartProps {
   asset: string;
   type: Trade['type'];
   target?: number;
-  /** Giriş sebebi: grafikte yalnızca onun bölgesi çizilir */
-  reason?: string | null;
-  /** 5M onayı var mı: yoksa kırılan seviye çizilmez */
-  confirmed?: boolean;
   /** Mum süresi; seçilmediyse işlemin süresine ve ekrana göre */
   minutes?: Minutes | null;
   onView?: (v: ChartView) => void;
@@ -63,17 +60,17 @@ interface TradeChartProps {
 }
 
 /**
- * İşlemin grafiği: mumlar, 3M indikatörünün seviyeleri, girişe sebep olan FVG ve pozisyon. Mumlar işlemle birlikte saklanır; açılması için internet
+ * İşlemin grafiği: mumlar, 3M indikatörünün seviyeleri ve işlemin yazısız işaretleri. Mumlar işlemle birlikte saklanır; açılması için internet
  * gerekmez.
  */
-export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, reason, confirmed, minutes: picked = null, onView, shot, after = false, onAfter, bare = false, onReady }: TradeChartProps) {
+export const TradeChart = React.memo(function TradeChart({ record, asset, type, target, minutes: picked = null, onView, shot, after = false, onAfter, bare = false, onReady }: TradeChartProps) {
   const host = useRef<HTMLDivElement>(null);
   const legendRef = useRef<HTMLSpanElement>(null);
   const readyRef = useRef(onReady);
   useEffect(() => { readyRef.current = onReady; });
   const digits = digitsOf(asset);
-  // Telefonda gün 15M ile sığar
-  const minutes: Minutes = useMemo(() => picked ?? (!bare && window.innerWidth < 640 ? 15 : naturalMinutes(record, after)), [picked, bare, record, after]);
+  // Telefonda gün 15M ile sığar. Gezerken 4H'si saklanmamış eski işleme gelinirse o da kendi mumuna döner
+  const minutes: Minutes = useMemo(() => (picked && minutesOf(record).includes(picked) ? picked : null) ?? (!bare && window.innerWidth < 640 ? 15 : naturalMinutes(record, after)), [picked, bare, record, after]);
   const [full, setFull] = useState(false);
   useEscapeLayer(full, () => setFull(false));
 
@@ -83,7 +80,7 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
     void import('lightweight-charts').then((lw) => {
       const el = host.current;
       if (gone || !el) return;
-      const drawn = drawChart(lw, el, { record, asset, type, target, reason, confirmed, minutes, after, full });
+      const drawn = drawChart(lw, el, { record, asset, type, target, minutes, after, full });
       if (!drawn) return;
       chart = drawn.chart;
       const { bars } = drawn;
@@ -99,19 +96,19 @@ export const TradeChart = React.memo(function TradeChart({ record, asset, type, 
       requestAnimationFrame(() => requestAnimationFrame(() => { if (!gone) readyRef.current?.(); }));
     });
     return () => { gone = true; chart?.remove(); };
-  }, [record, asset, type, target, reason, confirmed, minutes, after, full, digits]);
+  }, [record, asset, type, target, minutes, after, full, digits]);
 
   const body = (
     <div data-no-drag className={`flex flex-col ${full ? 'fixed inset-0 z-[3000] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]' : 'absolute inset-0'}`} style={{ background: CHART_GROUND }}>
       {!bare && (
-        <ChartBar view={minutes} onView={(v) => { if (v === 'shot') setFull(false); onView?.(v); }} shot={shot && !full} after={after} onAfter={onAfter} note={record.est ? 'Fiyatlar Tahmini' : undefined}>
+        <ChartBar record={record} view={minutes} onView={(v) => { if (v === 'shot') setFull(false); onView?.(v); }} shot={shot && !full} after={after} onAfter={minutes < 240 ? onAfter : undefined} note={record.est ? 'Fiyatlar Tahmini' : undefined}>
           <button type="button" onClick={() => setFull(!full)} aria-label={full ? 'Tam Ekranı Kapat' : 'Tam Ekran'} className={BAR_BUTTON}>{full ? <Minimize2 size={17} /> : <Maximize2 size={16} />}</button>
         </ChartBar>
       )}
       <div className="@container relative flex-1 min-h-0" style={{ fontFamily: CHART_FONT }}>
         <div ref={host} className="absolute inset-0" />
         <p className="absolute top-1.5 left-1.5 z-[3] flex flex-wrap items-baseline gap-x-3 px-1 py-0.5 rounded pointer-events-none text-xs tabular-nums" style={{ color: '#9C9C9C', background: 'rgba(18,18,18,0.72)' }}>
-          <span>{marketOf(asset)?.name ?? asset} · {minutes}</span>
+          <span>{marketOf(asset)?.name ?? asset} · {MINUTE_NAMES[minutes].replace('M', '')}</span>
           <span ref={legendRef} className="whitespace-pre @max-[620px]:text-[10px]" />
         </p>
       </div>

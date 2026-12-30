@@ -2,11 +2,11 @@ import type { Trade } from '../types';
 import { byEntryTime, cleanR, rOf } from './tradeModel';
 import { normalizePair } from './tradingTime';
 import { hourBucket1h, hourBucketOrder } from './edgeStats';
-import { reasonOf } from './market/stored';
+import { trendOf } from './market/stored';
 
 /**
  * Performans sayfasının hesapları: kümülatif R eğrisi ve kırılımlar. Kırılımlar formdaki girdilerdir (işlem tipi, yön, session, parite,
- * giriş saati); giriş sebebi fiyattan bulunur. Hepsi tek geçişte; saf fonksiyonlar.
+ * giriş saati); işlem tipi seçilmediyse fiyattan bulunur. Hepsi tek geçişte; saf fonksiyonlar.
  */
 
 export interface CurvePoint {
@@ -38,7 +38,7 @@ export interface BreakdownRow {
   trades: Trade[];
 }
 
-export type BreakdownKey = 'trend' | 'reason' | 'direction' | 'session' | 'asset' | 'hour';
+export type BreakdownKey = 'trend' | 'direction' | 'session' | 'asset' | 'hour';
 
 export interface Breakdown {
   key: BreakdownKey;
@@ -48,8 +48,7 @@ export interface Breakdown {
 }
 
 const VALUE: Record<BreakdownKey, (t: Trade) => string | null | undefined> = {
-  trend: (t) => t.trend,
-  reason: reasonOf,
+  trend: trendOf,
   direction: (t) => (t.type === 'LONG' ? 'Long' : t.type === 'SHORT' ? 'Short' : null),
   session: (t) => t.session,
   asset: (t) => normalizePair(t.asset),

@@ -8,7 +8,6 @@ import { ExportMenu } from "./common/ExportMenu";
 import { Dialog, DialogHead } from "./ui/Dialog";
 import TradeDetailModal from "./TradeDetailModal";
 import { summarizeDays } from "../lib/dayContext";
-import type { LeftKey } from "../lib/market/steps";
 import { formatPct, formatR } from "../lib/format";
 import { useAllTrades } from "../lib/allTradesContext";
 import { byCreatedDesc } from "../lib/recordStore";
@@ -23,7 +22,7 @@ interface TradeHistoryModalProps {
   title: string;
   trades: Trade[];
   /** Masada kalan R'den açıldı: her işlemde ne kadar kaldığı da yazar */
-  left?: LeftKey;
+  left?: boolean;
   onEdit?: (trade: Trade) => void;
   onDelete?: (id: string) => void;
   definitionTitles?: DefinitionTitles;

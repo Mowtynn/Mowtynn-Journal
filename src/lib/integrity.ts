@@ -1,12 +1,14 @@
 import { Trade } from '../types';
+import { dueMarket, trendOf } from './market/stored';
 import { asksEntryClock } from './tradeModel';
 
 /** Analizlerin dayandığı alanlar. Boş kalanlar örneklemi sessizce küçültür; formda olmayan alan eksik sayılmaz. */
-export function missingFields(t: Trade): string[] {
+export function missingFields(t: Trade, now = Date.now()): string[] {
   const out: string[] = [];
   // Hesap türü zorunlu: Prop ya da Demo; eski kayıtlarda Challenge / Funded ya da hesap bağı
   if (t.prop !== true && !t.accountId && !t.accountCategory) out.push('Hesap');
-  if (!t.trend) out.push('İşlem Tipi');
+  // Fiyat kaydı hazırlanan işlemin tipi birazdan gelir
+  if (!trendOf(t) && !dueMarket(t, now)) out.push('İşlem Tipi');
   if (!t.entryNy && asksEntryClock(t)) out.push('Giriş Saati');
   return out;
 }

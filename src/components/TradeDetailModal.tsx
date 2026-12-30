@@ -27,7 +27,8 @@ import { expectancyWithout } from "../lib/tradeInsight";
 import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
-import { confirmedOf, dueMarket, marketRecord, reasonOf } from "../lib/market/stored";
+import { dueMarket, marketRecord, trendOf } from "../lib/market/stored";
+import { KINDS } from "../lib/market/model";
 import { retryMarket, useOpenedMarket } from "../hooks/useMarketRecords";
 import { PRICES_KEPT } from "../lib/market/query";
 import { marketOf } from "../lib/market/sources";
@@ -41,7 +42,7 @@ interface TradeDetailModalProps {
   /** Gezinme listesi (ekranda görünen sırayla); verilirse ← / → ile işlemler arası geçilir */
   navList?: Trade[] | null;
   onNavigate?: (trade: Trade) => void;
-  /** Fiyattan bulunan giriş sebebi ya da 5M onayı yanlışsa düzeltilir */
+  /** Fiyattan bulunan İşlem Tipi yanlışsa düzeltilir */
   onFix?: (id: string, fix: TradeFix) => void;
 }
 
@@ -320,7 +321,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
     try {
       // Ekranda hangisi görünüyorsa o iner; görsel açılmazsa fiyat grafiği yerine geçer
       const shot = t.screenshot && !priceView ? await chartAsData(t.screenshot) : null;
-      const chart = shot ?? (record ? await priceChartAsData(t, record, after) : null);
+      const chart = shot ?? (record ? await priceChartAsData(t, record, after, chartView === 'shot' ? null : chartView) : null);
       await saveSheet(<TradeSheet trade={t} chart={chart} expectancy={expectancy} titles={definitionTitles} />, tradeSheetWidth(!!chart), `${fileSlug(t.asset || "Islem")}_${nyDateKey(t.createdAt)}.png`);
       if ((t.screenshot || record) && !chart) toast.error("Grafik Açılmadı, Görsel Grafiksiz İndirildi");
       else toast.success("Görsel İndirildi");
@@ -396,6 +397,12 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       ? { title: 'Grafik Yok', hint: 'Giriş saatini yazınca grafik kendiliğinden çizilir.', button: 'Saati Ekle', onClick: edit }
       : { title: 'Grafik Linki Yok', button: 'Link Ekle', onClick: edit };
 
+  /** Öteki tip; fiyattan bulunana dönülünce elle seçim kalkar */
+  const switchType = () => {
+    const next = /^rev/i.test(trendOf(currentTrade) ?? '') ? KINDS[1] : KINDS[0];
+    onFix?.(currentTrade.id, { trend: next === record?.kind ? undefined : next });
+  };
+
   const formatDate = (timestamp: number) => {
     return nyWallDate(timestamp).toLocaleDateString('tr-TR', {
       weekday: 'short',
@@ -466,8 +473,8 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={rOf(currentTrade)} />
 
               {/* Girdiler, formdaki sırayla; ardından fiyattan bulunanlar. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
-              <FactGrid facts={tradeFacts(currentTrade, definitionTitles)} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
-              <RulesPanel trade={currentTrade} onFix={onFix} className="max-lg:mx-(--card-x) max-lg:px-0!" />
+              <FactGrid facts={tradeFacts(currentTrade, definitionTitles)} onType={onFix && switchType} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
+              <RulesPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               <LeftPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
               {dayCtx && (
@@ -531,8 +538,6 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   asset={currentTrade.asset}
                   type={currentTrade.type}
                   target={currentTrade.fill?.target}
-                  reason={reasonOf(currentTrade)}
-                  confirmed={confirmedOf(currentTrade)}
                   minutes={chartView === 'shot' ? null : chartView}
                   onView={showView}
                   shot={hasShot}
@@ -542,7 +547,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               ) : (
               <>
               {record && (
-                <ChartBar view="shot" onView={showView} shot onAfter={more ? () => { setAfterOn(true); setChartView(15); } : undefined}>
+                <ChartBar record={record} view="shot" onView={showView} shot onAfter={more ? () => { setAfterOn(true); setChartView(15); } : undefined}>
                   {/^https?:\/\//i.test(shotKey) && <a href={shotKey} target="_blank" rel="noopener noreferrer" aria-label="Grafiği Kaynağında Aç" className={BAR_BUTTON}><ExternalLink size={16} /></a>}
                   <button type="button" aria-label="Grafiği Büyüt" onClick={() => setZoomOpen(true)} disabled={isImageLoading} className={BAR_BUTTON}><Maximize2 size={16} /></button>
                 </ChartBar>

@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { daily, dayStart, weekClose, weekly } from '../src/lib/market/history';
 import { HOUR, MIN, levelName, priceRange, toBars, type Candle, type ChartLevel, type LevelGroup } from '../src/lib/market/levels';
-import { endOf, goalOf, leftOn, ON_TIME, playOut, scanTurns, walk, type LeftQuery } from '../src/lib/market/model';
-import { entryReason, findGaps, freshGap, gapOf, smtLevel, touchedGap, zoneAt, type Approach } from '../src/lib/market/reason';
+import { endOf, goalOf, kindOf, leftOn, playOut, walk, type KindQuery, type LeftQuery } from '../src/lib/market/model';
+import { entryReason, findGaps, freshGap, smtLevel, touchedGap, type Approach } from '../src/lib/market/reason';
 
 const level = (group: LevelGroup, side: 'high' | 'low', price: number, takenAt: number | null = null): ChartLevel => ({ group, side, price, from: 0, takenAt });
 const candle = (t: number, o: number, h: number, l: number, c: number): Candle => ({ t, o, h, l, c });
@@ -113,10 +113,6 @@ test('Daily FVG: yalnızca o harekette dışarıdan girilen ve ilk kez bu kadar 
   const deep = [...path.slice(0, 3), candle(hour(11, 3.5), 82, 91, 82, 90)];
   assert.equal(freshGap('Daily', gaps, { ...a, entry: 83 }, deep)?.low, 90);
   assert.equal(entryReason(freshGap('Daily', gaps, a, path), null), 'Daily FVG');
-  // Sebep olmasa da ucun içinde durduğu bölge bilinir: sebep elle değiştirilirse o çizilir
-  assert.deepEqual(zoneAt('Daily', gaps, a, 82, hour(11, 3)), { ...box, touchedAt: hour(11, 3) });
-  assert.equal(zoneAt('Daily', gaps, a, 79, hour(11, 3)), null);
-  assert.deepEqual([gapOf([box], 'Daily FVG'), gapOf([box], '4H FVG'), gapOf([box], 'SMT Sweep'), gapOf([box], null)], [box, null, null, null]);
 });
 
 /* ---------- stratejinin adımları ve masada kalan R ---------- */
@@ -138,45 +134,6 @@ test('Hedef: süpürülen seviyenin alınmamış karşı uçlarından en az 2R u
   assert.equal(goalOf([], all, 99, 9, 10, 'SHORT'), null);
 });
 
-/** Fiyat 10'dan 14'e çıkar, 12'ye geri çekilir, 16'da (sıra 10) tepe yapar */
-const UP = [10, 11, 12, 13, 14, 13, 12, 13, 14, 15, 16];
-const mirrored = (bars: readonly Candle[]) => bars.map((b) => candle(b.t, -b.o, -b.l, -b.h, -b.c));
-const turnAt = (bars: readonly Candle[], k: number, short = true, from = 0, blur = 0) => { const s = scanTurns(bars, from, short, blur); s.to(k); return s.turn(); };
-
-test('5M onayı: uçtan sonraki son küçük dibin fitilini aşan gövde kapanışı; yeni uç onayı geçersiz kılar', () => {
-  const bars = line([...UP, 15, 14, 13, 12, 11.9, 11.7, 11]);
-  assert.deepEqual(turnAt(bars, 14), { tip: 10, done: null }, 'hiçbir dip kırılmadı');
-  assert.deepEqual(turnAt(bars, 15), { tip: 10, done: { at: 15, from: 7, level: 12 } }, 'gövde, son itişin başladığı 12’nin altında');
-  assert.deepEqual(turnAt(bars, 16), { tip: 10, done: { at: 16, from: 6, level: 11.8 } }, 'dibin fitili de aşıldı');
-  const again = line([...UP, 15, 14, 13, 12, 11.7, 13, 15, 17]);
-  assert.equal(turnAt(again, 17).done?.at, 15);
-  assert.deepEqual(turnAt(again, 18), { tip: 18, done: null });
-  // İki tepenin arasındaki dip de sayılır: uçtan önceki büyük dibe inmesi beklenmez
-  const double = line([...UP, 15, 14.5, 15, 15.8, 15, 14.2, 14]);
-  assert.deepEqual(turnAt(double, 16), { tip: 10, done: { at: 16, from: 12, level: 14.3 } });
-  // Birden çok dip kırıldıysa sonuncusu yazılır; o ana kadarki ilk onayda durulabilir
-  assert.deepEqual(turnAt(line([...UP, 15, 14.5, 15, 15.8, 15, 14.2, 14, 13, 12, 11.5]), 20).done, { at: 20, from: 6, level: 11.8 });
-  const scan = scanTurns(double, 0, true, 0);
-  assert.equal(scan.to(17, true)?.at, 16);
-  assert.equal(scan.to(17, true), null);
-  // Long, aynanın öbür yanı
-  assert.deepEqual(turnAt(mirrored(double), 17, false), { tip: 10, done: { at: 16, from: 12, level: -14.3 } });
-});
-
-test('5M onayı: dar bölgeden sonra gelen itişte bölgenin kenarı; kaynak farkı kadar taşan uç yeni uç değildir', () => {
-  // Fiyat 12 çevresinde durur, tek itişle 16'ya çıkar, bölgenin altında kapanınca onay
-  const flat = [10, 11, 12, 12.1, 11.9, 12, 12.1, 14, 16];
-  const bars = line([...flat, 15, 14, 13, 12.2, 11.95, 11.85]);
-  assert.deepEqual(turnAt(bars, 13).done, null);
-  assert.deepEqual(turnAt(bars, 14).done?.level, 11.9);
-  // Uç 16.2'de; 16.25'lik fitil iki kaynağın farkıdır, 16.5 yeni uçtur
-  const after = (h: number) => { const b = line([...flat, 15, 14, 13, 11.5, 15]); b[13].h = h; return turnAt(b, 13, true, 0, 0.1); };
-  assert.equal(after(16.25).done?.at, 12);
-  assert.deepEqual(after(16.5), { tip: 13, done: null });
-  // Uçta, geri çekilmeden dönen fiyat henüz onay vermemiştir
-  assert.equal(turnAt(line([10, 11, 12, 13, 14, 15, 14.5]), 6).done, null);
-});
-
 test('Haftanın kapanışı cuma 16:00; ondan sonra açılan işlemde 17:00', () => {
   const friday = (h: number) => Date.UTC(2027, 0, 15, h + 5);
   assert.equal(weekClose(hour(11, 3)), friday(16));
@@ -194,75 +151,63 @@ test('Girişin sonu: hedef, stop ya da haftanın kapanışı; aynı mumda önce 
   assert.deepEqual(playOut([candle(0, 5, 20, 0, 5)], 0, 5, 10, 1, true, Infinity), { r: -1, by: 'stop', at: 0 });
 });
 
-/** Tepe 16 (sıra 10, fitil 16.2), onay 16. sıranın kapanışında 11.7'de */
-const DOWN = [...UP, 15, 14, 13, 12, 12, 11.7];
-const r2 = (v: number) => Math.round(v * 100) / 100;
-/** `bars` giriş mumuna kadar taranmış soru */
-const ask = (bars: Candle[], q: Partial<LeftQuery> & Pick<LeftQuery, 'entered' | 'closed' | 'entry' | 'exit' | 'stop' | 'goal'>): LeftQuery => {
-  const scan = scanTurns(bars, 0, true, 0);
-  scan.to(q.entered);
-  return { bars, at: bars[q.entered].t, short: true, scan, from: 0, until: Infinity, close: Infinity, ...q };
-};
+const ask = (bars: Candle[], q: Pick<LeftQuery, 'closed' | 'exit'> & Partial<LeftQuery>): LeftQuery => ({ bars, out: bars[q.closed].t + MIN, entry: 15, stop: 17, goal: 5, short: true, close: Infinity, ...q });
 
-test('Masada kalan R: hedefe tutmak ve onayı beklemek, gerçek sonuca göre', () => {
-  const fall = line([...DOWN, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1]);
-  // 15'ten girdi (onay henüz yok), 10'da kapattı: 2.5R. Hedef 5 (5R) geldi: 2.5R masada
-  const base = { entered: 11, closed: 17, entry: 15, exit: 10, stop: 17, goal: 5 };
-  const went = { r: 2.5, by: 'target', at: fall[22].t };
-  const one = leftOn(ask(fall, base));
-  assert.deepEqual(one.exit, went);
-  // Onay 11.7'de, stop 16.2'de: hedefe 1.5R kalmıştı, işlem açılmazdı. Kaybettiği hedefteki 5R değil, aldığı 2.5R olurdu
-  assert.deepEqual(one.entry, { r: -2.5, by: 'small', at: fall[17].t, model: 0 });
-  assert.equal(one.late, null);
-  // Hedef uzaksa onayda girilirdi. Kendi işlemi elle kapandığından o da aynı yerde kapanır: yalnızca girişin farkı kalır
-  const deep = leftOn(ask(fall, { ...base, goal: 1 }));
-  assert.deepEqual(deep.entry, { r: r2((11.7 - 10) / 4.5 - 2.5), by: 'own', at: fall[17].t, model: r2((11.7 - 1) / 4.5) });
-  // Onaydan önce kapattıysa onaydaki giriş hedefe kadar tutulur
-  assert.deepEqual(leftOn(ask(fall, { ...base, goal: 1, closed: 13, exit: 13 })).entry, { r: r2((11.7 - 1) / 4.5 - 1), by: 'target', at: fall[17].t, model: r2((11.7 - 1) / 4.5) });
-  // Hedefte kapandı: tutacak bir şey yok
-  assert.equal(leftOn(ask(fall, { ...base, exit: 5, closed: 22 })).exit, null);
-  // Süpürme de bölge de yoksa onay aranmaz
-  assert.deepEqual(leftOn(ask(fall, { ...base, scan: null })), { exit: went, entry: null, late: null });
+test('Masada kalan R: hedeften önce kapanan işlem hedefe kadar tutulsaydı', () => {
+  // 15'ten short, stop 17. 10'da kapattı (2.5R), hedef 5 (5R) sonra geldi
+  const fall = line([15, 14, 12, 10, 9, 8, 6, 5, 4]);
+  assert.deepEqual(leftOn(ask(fall, { closed: 3, exit: 10 })), { exit: { r: 2.5, by: 'target', at: fall[7].t } });
+  // Kapattıktan sonra stopa döndü: erken kapamak 2.5R korudu
+  const back = line([15, 13, 12, 14, 17.5, 18]);
+  assert.deepEqual(leftOn(ask(back, { closed: 2, exit: 12 })), { exit: { r: -2.5, by: 'stop', at: back[4].t } });
+  // Hafta kapanana kadar ikisi de gelmediyse o anki yeri; sonu yaşanmadıysa bekler
+  const calm = line([15, 13, 12, 11, 11, 11]);
+  assert.deepEqual(leftOn(ask(calm, { closed: 2, exit: 12, close: calm[5].t })), { exit: { r: 0.5, by: 'time' } });
+  assert.deepEqual(leftOn(ask(calm, { closed: 2, exit: 12 })), { exit: null, wait: true });
+  // Stop olan işlemde söylenecek bir şey yok
+  assert.deepEqual(leftOn(ask(back, { closed: 4, exit: 17 })), { exit: null });
 });
 
-test('Masada kalan R: kapattıktan sonra stopa dönen işlemde masada bir şey kalmaz', () => {
-  // 1.5R'de kapattı, fiyat hedefe varmadan stopa döndü. Onay kapanıştan sonra geldi, orada hedefe 2R yoktu
-  const back = line([...DOWN, 12, 14, 17.5, 18, 18]);
-  const x = leftOn(ask(back, { entered: 11, closed: 14, entry: 15, exit: 12, stop: 17, goal: 6 }));
-  assert.deepEqual(x.exit, { r: -2.5, by: 'stop', at: back[19].t });
-  assert.deepEqual(x.entry, { r: -1.5, by: 'small', at: back[17].t, model: 0 }, 'beklemek 1.5R kaybettirirdi');
-  // Hafta kapanana kadar ikisi de gelmediyse o anki yeri
-  const calm = line([...DOWN, 11, 11, 11, 11]);
-  const time = leftOn(ask(calm, { entered: 11, closed: 14, entry: 15, exit: 12, stop: 17, goal: 6, close: calm[19].t }));
-  assert.deepEqual(time.exit, { r: 0.5, by: 'time' });
-  // Sonu yaşanmadı: satır boş, bekliyor
-  assert.deepEqual(leftOn(ask(calm, { entered: 11, closed: 14, entry: 15, exit: 12, stop: 17, goal: 6 })), { exit: null, entry: { r: -1.5, by: 'small', at: calm[17].t, model: 0 }, late: null, wait: true });
+test('Hedefte kapanan işlemin sonrası: en uzak yer, oraya varılan an ve sonu; hafta kapanınca biter', () => {
+  // 5'te kapattı (5R). 2'ye indi (6.6R, fitille), sonra stopun üstüne çıktı; ondan sonraki dip sayılmaz
+  const run = line([15, 9, 5, 4, 2, 6, 12, 18, 0]);
+  assert.deepEqual(leftOn(ask(run, { closed: 2, exit: 5 })), { exit: null, later: { best: 6.6, at: run[4].t, end: null } });
+  // Haftanın kapanışında durduğu yer
+  assert.deepEqual(leftOn(ask(run, { closed: 2, exit: 5, close: run[6].t })).later, { best: 6.6, at: run[4].t, end: 4.5 });
+  // Haftası bitmediyse şimdiye kadarı
+  assert.deepEqual(leftOn(ask(run.slice(0, 5), { closed: 2, exit: 5 })).later, { best: 6.6, at: run[4].t, end: 6.5, open: true });
+  // Daha ileri gitmedi: en uzak yer çıkışın kendisidir
+  const up = line([15, 9, 4.8, 6, 8, 18]).map((b, i) => (i === 3 ? { ...b, l: 5 } : b));
+  assert.deepEqual(leftOn(ask(up, { closed: 2, exit: 5 })).later, { best: 5, at: up[2].t + MIN, end: null });
+  // Hedefi bilinmeyen işlemde de sonrası yazılır; long'da ayna
+  const gone = run.map((b) => candle(b.t, -b.o, -b.l, -b.h, -b.c));
+  assert.deepEqual(leftOn(ask(gone, { closed: 2, entry: -15, stop: -17, exit: -8, goal: null, short: false })).later, { best: 6.6, at: run[4].t, end: null });
 });
 
-test('Masada kalan R: stop olan işlemde beklemenin sonucu', () => {
-  const fall = line([...DOWN, 10, 8, 6, 4, 2, 1, 1]);
-  const stopped = { entered: 7, closed: 9, entry: 13, exit: 14.5, stop: 14.5, goal: 1 };
-  // Tepeden önce girip stop oldu; tepe ve onay sonra geldi, o giriş hedefe gitti: kaybı ve kaçan kazancı birlikte
-  assert.deepEqual(leftOn(ask(fall, stopped)), { exit: null, entry: { r: r2((11.7 - 1) / 4.5 + 1), by: 'target', at: fall[17].t, model: r2((11.7 - 1) / 4.5) }, late: null });
-  // Onay gün bitene kadar gelmedi: işlem açılmaz, 1R kaybedilmezdi
-  assert.deepEqual(leftOn(ask(fall, { ...stopped, until: fall[14].t })).entry, { r: 1, by: 'none', model: 0 });
-});
-
-test('Geç giriş: son onayda girilseydi; onaydan sonraki ilk on beş dakika geç sayılmaz', () => {
-  const fall = line([...DOWN, 10, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1, 1, 1, 1]);
-  // 21. sırada 7'den girdi, stop 11.3, hedef 1'e tuttu: 6 / 4.3. Son onay 19. sırada, 10'daki dibin altında 9'da
-  const own = { entered: 21, closed: 27, entry: 7, exit: 1, stop: 11.3, goal: 1 };
-  const last = fall[19];
-  const x = leftOn(ask(fall, { ...own, at: last.t + 5 * MIN + ON_TIME + 1 }));
-  assert.equal(x.exit, null);
-  // Orada stop 16.2'de, hedefe 1.1R kalmıştı: işlem açılmazdı
-  assert.deepEqual(x.late, { r: r2(-6 / 4.3), by: 'small', at: last.t + 5 * MIN, model: 0 });
-  assert.equal(leftOn(ask(fall, { ...own, at: last.t + 5 * MIN + ON_TIME })).late, null);
-  // Hedef uzaksa o giriş işlemle aynı yerde kapanır
-  const far = line([...DOWN, 10, 11, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0, -2, -4, -6]);
-  const y = leftOn(ask(far, { ...own, goal: -6, closed: 25, exit: 3, at: last.t + 5 * MIN + ON_TIME + 1 }));
-  assert.deepEqual(y.late, { r: r2((9 - 3) / 7.2 - 4 / 4.3), by: 'own', at: last.t + 5 * MIN, model: r2(15 / 7.2) });
-  assert.deepEqual(y.exit, { r: r2((7 + 6) / 4.3 - 4 / 4.3), by: 'target', at: far[31].t });
+test('İşlem Tipi: dönüşün ucu, Asia’nın alınan ucu, alınmamış karşı uç, Asia’nın içi; sırayla', () => {
+  const today = 1000 * HOUR;
+  const at = today + 16 * HOUR; // 09:00
+  const early = today + 9 * HOUR;
+  const asia = (high: number | null, low: number | null) => [level('AS', 'high', 110, high), level('AS', 'low', 100, low)];
+  const ask = ({ tip = 106, tipAt = at - HOUR, ...q }: Partial<KindQuery> & { tip?: number; tipAt?: number }) => kindOf({ levels: asia(null, null), side: 'SHORT', at, entry: 105, today, leg: [candle(tipAt, 105, Math.max(105, tip), Math.min(105, tip), 105)], blur: 0.1, ...q });
+  assert.equal(ask({ levels: asia(early, null), tip: 112 }), 'Reversal', 'dönüşün ucu Asia High’ı aldı');
+  assert.equal(ask({ levels: asia(null, null), tip: 109.95 }), 'Reversal', 'iki kaynağın farkı kadar kalan uç almış sayılır');
+  assert.equal(ask({ levels: asia(null, early) }), 'Continuation', 'Asia’nın alınmış ucuna doğru');
+  assert.equal(ask({ levels: asia(early, early) }), 'Continuation', 'iki uç da alınmış, bu hareket hiçbirini almadı');
+  assert.equal(ask({ levels: asia(early, early), tip: 111 }), 'Reversal', 'ama uç yine tepenin ötesindeyse dönüştür');
+  assert.equal(ask({ levels: asia(early, null) }), 'Reversal', 'geç giriş: karşı uç duruyor');
+  assert.equal(ask({}), 'Continuation', 'uç alınmadan Asia’nın içinden');
+  assert.equal(ask({ entry: 95, tip: 96 }), null, 'Asia’nın dışında, alınmış uç yok');
+  assert.equal(ask({ tip: 110, tipAt: today + 5 * HOUR }), 'Continuation', 'tepeyi yapan mum onu almış sayılmaz');
+  // Long, aynanın öbür yanı
+  assert.equal(ask({ levels: asia(null, early), side: 'LONG', tip: 98 }), 'Reversal');
+  assert.equal(ask({ levels: asia(early, null), side: 'LONG', tip: 104 }), 'Continuation');
+  // Girişten sonra alınan seviye sayılmaz; önceki günlerde alınmış haftalık tepe artık seviye değildir
+  assert.equal(ask({ levels: asia(null, at + HOUR) }), 'Continuation');
+  assert.equal(ask({ levels: [...asia(null, null), level('PW', 'high', 105, today - HOUR)] }), 'Continuation');
+  // Asia bitmeden: seviyesi yoktur; önceki günün tepesini aldıysa dönüş, almadıysa bilinmez
+  const evening = { at: today + 4 * HOUR, tipAt: today + 3 * HOUR, levels: [...asia(null, null), level('PD', 'high', 120), level('PD', 'low', 90)] };
+  assert.deepEqual([ask(evening), ask({ ...evening, tip: 121 })], [null, 'Reversal']);
 });
 
 test('Çıkış kuralları: stop yerinde, 1R sonrası girişte, 1R’de yarısı', () => {

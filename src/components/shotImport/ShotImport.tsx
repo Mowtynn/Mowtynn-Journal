@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowLeftRight, Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
+import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
 import { fillPatch, guessR, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer } from '../../lib/shotMatch';
@@ -16,7 +16,7 @@ import { EmptyState } from '../ui/EmptyState';
 
 /**
  * Ekran görüntüsünden kayıt (MT5, Atlas, The5ers ve işlem geçmişini tablo olarak gösteren öteki platformlar): görüntülerdeki işlemler
- * okunur, listelenir ve birlikte kaydedilir. Elle seçilen yalnızca İşlem Tipi'dir; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
+ * okunur, listelenir ve birlikte kaydedilir. İşlem Tipi kayıttan sonra fiyattan bulunur; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
  * açılan aynı işlem tek satırdır. Journal'da zaten olan işlem yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve
  * analizleri bununla çıkar), saati elle yanlış yazılmışa benziyorsa işaretlenince düzeltilir.
  */
@@ -30,7 +30,6 @@ interface ShotImportProps {
   onPick: () => void;
   trades: Trade[];
   assets: string[];
-  trendTypes: string[];
   defaultAccountKind?: AccountCategory | null;
   /** Yeni işlemler ve kayıtlı işlemlere eklenecek saat / fiyatlar */
   onSave: (trades: Partial<Trade>[], patches: Partial<Trade>[]) => void;
@@ -48,7 +47,7 @@ const dayText = (ts: number) => {
   return `${get('day')} ${get('month')} ${get('weekday')}`;
 };
 
-export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, trendTypes, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
+export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
   const [result, setResult] = useState<ShotResult | null>(null);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<{ p: number; step: Step }>({ p: 0, step: 'read' });
@@ -59,8 +58,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   /** Varsayılan seçimi değiştirilen satırlar */
   const [flipped, setFlipped] = useState<Set<string>>(new Set());
   const [kind, setKind] = useState<AccountCategory | ''>(defaultAccountKind ?? '');
-  const [type, setType] = useState('');
-  const [own, setOwn] = useState<Record<string, string>>({});
   /** Elle yazılan sonuç (işaretsiz): işaret işlemin kâr / zararından gelir */
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [tried, setTried] = useState(false);
@@ -74,7 +71,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     setFailed(false);
     setProgress({ p: 0, step: 'read' });
     setFlipped(new Set());
-    setOwn({});
     setTyped({});
     setTried(false);
     (async () => {
@@ -113,7 +109,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const isOn = (d: ShotDraft) => preset(d) !== flipped.has(d.key);
   const picked = fresh.filter(isOn);
   const patches = due.filter(isOn).flatMap((d) => fillPatch(d) ?? []);
-  const typeOf = (d: ShotDraft) => own[d.key] ?? type;
   /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
   const typedOf = (d: ShotDraft) => { const g = guessR(d); return typed[d.key] ?? (g === null ? '' : String(Math.abs(g))); };
   const rOf = (d: ShotDraft): number | null => {
@@ -125,7 +120,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   };
   const missing = [
     !kind && 'Hesap',
-    picked.some((d) => !typeOf(d)) && 'İşlem Tipi',
     picked.some((d) => rOf(d) === null) && 'Sonuç',
   ].filter(Boolean) as string[];
 
@@ -134,7 +128,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     return {
       ...d.trade,
       ...(r === null ? {} : { rr: r, status: statusOfR(r) }),
-      trend: typeOf(d) || undefined,
       prop: kind === 'PROP' ? true : undefined,
       accountCategory: kind === 'DEMO' ? 'DEMO' : undefined,
       fill: d.fill,
@@ -163,13 +156,11 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
           key={d.key}
           d={d}
           on={isOn(d)}
-          type={typeOf(d)}
           r={rOf(d)}
           typed={typedOf(d)}
           wanted={tried && isOn(d) && rOf(d) === null}
           onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
           onToggle={() => toggle(d.key)}
-          onType={() => setOwn((o) => ({ ...o, [d.key]: trendTypes[(trendTypes.indexOf(typeOf(d)) + 1) % trendTypes.length] }))}
           onOpen={() => onEdit(record({ ...d, similar: null }))}
         />
       ))}
@@ -193,9 +184,6 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
       <div inert={!picked.length} className={`mt-4 grid gap-4 transition-opacity duration-200 ${picked.length ? '' : 'opacity-40'}`}>
         <Pick label="Hesap" error={tried && !kind}>
           <Segmented<AccountCategory> label="Hesap" value={kind} onChange={setKind} className={tried && !kind ? 'border-rose-400/70!' : ''} options={[{ value: 'PROP', label: 'Prop' }, { value: 'DEMO', label: 'Demo' }]} />
-        </Pick>
-        <Pick label="İşlem Tipi" error={tried && missing.includes('İşlem Tipi')}>
-          <Segmented lang="en" label="İşlem Tipi" value={type} onChange={(v) => { setType(v); setOwn({}); }} className={tried && missing.includes('İşlem Tipi') ? 'border-rose-400/70!' : ''} options={trendTypes.map((v) => ({ value: v, label: v }))} />
         </Pick>
       </div>
       {list(fresh)}
@@ -293,18 +281,16 @@ const signOf = (d: ShotDraft) => ((d.trade.type === 'LONG' ? 1 : -1) * (d.fill.e
 interface RowProps {
   d: ShotDraft;
   on: boolean;
-  type: string;
   r: number | null;
   typed: string;
   /** Kaydet'e basıldı ama sonuç yazılmadı */
   wanted: boolean;
   onR: (v: string) => void;
   onToggle: () => void;
-  onType: () => void;
   onOpen: () => void;
 }
 
-function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: RowProps) {
+function Row({ d, on, r, typed, wanted, onR, onToggle, onOpen }: RowProps) {
   const t = d.trade;
   const patch = !!fillPatch(d);
   const known = !!d.existing && !patch;
@@ -337,8 +323,6 @@ function Row({ d, on, type, r, typed, wanted, onR, onToggle, onType, onOpen }: R
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
         {d.existing || patch ? (
           <span className="text-label text-zinc-400 tabular-nums">{differs ? `Platformda ${rText(d.r)}` : ''}</span>
-        ) : type ? (
-          <button type="button" onClick={onType} aria-label={`İşlem Tipi: ${type}, Değiştir`} className="relative inline-flex items-center gap-1.5 text-label text-zinc-300 cursor-pointer after:absolute after:-inset-2.5"><span lang="en">{type}</span> <ArrowLeftRight size={12} className="text-zinc-500" /></button>
         ) : <span />}
         {(known ? [] : warnings(d)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>

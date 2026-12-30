@@ -8,7 +8,7 @@ import { breakevenWinRateOf } from '../../lib/stats';
 import { countedIn, startMark, statsStartFrom, statsStartTitle } from '../../lib/statsStart';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate, trNow } from '../../lib/tradingTime';
-import { reasonOf } from '../../lib/market/stored';
+import { trendOf } from '../../lib/market/stored';
 
 const DATE = new Intl.DateTimeFormat('tr-TR', { day: '2-digit', month: '2-digit', year: 'numeric' });
 const LONG_DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -54,9 +54,7 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
   }, [trades, range, start]);
   // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Demo): tabloda sütun yerine başlıkta yazar
   const kind = trades.length ? ACCOUNT_KIND_LABELS[getTradeAccountKind(trades[0])] : '';
-  // Giriş sebebi fiyattan bulunur: hiçbirinde yoksa sütunu da yoktur
-  const reasoned = useMemo(() => trades.some((t) => reasonOf(t)), [trades]);
-  const columns = reasoned ? 7 : 6;
+  const columns = 6;
 
   const summary = [
     { label: 'Net R', value: formatR(s.netR), cls: rTone(s.netR, 'text-zinc-100'), sub: s.since ? `${statsStartFrom(s.since)} Beri` : 'Toplam' },
@@ -98,9 +96,8 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
             <th className="w-[30%] @xl:w-1/4">{titles.tradeDate || 'Tarih'}</th>
             <th className="@xl:w-[12.5%]">{titles.assets || 'Parite'}</th>
             <th className="w-[17%] @xl:w-[12.5%]">{titles.direction || 'Yön'}</th>
-            <th className={`${reasoned ? 'w-[14%]' : 'w-1/4'} ${WIDE}`}>{titles.trendTypes || 'İşlem Tipi'}</th>
-            {reasoned && <th className={`w-[14%] ${WIDE}`}>Giriş Sebebi</th>}
-            <th className={`${reasoned ? 'w-[14%]' : 'w-[17%]'} text-center ${WIDE}`}>{titles.entryClock || 'Giriş Saati'}</th>
+            <th className={`w-1/4 ${WIDE}`}>{titles.trendTypes || 'İşlem Tipi'}</th>
+            <th className={`w-[17%] text-center ${WIDE}`}>{titles.entryClock || 'Giriş Saati'}</th>
             <th className="w-[17%] @xl:w-[8%] pr-0! text-right">R</th>
           </tr>
         </thead>
@@ -110,7 +107,7 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
           )}
           {trades.map((t) => {
             const r = rOf(t);
-            const reason = reasoned ? reasonOf(t) : null;
+            const type = trendOf(t);
             return (
               <Fragment key={t.id}>
               {t.id === s.mark && <FullRow columns={columns} className="py-2 text-center text-label text-zinc-400">{statsStartTitle(s.since)}</FullRow>}
@@ -121,11 +118,10 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
                 </td>
                 <td className="font-medium text-zinc-100 break-words">
                   {t.asset}
-                  {t.trend && <span lang="en" className="@xl:hidden block text-label font-normal text-zinc-500">{t.trend}</span>}
+                  {type && <span lang="en" className="@xl:hidden block text-label font-normal text-zinc-500">{type}</span>}
                 </td>
                 <td className={t.type === 'LONG' ? 'text-emerald-300' : 'text-rose-300'}>{t.type === 'LONG' ? 'Long' : 'Short'}</td>
-                <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{t.trend || '—'}</td>
-                {reasoned && <td lang="en" className={`${reason ? 'text-zinc-300' : 'text-zinc-500'} break-words ${WIDE}`}>{reason || '—'}</td>}
+                <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{type || '—'}</td>
                 {/* Eski kayıtlarda giriş saati yok */}
                 <td className={`text-center tabular-nums ${WIDE} ${t.entryNy ? 'text-zinc-300' : 'text-zinc-500'}`}>{t.entryNy || '—'}</td>
                 <td className={`pr-0! text-right whitespace-nowrap font-semibold ${rTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
