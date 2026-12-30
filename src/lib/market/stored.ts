@@ -43,5 +43,8 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
   return !r || r.v < RECORD_VERSION || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
 
+/** İşlemin fiyatlarından çıkan sonucu: ilk stopa göre, maliyetsiz R. Kayıtlı net R ile karıştırılmaz. Stopu ya da çıkışı bilinmiyorsa null */
+export const tookOf = (r: Pick<MarketRecord, 'entry' | 'exit' | 'stop'>): number | null => (r.stop === null || r.exit === null || r.stop === r.entry ? null : (r.exit - r.entry) / (r.entry - r.stop));
+
 /** İşlem Tipi: elle seçildiyse o, yoksa fiyattan bulunan. Bilinmiyorsa null */
 export const trendOf = (t: Pick<Trade, 'trend' | 'market'>): string | null => t.trend || marketRecord(t)?.kind || null;

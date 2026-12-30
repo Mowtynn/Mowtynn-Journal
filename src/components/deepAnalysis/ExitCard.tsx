@@ -10,7 +10,7 @@ import { Segmented } from '../ui/Segmented';
 /**
  * Çıkış testi: aynı girişler, aynı ilk stop. Üstte stopun kuralı seçilir, satırlar hedeflerdir: hep böyle yönetilseydi işlem başına ne
  * kalırdı. Kural, işlemlerle birlikte saklanan 5M mumlarda oynatılır. Beyaz çizgi aynı günlerde rastgele girişin aynı kuraldaki sonucudur.
- * Son satır gerçek sonuç.
+ * Son satır gerçek çıkış, o da fiyattan: bütün satırlar aynı işlemler ve aynı R'dir.
  */
 const GRID = 'grid items-center gap-x-4 grid-cols-[6.25rem_minmax(0,1fr)_2.75rem_3.75rem]';
 
@@ -35,7 +35,7 @@ function verdict({ change }: ExitTest): string {
   return `Karşı uca tutarken ${saved.n ? `${sum(saved)} kurtarırdı` : `${sum(lost)} götürürdü`}.`;
 }
 
-export function ExitCard({ trades }: { trades: readonly Trade[] }) {
+export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades: readonly Trade[] }) {
   const [rule, setRule] = useState<ExitRule>('hold');
   const tests = useMemo(() => new Map(RULES.map((r) => [r.value, exitTest(trades, r.value)])), [trades]);
   const data = tests.get(rule);
@@ -54,7 +54,7 @@ export function ExitCard({ trades }: { trades: readonly Trade[] }) {
     <section className="card overflow-hidden flex flex-col" aria-label="Çıkış Testi">
       <div className="card-head">
         <h3 className="heading-1">Çıkış Testi</h3>
-        <span className="text-label text-zinc-500">{data?.n ?? 0} İşlem</span>
+        <span className="text-label text-zinc-500 tabular-nums">{data?.n ?? 0}/{trades.length} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
         <p className="-mt-1 text-sm text-zinc-400">Aynı girişleri hep aynı kuralla kapatsaydın işlem başına ne kalırdı?{compared && ' Beyaz çizgi rastgele giriş.'}</p>
@@ -82,6 +82,7 @@ export function ExitCard({ trades }: { trades: readonly Trade[] }) {
                 </li>
               ))}
             </ul>
+            {data.unsure > 0 && <p className="mt-2 text-label text-zinc-500">{data.unsure} işlem sayılmadı: hedef ve stop aynı mumda görüldü.</p>}
           </>
         )}
       </div>

@@ -16,6 +16,8 @@ export const MIN_GOAL_R = 2;
 export const TARGETS = [1, 1.5, 2, 2.5, 3] as const;
 /** Bir işlem günü, 5M mum sayısıyla */
 export const DAY_BARS = 288;
+/** Yönün ölçüldüğü an: girişten 12 saatlik işlem süresi sonra, 5M mum sayısıyla (hafta sonu sayılmaz) */
+export const AFTER_BARS = 144;
 
 /** Çıkış kuralı. `hold` stop yerinde kalır, `be` 1R görülünce girişe çekilir, `half` 1R'de yarısı kapanır, kalanın stopu girişe çekilir */
 export type ExitRule = 'hold' | 'be' | 'half';
@@ -31,6 +33,9 @@ export interface Path {
   end: number | null;
   /** 1R görüldükten sonra girişe dönene kadar en uzak yer; dönmediyse null */
   back: number | null;
+  /** Stopun ve girişe dönüşün mumunda lehte gidilen yer: hedef o mumdaysa hangisinin önce geldiği bilinmez (`unsure`) */
+  stopHigh?: number;
+  backHigh?: number;
 }
 
 /** Fiyat bir mumda `low`'a kadar inip `high`'a kadar çıktı (R): yolun yeni hali. Aynı mumda ikisi de olduysa önce kötüsü sayılır; `dead` stop oldu */
@@ -54,6 +59,7 @@ export interface WalkQuery {
   until: number;
 }
 
+/** Saklanan kayıtta iki ondalık; hesaplar yuvarlanmamış sayıyla yapılır */
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** En uzak sabit hedef (R): işlemin kendi hedefi daha yakınsa yol buraya kadar izlenir */
@@ -74,10 +80,20 @@ export function walk({ bars, entered, entry, stop, short, out = null, stopped = 
     const alive = out !== null && b.t + M5 <= out;
     const low = r(short ? b.h : b.l);
     const dead = !alive && ((stopped && out !== null) || low <= -1);
-    stepPath(path, dead ? -1 : low, r(short ? b.l : b.h), dead);
+    const high = r(short ? b.l : b.h);
+    const held = path.back === null;
+    stepPath(path, dead ? -1 : low, high, dead);
+    if (held && path.back !== null) path.backHigh = high;
+    if (dead) path.stopHigh = high;
     if (dead || path.best >= far) break;
   }
-  return { best: round(path.best), end: path.end === null ? null : round(path.end), back: path.back === null ? null : round(path.back) };
+  return path;
+}
+
+/** Hedef ile stop (ya da girişe çekilmiş stop) aynı mumda görüldü: hangisi önce geldi, mumdan anlaşılmaz */
+export function unsure({ best, back, stopHigh, backHigh }: Path, target: number, rule: ExitRule = 'hold'): boolean {
+  if (rule !== 'hold' && target > SECURED && back !== null) return back < target && backHigh !== undefined && backHigh >= target;
+  return best < target && stopHigh !== undefined && stopHigh >= target;
 }
 
 /** Bu hedefle ve bu çıkış kuralıyla sonuç (R). Hedefe de stopa da varılmadıysa hafta kapanırken durduğu yerden kapanmış sayılır */
@@ -194,7 +210,7 @@ export interface Left {
 /** Bundan büyük kayıp stoptur; daha küçüğü elle kapatılmıştır */
 export const STOPPED_R = -0.85;
 /** Hedefin bu kadar yakınında kapanan işlem hedefte kapanmış sayılır (R) */
-const NEAR_R = 0.1;
+export const NEAR_R = 0.1;
 
 export interface LeftQuery {
   bars: readonly Candle[];

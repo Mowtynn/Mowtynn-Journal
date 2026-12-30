@@ -136,10 +136,36 @@ const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbo
 /** Paritesi anlaşılmayan satır listeye giremez: "okunamadı" sayılır */
 export const unknownPairs = (positions: readonly ShotPosition[]): number => positions.filter((p) => !pairOf(p, [])).length;
 
+/** Aynı pozisyonun iki kapanışı: işlem numarası aynı ya da aynı saniyede aynı fiyattan açılmış. Aynı dakika yetmez */
+const samePart = (a: ShotPosition, b: ShotPosition): boolean =>
+  a.type === b.type && a.symbol === b.symbol && a.entry === b.entry
+  && (a.ticket && b.ticket ? a.ticket === b.ticket : !!a.openedAt && a.openedAt === b.openedAt && !a.openedAt.endsWith(':00'));
+
+/**
+ * Parça parça kapanan pozisyon tek satırdır: çıkışı parçaların lotla ağırlıklı ortalaması, kapanışı son parçanınkidir. Lotu görünmeyen ya da
+ * sayıları tutmayan satır birleşmez; iki görüntüde de duran satır bir kez sayılır.
+ */
+export function joinParts(positions: readonly ShotPosition[]): ShotPosition[] {
+  const groups: ShotPosition[][] = [];
+  for (const p of positions) {
+    const whole = !!p.lots && isConsistent(p);
+    const g = whole ? groups.find(([q]) => !!q.lots && isConsistent(q) && samePart(q, p)) : undefined;
+    if (!g) groups.push([p]);
+    else if (!g.some((q) => q.closedAt === p.closedAt && q.exit === p.exit)) g.push(p);
+  }
+  return groups.map((g) => {
+    if (g.length === 1) return g[0];
+    const lots = g.reduce((s, p) => s + p.lots!, 0);
+    const last = g.reduce((a, b) => (b.closedAt > a.closedAt ? b : a));
+    const profit = g.every((p) => p.profit !== null) ? g.reduce((s, p) => s + p.profit!, 0) : null;
+    return { ...last, lots, exit: g.reduce((s, p) => s + p.exit * p.lots!, 0) / lots, profit, stop: g.find((p) => p.stop !== null)?.stop ?? null };
+  });
+}
+
 /** Pozisyonlar → kaydedilmeye hazır işlemler, yeniden eskiye. Parite, tanımlı listedeki adıyla yazılır ("EURUSD.r" → "EURUSD") */
 export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[]): ShotDraft[] {
   const names = assets.map((a) => canonicalAsset(a)).filter(Boolean);
-  const drafts = positions.flatMap((p) => {
+  const drafts = joinParts(positions).flatMap((p) => {
     const closedAt = p.at?.close ?? toTs(p.closedAt, p.zone);
     const openedAt = p.at?.open ?? (p.openedAt ? toTs(p.openedAt, p.zone) : null);
     if (closedAt === null) return [];

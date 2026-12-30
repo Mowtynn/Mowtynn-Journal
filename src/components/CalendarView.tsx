@@ -5,8 +5,12 @@ import { DefinitionTitles, Trade } from '../types';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { useSwipe } from '../hooks/useSwipe';
 import { TradeHistoryModal } from './TradeHistoryModal';
+import { SinceNote } from './common/SinceNote';
 import { CalendarSheet, CALENDAR_SHEET_WIDTH } from './calendar/CalendarSheet';
-import { calendarMonth, DAY_NAMES, dayTint, MONTH_NAMES, type CalendarDay, type CalendarWeek } from '../lib/calendarMonth';
+import { calendarMonth, DAY_FULL_NAMES, DAY_NAMES, dayTint, MONTH_NAMES, weekdayRows, type CalendarDay, type CalendarWeek, type WeekdayRow } from '../lib/calendarMonth';
+import { useStatsStart } from '../lib/allTradesContext';
+import { MIN_SAMPLE } from '../lib/sampleSize';
+import { sinceStart } from '../lib/statsStart';
 import { trNow } from '../lib/tradingTime';
 import { formatR, rsigned } from '../lib/format';
 import { rTone } from '../lib/tone';
@@ -19,9 +23,9 @@ const CELL = 'min-h-[60px] sm:min-h-[84px] lg:min-h-[clamp(58px,calc((100dvh_-_3
 const TODAY = "relative isolate self-start font-semibold text-white before:absolute before:-z-1 before:top-1/2 before:left-1/2 before:size-6 before:-translate-1/2 before:rounded-full before:bg-blue-500";
 
 /** R; dar hücrede taşmasın diye telefonda birimsiz ve tek ondalık (|R| ≥ 10 ise tam sayı) */
-const R = ({ v }: { v: number }) => (
+const R = ({ v, d = Math.abs(v) >= 10 ? 0 : 1 }: { v: number; /** Telefondaki ondalık */ d?: number }) => (
   <>
-    <span className="sm:hidden">{rsigned(v, Math.abs(v) >= 10 ? 0 : 1)}</span>
+    <span className="sm:hidden">{rsigned(v, d)}</span>
     <span className="max-sm:hidden">{formatR(v)}</span>
   </>
 );
@@ -29,6 +33,9 @@ const R = ({ v }: { v: number }) => (
 export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTitles }: { trades: Trade[]; onEdit?: (trade: Trade) => void; onDelete?: (id: string) => void; definitionTitles?: DefinitionTitles }) => {
   const [shown, setShown] = useState(() => { const d = trNow(); return { year: d.getFullYear(), month: d.getMonth() }; });
   const month = useMemo(() => calendarMonth(trades, shown.year, shown.month), [trades, shown]);
+  // Haftanın günleri biriken bir istatistiktir: görünen ayı değil, başlangıç gününden bu yana bütün işlemleri sayar
+  const { day: statsStart } = useStatsStart();
+  const weekdays = useMemo(() => weekdayRows(sinceStart(trades, statsStart)), [trades, statsStart]);
   const today = localDateKey(trNow());
   const go = (step: number) => {
     const d = new Date(shown.year, shown.month + step, 1);
@@ -111,6 +118,23 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
       <div key={key} className={CELL} />
     );
 
+  const traded = weekdays.reduce((s, d) => s + d.days, 0);
+  const total = weekdays.reduce((s, d) => s + d.netR, 0);
+  // Sütunlar takvimle aynı hizada. Telefona sığmayan (hafta sonu işlemi de varsa sekiz sütun) iki satıra bölünür
+  const dayColumns = weekdays.slice(5).some((d) => d.days) ? 7 : month.columns;
+  /** Bir günün kendi sütununda özeti: gün başına ortalama, altında gün sayısı ve toplam. Az gözlemde soluk */
+  const renderWeekday = (name: string, d: Omit<WeekdayRow, 'index'>, full: string, last = false) => (
+    <div key={name} className={`min-w-0 flex flex-col sm:px-4 ${last ? 'items-end text-right pr-2' : 'pl-2'}`} aria-label={d.days ? `${full}: ${d.days} İşlem Günü, Toplam ${formatR(d.netR)}, Gün Başına ${formatR(d.avgR)}` : `${full}: İşlem Yok`} role="group">
+      <span className="block text-label text-zinc-500">{name}</span>
+      <span className={`block mt-0.5 text-sm sm:text-lg font-semibold leading-tight whitespace-nowrap ${!d.days ? 'text-zinc-600' : d.days < MIN_SAMPLE ? 'text-zinc-400' : rTone(d.avgR)}`}>{d.days ? <R v={d.avgR} d={2} /> : '—'}</span>
+      {d.days > 0 && (
+        <span className="block text-label text-zinc-500 tabular-nums">
+          <span className="whitespace-nowrap">{d.days}<span className={d.days > 99 ? 'max-sm:hidden' : ''}> Gün</span></span><span className="max-lg:hidden">, </span><span className="max-lg:block whitespace-nowrap"><R v={d.netR} /></span>
+        </span>
+      )}
+    </div>
+  );
+
   return (
     <>
       <section aria-label="Takvim" className="card overflow-hidden" {...swipe}>
@@ -143,6 +167,19 @@ export const CalendarView = React.memo(({ trades, onEdit, onDelete, definitionTi
             {month.weeks.flatMap((w, i) => [...w.days.slice(0, month.columns).map((d, j) => renderDay(d, `d-${i}-${j}`)), renderWeek(w, `w-${i}`)])}
           </div>
         </div>
+        {/* Takvimin sütunlarıyla aynı hizada: hangi gün kaç kez işlem yapıldı, gün başına ne kaldı */}
+        {traded > 0 && (
+          <div className="border-t border-zinc-800 py-4 sm:py-5">
+            <p className="card-x flex flex-wrap items-baseline justify-between gap-x-4 text-label text-zinc-500">
+              <span className="text-sm font-semibold text-zinc-200">Haftanın Günleri</span>
+              <span className="flex flex-wrap gap-x-3"><SinceNote />İşlem Yapılan Gün Başına Ortalama R</span>
+            </p>
+            <div className={`mt-3 px-[calc(var(--card-x)-0.5rem)] sm:px-[calc(var(--card-x)-1rem)] grid gap-1 sm:gap-1.5 ${dayColumns === 7 ? 'max-sm:grid-cols-4! max-sm:gap-y-3' : 'max-[359px]:grid-cols-3! max-[359px]:gap-y-3'}`} style={{ gridTemplateColumns: `repeat(${dayColumns}, minmax(0, 1fr)) minmax(0, 0.9fr)` }}>
+              {weekdays.slice(0, dayColumns).map((d) => renderWeekday(DAY_NAMES[d.index], d, DAY_FULL_NAMES[d.index]))}
+              {renderWeekday('Hepsi', { days: traded, netR: total, avgR: total / traded }, 'Bütün Günler', true)}
+            </div>
+          </div>
+        )}
       </section>
 
       <TradeHistoryModal

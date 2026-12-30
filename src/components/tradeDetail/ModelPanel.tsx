@@ -1,10 +1,9 @@
 import React from 'react';
-import { ArrowLeftRight, Check, X } from 'lucide-react';
+import { ArrowLeftRight, Check, Minus } from 'lucide-react';
 import type { Trade } from '../../types';
 import { rnum } from '../../lib/format';
-import { levelName } from '../../lib/market/levels';
+import { leftOf } from '../../lib/market/left';
 import { leftRows, leftTone, stepsOf } from '../../lib/market/steps';
-import { marketRecord } from '../../lib/market/stored';
 import type { TradeFact } from '../../lib/tradeFacts';
 
 /** İşlem penceresinin sol sütunu ve indirilen işlem sayfası: girdiler, Kural Kontrolü, masada kalan R */
@@ -53,17 +52,18 @@ export function FactGrid({ facts, onType, className = '', children }: { facts: r
   );
 }
 
-/** Kural Kontrolü: modelin iki adımı, fiyattan */
+/** Kural Kontrolü: modelin iki adımı, fiyattan. Yalnızca ölçülenler sayılır; eksik bilgi uymadı demek değildir */
 export function RulesPanel({ trade, className }: { trade: Trade; className?: string }) {
   const dense = React.useContext(DenseCtx);
   const steps = stepsOf(trade);
   if (!steps?.length) return null;
+  const met = steps.filter((s) => s.ok).length;
   return (
-    <Section title="Kural Kontrolü" side={`${steps.filter((s) => s.ok).length} / ${steps.length}`} className={className}>
+    <Section title="Kural Kontrolü" side={met ? `${met}/${met}` : undefined} className={className}>
       <ul className={dense >= 2 ? 'mt-1' : 'mt-2 max-lg:mt-1'}>
         {steps.map((s) => (
           <li key={s.key} className={`flex items-center gap-2.5 text-sm ${dense >= 3 ? 'min-h-6' : dense === 2 ? 'min-h-7' : 'min-h-8'}`}>
-            {s.ok ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-emerald-400" aria-label="Uydu" /> : <X size={15} strokeWidth={2.4} className="shrink-0 text-rose-400" aria-label="Uymadı" />}
+            {s.ok ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-emerald-400" aria-label="Uydu" /> : <Minus size={15} strokeWidth={2.4} className="shrink-0 text-zinc-500" aria-hidden />}
             <span className="shrink-0 text-zinc-400">{s.label}</span>
             <span lang="en" className={`ml-auto min-w-0 text-right tabular-nums ${s.ok ? 'font-medium text-zinc-100' : 'text-zinc-400'}`}>{s.value}</span>
           </li>
@@ -73,17 +73,18 @@ export function RulesPanel({ trade, className }: { trade: Trade; className?: str
   );
 }
 
-/** Masada kalan R: pozisyon daha geç kapansaydı. Sarı masada kaldı, yeşil erken kapamak korudu. Sonu yaşanmadıysa beklendiği yazar */
+/**
+ * Masada kalan R: pozisyon daha geç kapansaydı. Sarı masada kaldı, yeşil erken kapamak korudu. Neye göre ölçüldüğü başlığın yanında durur:
+ * platformdaki TP ya da fiyattan bulunan referans hedef. Sonu yaşanmadıysa beklendiği yazar
+ */
 export function LeftPanel({ trade, className }: { trade: Trade; className?: string }) {
   const dense = React.useContext(DenseCtx);
   const rows = leftRows(trade);
-  const record = marketRecord(trade);
-  const waiting = !!record?.left?.wait;
-  if (!rows || !record || (!rows.length && !waiting)) return null;
-  const goal = record.plan?.goal;
-  const risk = record.stop === null ? 0 : Math.abs(record.entry - record.stop);
+  const view = leftOf(trade);
+  if (!rows || !view || (!rows.length && !view.wait)) return null;
+  const { aim, wait } = view;
   return (
-    <Section title="Masada Kalan R" side={goal && risk > 0 ? `Hedef ${levelName(goal)}, ${rnum(Math.abs(goal.price - record.entry) / risk, 1)}R` : undefined} className={className}>
+    <Section title="Masada Kalan R" side={aim ? `${aim.source === 'tp' ? '' : 'Referans '}${aim.name}, ${rnum(aim.r, 1)}R` : undefined} className={className}>
       <ul className={`flex flex-col ${dense >= 2 ? 'mt-1 gap-1' : 'mt-2 gap-2.5'}`}>
         {rows.map((x) => (
           <li key={x.key}>
@@ -94,7 +95,7 @@ export function LeftPanel({ trade, className }: { trade: Trade; className?: stri
             {dense < 3 && <p className="text-label text-zinc-500">{x.text}</p>}
           </li>
         ))}
-        {waiting && <li className="text-label text-zinc-500">Fiyat henüz hedefe de stopa da varmadı, varınca burada yazar.</li>}
+        {wait && <li className="text-label text-zinc-500">Fiyat henüz hedefe de stopa da varmadı, varınca burada yazar.</li>}
       </ul>
     </Section>
   );

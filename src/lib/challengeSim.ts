@@ -28,15 +28,17 @@ export interface SimPlan {
 }
 
 export interface SimResult {
+  /** Bütün oranların paydası: denemelerin hepsi */
   runs: number;
-  /** Oranlar 0–1 */
+  /** Denemeler, sonucuna göre; dördünün toplamı `runs`'tır */
   pass: number;
   failMax: number;
   failDaily: number;
+  /** Süresi içinde ne geçti ne kaldı */
   timeout: number;
-  /** İki aşamalıysa 1. aşamayı geçme oranı */
+  /** İki aşamalıysa 1. aşamayı geçenler */
   phase1: number;
-  /** Geçen denemelerde gün / işlem sayısı (medyan ve çeyrekler) */
+  /** Yalnızca geçen denemelerde gün / işlem sayısı (medyan ve çeyrekler) */
   medianDays: number | null;
   p25Days: number | null;
   p75Days: number | null;
@@ -126,11 +128,11 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
   const totalR = usable.reduce((s, d) => s + d.reduce((x, y) => x + y, 0), 0);
   return {
     runs,
-    pass: pass / runs,
-    failMax: failMax / runs,
-    failDaily: failDaily / runs,
-    timeout: timeout / runs,
-    phase1: phase1 / runs,
+    pass,
+    failMax,
+    failDaily,
+    timeout,
+    phase1,
     medianDays: quantile(daysSorted, 0.5),
     p25Days: quantile(daysSorted, 0.25),
     p75Days: quantile(daysSorted, 0.75),

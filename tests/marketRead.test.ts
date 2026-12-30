@@ -345,21 +345,23 @@ test('İşlem Tipi: elle seçilen, yoksa fiyattan bulunan; eski kayıtta bilinme
 });
 
 test('Yön okuması ve hedef testi', () => {
+  // Fiyatları bilinen işlemler: 1.000'dan short, stop 1.001; çıkış kayıtlı sonuçla aynı
+  const priced = (r: number, o: Partial<MarketRecord>, t: Partial<Trade> = {}) => stored({ stop: 1.001, exit: 1 - r / 1000, ...o }, { rr: r, status: r > 0 ? 'WIN' : 'LOSS', ...t });
   const list = [
-    stored({ dir: { ok: true, rand: 0.6 }, run: { best: 2.2, end: null } }, { rr: 2, status: 'WIN' }),
-    stored({ dir: { ok: true, rand: 0.5, stopped: 0.2 }, run: { best: 1.2, end: null } }),
-    stored({ dir: { ok: false, rand: 0.7 }, run: { best: 0.3, end: 0.1 } }, { rr: -0.6 }),
-    stored({ dir: { ok: false, rand: 0.4, stopped: 0.3 } }, { type: 'LONG' }),
+    priced(2, { dir: { ok: true, rand: 0.6 }, run: { best: 2.2, end: null } }),
+    priced(-1, { dir: { ok: true, rand: 0.5, stopped: 0.2 }, run: { best: 1.2, end: null } }),
+    priced(-0.6, { dir: { ok: false, rand: 0.7 }, run: { best: 0.3, end: 0.1 } }),
+    priced(-1, { stop: 0.999, exit: 0.999, dir: { ok: false, rand: 0.4, stopped: 0.3 } }, { type: 'LONG' }),
     trade({}),
   ];
   const d = directionReading(list);
-  assert.deepEqual([d.short.right, d.short.total, Math.round(d.short.random * 100)], [2, 3, 60]);
-  assert.deepEqual([d.long.right, d.long.total, d.stops], [0, 1, { early: 1, wrong: 2, random: 0.25 }]);
-  assert.equal(directionReading(list.slice(2, 3)).stops.random, null);
+  assert.deepEqual([d.short.right, d.short.total, d.short.all, Math.round(d.short.random * 100)], [2, 3, 4, 60]);
+  // Stopun ne zaman değdiği bilinmiyorsa (çıkış anı, mumlar yok) stoptan sonrası yorumlanmaz
+  assert.deepEqual([d.long.right, d.long.total, d.stops], [0, 1, { ahead: 0, behind: 0, all: 3, random: null }]);
   // Eski kayıtlarda yol sunucunun ölçtüğüdür
-  const old = list.map((t) => (t.market ? { ...t, market: t.market.replace(`"v":${RECORD_VERSION}`, '"v":3').replace('"stop":null', '"stop":1.001') } : t));
+  const old = list.map((t) => (t.market ? { ...t, market: t.market.replace(`"v":${RECORD_VERSION}`, '"v":3') } : t));
   const t = exitTest(old, 'hold')!;
   assert.deepEqual(t.rows.map((r) => [r.target, r.wins, Math.round(r.netR * 10) / 10]), [[1, 3, 2.1], [1.5, 2, 0.6], [2, 2, 1.1], [2.5, 1, -1.9], [3, 1, -1.9]]);
-  assert.deepEqual([t.n, t.own], [3, { wins: 1, netR: 0.4 }]);
+  assert.deepEqual([t.n, t.own.wins, Math.round(t.own.netR * 10) / 10], [3, 1, 0.4]);
   assert.equal(exitTest([trade({})], 'hold'), null);
 });

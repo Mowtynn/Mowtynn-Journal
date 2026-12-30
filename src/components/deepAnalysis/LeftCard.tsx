@@ -4,8 +4,9 @@ import type { EarlyGroup, LeftSummary } from '../../lib/market/insights';
 import { rTone } from '../../lib/tone';
 
 /**
- * Masada kalan R: hedefe kadar tutulsaydı gerçek sonuca göre ne değişirdi. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken
- * kapamanın koruduğu da aynı ölçekte yanında durur. Sayıya dokununca o işlemler açılır.
+ * Masada kalan R: hedefe kadar tutulsaydı gerçek çıkışa göre ne değişirdi. Hedef platformdaki TP'dir, bilinmiyorsa fiyattan bulunan referans
+ * (süpürülen seviyenin karşı ucu); hangisi olduğu yazar. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken kapamanın koruduğu da aynı
+ * ölçekte yanında durur. Alttaki iki sayı aynı işlemler ve aynı R'dir (fiyattan). Sayıya dokununca o işlemler açılır.
  */
 type OnOpen = (title: string, trades: Trade[], left: true) => void;
 
@@ -15,7 +16,7 @@ function Amount({ group, name, right = false, onOpen }: { group: EarlyGroup; nam
     <button
       type="button"
       disabled={none}
-      onClick={() => onOpen(`Erken Kapama: ${name}`, group.trades, true)}
+      onClick={() => onOpen(`Masada Kalan R: ${name}`, group.trades, true)}
       className={`relative min-w-0 enabled:cursor-pointer enabled:hover:brightness-125 after:absolute after:-inset-2 ${right ? 'text-right' : 'text-left'}`}
     >
       <b className={`block text-xl font-semibold leading-tight tabular-nums ${none ? 'text-zinc-600' : right ? 'text-emerald-300' : 'text-amber-300'}`}>{rnum(group.r, 1)}R</b>
@@ -32,14 +33,18 @@ const verdict = ({ early, lost, won }: LeftSummary): string => {
   return Math.abs(net) < EVEN ? 'Hepsini hedefe kadar tutsaydın toplamda değişen bir şey olmazdı.' : `Hepsini hedefe kadar tutsaydın toplamda ${rnum(Math.abs(net), 1)}R ${net > 0 ? 'fazla' : 'daha az'} kazanırdın.`;
 };
 
-export function LeftCard({ data, onOpen }: { data: LeftSummary; onOpen: OnOpen }) {
+/** Neye göre ölçüldüğü: planlanan hedef bilinmiyorsa referanstır, öyle yazar */
+const measure = ({ early, broker }: LeftSummary): string =>
+  !early || !broker ? 'Referans hedefe göre: süpürülen seviyenin karşı ucu.' : broker === early ? "Platformda yazan TP'ye göre." : `${broker} işlem platformdaki TP'ye, ${early - broker} işlem referans hedefe göre.`;
+
+export function LeftCard({ data, all, onOpen }: { data: LeftSummary; /** Sayılan bütün işlemler */ all: number; onOpen: OnOpen }) {
   const max = Math.max(1, data.lost.r, data.won.r);
   const bar = (g: EarlyGroup) => `${(g.r / max) * 100}%`;
   return (
     <section className="card overflow-hidden flex flex-col" aria-label="Masada Kalan R">
       <div className="card-head">
         <h3 className="heading-1">Masada Kalan R</h3>
-        <span className="text-label text-zinc-500">{data.n} İşlem</span>
+        <span className="text-label text-zinc-500 tabular-nums">{data.n}/{all} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
         <p className="-mt-1 text-sm text-zinc-400">Hedeften önce kapamak sana ne kaybettirdi, ne korudu?</p>
@@ -59,10 +64,11 @@ export function LeftCard({ data, onOpen }: { data: LeftSummary; onOpen: OnOpen }
           </div>
         )}
         <p className={`text-sm text-zinc-300 ${data.early ? '' : 'mt-4'}`}>{verdict(data)}</p>
+        <p className="mt-1 text-label text-zinc-500">{measure(data)}{data.unsure > 0 && ` ${data.unsure} işlem sayılmadı: hedef ve stop aynı mumda görüldü.`}</p>
       </div>
       <dl className="grid grid-cols-2 divide-x divide-zinc-800 border-t border-zinc-800">
         {[
-          { label: 'Senin Sonucun', r: data.own },
+          { label: 'Gerçek Çıkışın, Fiyattan', r: data.own },
           { label: 'Hedefe Kadar Tutsaydın', r: data.held },
         ].map((x) => (
           <div key={x.label} className="card-x py-4 flex flex-col justify-between">

@@ -1,90 +1,95 @@
 import type { Trade } from '../../types';
-import { rnum } from '../format';
+import { formatR, rnum } from '../format';
 import { nyDateKey } from '../tradingTime';
+import { brokerAim, leftOf, referenceAim, type LeftView } from './left';
 import { levelName, nyClock } from './levels';
-import { MIN_GOAL_R, type Early, type Later } from './model';
-import { dueMarket, marketRecord, trendOf, type StoredMarket } from './stored';
+import { MIN_GOAL_R, type Later } from './model';
+import { dueMarket, marketRecord, tookOf, trendOf, type StoredMarket } from './stored';
 
 /**
  * Fiyat kaydının işlem penceresinde, haftalıkta ve çıktılarda yazan hali: modelin iki adımı (Kural Kontrolü) ve masada kalan R. Saf
- * fonksiyonlar; kayıt yoksa null döner. Bölgeye, 5M onayına ve stopun yerine bakılmaz: onları kullanıcı grafikte kendi okur.
+ * fonksiyonlar; kayıt yoksa null döner. Bölgeye, biasa, 5M onayına ve stopun yerine bakılmaz: fiyat onları bilmez.
  */
 
-export interface Step { key: 'sweep' | 'goal'; label: string; ok: boolean; value: string; /** Uymadıysa neden (haftalıkta) */ miss: string }
+/**
+ * `ok`: ölçüldü, uyuyor (`true`) ya da fiyattan değerlendirilemedi (`null`). Fiyat "uymadı" diyemez: önceden belirlenmiş bölgede süpürme
+ * şart değildir, karşı uç 2R vermeyince sonraki likidite hedeflenebilir, TP işlem sürerken yaklaştırılmış olabilir. "Uymadı" yalnızca elle
+ */
+export interface Step { key: 'sweep' | 'goal'; label: string; ok: true | null; value: string; /** Değerlendirilemediyse neden */ miss: string; /** Verisi hiç yok */ blind?: true }
+
+const unknown = (key: Step['key'], label: string, seen: string, miss: string): Step => ({ key, label, ok: null, value: `Değerlendirilemedi (${seen})`, miss });
+const passed = (key: Step['key'], label: string, value: string): Step => ({ key, label, ok: true, value, miss: '' });
 
 /** Yazıda 2.0R görünen hedef 2R sayılır */
 const ENOUGH = MIN_GOAL_R - 0.05;
 
-/**
- * İşlemin hedefi, girişten uzaklığıyla (R): karşı uç. O 2R'den yakınsa platformda yazan TP ya da işlemin kapandığı yer daha uzaksa odur:
- * PDL gibi başka bir seviye hedeflenmiştir. TP işlem sürerken yaklaştırılmış olabilir, tek başına uymadı saydırmaz. Stop ya da hedef
- * bilinmiyorsa null
- */
-function goalOfTrade(t: Trade, r: StoredMarket): { r: number; name: string } | null {
-  if (r.stop === null || r.stop === r.entry) return null;
-  const far = (p: number) => (p - r.entry) / (r.entry - r.stop!);
-  const goal = r.plan?.goal;
-  const seen = [t.fill?.target, tookOf(r) >= ENOUGH ? r.exit : null].filter((p): p is number => !!p).map(far);
-  const own = seen.length ? { r: Math.max(...seen), name: '' } : null;
-  const end = goal ? { r: far(goal.price), name: levelName(goal) } : null;
-  if (!own || !end) return end ?? (own && own.r > 0 ? own : null);
-  return end.r >= ENOUGH || end.r >= own.r ? end : own;
+/** En az 2R'lik hedef: platformdaki TP, o yoksa referans hedef, o da yakınsa 2R'nin ötesinde kapanmış olması */
+function goalStep(t: Trade, m: StoredMarket): Step {
+  const [tp, ref, took] = [brokerAim(t, m), referenceAim(m), tookOf(m)];
+  const yes = (value: string) => passed('goal', 'Hedef', value);
+  if (tp && tp.r >= ENOUGH) return yes(`TP ${rnum(tp.r, 1)}R`);
+  if (!tp && ref && ref.r >= ENOUGH) return yes(`Referans ${ref.name}, ${rnum(ref.r, 1)}R`);
+  if (took !== null && took >= ENOUGH) return yes(`Çıkış ${rnum(took, 1)}R`);
+  const no = (seen: string, miss: string) => unknown('goal', 'Hedef', seen, miss);
+  if (tp) return no(`TP ${rnum(tp.r, 1)}R`, 'TP 2R Altında');
+  if (ref) return no(`Referans ${rnum(ref.r, 1)}R`, 'Referans Hedef 2R Altında');
+  return { ...(m.stop === null ? no('Stop Yok', 'Stop Bilinmiyor') : no('Hedef Yok', 'Hedef Bilinmiyor')), blind: true };
 }
 
-/**
- * Modelin adımları, giriş anındaki haliyle: süpürülen seviye (karşı ucu duruyor olmalı) ve en az 2R uzakta hedef. Continuation işleminde
- * ve tipi bilinmeyende süpürme aranmaz, varsa yazılır. Hedefi ölçülemeyen işlemde o satır yoktur.
- */
+/** Modelin adımları, giriş anındaki haliyle. Continuation işleminde ve tipi bilinmeyende süpürme aranmaz, varsa yazılır */
 export function stepsOf(t: Trade): Step[] | null {
-  const r = marketRecord(t);
-  if (!r?.plan) return null;
-  const { swept, goal } = r.plan;
-  const sweep: Step = { key: 'sweep', label: 'Sweep', ok: !!swept && !!goal, value: !swept ? 'Yok' : goal ? `${levelName(swept)} ${nyClock(swept.at)}` : `${levelName(swept)}, Karşı Uç Alınmış`, miss: swept ? 'Karşı Uç Alınmış' : 'Sweep Yok' };
+  const m = marketRecord(t);
+  if (!m?.plan) return null;
+  const { swept, goal } = m.plan;
   const type = trendOf(t);
-  const aim = goalOfTrade(t, r);
-  return [
-    ...(sweep.ok || (type && !/^cont/i.test(type)) ? [sweep] : []),
-    ...(aim ? [{ key: 'goal' as const, label: 'Hedef', ok: aim.r >= ENOUGH, value: `${aim.name ? `${aim.name}, ` : ''}${rnum(aim.r, 1)}R`, miss: 'Hedef 2R Altında' }] : []),
-  ];
+  const sweep = swept && goal ? passed('sweep', 'Sweep', `${levelName(swept)} ${nyClock(swept.at)}`)
+    : !type || /^cont/i.test(type) ? null
+    : swept ? unknown('sweep', 'Sweep', `${levelName(swept)}, Karşı Uç Alınmış`, 'Karşı Uç Alınmış') : unknown('sweep', 'Sweep', 'Yok', 'Sweep Yok');
+  return [...(sweep ? [sweep] : []), goalStep(t, m)];
 }
 
 /** Adımlar bu günden beri geçerli: daha eski işlemde görünür, plana uygunluğu kendiliğinden işaretlemez */
 const RULES_SINCE = '2026-12-24';
 const underRules = (t: Trade): boolean => nyDateKey(t.createdAt) >= RULES_SINCE;
 
-/** Plana uygun muydu: elle işaretlendiyse o, yoksa adımların hepsi. Bilinmiyorsa undefined */
+/** Plana uygun muydu: elle işaretlendiyse o, yoksa adımların hepsi ölçülüp uyduysa evet. Eksik bilgiden cevap üretilmez: undefined */
 export function planOf(t: Trade): boolean | undefined {
-  const steps = t.onPlan === undefined && underRules(t) ? stepsOf(t) : null;
-  return t.onPlan ?? (steps?.length ? steps.every((s) => s.ok) : undefined);
+  if (t.onPlan !== undefined || !underRules(t)) return t.onPlan;
+  const steps = stepsOf(t);
+  return steps?.length && steps.every((s) => s.ok) ? true : undefined;
 }
 
-/** Haftalıkta sorulacak işlem: işaretlenmemiş, fiyatlarından da cevaplanamıyor (fiyatı birazdan gelecek olan sorulmaz) */
-export const asksPlan = (t: Trade, now: number): boolean => planOf(t) === undefined && !(underRules(t) && dueMarket(t, now));
+/** Haftalıkta sorulacak işlem: işaretlenmemiş, fiyatından da hiçbir şey okunamayan. Fiyatı birazdan gelecek olan ve değerlendirilemeyen sorulmaz */
+export const asksPlan = (t: Trade, now: number): boolean => t.onPlan === undefined && !(underRules(t) && (!!dueMarket(t, now) || !!stepsOf(t)?.some((s) => !s.blind)));
 /** Ana Panel yalnızca kuralların geçerli olduğu günlerin işlemini sorar; öncekiler Haftalık'tan işaretlenebilir */
 export const asksOnPanel = (t: Trade, now: number): boolean => underRules(t) && asksPlan(t, now);
 
-/** Uymayan adımlar: "Sweep Yok", "Hedef 2R Altında". Elle işaretlenen işlemde sebep bilinmez, boş */
-export const missedSteps = (t: Trade): string[] => (t.onPlan === undefined && planOf(t) === false ? stepsOf(t)!.filter((s) => !s.ok).map((s) => s.miss) : []);
+/** Değerlendirilemeyen adımlar: "Sweep Yok", "Referans Hedef 2R Altında". Elle işaretlenmiş ve kurallardan eski işlemde boş */
+export const openSteps = (t: Trade): string[] => (t.onPlan === undefined && underRules(t) ? (stepsOf(t) ?? []).filter((s) => !s.ok && !s.blind).map((s) => s.miss) : []);
 
 const HOUR = 3_600_000;
 const lasted = (ms: number): string => (ms < 90 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} dakika` : ms <= 36 * HOUR ? `${Math.round(ms / HOUR)} saat` : `${Math.round(ms / (24 * HOUR))} gün`);
 
 /** Masada kalan R'nin satırı: erken kapandıysa hedefe kadar tutulsaydı, hedefte kapandıysa sonrası */
-export interface LeftRow { key: 'exit' | 'later'; label: string; /** Gerçek sonuçtan farkı: artıysa masada kaldı, eksiyse korudu. Sonrasında null */ r: number | null; amount: string; text: string }
+export interface LeftRow { key: 'exit' | 'later'; label: string; /** Gerçek çıkıştan farkı: artıysa masada kaldı, eksiyse korudu. Sonrasında ve belirsizde null */ r: number | null; amount: string; text: string }
 
 /** Bundan küçük fark yazıya dökülmez (R) */
 const EVEN = 0.05;
 /** En uzak yer çıkıştan bu kadar ileride değilse fiyat daha ileri gitmemiştir (R) */
 const FURTHER = 0.3;
 
-const exitRow = (exit: Early, out: number | null): LeftRow => {
-  const after = exit.at && out ? `Kapattıktan ${lasted(exit.at - out)} sonra` : 'Kapattıktan sonra';
+const exitRow = ({ took, aim, kept }: LeftView, out: number): LeftRow => {
+  const row = { key: 'exit' as const, label: aim?.source === 'tp' ? "TP'ye Göre" : 'Referans Hedefe Göre' };
+  if (kept!.r === null) return { ...row, r: null, amount: 'Belirsiz', text: 'Hedef ve stop aynı mumda görüldü, hangisinin önce geldiği bilinmiyor.' };
+  const { r, by, at } = kept!;
+  const diff = r - took;
+  const after = at ? `Kapattıktan ${lasted(at - out)} sonra` : 'Kapattıktan sonra';
+  const what = by === 'target' ? `${after} hedefe gitti` : by === 'stop' ? `${after} stopa döndü` : `${after} hafta kapanana kadar ne hedefe ne stopa gitti`;
   return {
-    key: 'exit',
-    label: 'Erken Kapama',
-    r: exit.r,
-    amount: Math.abs(exit.r) < EVEN ? 'Fark Yok' : `${rnum(Math.abs(exit.r), 1)}R ${exit.r > 0 ? 'Masada' : 'Korudun'}`,
-    text: exit.by === 'target' ? `${after} hedefe gitti.` : exit.by === 'stop' ? `${after} stopa döndü.` : `${after} hafta kapanana kadar ne hedefe ne stopa gitti.`,
+    ...row,
+    r: diff,
+    amount: Math.abs(diff) < EVEN ? 'Fark Yok' : `${rnum(Math.abs(diff), 1)}R ${diff > 0 ? 'Masada' : 'Korudun'}`,
+    text: `${what}. Fiyattan ${formatR(took, 1)} yerine ${formatR(r, 1)} olurdu.`,
   };
 };
 
@@ -101,16 +106,12 @@ const laterRow = (x: Later, took: number, out: number): LeftRow => {
   };
 };
 
-/** Masada kalan R, işlemin gerçek sonucuna göre. Stop olan işlemde ve sonu yaşanmamışta boş liste; ölçülemeyende null */
+/** Masada kalan R, fiyattan çıkan gerçek sonuca göre. Stop olan işlemde ve sonu yaşanmamışta boş liste; ölçülemeyende null */
 export function leftRows(t: Trade): LeftRow[] | null {
-  const r = marketRecord(t);
-  if (!r?.left) return null;
-  const { exit, later } = r.left;
-  return exit ? [exitRow(exit, r.out)] : later && r.out ? [laterRow(later, tookOf(r), r.out)] : [];
+  const v = leftOf(t);
+  const out = marketRecord(t)?.out;
+  return !v || !out ? null : v.kept ? [exitRow(v, out)] : v.later ? [laterRow(v.later, v.took, out)] : [];
 }
-
-/** İşlemin fiyatlarından çıkan sonucu (R); stopu ya da çıkışı bilinmiyorsa 0 */
-export const tookOf = (r: Pick<StoredMarket, 'entry' | 'exit' | 'stop'>): number => (r.stop === null || r.exit === null || r.stop === r.entry ? 0 : (r.exit - r.entry) / (r.entry - r.stop));
 
 /** Miktarın rengi: masada kaldıysa sarı, koruduysa yeşil */
 export const leftTone = (x: Pick<LeftRow, 'r'>): string => (x.r === null ? 'text-zinc-100' : Math.abs(x.r) < EVEN ? 'text-zinc-400' : x.r > 0 ? 'text-amber-300' : 'text-emerald-300');

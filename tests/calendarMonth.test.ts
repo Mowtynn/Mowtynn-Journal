@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarMonth, dayTint } from '../src/lib/calendarMonth';
+import { calendarMonth, dayTint, weekdayRows } from '../src/lib/calendarMonth';
 import { entryTimestamp, nyDateKey } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 
@@ -48,4 +48,13 @@ test('gün zemini: işarete göre renk, büyüklüğe göre koyuluk; breakeven n
   assert.equal(dayTint(0, 5), 'rgb(45 49 59 / 0.55)');
   assert.equal(dayTint(5, 5), 'rgb(69 186 142 / 0.26)');
   assert.equal(dayTint(-2.5, 5), 'rgb(226 128 128 / 0.18)');
+});
+
+test('haftanın günleri: işlem yapılan gün sayısı, toplam ve gün başına ortalama; işlemsiz gün paydaya girmez', () => {
+  // 7 ve 14 Aralık 2026 Pazartesi, 8 Aralık Salı, 12 Aralık Cumartesi; 21 Aralık Pazartesi işlemsiz
+  const rows = weekdayRows([at('2026-12-07', 2), at('2026-12-07', -1, '20:30'), at('2026-12-14', -1), at('2026-12-08', 3), at('2026-12-12', 1)]);
+  assert.deepEqual(rows.map((r) => [r.days, r.netR, r.avgR]), [[2, 0, 0], [1, 3, 3], [0, 0, 0], [0, 0, 0], [0, 0, 0], [1, 1, 1], [0, 0, 0]]);
+  // Gece girilen işlem Türkiye'de ertesi günündür: takvimdeki hücresiyle aynı sütun
+  assert.deepEqual(weekdayRows([at('2026-12-09', 1, '18:30')]).filter((r) => r.days).map((r) => r.index), [2]);
+  assert.ok(weekdayRows([]).every((r) => r.days === 0));
 });

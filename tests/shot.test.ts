@@ -5,7 +5,7 @@ import { closeUps, cutBand, finish, inkMap, inkRender, readPlan, splitBands, ton
 import { isConsistent, parseAtlas, parseHub, parseShot, resultR, soundness, type ShotPosition, type ShotResult } from '../src/lib/shotText';
 import { voteShots } from '../src/lib/shotVote';
 import { linesFrom, type Tone, type Word } from '../src/lib/shotLines';
-import { fillPatch, guessR, toDrafts, unknownPairs } from '../src/lib/shotImport';
+import { fillPatch, guessR, joinParts, toDrafts, unknownPairs } from '../src/lib/shotImport';
 import { nyDateKey } from '../src/lib/tradingTime';
 
 /** Telefondan okunan yazının biçimi (sayılar uydurma): üstte özet, ok yerine farklı işaretler, son pozisyon yarım */
@@ -140,6 +140,25 @@ test('Aynı fikrin pozisyonları tek işlemdir: iki hesap, sonradan ekleme; kapa
   // İlk hesaptan kaydedilmişse ikinci hesabın görüntüsünde yeni işlem çıkmaz; sonraki giriş çıkar
   const saved = { ...d[1].trade, id: 'a', fill: d[1].fill, rr: 2, notes: '', screenshot: null } as Trade;
   assert.deepEqual(toDrafts([list[1], list[2]], [saved], ['EURUSD']).map((x) => x.existing?.id ?? null), [null, 'a']);
+});
+
+test('Parça parça kapanan pozisyon tek işlemdir: çıkışı lotla ağırlıklı, kapanışı son parçanınki', () => {
+  // 10 pip stop; 0.6 lot +1R'de, 0.4 lot +3R'de kapanmış: +1.8R
+  const part = (lots: number, exit: number, close: string, more: Partial<ShotPosition> = {}): ShotPosition => ({
+    zone: 'mt5', symbol: 'EURUSD', type: 'SHORT', lots, entry: 1.205, exit, stop: 1.206, target: null, profit: Math.round((1.205 - exit) * lots * 1e7) / 100,
+    openedAt: '2026-03-03T15:12:05', closedAt: `2026-03-03T${close}`, ticket: '10000001', place: { y: 0, top: 0, bottom: 1, h: 1 }, ...more,
+  });
+  const [a, b] = [part(0.6, 1.204, '16:20:10'), part(0.4, 1.202, '18:05:40')];
+  const joined = joinParts([a, b, { ...b }]); // ikinci görüntüde de duran satır yeniden sayılmaz
+  assert.deepEqual([joined.length, joined[0].lots, Number(joined[0].exit.toFixed(5)), joined[0].closedAt, joined[0].profit], [1, 1, 1.2032, '2026-03-03T18:05:40', 180]);
+  const [d] = toDrafts([b, a], [], ['EURUSD']);
+  assert.deepEqual([d.r, d.count, d.suspect, d.trade.entryNy], [1.8, 1, null, '08:12']);
+  // Numarası yoksa saniyesiyle aynı an gerekir; yalnızca dakikası aynıysa ya da lotu görünmüyorsa birleşmez
+  const bare = { ticket: null } as const;
+  assert.equal(joinParts([{ ...a, ...bare }, { ...b, ...bare }]).length, 1);
+  assert.equal(joinParts([{ ...a, ...bare, openedAt: '2026-03-03T15:12:00' }, { ...b, ...bare, openedAt: '2026-03-03T15:12:00' }]).length, 2);
+  assert.equal(joinParts([a, { ...b, lots: null }]).length, 2);
+  assert.equal(joinParts([a, { ...b, ticket: '10000002' }]).length, 2);
 });
 
 test('Saati yanlış yazılmış kayıt en çok bir satıra benzer: sonucu, sonra saati en yakın olana', () => {

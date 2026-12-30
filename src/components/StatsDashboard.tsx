@@ -1,10 +1,10 @@
 import React, { useMemo } from 'react';
 import type { Trade } from '../types';
 import type { EdgeStats } from '../lib/edgeStats';
-import { EDGE_PROOF_MIN } from '../lib/sampleSize';
+import { SAMPLE_GOAL } from '../lib/sampleSize';
 import { breakevenWinRateOf, recentR } from '../lib/stats';
 import { equityCurve } from '../lib/performance';
-import { formatPct, formatR } from '../lib/format';
+import { formatPct, formatR, rnum } from '../lib/format';
 import { rTone } from '../lib/tone';
 import { useStatsStart } from '../lib/allTradesContext';
 import { statsStartTitle } from '../lib/statsStart';
@@ -56,8 +56,8 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour, 
     );
   }
   const be = breakevenWinRateOf(trades);
-  const proven = n >= EDGE_PROOF_MIN;
-  const verdict = !proven ? `Kanıt İçin ${EDGE_PROOF_MIN - n} İşlem Daha` : edge.expLo > 0 ? 'Kanıtlandı: %95 Güvenle Artıda' : edge.expHi < 0 ? '%95 Güvenle Ekside' : 'Henüz Belirsiz';
+  // Örneklem ilerlemesi, seçili başlangıç gününden: sayı dolunca da kanıt denmez, ortalamanın aralığı yazar
+  const [sample, stage] = n < SAMPLE_GOAL ? [`${n}/${SAMPLE_GOAL}`, 'İlk Değerlendirme'] : [`${n}`, `%95: ${rnum(edge.expLo)} ile ${rnum(edge.expHi)}R Arası`];
 
   return (
     <section aria-label="Özet" className="card grid lg:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)] overflow-hidden">
@@ -100,9 +100,9 @@ const StatsDashboard = React.memo(function StatsDashboard({ edge, trades, hour, 
             <AnimatedNumber value={edge.expectancy} format={formatR} />
           </p>
           <div className="relative mt-3 h-1.5 rounded-full bg-zinc-800 overflow-hidden" aria-hidden>
-            <span className="bar-grow absolute inset-y-0 left-0 rounded-full bg-blue-400/80" style={{ width: `${Math.min(100, (n / EDGE_PROOF_MIN) * 100)}%` }} />
+            <span className="bar-grow absolute inset-y-0 left-0 rounded-full bg-blue-400/80" style={{ width: `${Math.min(100, (n / SAMPLE_GOAL) * 100)}%` }} />
           </div>
-          <p className="mt-2.5 text-label text-zinc-400">{verdict}</p>
+          <p className="mt-2.5 text-label text-zinc-400">{sample}&nbsp;İşlem<span className="max-sm:hidden"> · </span><span className="max-sm:block">{stage}</span></p>
         </div>
       </div>
     </section>

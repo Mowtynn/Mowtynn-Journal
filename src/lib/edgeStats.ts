@@ -4,7 +4,7 @@
  */
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
-import { EDGE_PROOF_MIN } from './sampleSize';
+import { SMALL_SAMPLE } from './sampleSize';
 import { byEntryTime, rOf } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
@@ -91,10 +91,10 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
   const mean = netR / n;
   const variance = n > 1 ? rs.reduce((s, r) => s + (r - mean) * (r - mean), 0) / (n - 1) : 0;
   const sd = Math.sqrt(variance);
-  // Küçük örneklemde (EDGE_PROOF_MIN altı) sonuçlar neredeyse aynıysa (ör. −1, −1, −1, −1, −0.95R) örnek sapma ~0 çıkar
+  // Küçük örneklemde (SMALL_SAMPLE altı) sonuçlar neredeyse aynıysa (ör. −1, −1, −1, −1, −0.95R) örnek sapma ~0 çıkar
   // ve güven aralığı tek noktaya çöker: birkaç ardışık kayıp "kesin sızıntı" sayılırdı. Aralık için sapma en az 1R
   // alınır (stop'a sadık bir R sisteminde gerçekçi alt sınır); 30+ işlemde gerçek sapma kullanılır. Gösterilen sd değişmez.
-  const sdCi = n > 1 && n < EDGE_PROOF_MIN ? Math.max(sd, 1) : sd;
+  const sdCi = n > 1 && n < SMALL_SAMPLE ? Math.max(sd, 1) : sd;
   let se = n > 1 ? sdCi / Math.sqrt(n) : 0;
   let df = n - 1;
   if (clusters && clusters.length === n && n > 1) {

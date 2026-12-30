@@ -4,7 +4,7 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
-import { DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Kind, type Left, type LevelRef, type Path } from './model';
+import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Kind, type Left, type LevelRef, type Path } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
@@ -87,8 +87,6 @@ export interface Plan {
 export type LoadCandles = (symbol: string, step: '5m' | '1h', from: number, to: number) => Promise<Candle[]>;
 
 const DAY = 24 * HOUR;
-/** Yönün ölçüldüğü an: girişten 12 saatlik işlem süresi sonra, 5M mum sayısıyla (hafta sonu sayılmaz) */
-const AFTER_BARS = 144;
 /** Saklanan mumlar girişten iki işlem günü sonrasına uzar: kaynak 5M'yi 60 günde siler, sonradan denenecek bir çıkış kuralı buradan hesaplanır */
 const KEPT_BARS = 2 * DAY_BARS;
 /** Günlerce açık kalan işlemde saklanan en çok mum */
@@ -216,7 +214,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const bars = now >= close && m5[m5.length - 1].t < close ? [...m5, flat(m5[m5.length - 1], close)] : m5;
   const far = Math.max(FAR, goal && risk ? Math.abs(goal.price - entry) / risk : 0);
   const path = stop === null ? null : walk({ bars, entered: i, entry, stop, short, out: prices.est ? null : out, stopped: q.r <= STOPPED_R, until: close }, far);
-  const run = path && { best: path.best, end: path.end, worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, goal && Math.abs(goal.price - entry) / risk!) };
+  const run = path && { best: cents(path.best), end: path.end === null ? null : cents(path.end), worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, goal && Math.abs(goal.price - entry) / risk!) };
   const left = stop !== null && exit !== null && out !== null && closed >= i
     ? leftOn({ bars, closed, out, entry, exit, stop, goal: goal && goal.price, short, close: weekClose(out) })
     : null;

@@ -89,6 +89,31 @@ export function calendarMonth(trades: readonly Trade[], year: number, month: num
   };
 }
 
+export interface WeekdayRow {
+  /** 0 = Pazartesi … 6 = Pazar */
+  index: number;
+  /** İşlem yapılan gün sayısı; işlemsiz gün sayılmaz */
+  days: number;
+  netR: number;
+  /** İşlem yapılan gün başına */
+  avgR: number;
+}
+/** Haftanın yedi günü: o günlerde kaç gün işlem yapıldı, toplam ve gün başına R */
+export function weekdayRows(trades: readonly Trade[]): WeekdayRow[] {
+  const byDay = new Map<string, Trade[]>();
+  for (const t of trades) {
+    const key = nyDateKey(t.createdAt);
+    const list = byDay.get(key);
+    if (list) list.push(t);
+    else byDay.set(key, [t]);
+  }
+  return DAY_NAMES.map((_, index) => {
+    const days = [...byDay].filter(([key]) => (new Date(`${key}T00:00:00Z`).getUTCDay() + 6) % 7 === index);
+    const netR = netROf(days.flatMap(([, list]) => list));
+    return { index, days: days.length, netR, avgR: days.length ? netR / days.length : 0 };
+  });
+}
+
 /** Günün zemini: rengi sonucun işaretinden, koyuluğu ayın en büyük gününe göre */
 export function dayTint(netR: number, peak: number): string {
   if (!netR) return 'rgb(45 49 59 / 0.55)';

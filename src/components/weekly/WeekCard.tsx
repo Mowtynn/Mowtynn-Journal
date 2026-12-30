@@ -5,7 +5,7 @@ import { DAY_FULL_NAMES, DAY_NAMES, MONTH_SHORT } from '../../lib/calendarMonth'
 import { formatPct, formatR, rsigned } from '../../lib/format';
 import { rTone } from '../../lib/tone';
 import { nyDateKey, shiftDay, trToday } from '../../lib/tradingTime';
-import { asksPlan, missedSteps } from '../../lib/market/steps';
+import { asksPlan, openSteps, planOf } from '../../lib/market/steps';
 import { computeWeekReview, currentWeekStart, planStats, weekdayIndex, type WeekRow } from '../../lib/weeklyReview';
 import { weekObservations } from '../../lib/weekObservations';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
@@ -146,20 +146,30 @@ export const WeekCard = React.memo(function WeekCard({
   );
 });
 
-/** "Hedef 2R Altında (2), Sweep Yok (1)": işlemlerin uymadığı adımlar, çoktan aza */
-function missedText(trades: readonly Trade[]): string {
+/** "Referans Hedef 2R Altında (2), Sweep Yok (1)": işlemlerin fiyattan değerlendirilemeyen adımları, çoktan aza */
+function openText(trades: readonly Trade[]): string {
   const count = new Map<string, number>();
-  for (const step of trades.flatMap(missedSteps)) count.set(step, (count.get(step) ?? 0) + 1);
+  for (const step of trades.flatMap(openSteps)) count.set(step, (count.get(step) ?? 0) + 1);
   return [...count].sort((a, b) => b[1] - a[1]).map(([step, n]) => `${step} (${n})`).join(', ');
 }
 
-/** Haftanın plana uygunluğu, fiyattan. Bulunamayan işlem varsa hafta bitince sorulur; cevap elle değiştirilebilir */
+/**
+ * Haftanın plana uygunluğu, fiyattan. Fiyatından hiçbir şey okunamayan işlem varsa hafta bitince sorulur. Bir adımı değerlendirilemeyen
+ * işlem uymamış sayılmaz da sorulmaz da; cevap elle verilebilir
+ */
 function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade[]; ended: boolean; onMark: (marks: Map<string, boolean>) => void }) {
   const [editing, setEditing] = useState(false);
   const { on, off, open } = planStats(trades);
   const asked = editing ? trades : ended ? trades.filter((t) => asksPlan(t, Date.now())) : [];
-  if (!asked.length && !on.n && !off.n) return null;
-  const missed = missedText(trades);
+  const vague = trades.filter((t) => planOf(t) === undefined && openSteps(t).length > 0);
+  if (!asked.length && !on.n && !off.n && !vague.length) return null;
+  const parts = [
+    on.n > 0 && <span key="on">{!open && !off.n ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : `${on.n} Uydu`}</span>,
+    off.n > 0 && <span key="off" className="text-rose-300">{off.n} Uymadı</span>,
+    vague.length > 0 && <span key="vague" className="text-zinc-300">{trades.length > 1 ? `${vague.length} ` : ''}Değerlendirilemedi</span>,
+  ].filter((x) => !!x);
+  const why = openText(vague);
+  const unmarked = open - vague.length;
   return (
     <div className="card-body border-t border-zinc-800">
       {asked.length > 0 ? (
@@ -180,12 +190,12 @@ function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade
           <p className="text-sm text-zinc-400">
             Plana Uygunluk
             <b className="block text-base font-semibold text-zinc-100">
-              {!open && !off.n ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : <>{on.n > 0 && `${on.n} Uydu`}{on.n > 0 && off.n > 0 && ', '}{off.n > 0 && <span className="text-rose-300">{off.n} Uymadı</span>}</>}
+              {parts.map((x, i) => <React.Fragment key={i}>{i > 0 && ', '}{x}</React.Fragment>)}
             </b>
-            {(missed || open > 0) && (
+            {(why || unmarked > 0) && (
               <span className="mt-0.5 flex flex-wrap gap-x-5 text-label text-zinc-500">
-                {missed && <span>{missed}</span>}
-                {open > 0 && <span>{open} İşlem İşaretlenmedi</span>}
+                {why && <span>{why}</span>}
+                {unmarked > 0 && <span>{unmarked} İşlem İşaretlenmedi</span>}
               </span>
             )}
           </p>

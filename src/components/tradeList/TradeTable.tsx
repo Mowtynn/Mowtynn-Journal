@@ -81,7 +81,7 @@ export interface TradeTableProps {
   mark?: { id: string; text: string } | null;
   /** Az önce kaydedilen işlem: satırı kısa süre vurgulanır */
   freshId?: string | null;
-  /** Masada kalan R'den açılan liste: her işlemde ne kadar kaldığı Session'ın yerinde yazar */
+  /** Masada kalan R'den açılan liste: her işlemde hedefe göre fark Session'ın yerinde yazar */
   left?: boolean;
   titles?: Partial<DefinitionTitles>;
 }
@@ -223,7 +223,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
         <span className="self-center w-16">
           <RBar r={r} max={max} />
         </span>
-        {left && <span className="col-span-2 text-label text-zinc-500">Erken Kapama <LeftAmount t={t} /></span>}
+        {left && <span className="col-span-2 text-label text-zinc-500">Hedefe Göre <LeftAmount t={t} /></span>}
         {row.day && (
           <span className="col-span-2 text-label text-zinc-500">
             Aynı Gün {row.day.n} İşlem, Toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
@@ -290,7 +290,7 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       <thead>
         <tr>
           {COLS.map((c) => (left && c.key === 'sessions' ? (
-            <th key="left" className="text-right!" style={{ width: widthOf(c, actions, true) }}>Erken Kapama</th>
+            <th key="left" className="text-right!" style={{ width: widthOf(c, actions, true) }}>Hedefe Göre</th>
           ) : (
             <SortHead key={c.key} col={c} width={widthOf(c, actions, !!left)} label={titles?.[c.key] || c.label} sortBy={sortBy} onSort={onSort} />
           )))}

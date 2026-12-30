@@ -20,6 +20,19 @@ export const fixed = (v: number, d = 2): string => roundTo(v, d).toFixed(d);
 /** Yüzde, Türkçe yazımla: "%92", "%91.7" */
 export const formatPct = (v: number, d = 0): string => `%${fixed(v, d)}`;
 
+/**
+ * Payın paydadaki yüzdesi. Tam sayıya yuvarlanınca hepsi ya da hiçbiri gibi görünecek oran öyle yazılmaz: 3990 / 4000 "%99.8",
+ * 3999 / 4000 ">%99.9", 1 / 4000 "<%0.1". "%100" yalnızca hepsi, "%0" yalnızca hiçbiri demektir. Payda yoksa "—"
+ */
+export const formatShare = (n: number, of: number): string => {
+  if (!(of > 0)) return '—';
+  const v = (n / of) * 100;
+  if (n <= 0 || n >= of) return formatPct(v);
+  if (v < 0.1) return '<%0.1';
+  if (v > 99.9) return '>%99.9';
+  return formatPct(v, v < 1 || v > 99 ? 1 : 0);
+};
+
 /** İşaretli sabit ondalık: "+1.85", "-0.50", "0.00" */
 export const signed = (v: number, d = 2): string => {
   const s = fixed(v, d);

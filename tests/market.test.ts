@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { daily, dayStart, weekClose, weekly } from '../src/lib/market/history';
 import { HOUR, MIN, levelName, priceRange, toBars, type Candle, type ChartLevel, type LevelGroup } from '../src/lib/market/levels';
-import { endOf, goalOf, kindOf, leftOn, playOut, walk, type KindQuery, type LeftQuery } from '../src/lib/market/model';
+import { endOf, goalOf, kindOf, leftOn, playOut, unsure, walk, type KindQuery, type LeftQuery } from '../src/lib/market/model';
 import { entryReason, findGaps, freshGap, smtLevel, touchedGap, type Approach } from '../src/lib/market/reason';
 
 const level = (group: LevelGroup, side: 'high' | 'low', price: number, takenAt: number | null = null): ChartLevel => ({ group, side, price, from: 0, takenAt });
@@ -215,13 +215,15 @@ test('Çıkış kuralları: stop yerinde, 1R sonrası girişte, 1R’de yarısı
   const week = (prices: number[]) => line([100, ...prices, ...Array.from({ length: 300 }, () => prices[prices.length - 1])]);
   const until = 300 * 5 * MIN;
   const at = (prices: number[], o = {}) => walk({ bars: week(prices), entered: 0, entry: 100, stop: 99, short: false, until, ...o })!;
+  /** Yol yuvarlanmadan döner; yazıda iki ondalık */
+  const neat = (p: ReturnType<typeof walk>) => { const two = (v: number | null) => v && Math.round(v * 100) / 100; return p && { best: two(p.best), end: two(p.end), back: two(p.back) }; };
   const back = at([101, 101.3, 100.1, 101, 102.7]);
-  assert.deepEqual(back, { best: 2.9, end: 2.7, back: 1.5 });
-  assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t)), [1, 1.5, 2, 2.7]);
+  assert.deepEqual(neat(back), { best: 2.9, end: 2.7, back: 1.5 });
+  assert.deepEqual([1, 1.5, 2, 3].map((t) => Math.round(endOf(back, t) * 100) / 100), [1, 1.5, 2, 2.7]);
   assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t, 'be')), [1, 1.5, 0, 0]);
   assert.deepEqual([1, 1.5, 2, 3].map((t) => endOf(back, t, 'half')), [1, 1.25, 0.5, 0.5]);
   // En uzak hedef görülünce iz sürülmez: sonrası beklenmez
-  assert.deepEqual(walk({ bars: line([100, 101, 102, 103]), entered: 0, entry: 100, stop: 99, short: false, until }), { best: 3.2, end: null, back: null });
+  assert.deepEqual(neat(walk({ bars: line([100, 101, 102, 103]), entered: 0, entry: 100, stop: 99, short: false, until })), { best: 3.2, end: null, back: null });
   assert.equal(walk({ bars: line([100, 101, 102, 103]), entered: 0, entry: 100, stop: 99, short: false, until }, 5), null, 'hedef 5R: henüz yaşanmadı');
   // 1R'yi görüp stop olan: kural kurtarır
   const lost = at([101, 100, 98.5]);
@@ -231,13 +233,15 @@ test('Çıkış kuralları: stop yerinde, 1R sonrası girişte, 1R’de yarısı
   assert.deepEqual([endOf(never, 2), endOf(never, 2, 'be'), endOf(never, 2, 'half')], [-1, -1, -1]);
   // Ne hedef ne stop: hafta kapanırken durduğu yer; yarısı 1R'de kapanmıştır
   const open = at([101.2, 100.6]);
-  assert.deepEqual([endOf(open, 3), endOf(open, 3, 'be'), endOf(open, 3, 'half')], [0.6, 0.6, 0.8]);
+  assert.deepEqual([endOf(open, 3), endOf(open, 3, 'be'), endOf(open, 3, 'half')].map((r) => Math.round(r * 100) / 100), [0.6, 0.6, 0.8]);
   // 1R mumunun kendi içinde dönüş sayılmaz; aynı mumda stop ile uç varsa önce stop
   assert.equal(walk({ bars: [candle(0, 100, 100, 100, 100), candle(1, 100, 101.2, 99.9, 101), ...line(Array.from({ length: 300 }, () => 103))], entered: 0, entry: 100, stop: 99, short: false, until })!.back, null);
-  assert.deepEqual(walk({ bars: [candle(0, 100, 100, 100, 100), candle(1, 100, 103, 98, 101)], entered: 0, entry: 100, stop: 99, short: false, until }), { best: 0, end: null, back: null });
+  // Hedef o mumda görüldüyse sıra bilinmez: 3R'ye kadarı belirsiz, ötesi stoptur
+  const clash = walk({ bars: [candle(0, 100, 100, 100, 100), candle(1, 100, 103, 98, 101)], entered: 0, entry: 100, stop: 99, short: false, until })!;
+  assert.deepEqual([neat(clash), clash.stopHigh, unsure(clash, 2), unsure(clash, 3.5)], [{ best: 0, end: null, back: null }, 3, true, false]);
   assert.equal(walk({ bars: week([101]).slice(0, 200), entered: 0, entry: 100, stop: 99, short: false, until }), null, 'hafta bitmedi');
   // Platformda hâlâ açıkken görünen stop sayılmaz; stop olduğu bilinen işlem o kapanışta biter
   const bars = week([98.9, 101, 102.5]);
-  assert.equal(walk({ bars, entered: 0, entry: 100, stop: 99, short: false, until, out: bars[3].t + 6 * MIN })!.best, 2.7);
-  assert.deepEqual(walk({ bars: week([99.3, 102]), entered: 0, entry: 100, stop: 99, short: false, until, out: 11 * MIN, stopped: true }), { best: 0.2, end: null, back: null });
+  assert.equal(neat(walk({ bars, entered: 0, entry: 100, stop: 99, short: false, until, out: bars[3].t + 6 * MIN }))!.best, 2.7);
+  assert.deepEqual(neat(walk({ bars: week([99.3, 102]), entered: 0, entry: 100, stop: 99, short: false, until, out: 11 * MIN, stopped: true })), { best: 0.2, end: null, back: null });
 });

@@ -4,14 +4,15 @@ import type { DefinitionTitles, Trade } from '../types';
 import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
 import { edgeOfTrades } from '../lib/edgeStats';
+import { tradeDays } from '../lib/dayOrder';
 import { equityCurve } from '../lib/performance';
 import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR, rnum } from '../lib/format';
-import { EDGE_PROOF_MIN, MIN_SAMPLE } from '../lib/sampleSize';
+import { MIN_SAMPLE } from '../lib/sampleSize';
 import { rTone } from '../lib/tone';
-import { useStatsStart } from '../lib/allTradesContext';
+import { useAllTrades, useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
-import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary } from '../lib/market/insights';
+import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage, type Coverage } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
@@ -19,16 +20,18 @@ import { SubTabs, type SubTab } from './common/SubTabs';
 import { EmptyState } from './ui/EmptyState';
 import { EquityLine } from './charts/EquityLine';
 import { Breakdowns } from './deepAnalysis/Breakdowns';
+import { DayCard } from './deepAnalysis/DayCard';
 import { DirectionCard } from './deepAnalysis/DirectionCard';
 import { ExitCard } from './deepAnalysis/ExitCard';
 import { LeftCard } from './deepAnalysis/LeftCard';
+import { Metric } from './deepAnalysis/Metric';
 import { SourceCard } from './deepAnalysis/SourceCard';
 import { CalendarView } from './CalendarView';
 import { TradeHistoryModal } from './TradeHistoryModal';
 
 /**
- * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, fiyattan çıkan dört analiz: masada kalan R, edge'in kaynağı, yön
- * okuması, çıkış testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
+ * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, günlük tek işlem karşılaştırması, fiyattan çıkan dört analiz: masada kalan
+ * R, edge'in kaynağı, yön okuması, çıkış testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
  */
 
 type View = 'overview' | 'calendar';
@@ -60,15 +63,14 @@ interface DeepAnalysisProps {
 
 const tone = (v: number) => rTone(v, 'text-zinc-100');
 
-function Metric({ label, value, note, cls = 'text-zinc-100' }: { label: string; value: string; note?: string; cls?: string }) {
+/** Fiyat kartlarının kaç işlemi saydığı; dışarıda kalanlar başka türlü kazanmışsa kartlar bütünü anlatmaz */
+function CoverageNote({ known, all, knownR, outR, outLong, outShort }: Coverage) {
+  const out = all - known;
+  const sides = outLong && outShort ? `${outLong} Long, ${outShort} Short` : out > 1 ? `hepsi ${outLong ? 'Long' : 'Short'}` : outLong ? 'Long' : 'Short';
   return (
-    <div className="flex items-baseline justify-between gap-4 py-3">
-      <dt className="text-sm text-zinc-400">{label}</dt>
-      <dd className="text-right">
-        <span className={`text-base font-semibold ${cls}`}>{value}</span>
-        {note && <span className="block text-label text-zinc-500">{note}</span>}
-      </dd>
-    </div>
+    <p className="-mt-1 text-center text-label text-zinc-500">
+      Bu kartlar fiyatı bilinen {known}/{all} işlemi sayar ({formatR(knownR)}).{out > 0 && ` Dışarıda kalan ${out} işlem ${formatR(outR)}, ${sides}.`} Kartlardaki R fiyattan hesaplanır, maliyetsizdir. Az işlemde fark şans olabilir.
+    </p>
   );
 }
 
@@ -101,12 +103,17 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
   const left = useMemo(() => leftSummary(sorted), [sorted]);
   const sources = useMemo(() => edgeSources(sorted), [sorted]);
-  const directed = direction.short.total + direction.long.total;
+  const coverage = useMemo(() => priceCoverage(sorted), [sorted]);
+  // Günün sırası bütün kayıtlardan çıkar: filtre ilk işlemi gizleyince sonraki ilk sayılmaz
+  const everything = useAllTrades();
+  const days = useMemo(() => tradeDays(everything ?? trades), [everything, trades]);
+  const shown = useMemo(() => new Set(sorted.map((t) => t.id)), [sorted]);
+  const all = sorted.length;
   // Fiyattan çıkan analizler; biri eksikse kalanlar yan yana kayar, tek kalan satırı doldurur
   const cards = [
-    left && <LeftCard key="left" data={left} onOpen={openList} />,
-    sources && <SourceCard key="source" data={sources} />,
-    directed > 0 && <DirectionCard key="direction" data={direction} adverse={adverse} />,
+    left && <LeftCard key="left" data={left} all={all} onOpen={openList} />,
+    sources && <SourceCard key="source" data={sources} all={all} />,
+    direction.short.total + direction.long.total > 0 && <DirectionCard key="direction" data={direction} all={all} adverse={adverse} />,
     tested && <ExitCard key="exit" trades={sorted} />,
   ].filter((x) => !!x);
   const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
@@ -158,12 +165,11 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, onEdit, onDelete
               <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
             </dl>
           </section>
+          <DayCard days={days} shown={shown} onOpen={openList} />
           {cards.length > 0 && (
             <div className={`grid gap-[inherit] xl:grid-cols-2 ${cards.length % 2 ? 'xl:[&>:last-child]:col-span-2' : ''}`}>{cards}</div>
           )}
-          {cards.length > 0 && directed < EDGE_PROOF_MIN && (
-            <p className="-mt-1 text-center text-label text-zinc-500">Bu analizler fiyatı bilinen {directed} işlemden çıkıyor. {EDGE_PROOF_MIN} işleme kadar yalnızca fikir verir, aradaki fark şans olabilir.</p>
-          )}
+          {cards.length > 0 && <CoverageNote {...coverage} />}
           {bare > 0 && onPickShot && (
             <div className="card card-x py-4 flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
               <div>
