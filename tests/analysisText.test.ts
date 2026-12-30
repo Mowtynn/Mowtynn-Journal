@@ -21,8 +21,8 @@ const coverage = (list: Trade[]) => lines(CoverageNote, priceCoverage(list));
 
 test('Masada Kalan R kartı: görünen farkla cümle aynı şeyi söyler; yalnızca erken çıkışların değiştiği başlıkta yazar', () => {
   const card = left([cut(103.62, 'target', 0.38)]);
-  assert.deepEqual(card.slice(0, 3), ['Masada Kalan R', '1/1 İşlem', 'Yalnızca erken kapattığın işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.']);
-  assert.ok(card.includes('Erken kapattığın işlemi referans hedefe kadar açık tutsaydın toplam sonuç 0.4R daha yüksek olurdu.'));
+  assert.deepEqual(card.slice(0, 3), ['Masada Kalan R', '1/1 İşlem', 'Yalnızca hedeften önce kapanan işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.']);
+  assert.ok(card.includes('Referans hedeften önce kapanan işlemi hedefe kadar açık tutsaydın toplam sonuç 0.4R daha yüksek olurdu.'));
   assert.deepEqual(card.slice(-4), ['Gerçek Çıkışın, Fiyattan', '+3.6R', 'Erken Çıkışlar Hedefe Kadar', '+4R']);
   assert.ok(!card.join(' ').includes('-0R'));
 });

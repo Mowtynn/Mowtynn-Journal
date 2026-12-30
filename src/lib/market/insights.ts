@@ -211,7 +211,7 @@ export interface EarlyGroup { r: number; trades: Trade[] }
 export interface LeftSummary {
   /** Ölçülenler: stopu platformda yazan, hedefi ve sonu bilinen işlemler */
   n: number;
-  /** Bunlardan hedeften önce elle kapananlar; `broker` kadarı platformdaki TP'siyle, kalanı referans hedefle kıyaslanır */
+  /** Bunlardan hedeften önce kapananlar; `broker` kadarı varmadığı TP'siyle, kalanı (kendi TP'sinde kapanmış olabilir) referans hedefle kıyaslanır */
   early: number;
   broker: number;
   /**
@@ -265,14 +265,14 @@ export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
 
 /**
  * Masada kalan R'nin sonucu, bir cümleyle. İşaret de tutar da aynı yuvarlamadan gelir (yazıdaki tek ondalık). Üç durum ayrıdır: ölçülebilen
- * işlem yok, erken çıkış yok, erken çıkışların farkı sıfır
+ * işlem yok, erken çıkış yok, erken çıkışların farkı sıfır. Kendi TP'sinde kapanan işlem de referans hedeften önce kapanmıştır: "erken
+ * kapattığın" denmez
  */
 export function leftVerdict(s: LeftSummary): string {
   if (!s.n) return 'Bu grupta ölçülebilen işlem yok.';
   if (!s.early) return 'Bu grupta ölçülebilen erken çıkış yok.';
-  const many = s.early > 1;
-  const aim = !s.broker ? 'referans hedefe' : s.broker < s.early ? 'hedeflerine' : many ? "platformdaki TP'lerine" : "platformdaki TP'sine";
-  const lead = `Erken kapattığın ${many ? 'işlemleri' : 'işlemi'} ${aim} kadar açık tutsaydın toplam sonuç`;
+  const [before, aim] = !s.broker ? ['Referans hedeften önce kapanan', 'hedefe'] : s.broker < s.early ? ['Hedefinden önce kapanan', 'hedeflerine'] : ["TP'ye varmadan kapattığın", "TP'ye"];
+  const lead = `${before} ${s.early > 1 ? 'işlemleri' : 'işlemi'} ${aim} kadar açık tutsaydın toplam sonuç`;
   const diff = roundTo(s.diff, 1);
   if (diff) return `${lead} ${rnum(Math.abs(diff), 1)}R daha ${diff > 0 ? 'yüksek' : 'düşük'} olurdu.`;
   return `${lead} değişmezdi${roundTo(s.lost.r, 1) || roundTo(s.won.r, 1) ? ': masada kalan ile korunan birbirini götürüyor' : ''}.`;

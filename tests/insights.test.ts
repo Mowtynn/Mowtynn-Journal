@@ -105,6 +105,11 @@ test('TP’ye varmadan elle kapatılan işlem TP’siyle kıyaslanır; TP’de k
   assert.deepEqual([leftOf(sell(101, 101))!.aim!.source, leftOf(sell(101))!.aim!.source], ['ref', 'ref']);
   const s = leftSummary([sell(101, 103), sell(101)])!;
   assert.deepEqual([s.n, s.early, s.broker, s.own, s.held], [2, 2, 1, 2, 7]);
+  // Cümle neyle kıyaslandığını söyler; kendi TP'sinde kapanan işleme "erken kapattın" denmez
+  const said = (...list: Trade[]) => leftVerdict(leftSummary(list)!);
+  assert.equal(said(sell(101, 103)), "TP'ye varmadan kapattığın işlemi TP'ye kadar açık tutsaydın toplam sonuç 2R daha yüksek olurdu.");
+  assert.equal(said(sell(101, 101)), 'Referans hedeften önce kapanan işlemi hedefe kadar açık tutsaydın toplam sonuç 3R daha yüksek olurdu.');
+  assert.equal(said(sell(101, 103), sell(101)), 'Hedefinden önce kapanan işlemleri hedeflerine kadar açık tutsaydın toplam sonuç 5R daha yüksek olurdu.');
 });
 
 test('Hedef ve stop aynı mumda görüldüyse sonuç belirsizdir, hiçbir yana sayılmaz', () => {
@@ -282,8 +287,8 @@ test('Stopu platformda yazmayan işlem R ölçen hiçbir analize girmez ve payda
 
 test('Masada kalan R cümlesi: işaret ve tutar tam hassas farkın aynı yuvarlamasından; eksi sıfır ve uydurma sonuç yok', () => {
   const say = (...list: Trade[]) => { const s = leftSummary(list)!; return [Math.round(s.diff * 1e6) / 1e6, leftVerdict(s)]; };
-  const one = 'Erken kapattığın işlemi referans hedefe kadar açık tutsaydın toplam sonuç';
-  const many = 'Erken kapattığın işlemleri referans hedefe kadar açık tutsaydın toplam sonuç';
+  const one = 'Referans hedeften önce kapanan işlemi hedefe kadar açık tutsaydın toplam sonuç';
+  const many = 'Referans hedeften önce kapanan işlemleri hedefe kadar açık tutsaydın toplam sonuç';
   assert.deepEqual(say(cut(103.62, 'target', 0.38)), [0.38, `${one} 0.4R daha yüksek olurdu.`]);
   assert.deepEqual(say(cut(102, 'time', -0.42)), [-0.42, `${one} 0.4R daha düşük olurdu.`]);
   assert.deepEqual(say(cut(102, 'time', 0)), [0, `${one} değişmezdi.`]);

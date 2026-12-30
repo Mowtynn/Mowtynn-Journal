@@ -50,7 +50,7 @@ export function LeftCard({ data, all, onOpen }: { data: LeftSummary; /** Sayıla
         <span className="text-label text-zinc-500 tabular-nums">{data.n}/{all} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
-        <p className="-mt-1 text-sm text-zinc-400">Yalnızca erken kapattığın işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.</p>
+        <p className="-mt-1 text-sm text-zinc-400">Yalnızca hedeften önce kapanan işlemler hedefe kadar açık kalsaydı ne değişirdi? Ötekiler gerçek çıkışında kalır.</p>
         {data.early > 0 && (
           <div className="my-auto py-6">
             <div className="flex items-end justify-between gap-4">
