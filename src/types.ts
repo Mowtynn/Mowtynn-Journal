@@ -10,8 +10,8 @@ export interface Trade {
   id: string;
   asset: string;            // e.g., BTC/USDT, ETH/USDT, AAPL
   type: 'LONG' | 'SHORT';   // Trade direction
-  rr: number;               // Sonuç (R): artı kazanç, eksi kayıp, 0 breakeven
-  status: 'WIN' | 'LOSS' | 'BREAKEVEN'; // Formda seçilmez: kayıtta R'nin işaretinden yazılır
+  rr: number;               // Sonuç (R), tek ondalık
+  status: 'WIN' | 'LOSS' | 'BREAKEVEN'; // Formda seçilmez, R'den gelir (tradeModel · statusOfR)
   notes: string;            // Analysis notes, setup descriptions
   screenshot: string | null; // Base64 data URI of compressed screenshot
   createdAt: number;        // Timestamp of entry

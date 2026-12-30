@@ -88,7 +88,7 @@ for (const weird of [false, true]) {
         assert.ok(Number.isFinite(t.rr), `rr: ${t.rr}`);
         if (t.status === 'WIN') assert.ok(t.rr >= 0);
         if (t.status === 'LOSS') assert.ok(t.rr <= 0);
-        if (t.status === 'BREAKEVEN') assert.equal(t.rr, 0);
+        if (t.status === 'BREAKEVEN') assert.ok(Math.abs(t.rr) <= 0.1);
       }
       // Uygulamadaki gibi: zamanı bozuk kayıt analizlere girmez
       const trades = all.filter((t) => Number.isFinite(t.createdAt));

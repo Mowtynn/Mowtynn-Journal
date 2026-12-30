@@ -32,10 +32,9 @@ test('analiz alanları eksikse listelenir', () => {
   for (const k of ['Stop Pip', 'TP Pip', 'Asia Range Pip']) assert.ok(!m.includes(k), `${k} artık istenmez`);
 });
 
-test('mantık hataları: durum ile R işareti çelişirse', () => {
-  assert.equal(logicProblem(trade({ status: 'WIN', rr: -1 })), 'Kazançta R Negatif');
-  assert.equal(logicProblem(trade({ status: 'LOSS', rr: 1 })), 'Kayıpta R Pozitif');
-  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: 0.5 })), 'Breakeven İşlemde R Sıfır Değil');
+test('mantık hataları: durum ile R çelişirse', () => {
+  for (const [status, rr] of [['WIN', -1], ['LOSS', 1], ['BREAKEVEN', 0.5], ['WIN', 0.1]] as const) assert.equal(logicProblem(trade({ status, rr })), 'Durum Sonuçla Uyuşmuyor');
+  assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: -0.1 })), null);
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2 })), null);
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, asset: '' })), 'Parite veya Durum Eksik');
   // Yönü ya da tarihi okunamayan kayıt analizlere girmez: kontrol listesinde görünür

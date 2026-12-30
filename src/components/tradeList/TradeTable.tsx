@@ -2,9 +2,9 @@ import React, { useMemo } from 'react';
 import { ArrowDown, ArrowDownRight, ArrowUp, ArrowUpRight, Pencil, Trash2 } from 'lucide-react';
 import type { DefinitionTitles, Trade, TradeFilter } from '../../types';
 import { formatR, rnum } from '../../lib/format';
-import { rText, rTone } from '../../lib/tone';
+import { resultTone, rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
-import { asksEntryClock, rOrNull } from '../../lib/tradeModel';
+import { asksEntryClock, rOrNull, statusOfR } from '../../lib/tradeModel';
 import { trendOf } from '../../lib/market/stored';
 import { leftRows, leftTone } from '../../lib/market/steps';
 import { prefetchChart } from '../../lib/chartLink';
@@ -118,6 +118,9 @@ function LeftAmount({ t }: { t: Trade }) {
   return x && x.r !== null ? <b className={`font-semibold tabular-nums ${leftTone(x)}`}>{rnum(Math.abs(x.r), 1)}R</b> : <span className="text-zinc-600">—</span>;
 }
 
+/** Breakeven sayılan küçük sonucun çubuğu yoktur */
+const barOf = (r: number | null): number | null => (r !== null && statusOfR(r) === 'BREAKEVEN' ? 0 : r);
+
 const Quick = () => <span className="text-label font-medium text-amber-300">Hızlı</span>;
 
 const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left, onOpen, onEdit, onDelete }: { row: RowInfo; max: number; fresh: boolean; /** Listede yıllı tarih var: tarih alanı bütün satırlarda geniş */ longDate: boolean } & Pick<TradeTableProps, 'left' | 'onOpen' | 'onEdit' | 'onDelete'>) {
@@ -159,8 +162,8 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
       </td>
       <td>
         <span className="flex items-center gap-4 pr-6">
-          <b className={`w-12 text-right font-semibold tabular-nums ${rTone(r)}`}>{rText(r)}</b>
-          {!left && <span className="flex-1 max-w-[150px]"><RBar r={r} max={max} /></span>}
+          <b className={`w-12 text-right font-semibold tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
+          {!left && <span className="flex-1 max-w-[150px]"><RBar r={barOf(r)} max={max} /></span>}
         </span>
       </td>
       <td>
@@ -205,14 +208,14 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
           <span className="text-sm"><Direction type={t.type} /></span>
           {t.quickEntry === true && <Quick />}
         </span>
-        <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
+        <b className={`text-lg font-semibold leading-none text-right tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
         <span className="flex flex-wrap gap-x-3 text-label text-zinc-400 min-w-0">
           <span className="text-zinc-300">{[date, weekday, row.clock].filter(Boolean).join(' ')}</span>
           {type && <span lang="en">{type}</span>}
           {t.session && <span lang="en">{t.session}</span>}
         </span>
         <span className="self-center w-16">
-          <RBar r={r} max={max} />
+          <RBar r={barOf(r)} max={max} />
         </span>
         {left && <span className="col-span-2 text-label text-zinc-500">Hedefe Göre <LeftAmount t={t} /></span>}
         {row.day && (

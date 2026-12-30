@@ -2,7 +2,7 @@ import type { Trade } from '../types';
 import { dayClusterKey, edgeFromR, type EdgeStats } from './edgeStats';
 import { entryInstant } from './market/query';
 import { instrumentKey } from './market/names';
-import { cleanR, rOf } from './tradeModel';
+import { cleanR, rOf, statusOfR } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 /**
@@ -58,6 +58,8 @@ function sameDecision(a: Trade, b: Trade): boolean {
   return f.openedAt % MIN !== 0 || (f.closedAt === g.closedAt && f.exit === g.exit);
 }
 
+const isLoss = (r: number): boolean => statusOfR(r) === 'LOSS';
+
 function positionsOf(trades: readonly Trade[]): Position[] {
   let groups: Trade[][] = [];
   for (const t of trades) {
@@ -72,7 +74,7 @@ function positionsOf(trades: readonly Trade[]): Position[] {
     return {
       trades: g,
       r: rs.every((r) => r === rs[0]) ? rs[0] : null,
-      lost: rs.every((r) => r < 0) ? true : rs.some((r) => r < 0) ? null : false,
+      lost: rs.every(isLoss) ? true : rs.some(isLoss) ? null : false,
       opened: opens.length ? around(opens) : null,
       closed: ends.length === g.length ? [Math.max(...ends.map((s) => s[0])), Math.max(...ends.map((s) => s[1]))] : null,
     };

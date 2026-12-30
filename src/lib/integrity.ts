@@ -1,6 +1,6 @@
 import { Trade } from '../types';
 import { dueMarket, trendOf } from './market/stored';
-import { asksEntryClock } from './tradeModel';
+import { asksEntryClock, statusOfR } from './tradeModel';
 
 /** Analizlerin dayandığı alanlar. Boş kalanlar örneklemi sessizce küçültür; formda olmayan alan eksik sayılmaz. */
 export function missingFields(t: Trade, now = Date.now()): string[] {
@@ -18,8 +18,6 @@ export function logicProblem(t: Trade): string | null {
   if (!t.asset || !t.status) return 'Parite veya Durum Eksik';
   if (t.type !== 'LONG' && t.type !== 'SHORT') return 'Yön Eksik';
   if (!Number.isFinite(t.createdAt)) return 'Tarih Eksik';
-  if (t.status === 'WIN' && t.rr < 0) return 'Kazançta R Negatif';
-  if (t.status === 'LOSS' && t.rr > 0) return 'Kayıpta R Pozitif';
-  if (t.status === 'BREAKEVEN' && t.rr !== 0) return 'Breakeven İşlemde R Sıfır Değil';
+  if (t.status !== statusOfR(t.rr)) return 'Durum Sonuçla Uyuşmuyor';
   return null;
 }

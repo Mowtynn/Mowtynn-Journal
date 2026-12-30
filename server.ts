@@ -408,7 +408,7 @@ async function startServer() {
     }
     throw new Error(last);
   };
-  /** Bitmiş parça bir gün, süren parça iki dakika tutulur; alınamayan parça tutulmaz */
+  /** Bitmiş parça bir gün, süren parça iki dakika tutulur; alınamayan parça tutulmaz. Kaynak son dakikaları geç yazar: parça bittikten bir saat sonra bitmiş sayılır */
   const cachedPrices = (key: string, now: number, keep: number, fetch: () => Promise<Candle[]>): Promise<Candle[]> => {
     const hit = priceCache.get(key);
     if (hit && hit.until > now) return hit.bars;
@@ -431,7 +431,7 @@ async function startServer() {
     const parts: Promise<Candle[]>[] = [];
     for (let k = Math.floor(since / size); k * size < to; k++) {
       const end = (k + 1) * size;
-      parts.push(cachedPrices(`${symbol}|${step}|${k}`, now, end < now ? DAY_MS : 120_000, () => fetchPrices(symbol, step, Math.max(k * size, step === "5m" ? now - FIVE_MIN_KEPT : 0), Math.min(end, now))));
+      parts.push(cachedPrices(`${symbol}|${step}|${k}`, now, end < now - 3_600_000 ? DAY_MS : 120_000, () => fetchPrices(symbol, step, Math.max(k * size, step === "5m" ? now - FIVE_MIN_KEPT : 0), Math.min(end, now))));
     }
     return (await Promise.all(parts)).flat().filter(within);
   };

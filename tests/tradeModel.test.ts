@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTrade, normalizeTrades, isValidTrade, canonicalAssetList, tradeConfirmations } from '../src/lib/tradeModel';
+import { normalizeTrade, normalizeTrades, isValidTrade, canonicalAssetList, statusOfR, tradeConfirmations } from '../src/lib/tradeModel';
 import { trade } from './fixtures';
 
 test('dolar sonucu (pnl) kayıttan düşer', () => {
@@ -9,9 +9,14 @@ test('dolar sonucu (pnl) kayıttan düşer', () => {
   assert.equal(t.rr, 2);
 });
 
-test('BE her zaman 0R', () => {
-  const t = normalizeTrade({ id: '1', status: 'BREAKEVEN', rr: 0.4 } as any);
-  assert.equal(t.rr, 0);
+test('breakeven girişten kapanan işlemdir: ±0.1R; R silinmez, daha büyük her sonuç kazanç ya da kayıptır', () => {
+  assert.deepEqual([-1, -0.2, -0.15, -0.14, -0.1, -0.04, 0, 0.1, 0.149, 0.15, 0.2, 2].map(statusOfR), ['LOSS', 'LOSS', 'LOSS', ...Array(6).fill('BREAKEVEN'), 'WIN', 'WIN', 'WIN']);
+  const clean = (status: string, rr: number) => { const t = normalizeTrade({ id: '1', status, rr } as any); return [t.status, t.rr]; };
+  assert.deepEqual([clean('BREAKEVEN', 0.1), clean('BREAKEVEN', -0.1), clean('WIN', 0.1), clean('LOSS', -0.1), clean('LOSS', 0.12)], [['BREAKEVEN', 0.1], ['BREAKEVEN', -0.1], ['BREAKEVEN', 0.1], ['BREAKEVEN', -0.1], ['BREAKEVEN', -0.1]]);
+  assert.deepEqual([clean('WIN', 0.2), clean('LOSS', -0.2)], [['WIN', 0.2], ['LOSS', -0.2]]);
+  // Eski formda durum elle seçilirdi: breakeven'a yazılmış büyük R sayılmaz
+  assert.deepEqual(clean('BREAKEVEN', 0.4), ['BREAKEVEN', 0]);
+  assert.equal(normalizeTrade({ id: '1', status: 'NE', rr: 2 } as any).status, 'NE', 'tanımsız durum düzeltilmez, kayıt geçersiz kalır');
 });
 
 test('R metin/bozuk gelirse sayıya çevrilir', () => {

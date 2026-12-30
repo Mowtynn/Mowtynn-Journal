@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { breakevenWinRate, breakevenWinRateOf, recentR } from '../src/lib/stats';
+import { breakevenWinRateOf, recentR } from '../src/lib/stats';
 import { edgeOfTrades } from '../src/lib/edgeStats';
 import { NOW, trade } from './fixtures';
 import { entryTimestamp } from '../src/lib/tradingTime';
@@ -36,19 +36,20 @@ test('breakeven kazanma oranı: BE paydada, beklenti 0 iken kazanma oranına eş
   // Kazanç ya da kayıp yoksa tanımsız
   assert.equal(breakevenWinRateOf([t(2), t(0)]), null);
   assert.equal(breakevenWinRateOf([]), null);
-  // Ortalama kayıp eksi ya da artı verilse de aynı
-  assert.equal(breakevenWinRate(2, 4, 8, 3, -1), breakevenWinRate(2, 4, 8, 3, 1));
+  // Girişten kapanan işlemin küçük R'si ortalamalara girmez ama toplama girer: +2, −1, −1, −0.1, +0.1, −0.1 → (3 × 1 + 0.1) ÷ (3 × 6)
+  assert.equal(breakevenWinRateOf([t(2), t(-1), t(-1), t(-0.1), t(0.1), t(-0.1)])!.toFixed(4), ((3.1 / 18) * 100).toFixed(4));
 });
 
 test('breakeven oranında beklenti sıfırdır (rastgele listeler)', () => {
   let seed = 31;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   for (let k = 0; k < 20; k++) {
-    const list = Array.from({ length: 40 }, () => t([-1, -1, 0, 1.5 + rnd() * 2][Math.floor(rnd() * 4)]));
+    const list = Array.from({ length: 40 }, () => t([-1, -1, 0, 1.5 + rnd() * 2, 0.1, -0.1][Math.floor(rnd() * 6)]));
     const e = edgeOfTrades(list);
     const be = breakevenWinRateOf(list);
     if (be === null) continue;
     const need = (be / 100) * e.n; // breakeven için gereken kazanç sayısı
-    assert.ok(Math.abs(need * e.avgWin + (e.wins + e.losses - need) * e.avgLoss) < 1e-4);
+    const even = e.netR - e.wins * e.avgWin - e.losses * e.avgLoss;
+    assert.ok(Math.abs(need * e.avgWin + (e.wins + e.losses - need) * e.avgLoss + even) < 1e-4);
   }
 });

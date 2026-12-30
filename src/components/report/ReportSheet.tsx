@@ -2,7 +2,7 @@ import { Fragment, useMemo, type ReactNode } from 'react';
 import type { DefinitionTitles, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS, DEFAULT_DEFINITION_TITLES, getTradeAccountKind } from '../../constants/constants';
 import { formatPct, formatR } from '../../lib/format';
-import { rText, rTone } from '../../lib/tone';
+import { resultTone, rText, rTone } from '../../lib/tone';
 import { exactClocks } from '../../lib/dayOrder';
 import { edgeOfTrades } from '../../lib/edgeStats';
 import { breakevenWinRateOf } from '../../lib/stats';
@@ -127,7 +127,7 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
                 <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{type || '—'}</td>
                 {/* Eski kayıtlarda giriş saati yok */}
                 <td className={`text-center tabular-nums ${WIDE} ${clock ? 'text-zinc-300' : 'text-zinc-500'}`}>{clock || '—'}</td>
-                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${rTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
+                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${resultTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
               </tr>
               </Fragment>
             );

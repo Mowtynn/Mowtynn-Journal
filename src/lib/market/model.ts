@@ -7,11 +7,13 @@ import type { Side } from './reason';
 import { M5 } from './series';
 
 export interface LevelRef { group: LevelGroup; side: ChartLevel['side'] }
-/** Hedef: süpürülen seviyenin alınmamış karşı ucu; süpürme yoksa işlem yönündeki alınmamış seviye */
+/** Referans hedef: işlem yönünde, girişte duran seviyelerden strateji sırasıyla yeterince uzaktaki ilki (`goalOf`) */
 export interface Goal extends LevelRef { price: number }
 
 /** Hedef girişten en az bu kadar uzakta olmalı (R) */
-export const MIN_GOAL_R = 2;
+const MIN_GOAL_R = 2;
+/** Yazıda 2.0R görünen hedef 2R sayılır */
+export const farEnough = (r: number): boolean => r >= MIN_GOAL_R - 0.05;
 /** Çıkış Testi'nin sabit hedefleri (R) */
 export const TARGETS = [1, 1.5, 2, 2.5, 3] as const;
 /** Bir işlem günü, 5M mum sayısıyla */
@@ -104,24 +106,44 @@ export function endOf({ best, end, back }: Path, target: number, rule: ExitRule 
   return rule === 'be' ? safe : (SECURED + safe) / 2;
 }
 
-/** Süpürme olmayan işlemde (Continuation) hedefin arandığı sıra */
+/** Asia 00:00'da, CRT 05:00'te, önceki günün, haftanın ve ayın uçları gün başında seviye olur; ondan önce grafikte yokturlar. `today`: işlem gününün başı */
+const bornAt = (l: LevelRef, today: number): number => today + (l.group === 'AS' ? 7 : l.group === 'CRT' ? 12 : 0) * HOUR;
+
+/** Stratejinin hedef sırası */
 const GOAL_ORDER: readonly LevelGroup[] = ['AS', 'CRT', 'PD', 'PW', 'PM'];
 
+export interface GoalQuery {
+  /** İşlem gününde, girişten önce, işlemin arkasında alınan seviyeler */
+  swept: readonly ChartLevel[];
+  levels: readonly ChartLevel[];
+  entry: number;
+  /** Stopun girişe uzaklığı; bilinmiyorsa null */
+  risk: number | null;
+  at: number;
+  /** İşlem gününün başı */
+  today: number;
+  side: Side;
+}
+
+const awayFrom = ({ side, entry }: GoalQuery) => (l: ChartLevel): number => (side === 'SHORT' ? entry - l.price : l.price - entry);
+/** İşlem yönünde, giriş anında grafikte duran ve alınmamış seviyeler. Girişten sonra oluşacak Asia ya da CRT ucunu fiyat kendisi yapar: hedef olamaz */
+function standing(q: GoalQuery): ChartLevel[] {
+  const away = awayFrom(q);
+  return q.levels.filter((l) => l.side === (q.side === 'SHORT' ? 'low' : 'high') && q.at >= bornAt(l, q.today) && (!l.until || q.at < l.until) && (l.takenAt === null || l.takenAt > q.at) && away(l) > 0);
+}
+/** Süpürülen seviyelerin girişte hâlâ duran karşı uçları */
+export const facingEnds = (q: GoalQuery): ChartLevel[] => standing(q).filter((l) => q.swept.some((s) => s.group === l.group));
+
 /**
- * Hedef: işlem gününde süpürülen seviyelerin henüz alınmamış karşı uçlarından en az 2R uzaktaki en yakını; hiçbiri o kadar uzak değilse en
- * uzaktaki. Stop bilinmiyorsa en yakını. Karşı uçların hepsi alınmışsa null. Süpürme yoksa işlem yönünde alınmamış seviyelerden, sırayla,
- * 2R uzaktaki ilki.
+ * Referans hedef: sırayla (Asia, CRT, önceki gün, hafta, ay) en az 2R uzaktaki ilk seviye. Hiçbiri o kadar uzak değilse süpürülen
+ * seviyelerin duran karşı uçlarından en uzaktaki, o da yoksa null. Stop bilinmiyorsa sıradaki ilk seviye
  */
-export function goalOf(swept: readonly ChartLevel[], levels: readonly ChartLevel[], entry: number, risk: number | null, at: number, side: Side): Goal | null {
-  const short = side === 'SHORT';
-  const away = (l: ChartLevel) => (short ? entry - l.price : l.price - entry);
-  const open = levels.filter((l) => l.side === (short ? 'low' : 'high') && (l.takenAt === null || l.takenAt > at) && away(l) > 0);
-  const far = (l: ChartLevel) => !risk || away(l) >= MIN_GOAL_R * risk;
-  let end: ChartLevel | undefined;
-  if (swept.length) {
-    const ends = open.filter((l) => swept.some((s) => s.group === l.group)).sort((a, b) => away(a) - away(b));
-    end = ends.find(far) ?? ends[ends.length - 1];
-  } else end = GOAL_ORDER.map((g) => open.find((l) => l.group === g && far(l))).find((l) => l);
+export function goalOf(q: GoalQuery): Goal | null {
+  const away = awayFrom(q);
+  const open = standing(q);
+  const far = (l: ChartLevel) => !q.risk || farEnough(away(l) / q.risk);
+  const end = GOAL_ORDER.map((g) => open.find((l) => l.group === g && far(l))).find((l) => l)
+    ?? facingEnds(q).reduce<ChartLevel | undefined>((a, b) => (a && away(a) >= away(b) ? a : b), undefined);
   return end ? { group: end.group, side: end.side, price: end.price } : null;
 }
 
@@ -150,8 +172,8 @@ export interface KindQuery {
 export function kindOf({ levels, side, at, entry, today, leg, blur }: KindQuery): Kind | null {
   const short = side === 'SHORT';
   const back = short ? 'high' : 'low';
-  // Asia 00:00'da, CRT 05:00'te, önceki günün uçları gün başında seviye olur: ondan önceki mum seviyeyi yapmıştır, almış sayılmaz
-  const born = (l: ChartLevel) => today + (l.group === 'AS' ? 7 : l.group === 'CRT' ? 12 : 0) * HOUR;
+  // Seviye oluşmadan önceki mum onu yapmıştır, almış sayılmaz
+  const born = (l: ChartLevel) => bornAt(l, today);
   // Önceki günlerde alınmış seviye artık seviye değildir
   const known = levels.filter((l) => at >= born(l) && !(l.takenAt !== null && l.takenAt < today));
   const taken = (l: ChartLevel) => l.takenAt !== null && l.takenAt <= at;

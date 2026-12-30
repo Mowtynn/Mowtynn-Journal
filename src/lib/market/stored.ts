@@ -1,7 +1,9 @@
 import type { Trade } from '../../types';
-import type { GapBox } from './levels';
+import { weekClose } from './history';
+import type { Candle, GapBox } from './levels';
 import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
 import type { MarketQuery, MarketRecord } from './read';
+import { flat, unpackCandles } from './series';
 
 /** İşlemde saklanan piyasa kaydı: okunması, ne zaman yenileneceği ve işlem tipi */
 
@@ -32,6 +34,14 @@ export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   if (cache.size > 800) cache.clear();
   cache.set(t.market, r);
   return r;
+}
+
+/** İşlemin saklanan mumları. Haftasının sonuna kadar izlenmişse ve piyasa cuma 16:00'dan önce kapandıysa (tatil) kapanışa düz bir mum eklenir */
+export function barsOf(m: StoredMarket): Candle[] {
+  const bars = unpackCandles(m.bars);
+  const last = bars[bars.length - 1];
+  const close = weekClose(m.at);
+  return last && m.run?.end != null && last.t < close ? [...bars, flat(last, close)] : bars;
 }
 
 /** Fiyatı hesaplanabilen; kaydı olmayan, eski sürümle yazılmış, düzenlenmiş ya da devamı yaşanmış işlem */

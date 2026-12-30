@@ -8,7 +8,7 @@ import type { ShotResult } from '../../lib/shotText';
 import { roundR, statusOfR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
 import { nyWallDate } from '../../lib/tradingTime';
-import { rText, rTone } from '../../lib/tone';
+import { resultTone, rText } from '../../lib/tone';
 import { Direction } from '../tradeList/TradeTable';
 import { Dialog, DialogHead } from '../ui/Dialog';
 import { Segmented } from '../ui/Segmented';
@@ -318,7 +318,7 @@ function Row({ d, on, r, typed, wanted, onR, onToggle, onOpen }: RowProps) {
             <span aria-hidden>R</span>
           </label>
         ) : (
-          <b className={`text-lg font-semibold leading-none text-right tabular-nums ${rTone(r)}`}>{rText(r)}</b>
+          <b className={`text-lg font-semibold leading-none text-right tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
         {d.existing || patch ? (

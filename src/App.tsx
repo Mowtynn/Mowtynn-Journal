@@ -6,7 +6,7 @@ import { onAuthStateChanged, User, updateProfile } from "firebase/auth";
 import { Trade, Note, JournalEntry, AccountCategory, TradeFix } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { edgeOfTrades } from "./lib/edgeStats";
-import { formatR } from "./lib/format";
+import { rText } from "./lib/tone";
 import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS, picksResult } from "./lib/tradeFilters";
 import { getTradeAccountKind, getTradeAccountName, titleCase } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
@@ -678,7 +678,7 @@ export default function App() {
       if (!inScope(initialTrade, scopeRef.current)) {
         toast.success(`İşlem ${isNew ? "kaydedildi" : "güncellendi"}. Görmek için üstten ${getTradeAccountName(initialTrade)} seç.`, { duration: 5000 });
       } else {
-        toast.success(opts?.successMessage || `${initialTrade.asset} ${initialTrade.rr === 0 ? "BE" : formatR(initialTrade.rr)} ${isNew ? "Kaydedildi" : "Güncellendi"}`);
+        toast.success(opts?.successMessage || `${initialTrade.asset} ${rText(initialTrade.rr)} ${isNew ? "Kaydedildi" : "Güncellendi"}`);
         if (isNew) {
           // Yeni satır kısa süre vurgulanır, toplam ve eğri büyüyerek yeni değere geçer: sayfanın başı görünsün
           setFreshId(finalTradeId);

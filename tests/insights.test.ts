@@ -185,36 +185,29 @@ test('Çıkış testi saklanan mumlarda oynatılır: karşı uç, breakeven ve y
   assert.deepEqual(neat(list[3]), { best: 2.5, end: 1.5, back: null });
   assert.equal(pathOf(ran([102.5, 101.5], 105, 1.5)), null, 'sonu yaşanmadı');
   const two = (v: number) => Math.round(v * 100) / 100;
-  const avg = (rule: 'hold' | 'be' | 'half') => exitTest(list, rule)!.rows.map((x) => [x.target, x.wins, two(x.netR)]);
-  assert.deepEqual(avg('hold'), [[1, 3, 2], [1.5, 2, 1], [2, 2, 2], [2.5, 2, 3], [3, 2, 2.5], [null, 2, 3.5]]);
-  assert.deepEqual(avg('be'), [[1, 3, 2], [1.5, 1, 0.5], [2, 1, 1], [2.5, 1, 1.5], [3, 1, 0.5], [null, 1, 0.5]]);
-  assert.deepEqual(avg('half'), [[1, 3, 2], [1.5, 3, 1.25], [2, 3, 1.5], [2.5, 3, 1.75], [3, 3, 1.25], [null, 3, 1.25]]);
-  const hold = exitTest(list, 'hold')!;
-  assert.deepEqual([hold.n, hold.unsure, hold.own, hold.change], [4, 0, { wins: 2, netR: 3.5 }, null]);
-  near(hold.rows[5].random!, 0.3);
-  near(exitTest(list, 'be')!.rows[5].random!, 0.1);
-  const change = (rule: 'be' | 'half') => { const c = exitTest(list, rule)!.change!; return [c.saved.n, two(c.saved.r), c.lost.n, two(c.lost.r)]; };
-  assert.deepEqual([change('be'), change('half')], [[1, 1, 1, 4], [1, 1.5, 2, 3.75]]);
-  // Mumları kısa saklanmış eski kayıt: stop yerinde ölçülmüş yolla, öteki kurallarda yok
+  const test = exitTest(list)!;
+  assert.deepEqual(test.rows.map((x) => [x.target, x.wins, two(x.netR)]), [[1, 3, 2], [1.5, 2, 1], [2, 2, 2], [2.5, 2, 3], [3, 2, 2.5], [null, 2, 3.5]]);
+  assert.deepEqual([test.n, test.unsure, test.own], [4, 0, { wins: 2, netR: 3.5 }]);
+  near(test.rows[5].random!, 0.3);
+  // Mumları kısa saklanmış eski kayıt: sunucunun ölçtüğü yolla
   const old = { ...list[0], market: list[0].market!.replace(`"v":${RECORD_VERSION}`, '"v":3').replace('"best":0,"end":null', '"best":2.2,"end":0.5') };
   assert.equal(pathOf(old), null);
-  assert.deepEqual(exitTest([old], 'hold')!.rows.map((x) => x.netR), [1, 1.5, 2, 0.5, 0.5, 0.5]);
-  assert.equal(exitTest([old], 'be'), null);
-  assert.equal(exitTest([trade({}), trade(null)], 'hold'), null);
+  assert.deepEqual(exitTest([old])!.rows.map((x) => x.netR), [1, 1.5, 2, 0.5, 0.5, 0.5]);
+  assert.equal(exitTest([trade({}), trade(null)]), null);
 });
 
 test('Gerçek çıkış, rastgele giriş ve başka hedefler aynı işlemlerdir: bir yanı eksik işlem hepsinden düşer', () => {
   const list = [ran([101.4, 100, 104], 104, 4), ran([98.8], 102.5, -1)];
   const without = (t: Trade, rand: number[]) => ({ ...t, market: t.market!.replace(/"rand":\[[^\]]*\]/, `"rand":${JSON.stringify(rand)}`) });
   const missing = without(ran([101.2, 98.5], 103, -1), []);
-  const t = exitTest([...list, missing, ran([103], null, 2)], 'hold')!; // biri rastgele kıyassız, biri karşı uçsuz
+  const t = exitTest([...list, missing, ran([103], null, 2)])!; // biri rastgele kıyassız, biri karşı uçsuz
   assert.deepEqual([t.n, t.own], [2, { wins: 1, netR: 3 }]);
   assert.deepEqual(t.rows.map((x) => x.wins), [1, 1, 1, 1, 1, 1]);
   // Kayıtlı sonuç başka yazsa da kıyas fiyattandır
-  assert.deepEqual(exitTest(list.map((x) => ({ ...x, rr: 7 })), 'hold')!.own, { wins: 1, netR: 3 });
+  assert.deepEqual(exitTest(list.map((x) => ({ ...x, rr: 7 })))!.own, { wins: 1, netR: 3 });
   // Hiçbirinde rastgele kıyas yoksa çizgisi de yoktur; karşı ucu hiç bilinmiyorsa o satır yoktur
-  assert.deepEqual(exitTest([missing], 'hold')!.rows.map((x) => x.random), [null, null, null, null, null, null]);
-  assert.deepEqual(exitTest([ran([103], null, 2)], 'hold')!.rows.map((x) => x.target), [...TARGETS]);
+  assert.deepEqual(exitTest([missing])!.rows.map((x) => x.random), [null, null, null, null, null, null]);
+  assert.deepEqual(exitTest([ran([103], null, 2)])!.rows.map((x) => x.target), [...TARGETS]);
 });
 
 test('Çıkış testinde hedefi ve stopu aynı mumda gören işlem sayılmaz', () => {
@@ -222,9 +215,9 @@ test('Çıkış testinde hedefi ve stopu aynı mumda gören işlem sayılmaz', (
   const vague = ran([100.2], 103, -1, {}, wide(walked([100.2, 98.8]), 2, 98.9, 102.2));
   const p = pathOf(vague)!;
   assert.deepEqual([[1, 1.5, 2, 2.5].map((x) => unsure(p, x)), Math.round(p.stopHigh! * 10) / 10], [[true, true, true, false], 2.2]);
-  const t = exitTest([vague, ran([101.4, 100, 104], 104, 4)], 'hold')!;
+  const t = exitTest([vague, ran([101.4, 100, 104], 104, 4)])!;
   assert.deepEqual([t.n, t.unsure, t.own.netR], [1, 1, 4]);
-  assert.equal(exitTest([vague], 'hold'), null);
+  assert.equal(exitTest([vague]), null);
   assert.equal(edgeSources([vague]), null, '2R kıyası da belirsizdir');
   // Girişe çekilmiş stop da stoptur: 1R'den sonra girişe dönülen mumda 2R görüldüyse sıra bilinmez
   const back = pathOf(ran([101.2, 101], 103, 0, {}, wide(walked([101.2, 101, 98]), 2, 99.9, 102.1)))!;
@@ -277,8 +270,8 @@ test('Stopun kaynağı: yalnızca platformda yazan ve kaydın hesaplandığı st
 test('Stopu platformda yazmayan işlem R ölçen hiçbir analize girmez ve payda küçülür; yön okuması stopa bakmaz', () => {
   const ways = { run: { best: 0, end: null, worst: 0.3, rand: [0, 0, 0.2, 0, 0, 0.3], managed: { be: [0, 0, 0, 0, 0, 0.1], half: [0, 0, 0, 0, 0, 0.2] } }, dir: { ok: true, rand: 0.5 } };
   const [a, b] = [ran([101.4, 100, 104], 104, 4, ways), ran([102.5, 101, 98], 103, 2, ways)];
-  const count = (list: Trade[]) => [exitTest(list, 'hold')?.n ?? 0, exitTest(list, 'be')?.n ?? 0, edgeSources(list)?.n ?? 0, adverseMoves(list)?.worst.length ?? 0, leftSummary(list)!.n + leftSummary(list)!.skipped.goal, directionReading(list).long.total];
-  assert.deepEqual([count([a, b]), count([a, bare(b)]), count([bare(a), bare(b)])], [[2, 2, 2, 2, 2, 2], [1, 1, 1, 1, 1, 2], [0, 0, 0, 0, 0, 2]]);
+  const count = (list: Trade[]) => [exitTest(list)?.n ?? 0, edgeSources(list)?.n ?? 0, adverseMoves(list)?.worst.length ?? 0, leftSummary(list)!.n + leftSummary(list)!.skipped.goal, directionReading(list).long.total];
+  assert.deepEqual([count([a, b]), count([a, bare(b)]), count([bare(a), bare(b)])], [[2, 2, 2, 2, 2], [1, 1, 1, 1, 2], [0, 0, 0, 0, 2]]);
   assert.deepEqual([adverseMoves([a, bare(b)])!.all, leftSummary([a, bare(b)])!.skipped.stop], [2, 1], 'sayılmayan işlem kapsamda görünür');
   // Stop olan işlemde de: ne zaman değdiği, stopun kendisi bilinmiyorsa yorumlanmaz
   const lost = trade({ entry: 100, stop: 99, exit: 99, out: at(4, 5), bars: packCandles(walked([98.8, 101]), 0.01), dir: { ok: true, rand: 0.5, stopped: 0.4 } }, { type: 'LONG', rr: -1, status: 'LOSS' });
@@ -323,7 +316,7 @@ test('İki kartın kapsamı ayrıdır: masada kalan yalnızca erken çıkışı 
   const past = ran([101, 102, 103.6, 104.2, 102], 103.4, 4.1, { left: { exit: null, later: { best: 4.2, at: at(4, 20), end: 2 } }, out: at(4, 20) });
   const left = leftSummary([past])!;
   assert.deepEqual([left.early, left.reached, left.own, left.held], [0, 1, 4.1, 4.1]);
-  const test = exitTest([past], 'hold')!;
+  const test = exitTest([past])!;
   near(test.rows[test.rows.length - 1].netR, 3.4);
   near(test.own.netR, 4.1);
 });

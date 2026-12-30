@@ -6,7 +6,7 @@ import type { Num, SetState } from './shared';
 
 /**
  * Sonuç (R): solda yazılan sayı, sağda sürüklenen cetvel. İkisi aynı değeri gösterir. Durum (kazanç / kayıp / breakeven) ayrıca
- * seçilmez, R'nin işaretinden gelir.
+ * seçilmez, R'den gelir.
  */
 
 const TICKS = Array.from({ length: R_HI - R_LO + 1 }, (_, i) => R_LO + i);

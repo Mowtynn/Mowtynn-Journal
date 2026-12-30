@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles, AccountCategory } from "../types";
-import { formatR } from "../lib/format";
 import {
   DEFAULT_TREND_TYPES,
   DEFAULT_DEFINITION_TITLES,
@@ -10,6 +9,7 @@ import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../l
 import { ArrowDownRight, ArrowUpRight, Check, Copy, ImageUp, Zap } from "lucide-react";
 import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
 import { roundR } from '../lib/tradeModel';
+import { resultTone, rText } from '../lib/tone';
 import { SESSIONS, sessionForEntry } from '../lib/sessions';
 import { entryTimestamp, nyInputToTs, trInput } from '../lib/tradingTime';
 import { instrumentName } from '../lib/market/names';
@@ -212,7 +212,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       createdAt: safeCreatedAt,
       asset: finalAsset,
       type,
-      // Durum (kazanç / kayıp / breakeven) sonucun işaretinden gelir
+      // Durum (kazanç / kayıp / breakeven) sonuçtan gelir
       status: statusOfR(rr),
       rr,
       // Dokunulmadıysa kayıttaki hali kalır: fiyattan bulunan tip elle seçilmiş sayılmaz
@@ -407,7 +407,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
                   <b className="font-semibold text-zinc-100">{asset.trim()}</b>
                   {type && <span className={type === "LONG" ? "text-emerald-300" : "text-rose-300"}>{type === "LONG" ? "Long" : "Short"}</span>}
                   {trail.map((t) => <span key={t} lang="en">{t}</span>)}
-                  {rr !== null && <b className={`font-semibold ${rr > 0 ? "text-emerald-300" : rr < 0 ? "text-rose-300" : "text-zinc-100"}`}>{rr === 0 ? "BE" : formatR(rr)}</b>}
+                  {rr !== null && <b className={`font-semibold ${resultTone(rr, "text-zinc-100")}`}>{rText(rr)}</b>}
                 </>
               )}
             </p>

@@ -12,6 +12,7 @@ import { marketOf, MARKETS } from '../src/lib/market/sources';
 import { dueMarket, marketRecord, packMarket, trendOf } from '../src/lib/market/stored';
 import { normalizeTrade } from '../src/lib/tradeModel';
 import { entryTimestamp, getNyParts } from '../src/lib/tradingTime';
+import { leftOf } from '../src/lib/market/left';
 import { at, candle, DAY, euro, gold, load, open, wave } from './feed';
 
 test('Vadeli mumlar spota oturur: sözleşme mumun ortasında değişse de fiyat atlamaz, eksik saat spottan gelir', async () => {
@@ -219,7 +220,7 @@ test('Rastgele girişin iki ölçüsü de önceki ve sonraki 10 günden; hedefe 
 test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', async () => {
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
   const m = (await readMarket(q, load, at(12, 11, 9)))!;
-  assert.deepEqual(m.plan, { swept: { group: 'AS', side: 'high', at: at(12, 9, 2, 5) }, goal: { group: 'AS', side: 'low', price: 95_000 } });
+  assert.deepEqual(m.plan, { swept: { group: 'AS', side: 'high', at: at(12, 9, 2, 5), open: true }, goal: { group: 'AS', side: 'low', price: 95_000 } });
   assert.equal(m.kind, 'Reversal');
   assert.ok(m.tip! >= 96_300 && m.tip! < 96_330, `${m.tip}`);
   // Aynı düşüş Daily mumlarda da boşluk bırakır: sebep değilen 4H'dir
@@ -236,8 +237,16 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   assert.equal(open.next, at(12, 11, 16, 30), 'cuma kapanışından sonra');
   const done = (await readMarket(full, load, at(12, 14, 9)))!.left!.later!;
   assert.ok(!done.open && done.end !== null && done.best >= 2.79 && done.at >= full.out, JSON.stringify(done));
-  // Asia Low 2R’den yakın kalınca hedef PDL’dir
-  assert.equal((await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!.plan!.goal!.group, 'PD');
+  // Asia Low 2R’den yakın kalınca hedef, o kadar uzaktaki ilk likiditedir; karşı uç yine duruyordur
+  const near = (await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!;
+  const lows = new Map(near.levels.filter((l) => l.side === 'low').map((l) => [l.group, (near.entry - l.price) / (near.stop! - near.entry)]));
+  assert.ok(lows.get('AS')! < 2 && lows.get('PD')! < 2 && lows.get('PW')! >= 2, JSON.stringify([...lows]));
+  assert.deepEqual([near.plan!.goal!.group, near.plan!.swept!.open], ['PW', true]);
+  // Akşam, Asia kurulurken girildi: o gecenin Asia ve CRT uçları girişte yoktu, hedef olamaz
+  const evening = (await readMarket({ asset: 'BTCUSD', side: 'SHORT', at: at(12, 8, 21), entry: 95_800, stop: 95_850, r: -1 }, load, at(12, 14, 9)))!;
+  const away = (g: string) => { const l = evening.levels.find((x) => x.group === g && x.side === 'low')!; return (evening.entry - l.price) / 50; };
+  assert.ok(away('AS') >= 2 && away('CRT') > 0, 'gecenin uçları işlem yönünde oluştu');
+  assert.ok(evening.plan!.goal && !['AS', 'CRT'].includes(evening.plan!.goal.group), JSON.stringify(evening.plan));
   // Saklanan mumlar girişten iki işlem günü sonrasına uzar; çıkış testi yolu sunucuyla aynı bulur
   const whole = (await readMarket(q, load, at(12, 14, 9)))!;
   const kept = unpackCandles(whole.bars);
@@ -390,8 +399,65 @@ test('Yön okuması ve hedef testi', () => {
   assert.deepEqual([d.long.right, d.long.total, d.stops], [0, 1, { ahead: 0, behind: 0, all: 3, random: null }]);
   // Eski kayıtlarda yol sunucunun ölçtüğüdür
   const old = list.map((t) => (t.market ? { ...t, market: t.market.replace(`"v":${RECORD_VERSION}`, '"v":3') } : t));
-  const t = exitTest(old, 'hold')!;
-  assert.deepEqual(t.rows.map((r) => [r.target, r.wins, Math.round(r.netR * 10) / 10]), [[1, 3, 2.1], [1.5, 2, 0.6], [2, 2, 1.1], [2.5, 1, -1.9], [3, 1, -1.9]]);
+  const t = exitTest(old)!;
+  assert.deepEqual(t.rows.map((r) => [r.target, r.wins, Math.round(r.netR * 10) / 10]), [[1, 2, 2.1], [1.5, 1, 0.6], [2, 1, 1.1], [2.5, 0, -1.9], [3, 0, -1.9]], 'haftayı 0.1R’de bitiren kazanç sayılmaz');
   assert.deepEqual([t.n, t.own.wins, Math.round(t.own.netR * 10) / 10], [3, 1, 0.4]);
-  assert.equal(exitTest([trade({})], 'hold'), null);
+  assert.equal(exitTest([trade({})]), null);
+});
+
+/* ---------- haftanın kenarları ---------- */
+/** Sakin bir piyasa: 40.000 çevresinde ±60, `bumps` verilen anlarda ek hareket. `shut` olan anlarda mum yoktur */
+const quiet = (bumps: (t: number) => number = () => 0, shut: (t: number) => boolean = () => false): LoadCandles => async (_symbol, step, from, to) => {
+  const small = (a: number, b: number) => {
+    const out: Candle[] = [];
+    for (let t = Math.ceil(a / M5) * M5; t < b; t += M5) {
+      if (!open(t) || shut(t)) continue;
+      const c = 40_000 + 60 * Math.sin(t / (3 * HOUR)) + bumps(t);
+      out.push({ t, o: c, h: c + 5, l: c - 5, c });
+    }
+    return out;
+  };
+  if (step === '5m') return small(from, to);
+  const out: Candle[] = [];
+  for (const b of small(from, to)) {
+    const t = Math.floor(b.t / HOUR) * HOUR;
+    const last = out[out.length - 1];
+    if (last?.t === t) Object.assign(last, { h: Math.max(last.h, b.h), l: Math.min(last.l, b.l), c: b.c });
+    else out.push({ ...b, t });
+  }
+  return out;
+};
+const saved = (q: MarketQuery, m: MarketRecord, more: Partial<Trade> = {}): Trade => ({
+  ...trade({ asset: 'BTCUSD', type: q.side, rr: q.r, status: 'WIN' }), market: packMarket(q, m), fill: { entry: q.entry!, exit: q.exit!, stop: q.stop!, openedAt: q.at, closedAt: q.out! }, ...more,
+});
+
+test('Pazartesi girilen işlemin mumları cuma kapanışına kadar saklanır; kesilmiş eski kayıtta kapanış sunucunun ölçtüğüdür', async () => {
+  const feed = quiet((t) => (t > at(12, 11, 14) ? 400 : 0)); // cuma öğleden sonra 400 yukarı
+  const q: MarketQuery = { asset: 'BTCUSD', side: 'LONG', at: at(12, 7, 3, 55), out: at(12, 7, 9), entry: 40_000, exit: 40_020, stop: 39_500, r: 0 };
+  const m = (await readMarket(q, feed, at(12, 20, 9)))!;
+  const bars = unpackCandles(m.bars);
+  assert.ok(bars[bars.length - 1].t >= at(12, 11, 15, 55), new Date(bars[bars.length - 1].t).toISOString());
+  assert.ok(m.run!.end! > 0.6, `${m.run!.end}`);
+  assert.ok(Math.abs(pathOf(saved(q, m))!.end! - m.run!.end!) < 0.006);
+  const cut = { ...m, bars: packCandles(bars.filter((b) => b.t < at(12, 11, 13)), 0.01) };
+  assert.equal(pathOf(saved(q, cut))!.end, m.run!.end);
+});
+
+test('5M ile 1 saatlik mumların birleştiği yerde bilinmeyen dakika kalmaz: geçen haftanın ucu tam orada olsa da bulunur', async () => {
+  // Girişten on gün önce, saat 04:15: geçen haftanın en yükseği
+  const feed = quiet((t) => (t === at(12, 7, 4, 15) ? 900 : 0));
+  const m = (await readMarket({ asset: 'BTCUSD', side: 'SHORT', at: at(12, 17, 4, 35), entry: 40_000, stop: 40_200, r: -1 }, feed, at(12, 29, 9)))!;
+  const top = m.levels.find((l) => l.group === 'PW' && l.side === 'high')!;
+  assert.ok(top.price > 40_800, `${top.price}`);
+});
+
+test('Tatil haftasında piyasa perşembe kapanır: hedefe varmadan kapatılan işlem TP’siyle kıyaslanır, haftanın son fiyatından', async () => {
+  const feed = quiet((t) => (t > at(12, 24, 9) ? 300 : 0), (t) => t >= at(12, 24, 17) && t < at(12, 27, 17));
+  const q: MarketQuery = { asset: 'BTCUSD', side: 'LONG', at: at(12, 21, 4), out: at(12, 21, 8), entry: 40_000, exit: 40_050, stop: 39_500, r: 0.1 };
+  // Cumartesi: haftası bitti, sonraki haftanın mumu henüz yok
+  const m = (await readMarket(q, feed, at(12, 26, 9)))!;
+  const t = saved(q, m, { fill: { entry: 40_000, exit: 40_050, stop: 39_500, target: 41_200, openedAt: q.at, closedAt: q.out! } });
+  const v = leftOf(t)!;
+  assert.deepEqual([v.aim!.source, v.kept!.by], ['tp', 'time']);
+  assert.ok(Math.abs(v.kept!.r! - m.run!.end!) < 0.02 && v.kept!.r! > 0.4, `${v.kept!.r} ${m.run!.end}`);
 });

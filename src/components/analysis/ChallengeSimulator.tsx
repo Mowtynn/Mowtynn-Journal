@@ -1,23 +1,23 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import type { Trade } from '../../types';
-import { SAMPLE_GOAL } from '../../lib/sampleSize';
 import { formatShare, rnum } from '../../lib/format';
 import { useStatsStart } from '../../lib/allTradesContext';
 import { statsStartFrom } from '../../lib/statsStart';
-import { daysFromTrades, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
+import { daysFromTrades, daysPerWeek, passRange, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
 import { Segmented } from '../ui/Segmented';
 
 /**
- * Challenge simülatörü (Prop sekmesi): kendi R geçmişinden rastgele gün dizileriyle bir planı binlerce kez dener.
- * Vaat ya da öneri yok: yalnızca girilen planda kaç denemenin geçtiği, kaç kaydın tekrarı olduğuyla birlikte. Plan bu cihazda saklanır.
+ * Challenge simülatörü (Prop sekmesi): kendi R geçmişinden rastgele gün dizileriyle bir planı binlerce kez dener. Az kayıtta tek yüzde
+ * yanıltır (aynı trader 20 işlemden sonra %5 de %95 de görebilir), bu yüzden önde aralık durur, kayıtlar aynen sürerse çıkan oran arkasında.
+ * Vaat ya da öneri yok. Plan bu cihazda saklanır.
  */
 
 type Form = { risk: string; target1: string; target2: string; maxDd: string; dailyDd: string; maxDays: string; trailing: boolean };
-const DEFAULT_FORM: Form = { risk: '1', target1: '8', target2: '', maxDd: '10', dailyDd: '', maxDays: '', trailing: false };
+const DEFAULT_FORM: Form = { risk: '1.25', target1: '8', target2: '', maxDd: '10', dailyDd: '', maxDays: '', trailing: false };
 const KEY = 'tj.sim';
 const RUNS = 4000;
 const NO_LIMIT_DAYS = 365;
-const RISK_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2];
+const RISK_STEPS = [0.5, 0.8, 1, 1.25, 1.5, 2];
 
 const readForm = (): Form => {
   try {
@@ -87,6 +87,9 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
   }, [form]);
   const deferredPlan = useDeferredValue(plan);
   const res = useMemo(() => (deferredPlan ? simulateChallenge(days, deferredPlan, RUNS) : null), [days, deferredPlan]);
+  const range = useMemo(() => (deferredPlan ? passRange(days, deferredPlan, RUNS) : null), [days, deferredPlan]);
+  const tempo = useMemo(() => daysPerWeek(trades), [trades]);
+  const weeks = (s: SimResult | null): string => (s?.medianDays && tempo ? String(Math.max(1, Math.round(s.medianDays / tempo))) : '—');
   // Yan yana riskler planın kendi riskine bakmaz: yalnızca risk değişince yeniden hesaplanmazlar
   const rest = deferredPlan && JSON.stringify({ ...deferredPlan, riskPct: 0 });
   const sensitivity = useMemo(
@@ -95,9 +98,10 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
   );
   const twoPhase = !!plan?.target2;
   const timeLimited = !!num(form.maxDays);
-  // Oran, geçmişteki günlerin tekrarıdır: az gün şanslı geçtiyse denemelerin hepsi de şanslıdır, bu yüzden dayanağı sonucun yanında yazar
   const tradeCount = days.reduce((s, d) => s + d.length, 0);
   const basis = `${days.length} işlem günündeki ${tradeCount} kayıttan türetildi`;
+
+  const [low, high] = range ? [range.lo, range.hi].map((n) => formatShare(n, RUNS)) : ['—', '—'];
 
   const segs = res
     ? [
@@ -115,9 +119,6 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
         <p className="mt-1 text-label text-zinc-500">
           {days.length ? `${days.length} işlem gününden (${tradeCount} kayıt${scopeName ? `, ${scopeName}` : ''}${statsStart ? `, ${statsStartFrom(statsStart)} beri` : ''})` : 'İşlem günlerinden'} rastgele günler seçilir, plan {count(RUNS)} kez denenir. Geçmişin tekrarıdır, geçeceğini söylemez.
         </p>
-        {tradeCount > 0 && tradeCount < SAMPLE_GOAL && (
-          <p className="mt-2 text-sm text-amber-200">Dayanak yalnızca {days.length} işlem günü. O günler şanslı geçtiyse bu oran da olduğundan yüksek çıkar.</p>
-        )}
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-5">
@@ -144,17 +145,22 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
         <p className="text-sm text-zinc-500">{statsStart ? `${statsStartFrom(statsStart)} Beri İşlem Yok` : 'Bu Kapsamda İşlem Yok'}</p>
       ) : !plan || !res ? (
         <p className="text-sm text-zinc-500">Risk, Hedef ve Azami Düşüşü Sıfırdan Büyük Gir</p>
+      ) : !range ? (
+        <p className="text-sm text-zinc-500">Geçme aralığı için kayıtlarda hem kazanç hem kayıp olmalı.</p>
       ) : (
         <>
           <div className="grid lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] gap-x-12 gap-y-6 pt-6 border-t border-zinc-800">
             <div>
-              <p className="flex items-baseline gap-3">
-                <span className="text-4xl font-semibold text-zinc-100">{formatShare(res.pass, res.runs)}</span>
-                <span className="text-sm text-zinc-400">Geçen Deneme{twoPhase && <span className="text-zinc-500">, 1. Aşama {formatShare(res.phase1, res.runs)}</span>}</span>
+              <p className="flex flex-wrap items-baseline gap-x-3">
+                <span className="text-4xl font-semibold text-zinc-100 whitespace-nowrap tabular-nums">{low === high ? low : `${low} – ${high}`}</span>
+                <span className="text-sm text-zinc-400">Geçme Aralığı</span>
               </p>
-              {/* Oran, dayanağından ayrı okunmasın: kaç deneme, kaç günün tekrarı */}
-              <p className="mt-1 text-label text-zinc-400 tabular-nums">{count(res.runs)} deneme, {basis}</p>
-              <div className="mt-4 flex gap-0.5 h-2 rounded-full overflow-hidden" role="img" aria-label={segs.map((s) => `${s.label} ${count(s.v)}`).join(', ')}>
+              <p className="mt-1.5 text-sm text-zinc-400">Az işlemde ortalaman şansla oynar. Geçme oranın 10 ihtimalin 8’inde bu iki ucun arasındadır, işlem arttıkça aralık daralır.</p>
+              <p className="mt-5 flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
+                <span className="font-medium text-zinc-200 whitespace-nowrap">Kayıtların Aynen Sürerse</span>
+                <span className="text-zinc-500 whitespace-nowrap tabular-nums">{twoPhase && `1. Aşama ${formatShare(res.phase1, res.runs)}, `}Geçen <b className="font-semibold text-zinc-100">{formatShare(res.pass, res.runs)}</b></span>
+              </p>
+              <div className="mt-2 flex gap-0.5 h-2 rounded-full overflow-hidden" role="img" aria-label={segs.map((s) => `${s.label} ${count(s.v)}`).join(', ')}>
                 {segs.map((s) => <span key={s.k} className={`${s.cls} h-full min-w-1`} style={{ width: `${(s.v / res.runs) * 100}%` }} />)}
               </div>
               <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-label text-zinc-400 tabular-nums">
@@ -162,20 +168,22 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
                   <span key={s.k} className="flex items-center gap-2 whitespace-nowrap"><span className={`w-2 h-2 rounded-full ${s.cls}`} aria-hidden />{s.label} {count(s.v)}</span>
                 ))}
               </p>
+              {/* Oran, dayanağından ayrı okunmasın: kaç deneme, kaç günün tekrarı */}
+              <p className="mt-1 text-label text-zinc-500 tabular-nums">{count(res.runs)} deneme, {basis}</p>
             </div>
             <div className="flex flex-col justify-center gap-3">
               <dl className="grid grid-cols-3 gap-5 [&>div]:flex [&>div]:flex-col">
-                <Fact label="İşlem Günü">{res.medianDays ?? '—'}</Fact>
+                <Fact label="Hafta">{weeks(res)}</Fact>
                 <Fact label="İşlem">{res.medianTrades ?? '—'}</Fact>
                 <Fact label="En Derin Düşüş">%{rnum(res.ddP95)}</Fact>
               </dl>
-              <p className="text-label text-zinc-500">Geçen denemelerin yarısı en çok bu kadar gün ve işlem sürdü. Bütün denemelerin %95’inde düşüş bunu aşmadı.</p>
+              <p className="text-label text-zinc-500">Geçen denemelerin yarısı en çok bu kadar sürdü. Hafta senin tempona göre{tempo !== null && ` (haftada ${rnum(tempo, 1)} işlem günü)`}. Bütün denemelerin %95’inde düşüş bunu aşmadı.</p>
             </div>
           </div>
 
           {/* Aynı plan, farklı risk: tıklayınca plan ona geçer */}
           <div>
-            <p className="text-label text-zinc-500 mb-2">Aynı Günlerle, İşlem Başı Riske Göre Geçen Deneme</p>
+            <p className="text-label text-zinc-500 mb-2">Kayıtların Aynen Sürerse, İşlem Başı Riske Göre Geçen Deneme ve Süresi</p>
             {/* Kutular iki yana 0.75rem taşar: yazıları üstteki yazılarla aynı hizada */}
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 -mx-3">
               {sensitivity.map(({ r, res: sample }: { r: number; res: SimResult | null }) => {
@@ -186,6 +194,7 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
                   <button key={r} type="button" aria-pressed={active} onClick={() => setForm({ risk: String(r) })} className={`rounded-xl px-3 py-3 text-left cursor-pointer ${active ? 'bg-zinc-800' : 'hover:bg-zinc-800/50'}`}>
                     <span className="block text-label text-zinc-500">%{rnum(r)}</span>
                     <span className={`block text-base font-semibold ${active ? 'text-zinc-50' : 'text-zinc-300'}`}>{s ? formatShare(s.pass, s.runs) : '—'}</span>
+                    <span className="block text-label text-zinc-500 whitespace-nowrap">{weeks(s)} Hafta</span>
                     <span className="mt-2 block h-1 rounded-full bg-zinc-700/70 overflow-hidden" aria-hidden><span className="block h-full rounded-full bg-emerald-400/80" style={{ width: `${s ? (s.pass / s.runs) * 100 : 0}%` }} /></span>
                   </button>
                 );

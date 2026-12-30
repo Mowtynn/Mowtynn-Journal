@@ -5,7 +5,7 @@ import { openSteps, planOf } from '../../lib/market/steps';
 import { rOrNull } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Collapse } from '../ui/Collapse';
-import { rText, rTone } from '../../lib/tone';
+import { resultTone, rText } from '../../lib/tone';
 import { Direction } from '../tradeList/TradeTable';
 
 const DAY = new Intl.DateTimeFormat('tr-TR', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -94,7 +94,7 @@ export const PlanCheck = React.memo(function PlanCheck({
                     </span>
                     <span className="sm:hidden block text-label text-zinc-500">{DAY.format(nyWallDate(t.createdAt))}{missed && `, ${missed}`}</span>
                   </span>
-                  <b className={`text-right font-semibold tabular-nums ${rTone(r)}`}>{rText(r)}</b>
+                  <b className={`text-right font-semibold tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
                   <span className={`text-right font-medium ${bad ? 'text-rose-300' : 'text-zinc-500'}`}>{bad ? 'Uymadı' : answer ? 'Uydu' : 'Belirsiz'}</span>
                 </button>
               </li>

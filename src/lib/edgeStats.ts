@@ -4,26 +4,28 @@
  */
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
-import { byEntryTime, rOf } from './tradeModel';
+import { byEntryTime, rOf, statusOfR } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 const T_CRIT_95 = [
   Infinity, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228, 2.201, 2.179, 2.16, 2.145, 2.131,
   2.12, 2.11, 2.101, 2.093, 2.086, 2.08, 2.074, 2.069, 2.064, 2.06, 2.056, 2.052, 2.048, 2.045, 2.042,
 ];
-/**
- * Student-t %95 (iki yönlü) kritik değeri. 30 serbestlik derecesine kadar tablo, üstünde Cornish–Fisher açılımı
- * (hata < 0.001). Eskiden 31–60 arası sabit 2.0, 60 üstü 1.96 kullanılıyordu: aralıklar olduğundan dar çıkıyordu
- * (ör. 40 işlemde t = 2.023, 100 işlemde 1.984).
- */
-export const tCrit95 = (df: number): number => {
+const T_CRIT_80 = [
+  Infinity, 3.078, 1.886, 1.638, 1.533, 1.476, 1.44, 1.415, 1.397, 1.383, 1.372, 1.363, 1.356, 1.35, 1.345, 1.341,
+  1.337, 1.333, 1.33, 1.328, 1.325, 1.323, 1.321, 1.319, 1.318, 1.316, 1.315, 1.314, 1.313, 1.311, 1.31,
+];
+/** Student-t (iki yönlü) kritik değeri: 30 serbestlik derecesine kadar tablo, üstünde Cornish–Fisher açılımı (hata < 0.001) */
+const tCrit = (table: readonly number[], z: number) => (df: number): number => {
   if (df <= 0) return Infinity;
-  if (df <= 30) return T_CRIT_95[df];
-  const z = 1.959964;
+  if (df <= 30) return table[df];
   const z3 = z * z * z;
   const z5 = z3 * z * z;
   return z + (z3 + z) / (4 * df) + (5 * z5 + 16 * z3 + 3 * z) / (96 * df * df);
 };
+/** Eskiden 31–60 arası sabit 2.0, 60 üstü 1.96 kullanılıyordu: aralıklar olduğundan dar çıkıyordu (ör. 40 işlemde 2.023, 100 işlemde 1.984) */
+export const tCrit95 = tCrit(T_CRIT_95, 1.959964);
+export const tCrit80 = tCrit(T_CRIT_80, 1.281552);
 
 const round = (v: number, digits = 2): number => {
   if (!Number.isFinite(v)) return 0;
@@ -71,52 +73,44 @@ const EMPTY_EDGE: EdgeStats = { n: 0, wins: 0, losses: 0, breakevens: 0, winRate
 export const CLUSTER_MIN_DAYS = 10;
 
 /**
- * `clusters` (isteğe bağlı): her işlemin gün anahtarı (dayClusterKey). Aynı gün aynı fikirle açılan işlemler
- * (ör. EURUSD ve DXY) birlikte kazanır / kaybeder; bağımsız sayılırsa örneklem olduğundan büyük görünür ve güven
- * aralığı fazla dar çıkar. Verilirse beklentinin standart hatası gün kümelerine göre (CR1) hesaplanır ve bağımsız
- * hesaptan küçükse bağımsız hesap kullanılır (düzeltme aralığı yalnızca genişletir). Her gün tek işlemse sonuç aynıdır.
+ * Ortalamanın standart hatası ve serbestlik derecesi. `clusters` (isteğe bağlı): her işlemin gün anahtarı (dayClusterKey). Aynı gün aynı
+ * fikirle açılan işlemler (ör. EURUSD ve XAUUSD) birlikte kazanır / kaybeder; bağımsız sayılırsa örneklem olduğundan büyük görünür ve güven
+ * aralığı fazla dar çıkar. Verilirse hata gün kümelerine göre (CR1) hesaplanır ve bağımsız hesaptan küçükse bağımsız hesap kullanılır
+ * (düzeltme aralığı yalnızca genişletir). Her gün tek işlemse sonuç aynıdır.
  */
-export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clusters?: string[]): EdgeStats {
+export function meanError(rs: readonly number[], clusters?: readonly string[]): { mean: number; se: number; df: number } {
+  const n = rs.length;
+  const mean = n ? rs.reduce((s, r) => s + r, 0) / n : 0;
+  if (n < 2) return { mean, se: 0, df: 0 };
+  const alone = { mean, se: Math.sqrt(rs.reduce((s, r) => s + (r - mean) * (r - mean), 0) / (n - 1)) / Math.sqrt(n), df: n - 1 };
+  if (clusters?.length !== n) return alone;
+  const sums = new Map<string, number>();
+  rs.forEach((r, i) => sums.set(clusters[i], (sums.get(clusters[i]) || 0) + (r - mean)));
+  const G = sums.size;
+  if (G < CLUSTER_MIN_DAYS || G >= n) return alone;
+  let ss = 0;
+  sums.forEach((v) => (ss += v * v));
+  const se = Math.sqrt((ss / (n * n)) * (G / (G - 1)));
+  return se > alone.se ? { mean, se, df: G - 1 } : alone;
+}
+
+/** İşlem listesinin istatistiği. `clusters`: gün anahtarları, güven aralığı onlarla genişler (`meanError`) */
+export function edgeFromR(rs: number[], clusters?: string[]): EdgeStats {
   const n = rs.length;
   if (n === 0) return { ...EMPTY_EDGE };
 
-  let wins = 0;
-  let losses = 0;
-  let breakevens = 0;
-  rs.forEach((r, i) => {
-    const st = statuses ? statuses[i] : r > 0 ? 'WIN' : r < 0 ? 'LOSS' : 'BREAKEVEN';
-    if (st === 'WIN') wins++;
-    else if (st === 'LOSS') losses++;
-    else breakevens++;
-  });
+  const of = (status: Trade['status']) => rs.filter((r) => statusOfR(r) === status);
+  const [winners, losers] = [of('WIN'), of('LOSS')];
+  const [wins, losses] = [winners.length, losers.length];
 
   const netR = rs.reduce((s, r) => s + r, 0);
-  const mean = netR / n;
-  const variance = n > 1 ? rs.reduce((s, r) => s + (r - mean) * (r - mean), 0) / (n - 1) : 0;
-  const sd = Math.sqrt(variance);
-  let se = n > 1 ? sd / Math.sqrt(n) : 0;
-  let df = n - 1;
-  if (clusters && clusters.length === n && n > 1) {
-    const sums = new Map<string, number>();
-    rs.forEach((r, i) => sums.set(clusters[i], (sums.get(clusters[i]) || 0) + (r - mean)));
-    const G = sums.size;
-    if (G >= CLUSTER_MIN_DAYS && G < n) {
-      let ss = 0;
-      sums.forEach((v) => (ss += v * v));
-      const seCl = Math.sqrt((ss / (n * n)) * (G / (G - 1)));
-      if (seCl > se) {
-        se = seCl;
-        df = G - 1;
-      }
-    }
-  }
+  const { mean, se, df } = meanError(rs, clusters);
   // Yalnızca kayıplar (ör. altı −1R) ya da yalnızca kazançlar: aralık yok
   const spread = wins > 0 && losses > 0 ? tCrit95(df) * se : null;
 
   const posR = rs.filter((r) => r > 0).reduce((s, r) => s + r, 0);
   const negR = Math.abs(rs.filter((r) => r < 0).reduce((s, r) => s + r, 0));
-  const winners = rs.filter((r) => r > 0);
-  const losers = rs.filter((r) => r < 0);
+  const average = (list: readonly number[]) => (list.length ? round(list.reduce((s, r) => s + r, 0) / list.length, KEEP) : 0);
 
   let equity = 0;
   let peak = 0;
@@ -134,15 +128,15 @@ export function edgeFromR(rs: number[], statuses?: Array<Trade['status']>, clust
     n,
     wins,
     losses,
-    breakevens,
+    breakevens: n - wins - losses,
     winRate: round((wins / n) * 100, KEEP),
     netR: round(netR, KEEP),
     expectancy: round(mean, KEEP),
     expLo: spread === null ? null : round(mean - spread, KEEP),
     expHi: spread === null ? null : round(mean + spread, KEEP),
     profitFactor: lossSum > 0 ? round(round(posR, 9) / lossSum, KEEP) : null,
-    avgWin: winners.length ? round(posR / winners.length, KEEP) : 0,
-    avgLoss: losers.length ? round(-negR / losers.length, KEEP) : 0,
+    avgWin: average(winners),
+    avgLoss: average(losers),
     maxDrawdownR: round(maxDD, KEEP),
   };
 }
@@ -161,7 +155,7 @@ export function dayClusterKey(t: Trade): string {
 /** İşlem listesinin istatistiği, gün kümesi düzeltmesiyle. Liste hangi sırayla gelirse gelsin en derin düşüş giriş sırasıyla hesaplanır */
 export function edgeOfTrades(trades: readonly Trade[]): EdgeStats {
   const list = [...trades].sort(byEntryTime);
-  return edgeFromR(list.map(rOf), list.map((t) => t.status), list.map(dayClusterKey));
+  return edgeFromR(list.map(rOf), list.map(dayClusterKey));
 }
 
 /** Giriş saati "HH:mm" 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */

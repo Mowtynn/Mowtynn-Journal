@@ -3,11 +3,11 @@ import { weekClose } from './history';
 import { levelName, type Candle } from './levels';
 import { NEAR_R, playOut, STOPPED_R, type Ending, type Later } from './model';
 import { M5, unpackCandles } from './series';
-import { marketRecord, stopSource, tookOf, type StoredMarket } from './stored';
+import { barsOf, marketRecord, stopSource, tookOf, type StoredMarket } from './stored';
 
 /**
  * Masada kalan R'nin hesabı. Üç ayrı hedef vardır ve karıştırılmaz: eski kayıttaki Target etiketi (fiyatı yazmaz, hesapta kullanılmaz),
- * platformda yazan TP ve fiyattan bulunan referans hedef (süpürülen seviyenin karşı ucu). TP'ye varmadan elle kapatılan işlem TP'siyle,
+ * platformda yazan TP ve fiyattan bulunan referans hedef (model · goalOf). TP'ye varmadan elle kapatılan işlem TP'siyle,
  * ötekiler referansla kıyaslanır; hangisi olduğu yazar. Kıyasın iki yanı da fiyattandır: aynı giriş, aynı stop, aynı R. Stop platformda
  * yazmıyorsa tahmindir (`est`): işlem penceresinde öyle yazar, toplamlara girmez. Saf fonksiyonlar.
  */
@@ -63,7 +63,7 @@ function viewOf(t: Trade): LeftView | null {
 
   const tp = brokerAim(t, m);
   if (tp && tp.r - took > NEAR_R) {
-    const bars = unpackCandles(m.bars);
+    const bars = barsOf(m);
     const closed = bars.findIndex((b) => b.t <= out && out < b.t + M5);
     const played = closed < 0 ? null : playOut(bars, closed + 1, m.entry, m.stop, tp.price, short, weekClose(out));
     if (played) return { ...base, aim: tp, kept: played.by === 'stop' && together(bars, played.at, tp.price, short) ? { r: null, by: 'both', at: played.at } : played };

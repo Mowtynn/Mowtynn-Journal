@@ -4,7 +4,7 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
-import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type Kind, type Left, type LevelRef, type Path } from './model';
+import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, facingEnds, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type LevelRef, type Path } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
@@ -73,13 +73,14 @@ export interface Run {
   worst?: number;
   /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması: `TARGETS` sırasıyla, sonda işlemin kendi hedefi */
   rand?: number[];
-  /** Aynısı, stopu girişe çekerek ve 1R'de yarısını kapatarak */
+  /** Aynısı, stopu girişe çekerek ve 1R'de yarısını kapatarak. Ekranda gösterilmez; fiyat silinince hesaplanamayacağı için durur */
   managed?: Record<Exclude<ExitRule, 'hold'>, number[]>;
 }
 
 export interface Plan {
-  /** İşlem gününde ilk süpürülen seviye ve alındığı an */
-  swept: (LevelRef & { at: number }) | null;
+  /** İşlem gününde ilk süpürülen seviye ve alındığı an. `open`: süpürülenlerden birinin karşı ucu girişte duruyordu; dokuzuncu sürümden önce yazılmaz */
+  swept: (LevelRef & { at: number; open?: boolean }) | null;
+  /** Referans hedef (model: goalOf) */
   goal: Goal | null;
 }
 
@@ -89,8 +90,8 @@ export type LoadCandles = (symbol: string, step: '5m' | '1h', from: number, to: 
 const DAY = 24 * HOUR;
 /** Saklanan mumlar girişten iki işlem günü sonrasına uzar: kaynak 5M'yi 60 günde siler, sonradan denenecek bir çıkış kuralı buradan hesaplanır */
 const KEPT_BARS = 2 * DAY_BARS;
-/** Günlerce açık kalan işlemde saklanan en çok mum */
-const MOST_BARS = 1400;
+/** Günlerce açık kalan işlemde saklanan en çok mum: pazartesi girilen işlemin haftası kapanışına kadar sığar */
+const MOST_BARS = 5 * DAY_BARS + 12;
 /** Rastgele girişlerin alındığı günler: işlemin on gün öncesi ve sonrası */
 const AROUND = 10 * DAY;
 /** Daily ve Weekly FVG'ler için geriye bakış; kaynak 1 saatlik mumları iki yıl tutar */
@@ -116,7 +117,8 @@ export async function contractsFor(source: MarketSource, load: LoadCandles, step
 
 /** Paritenin mumları, aracı kurumun fiyatına oturtulmuş. `mate`: SMT'de bakılan eş, yalnızca işlemin çevresi gerekir */
 export async function pricesOf(source: MarketSource, load: LoadCandles, at: number, now: number, known: readonly KnownPrice[], mate = false): Promise<Prices> {
-  const [since, until] = [at - (mate ? 6 * DAY : AROUND), Math.min(now, at + (mate ? DAY : AROUND + DAY))];
+  // 5M mumlar saat başından başlar: 1 saatlikler tam orada biter, arada fiyatı bilinmeyen dakikalar kalmaz (haftanın ucu orada olabilir)
+  const [since, until] = [Math.floor((at - (mate ? 6 * DAY : AROUND)) / HOUR) * HOUR, Math.min(now, at + (mate ? DAY : AROUND + DAY))];
   const get = async (symbol: string) => {
     const [m5, h1, old] = await Promise.all([load(symbol, '5m', since, until), load(symbol, '1h', at - RECENT, until), mate ? [] : load(symbol, '1h', at - HISTORY, at - RECENT)]);
     return { m5: clean(m5), h1: clean([...old, ...h1]) };
@@ -200,7 +202,8 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const { entry, exit, stop, out } = prices;
   const risk = stop === null ? null : Math.abs(entry - stop);
 
-  const goal = goalOf(taken, levels, entry, risk, q.at, q.side);
+  const aim: GoalQuery = { swept: taken, levels, entry, risk, at: q.at, today, side: q.side };
+  const goal = goalOf(aim);
 
   // Girişten 12 saat sonrası ve önceki / sonraki 10 günde rastgele girişin oranı
   const later = m5[i + AFTER_BARS];
@@ -254,7 +257,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
     smt,
     reason: entryReason(cause, smt),
     plan: {
-      swept: swept && { group: taken[0].group, side: taken[0].side, at: swept.at },
+      swept: swept && { group: taken[0].group, side: taken[0].side, at: swept.at, open: facingEnds(aim).length > 0 },
       goal: goal && { ...goal, price: px(goal.price) },
     },
     dir: ahead,

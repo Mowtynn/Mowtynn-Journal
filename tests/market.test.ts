@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { daily, dayStart, weekClose, weekly } from '../src/lib/market/history';
 import { HOUR, MIN, levelName, priceRange, toBars, type Candle, type ChartLevel, type LevelGroup } from '../src/lib/market/levels';
-import { endOf, goalOf, kindOf, leftOn, playOut, unsure, walk, type KindQuery, type LeftQuery } from '../src/lib/market/model';
+import { endOf, facingEnds, goalOf, kindOf, leftOn, playOut, unsure, walk, type GoalQuery, type KindQuery, type LeftQuery } from '../src/lib/market/model';
 import { entryReason, findGaps, freshGap, smtLevel, touchedGap, type Approach } from '../src/lib/market/reason';
 
 const level = (group: LevelGroup, side: 'high' | 'low', price: number, takenAt: number | null = null): ChartLevel => ({ group, side, price, from: 0, takenAt });
@@ -119,19 +119,39 @@ test('Daily FVG: yalnızca o harekette dışarıdan girilen ve ilk kez bu kadar 
 /** Kapanışlardan 5M mumlar: gövde ile fitil arasında 0.2 */
 const line = (closes: number[], from = 0): Candle[] => closes.map((c, i) => { const o = i ? closes[i - 1] : c; return candle(from + i * 5 * MIN, o, Math.max(o, c) + 0.2, Math.min(o, c) - 0.2, c); });
 
-test('Hedef: süpürülen seviyenin alınmamış karşı uçlarından en az 2R uzaktaki en yakını', () => {
-  const swept = [level('AS', 'high', 100, 5), level('PD', 'high', 101, 6)];
-  const all = [...swept, level('AS', 'low', 97), level('PD', 'low', 90)];
-  assert.deepEqual(goalOf(swept, all, 99, 1, 10, 'SHORT'), { group: 'AS', side: 'low', price: 97 });
-  assert.equal(goalOf(swept, all, 99, 2, 10, 'SHORT')?.group, 'PD', 'Asia Low 2R’den yakın');
-  assert.equal(goalOf(swept, all, 99, 9, 10, 'SHORT')?.group, 'PD', 'hiçbiri 2R değil: en uzağı');
-  assert.equal(goalOf(swept, all, 99, null, 10, 'SHORT')?.group, 'AS', 'stop bilinmiyor: en yakını');
-  assert.equal(goalOf(swept, [...swept, level('AS', 'low', 97, 9), level('PD', 'low', 90, 20)], 99, 1, 10, 'SHORT')?.group, 'PD', 'girişten önce alınan hedef olmaz, sonra alınan olur');
-  assert.equal(goalOf(swept, swept, 99, 1, 10, 'SHORT'), null, 'karşı uçların hepsi alınmış');
-  // Süpürme yok (Continuation): önce Asia, 2R'den yakınsa sıradaki seviye; 2R uzakta seviye yoksa hedef bilinmez
-  assert.equal(goalOf([], all, 99, 1, 10, 'SHORT')?.group, 'AS');
-  assert.equal(goalOf([], all, 99, 2, 10, 'SHORT')?.group, 'PD');
-  assert.equal(goalOf([], all, 99, 9, 10, 'SHORT'), null);
+test('Referans hedef: Asia, CRT, önceki gün, hafta, ay sırasıyla en az 2R uzaktaki ilk alınmamış seviye', () => {
+  // İşlem günü 0'da (17:00) başlar: Asia 7. saatte, CRT 12. saatte seviye olur, CRT 20. saatte silinir
+  const H = 3_600_000;
+  const swept = [level('AS', 'high', 100, 8 * H), level('PD', 'high', 101, 9 * H)];
+  const q: GoalQuery = { swept, levels: [...swept, level('AS', 'low', 97), level('PD', 'low', 90)], entry: 99, risk: 1, at: 10 * H, today: 0, side: 'SHORT' };
+  const group = (more: Partial<GoalQuery>) => goalOf({ ...q, ...more })?.group ?? null;
+  assert.deepEqual(goalOf(q), { group: 'AS', side: 'low', price: 97 });
+  assert.equal(group({ risk: 1.02 }), 'AS', 'yazıda 2.0R görünen 2R sayılır');
+  assert.equal(group({ risk: 1.1 }), 'PD', 'Asia Low 2R’den yakın');
+  assert.equal(group({ risk: null }), 'AS', 'stop bilinmiyor: sıradaki ilk');
+  assert.equal(group({ levels: [...swept, level('AS', 'low', 97, 9 * H), level('PD', 'low', 90, 20 * H)] }), 'PD', 'girişten önce alınan hedef olmaz, sonra alınan olur');
+  assert.equal(group({ levels: swept }), null, 'önünde duran seviye yok');
+  // Sıra süpürülen seviyeye bakmaz: yalnızca CRT High alındıysa da önce Asia Low, o yoksa CRT Low, 2R değilse sıradaki likidite
+  const crt = level('CRT', 'high', 100, 12.5 * H);
+  const late = { swept: [crt], at: 14 * H };
+  const lows = [level('CRT', 'low', 96.5), level('AS', 'low', 96), level('PM', 'low', 80), level('PW', 'low', 93)];
+  assert.equal(group({ ...late, levels: [crt, ...lows] }), 'AS');
+  assert.equal(group({ ...late, levels: [crt, lows[0], ...lows.slice(2)] }), 'CRT');
+  assert.equal(group({ ...late, levels: [crt, ...lows], risk: 2 }), 'PW');
+  // Hiçbiri 2R değil: süpürülen seviyelerin duran karşı uçlarından en uzağı; süpürme yoksa hedef bilinmez
+  assert.equal(group({ risk: 9 }), 'PD');
+  assert.equal(group({ swept: [swept[0]], risk: 9 }), 'AS');
+  assert.equal(group({ swept: [], risk: 1 }), 'AS');
+  assert.equal(group({ swept: [], risk: 9 }), null);
+  // Girişten sonra oluşacak uç hedef olmaz: fiyat onu kendisi yapar. CRT 13:00'te silinir
+  const open = [level('AS', 'low', 96), level('CRT', 'low', 95), level('PD', 'low', 90)];
+  assert.deepEqual([4, 8].map((h) => group({ swept: [], levels: open, at: h * H })), ['PD', 'AS']);
+  const noAsia = [{ ...open[1], until: 20 * H }, open[2]];
+  assert.deepEqual([11, 12, 19, 20].map((h) => group({ swept: [], levels: noAsia, at: h * H })), ['PD', 'CRT', 'CRT', 'PD']);
+  // Karşı ucu duran süpürme, hedef başka seviye olsa da bilinir
+  assert.deepEqual(facingEnds(q).map((l) => l.group), ['AS', 'PD']);
+  assert.deepEqual(facingEnds({ ...q, swept: [swept[0]], levels: [level('AS', 'low', 97, 9 * H), level('PD', 'low', 90)] }), []);
+  assert.equal(goalOf({ ...q, side: 'LONG', swept: [], entry: 99, levels: [level('PW', 'high', 103), level('PD', 'high', 102)] })?.group, 'PD', 'long yönünde üst uçlar');
 });
 
 test('Haftanın kapanışı cuma 16:00; ondan sonra açılan işlemde 17:00', () => {

@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { Trade, Note, JournalEntry, FOCUS_KEPT_VALUES } from '../types';
 import type { ImportedSettings } from '../lib/appStorage';
 import { missingFields, logicProblem } from '../lib/integrity';
-import { tradeConfirmations } from '../lib/tradeModel';
+import { statusOfR, tradeConfirmations } from '../lib/tradeModel';
 import { localDateKey } from '../utils/math';
 import { ACCOUNT_KIND_LABELS, getTradeAccountKind } from '../constants/constants';
 import { isImageRef, loadImage } from '../lib/imageStore';
@@ -183,12 +183,8 @@ const BackupRescue = React.memo(function BackupRescue({
           const rawAsset = [item.asset, item.symbol, item.pair].find((v) => typeof v === 'string' && v.trim())?.trim() ?? '';
           const direction = String(item.type ?? item.direction ?? '').trim().toUpperCase();
           const rawType = (direction === 'SHORT' || direction === 'SELL' ? 'SHORT' : direction === 'LONG' || direction === 'BUY' ? 'LONG' : '') as Trade['type'];
-          let rawStatus: 'WIN' | 'LOSS' | 'BREAKEVEN' = 'BREAKEVEN';
-          if (['WIN', 'LOSS', 'BREAKEVEN'].includes(item.status)) {
-            rawStatus = item.status;
-          } else if (rr !== undefined) {
-            rawStatus = rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN';
-          }
+          // R ile durum uyuşmazsa normalizeTrade düzeltir
+          const rawStatus: Trade['status'] = ['WIN', 'LOSS', 'BREAKEVEN'].includes(item.status) ? item.status : statusOfR(rr ?? 0);
 
           const created = num(item.createdAt);
           // Yalnızca gün yazan dosyada tarih, saat dilimi yüzünden bir önceki güne kaymaz
@@ -204,7 +200,7 @@ const BackupRescue = React.memo(function BackupRescue({
             id: typeof item.id === 'string' && item.id ? item.id : `trade_${Math.random().toString(36).slice(2, 11)}`,
             asset: rawAsset,
             type: rawType,
-            rr: rawStatus === 'BREAKEVEN' ? 0 : (rr ?? 0),
+            rr: rr ?? 0,
             status: rawStatus,
             notes: typeof item.notes === 'string' ? item.notes : (item.description || ''),
             screenshot: typeof item.screenshot === 'string' ? item.screenshot : (item.image || null),

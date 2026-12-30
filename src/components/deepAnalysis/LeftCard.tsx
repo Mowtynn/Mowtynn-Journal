@@ -5,7 +5,7 @@ import { rTone } from '../../lib/tone';
 
 /**
  * Masada kalan R: hedefe kadar tutulsaydı gerçek çıkışa göre ne değişirdi. Hedef platformdaki TP'dir, bilinmiyorsa fiyattan bulunan referans
- * (süpürülen seviyenin karşı ucu); hangisi olduğu yazar. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken kapamanın koruduğu da aynı
+ * (lib/market/model · goalOf); hangisi olduğu yazar. Yalnızca kaçırılanı saymak yanıltırdı, bu yüzden erken kapamanın koruduğu da aynı
  * ölçekte yanında durur. Kıyasta yalnızca erken çıkışlar değişir; her işlemi kurala göre yeniden kapatan Çıkış Testi'yle bu yüzden aynı sonucu
  * vermez. Alttaki iki sayı aynı işlemler ve aynı R'dir (fiyattan). Sayıya dokununca o işlemler açılır.
  */
@@ -27,8 +27,9 @@ function Amount({ group, name, right = false, onOpen }: { group: EarlyGroup; nam
 }
 
 /** Neye göre ölçüldüğü */
+const REFERENCE = 'Referans hedef, girişte duran seviyelerden en az 2R uzaktaki ilkidir: Asia, CRT, önceki gün, hafta, ay.';
 const measure = ({ early, broker }: LeftSummary): string =>
-  !broker ? 'Referans hedef, süpürülen seviyenin karşı ucudur.' : broker === early ? "Kıyas platformda yazan TP'yedir." : `${broker} işlem platformdaki TP'ye, ${early - broker} işlem referans hedefe (süpürülen seviyenin karşı ucu) göredir.`;
+  !broker ? REFERENCE : broker === early ? "Kıyas platformda yazan TP'yedir." : `${broker} işlem platformdaki TP'ye, ${early - broker} işlem referans hedefe göredir. ${REFERENCE}`;
 /** Erken çıkış yoksa ölçülen işlemlerin nasıl kapandığı */
 const closings = ({ stopped, reached, near }: LeftSummary): string => {
   const parts = [stopped && `${stopped} işlem stopla`, reached && `${reached} işlem hedefte ya da ötesinde`, near && `${near} işlem hedefin hemen önünde`].filter(Boolean);

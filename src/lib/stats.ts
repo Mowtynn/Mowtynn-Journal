@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { cleanR, rOf } from './tradeModel';
+import { cleanR, rOf, statusOfR } from './tradeModel';
 import { recentSince } from './tradingTime';
 
 /** Bugün dahil son `days` günün işlemleri (Türkiye takvimi): toplam R ve adet */
@@ -16,31 +16,17 @@ export function recentR(trades: readonly Trade[], days: number, now: number = Da
 }
 
 /**
- * Breakeven kazanma oranı (%): ortalama kazanç / kayıpla beklentinin sıfır olduğu kazanma oranı, BE işlemleri de
- * paydada olduğu için tüm işlemlere ölçeklenir: Ort. Kayıp ÷ (Ort. Kazanç + Ort. Kayıp) × (kazanç + kayıp) ÷ tüm işlemler.
- * Kazanç ya da kayıp yoksa null. Ana Panel, Performans, Excel ve PDF raporu aynı fonksiyonu kullanır.
+ * Breakeven kazanma oranı (%): aynı ortalama kazanç, ortalama kayıp ve breakeven işlemlerle toplamın sıfır olacağı kazanma oranı. Breakeven
+ * işlemler paydadadır, küçük R'leri de sayılır: p × Kazanç − (q − p) × Kayıp + b = 0 (q: kazanç ve kayıpların payı, b: breakeven R ÷ tüm
+ * işlemler). Kazanç ya da kayıp yoksa null. Ana Panel, Performans, Excel ve PDF raporu aynı fonksiyonu kullanır.
  */
-export function breakevenWinRate(wins: number, losses: number, total: number, avgWinR: number, avgLossR: number): number | null {
-  const loss = Math.abs(avgLossR);
-  if (!(wins > 0 && losses > 0 && total > 0) || !(avgWinR + loss > 0)) return null;
-  return (loss / (avgWinR + loss)) * ((wins + losses) / total) * 100;
-}
-
-/** İşlem listesinden breakeven kazanma oranı (durum bazlı ortalamalarla) */
 export function breakevenWinRateOf(list: readonly Trade[]): number | null {
-  let w = 0;
-  let l = 0;
-  let wR = 0;
-  let lR = 0;
-  for (const t of list) {
-    const r = rOf(t);
-    if (t.status === 'WIN') {
-      w++;
-      wR += r;
-    } else if (t.status === 'LOSS') {
-      l++;
-      lR += Math.abs(r);
-    }
-  }
-  return breakevenWinRate(w, l, list.length, w ? wR / w : 0, l ? lR / l : 0);
+  const rs = list.map(rOf);
+  const of = (status: Trade['status']) => rs.filter((r) => statusOfR(r) === status);
+  const sum = (v: readonly number[]) => v.reduce((s, r) => s + r, 0);
+  const [won, lost, even] = [of('WIN'), of('LOSS'), of('BREAKEVEN')];
+  if (!won.length || !lost.length) return null;
+  const [win, loss] = [sum(won) / won.length, -sum(lost) / lost.length];
+  const need = (((won.length + lost.length) * loss - sum(even)) / ((win + loss) * list.length)) * 100;
+  return Math.min(100, Math.max(0, need));
 }

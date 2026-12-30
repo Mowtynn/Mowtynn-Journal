@@ -94,7 +94,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
-  const tested = useMemo(() => !!exitTest(sorted, 'hold'), [sorted]);
+  const tested = useMemo(() => !!exitTest(sorted), [sorted]);
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
   const left = useMemo(() => leftSummary(sorted), [sorted]);
   const sources = useMemo(() => edgeSources(sorted), [sorted]);

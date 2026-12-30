@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CLUSTER_MIN_DAYS, edgeFromR, edgeOfTrades, tCrit95 } from '../src/lib/edgeStats';
+import { CLUSTER_MIN_DAYS, edgeFromR, edgeOfTrades, tCrit80, tCrit95 } from '../src/lib/edgeStats';
 import { fixed } from '../src/lib/format';
 import { rangeNote } from '../src/lib/rangeNote';
 import { picksResult } from '../src/lib/tradeFilters';
@@ -20,7 +20,7 @@ const make = (n: number): Trade[] =>
 
 test('elle hesaplanan örnek', () => {
   // R: +2, −1, +3, 0, −1 → net 3, ortalama 0.6; örnek sapma 1.8166; %95: 0.6 ± 2.776 × 1.8166/√5
-  const e = edgeFromR([2, -1, 3, 0, -1], ['WIN', 'LOSS', 'WIN', 'BREAKEVEN', 'LOSS']);
+  const e = edgeFromR([2, -1, 3, 0, -1]);
   assert.deepEqual([e.n, e.wins, e.losses, e.breakevens, e.netR, e.expectancy, e.winRate], [5, 2, 2, 1, 3, 0.6, 40]);
   close(e.expLo!, -1.655, 0.001, 'alt sınır');
   close(e.expHi!, 2.855, 0.001, 'üst sınır');
@@ -28,6 +28,14 @@ test('elle hesaplanan örnek', () => {
   assert.deepEqual([e.avgWin, e.avgLoss], [2.5, -1]);
   // Eğri: 2, 1, 4, 4, 3 → en derin düşüş 1
   assert.equal(e.maxDrawdownR, 1);
+});
+
+test('girişten kapanan işlem kazanma oranının paydasında, ortalama kazanç ve kaybın dışındadır; toplama girer', () => {
+  const e = edgeFromR([2, -0.1, -1, 0.1, 3, -0.1, -1]);
+  assert.deepEqual([e.n, e.wins, e.losses, e.breakevens, e.netR], [7, 2, 2, 3, 2.9]);
+  assert.deepEqual([e.avgWin, e.avgLoss], [2.5, -1]);
+  close(e.winRate, (2 / 7) * 100, 1e-6);
+  close(e.profitFactor!, 5.1 / 2.2, 1e-6, 'toplam kazanç ÷ toplam kayıp');
 });
 
 test('boş ve tek işlemlik listeler; kayıp yoksa kazanç / kayıp oranı yok', () => {
@@ -43,13 +51,14 @@ test('t kritik değerleri tabloyla aynı', () => {
   const T = [12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228];
   T.forEach((v, i) => close(tCrit95(i + 1), v, 0.0006, `t(${i + 1})`));
   for (const [df, v] of [[40, 2.021], [60, 2.0], [120, 1.98], [1000, 1.962]] as const) close(tCrit95(df), v, 0.001, `t(${df})`);
+  for (const [df, v] of [[1, 3.078], [5, 1.476], [10, 1.372], [30, 1.31], [31, 1.3095], [60, 1.2958], [1000, 1.2824]] as const) close(tCrit80(df), v, 0.0006, `t80(${df})`);
 });
 
 test('bağımsız ikinci hesapla aynı: ortalama, güven aralığı, oranlar, en derin düşüş', () => {
   for (const n of [2, 5, 29, 30, 31, 90, 200]) {
     const tr = make(n);
     const rs = tr.map((x) => x.rr);
-    const e = edgeFromR(rs, tr.map((x) => x.status));
+    const e = edgeFromR(rs);
     const mean = sum(rs) / n;
     const sd = Math.sqrt(sum(rs.map((r) => (r - mean) ** 2)) / (n - 1));
     const half = (tCrit95(n - 1) * sd) / Math.sqrt(n); // örneğin kendi sapması; az işlemde de taban eklenmez

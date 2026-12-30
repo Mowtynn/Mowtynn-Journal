@@ -10,7 +10,7 @@ import { chartAsData, isChartShareLink, resolveChartImage, recoverChartImage, ch
 import { chartFrame, chartRatio, DEFAULT_CHART_RATIO, fitChart, frameRatioOf, rememberChartRatio } from "../lib/chartRatio";
 import { AlertCircle, ChevronLeft, ChevronRight, Download, ExternalLink, Loader2, Maximize2, Monitor, Pencil, Trash2, X } from "lucide-react";
 import { Direction } from "./tradeList/TradeTable";
-import { rText, rTone } from "../lib/tone";
+import { resultTone, rText } from "../lib/tone";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
 import { DenseCtx, FactGrid, LeftPanel, RulesPanel } from "./tradeDetail/ModelPanel";
@@ -496,7 +496,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                         }}
                         className="inline-flex items-baseline gap-1.5 rounded-md enabled:cursor-pointer enabled:hover:text-blue-300"
                       >
-                        {o.asset} <span className={rTone(rOrNull(o))}>{rText(rOrNull(o))}</span>
+                        {o.asset} <span className={resultTone(rOrNull(o))}>{rText(rOrNull(o))}</span>
                       </button>
                     ))}
                     {dayCtx.others.length > 3 && <span className="text-zinc-500">+{dayCtx.others.length - 3}</span>}

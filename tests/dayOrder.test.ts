@@ -66,6 +66,9 @@ test('breakeven ve kazanç sonrası ikinci işlem gruba girmez; kullanılmayan h
   // Birikimli: −1, −1−1 … gün sonlarında zirveden en derin
   assert.deepEqual([one.all.drawdown, one.first.drawdown], [3, 2.4]);
   assert.deepEqual([one.all.perDay, one.first.perDay], [6.6 / 5, -0.4 / 5], 'iki yan aynı günlere bölünür');
+  // Girişten kapanan ilk işlem (−0.1R) zarar değildir, −0.2R zarardır
+  const close = both([...day('11-09', -0.1, 2), ...day('11-10', -0.2, 2)]).after;
+  assert.deepEqual([close.days, close.n], [1, 1]);
 });
 
 test('aynı dakikada açılan iki işlem: saniyesi yazıyorsa sıra bellidir, yazmıyorsa gün iki yandan da çıkar', () => {

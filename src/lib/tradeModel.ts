@@ -16,8 +16,16 @@ export const cleanR = (v: number): number => Math.round(v * 1e6) / 1e6 || 0;
 /** İşlemlerin toplam R'si: ekranlar, rapor ve cümleler aynı toplamı kullanır */
 export const netROf = (list: readonly Pick<Trade, 'rr'>[]): number => cleanR(list.reduce((s, t) => s + rOf(t), 0));
 
-/** İşlem durumu R'nin işaretinden gelir (formda ayrıca seçilmez): artı kazanç, eksi kayıp, 0 breakeven */
-export const statusOfR = (r: number): Trade['status'] => (r > 0 ? 'WIN' : r < 0 ? 'LOSS' : 'BREAKEVEN');
+/**
+ * Breakeven, girişten kapanan işlemdir: spread sonucu o zaman da bir iki pip oynatır, bu kadar (R) sapma kazanç ya da kayıp sayılmaz. R'nin
+ * kendisi silinmez, toplamlara girer
+ */
+const BREAKEVEN_R = 0.1;
+/** İşlem durumu R'den gelir (formda ayrıca seçilmez) */
+export function statusOfR(r: number): Trade['status'] {
+  const v = roundR(r);
+  return Math.abs(v) <= BREAKEVEN_R ? 'BREAKEVEN' : v > 0 ? 'WIN' : 'LOSS';
+}
 
 /** Kaldırılmış "İşlem Yönetimi" alanının eski kayıtlardaki geçerli değerleri (Firestore kuralı bu listeyi denetler) */
 const MANAGEMENT_TYPES = ['Plana Göre', 'BE Çekildi', 'Kısmi Kâr', 'Erken Kapatıldı'] as const;
@@ -173,24 +181,18 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
     const n = Number(t.rr);
     t.rr = Number.isFinite(n) ? n : 0;
   }
-  // Tek ondalık: eski kayıtlardaki 2.08 gibi değerler de 2.1 olarak hesaplanır ve görünür.
-  // Yuvarlanınca 0 olan küçük sonuç (0.04) breakeven sayılır.
+  // Tek ondalık: eski kayıtlardaki 2.08 gibi değerler de 2.1 olarak hesaplanır ve görünür
   if (t.rr !== 0) {
     t.rr = roundR(t.rr);
     if (t.rr === 0) t.status = 'BREAKEVEN';
   }
-  // Proje R tabanlı: dolar sonucu tutulmaz. BE her zaman 0R.
+  // Proje R tabanlı: dolar sonucu tutulmaz
   delete t.pnl;
-  if (t.status === 'BREAKEVEN') t.rr = 0;
-  // İşaret durumla tutarlı: WIN pozitif, LOSS negatif (eski / içe aktarılan kayıtta ters işaret istatistiği bozmasın)
-  else if (t.status === 'WIN' && t.rr < 0) t.rr = -t.rr;
-  else if (t.status === 'LOSS' && t.rr > 0) t.rr = -t.rr;
-  // Durum R'den türetilir (formda seçilmez): 0R'lik bir WIN / LOSS ortalama kazanç / kaybı bozmasın, breakeven sayılır.
-  // (Tanımsız durum ise kaydı geçersiz bırakır: Yedek Kurtarma'da görünür, analizlere girmez.)
-  if ((t.status === 'WIN' || t.status === 'LOSS') && t.rr === 0) {
-    t.status = 'BREAKEVEN';
-    t.rr = 0;
-  }
+  // Eski kayıtta durum elle seçilirdi: breakeven'a yazılmış büyük R sayılmaz; kazanç artı, kayıp eksidir (ters işaret istatistiği bozmasın)
+  if (t.status === 'BREAKEVEN' && Math.abs(t.rr) > BREAKEVEN_R) t.rr = 0;
+  else if ((t.status === 'WIN' && t.rr < 0) || (t.status === 'LOSS' && t.rr > 0)) t.rr = -t.rr;
+  // Durum R'den türetilir. (Tanımsız durum ise kaydı geçersiz bırakır: Yedek Kurtarma'da görünür, analizlere girmez.)
+  if (t.status === 'WIN' || t.status === 'LOSS' || t.status === 'BREAKEVEN') t.status = statusOfR(t.rr);
   if (t.newsDay !== true && t.newsDay !== false) delete t.newsDay;
   // Asia Range: yalnızca Range / Trend / Swept (harf farkı onarılır); saatler "HH:mm"
   if (t.asiaRange !== undefined) {

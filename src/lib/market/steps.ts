@@ -3,7 +3,7 @@ import { formatR, rnum } from '../format';
 import { nyDateKey } from '../tradingTime';
 import { brokerAim, leftOf, referenceAim, type LeftView } from './left';
 import { levelName, nyClock } from './levels';
-import { MIN_GOAL_R, type Later } from './model';
+import { farEnough, type Later } from './model';
 import { dueMarket, marketRecord, stopSource, tookOf, trendOf, type StoredMarket } from './stored';
 
 /**
@@ -20,9 +20,6 @@ export interface Step { key: 'sweep' | 'goal'; label: string; ok: true | null; v
 const unknown = (key: Step['key'], label: string, seen: string, miss: string): Step => ({ key, label, ok: null, value: `Değerlendirilemedi (${seen})`, miss });
 const passed = (key: Step['key'], label: string, value: string): Step => ({ key, label, ok: true, value, miss: '' });
 
-/** Yazıda 2.0R görünen hedef 2R sayılır */
-const ENOUGH = MIN_GOAL_R - 0.05;
-
 /**
  * En az 2R'lik hedef: platformdaki TP, o yoksa referans hedef, o da yakınsa 2R'nin ötesinde kapanmış olması. Stop platformda yazmıyorsa
  * uzaklıklar tahmindir, o zaman yalnızca yazdığın sonuç ölçüdür
@@ -30,10 +27,10 @@ const ENOUGH = MIN_GOAL_R - 0.05;
 function goalStep(t: Trade, m: StoredMarket): Step {
   const [tp, ref, took] = [brokerAim(t, m), referenceAim(m), tookOf(m)];
   const yes = (value: string) => passed('goal', 'Hedef', value);
-  if (m.stop !== null && stopSource(t) !== 'platform') return t.rr >= ENOUGH ? yes(`Kayıtlı Sonuç ${rnum(t.rr, 1)}R`) : unknown('goal', 'Hedef', 'Stop Tahmini', 'Stop Platformda Yok');
-  if (tp && tp.r >= ENOUGH) return yes(`TP ${rnum(tp.r, 1)}R`);
-  if (!tp && ref && ref.r >= ENOUGH) return yes(`Referans ${ref.name}, ${rnum(ref.r, 1)}R`);
-  if (took !== null && took >= ENOUGH) return yes(`Çıkış ${rnum(took, 1)}R`);
+  if (m.stop !== null && stopSource(t) !== 'platform') return farEnough(t.rr) ? yes(`Kayıtlı Sonuç ${rnum(t.rr, 1)}R`) : unknown('goal', 'Hedef', 'Stop Tahmini', 'Stop Platformda Yok');
+  if (tp && farEnough(tp.r)) return yes(`TP ${rnum(tp.r, 1)}R`);
+  if (!tp && ref && farEnough(ref.r)) return yes(`Referans ${ref.name}, ${rnum(ref.r, 1)}R`);
+  if (took !== null && farEnough(took)) return yes(`Çıkış ${rnum(took, 1)}R`);
   const no = (seen: string, miss: string) => unknown('goal', 'Hedef', seen, miss);
   if (tp) return no(`TP ${rnum(tp.r, 1)}R`, 'TP 2R Altında');
   if (ref) return no(`Referans ${rnum(ref.r, 1)}R`, 'Referans Hedef 2R Altında');
@@ -46,7 +43,8 @@ export function stepsOf(t: Trade): Step[] | null {
   if (!m?.plan) return null;
   const { swept, goal } = m.plan;
   const type = trendOf(t);
-  const sweep = swept && goal ? passed('sweep', 'Sweep', `${levelName(swept)} ${nyClock(swept.at)}`)
+  // Eski kayıtta referans yalnızca karşı uçtan seçilirdi: hedef varsa karşı uç duruyordu
+  const sweep = swept && (swept.open ?? !!goal) ? passed('sweep', 'Sweep', `${levelName(swept)} ${nyClock(swept.at)}`)
     : !type || /^cont/i.test(type) ? null
     : swept ? unknown('sweep', 'Sweep', `${levelName(swept)}, Karşı Uç Alınmış`, 'Karşı Uç Alınmış') : unknown('sweep', 'Sweep', 'Yok', 'Sweep Yok');
   return [...(sweep ? [sweep] : []), goalStep(t, m)];

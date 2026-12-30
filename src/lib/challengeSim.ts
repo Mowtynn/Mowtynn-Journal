@@ -1,7 +1,8 @@
 import type { Trade } from '../types';
 import { roundTo } from './format';
-import { byEntryTime, rOf } from './tradeModel';
-import { dayClusterKey } from './edgeStats';
+import { byEntryTime, rOf, statusOfR } from './tradeModel';
+import { dayClusterKey, meanError, tCrit80 } from './edgeStats';
+import { nyDateKey } from './tradingTime';
 
 /**
  * Challenge simülatörü: kendi işlem geçmişinden (R) rastgele gün dizileri üretip bir prop planını binlerce kez dener.
@@ -64,7 +65,22 @@ export function daysFromTrades(trades: Trade[]): number[][] {
 const quantile = (sorted: ArrayLike<number>, q: number): number | null =>
   sorted.length ? sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))))] : null;
 
-export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, seed = 20261206): SimResult | null {
+/** Ağırlıklı gün seçimi bu kadar eşit parçalı bir tablodan yapılır */
+const SLOTS = 16_384;
+/** Günlerin ağırlığı oranında doldurulmuş tablo: rastgele bir parça, günü ağırlığı kadar sık verir */
+function slotsOf(odds: readonly number[]): Int32Array {
+  const total = odds.reduce((s, w) => s + w, 0);
+  const slots = new Int32Array(SLOTS);
+  let day = 0, upto = odds[0];
+  for (let k = 0; k < SLOTS; k++) {
+    while (day < odds.length - 1 && ((k + 0.5) / SLOTS) * total > upto) upto += odds[++day];
+    slots[k] = day;
+  }
+  return slots;
+}
+
+/** `odds`: günlerin ne sıklıkta seçileceği (`tilted`); verilmezse hepsi eşit */
+export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, seed = 20261206, odds?: readonly number[]): SimResult | null {
   const usable = days.filter((d) => d.length > 0);
   const n = usable.length;
   const trades = usable.reduce((s, d) => s + d.length, 0);
@@ -84,6 +100,7 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
   const passDays: number[] = [];
   const passTrades: number[] = [];
   const deepest = new Float64Array(runs);
+  const slots = odds?.length === n ? slotsOf(odds) : null;
 
   for (let run = 0; run < runs; run++) {
     // Her denemenin kendi gün dizisi var: yan yana duran riskler aynı günleri yaşar, aradaki fark yalnızca riskten gelir
@@ -95,7 +112,8 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
       state = (state + 0x6d2b79f5) | 0;
       let x = Math.imul(state ^ (state >>> 15), state | 1);
       x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
-      const day = Math.floor((((x ^ (x >>> 14)) >>> 0) / 4294967296) * n);
+      const u = ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+      const day = slots ? slots[Math.floor(u * SLOTS)] : Math.floor(u * n);
       dayN++;
       const dayStart = equity;
       for (let i = from[day], end = from[day + 1]; i < end; i++) {
@@ -140,4 +158,49 @@ export function simulateChallenge(days: number[][], plan: SimPlan, runs = 4000, 
     ddP95: roundTo(quantile(deepest.sort(), 0.95) ?? 0),
     basis: { trades, days: n, avgR: trades ? totalR / trades : 0, tradesPerDay: trades / n },
   };
+}
+
+/**
+ * Günlerin hangi sıklıkta seçilmesi gerektiği: işlem başı ortalama `mean` olana kadar iyi (ya da kötü) günler sıklaşır, sonuçların kendisi
+ * değişmez. Bu ortalamaya hiçbir sıklıkla varılamıyorsa ona en yakın gün tekrarlanır
+ */
+export function tilted(days: readonly (readonly number[])[], mean: number): number[] {
+  const off = days.map((d) => d.reduce((s, r) => s + r - mean, 0));
+  const [low, top] = [Math.min(...off), Math.max(...off)];
+  if (top <= 0 || low >= 0) return off.map((v) => (v === (top <= 0 ? top : low) ? 1 : 0));
+  const scale = Math.max(top, -low);
+  const odds = (k: number) => off.map((v) => Math.exp((k * v) / scale));
+  let [a, b] = [-60, 60];
+  for (let i = 0; i < 60; i++) {
+    const k = (a + b) / 2;
+    if (odds(k).reduce((s, w, j) => s + w * off[j], 0) < 0) a = k;
+    else b = k;
+  }
+  return odds((a + b) / 2);
+}
+
+/**
+ * Geçen denemelerin payı kayıtların kendisi kadar kesindir: az işlemde ortalama şansla çok oynar. İşlem başı ortalamanın %80 aralığının iki
+ * ucunda plan yeniden oynanır; gerçek pay on ihtimalin sekizinde ikisinin arasındadır. Uçlarda günlerin yanında işlemler tek tek de
+ * seçilir: kayıpla biten günü henüz olmayan kayıt da kötü gidebilir. Hem kazanç hem kayıp yoksa yayılım bilinmez: null
+ */
+export function passRange(days: number[][], plan: SimPlan, runs = 4000): { lo: number; hi: number } | null {
+  const usable = days.filter((d) => d.length > 0);
+  const rs = usable.flat();
+  const middle = simulateChallenge(usable, plan, runs);
+  const has = (status: Trade['status']) => rs.some((r) => statusOfR(r) === status);
+  if (!middle || !has('WIN') || !has('LOSS')) return null;
+  const { mean, se, df } = meanError(rs, usable.flatMap((d, i) => d.map(() => String(i))));
+  const half = tCrit80(df) * se;
+  const pool = [...usable, ...rs.map((r) => [r])];
+  const [lo, hi] = [mean - half, mean + half].map((m) => simulateChallenge(pool, plan, runs, undefined, tilted(pool, m))!.pass);
+  return { lo: Math.min(lo, middle.pass), hi: Math.max(hi, middle.pass) };
+}
+
+/** Haftada kaç işlem günü: ilk kayıttan son kayda; bir haftadan kısaysa bir hafta sayılır */
+export function daysPerWeek(trades: readonly Trade[]): number | null {
+  const list = trades.filter((t) => Number.isFinite(t.createdAt));
+  if (!list.length) return null;
+  const dates = list.map((t) => Date.parse(nyDateKey(t.createdAt)) / 86_400_000);
+  return new Set(list.map(dayClusterKey)).size / Math.max(1, (Math.max(...dates) - Math.min(...dates) + 1) / 7);
 }

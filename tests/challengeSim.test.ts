@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { daysFromTrades, simulateChallenge, type SimPlan } from '../src/lib/challengeSim';
+import { daysFromTrades, daysPerWeek, passRange, simulateChallenge, tilted, type SimPlan } from '../src/lib/challengeSim';
+import { meanError, tCrit80 } from '../src/lib/edgeStats';
 import { formatShare } from '../src/lib/format';
 import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
@@ -79,4 +80,44 @@ test('pay yüzdesi: %100 yalnızca hepsi, %0 yalnızca hiçbiri', () => {
   const show = (n: number) => formatShare(n, 4000);
   assert.deepEqual([4000, 3999, 3994, 3973, 3900, 2000, 30, 1, 0].map(show), ['%100', '>%99.9', '%99.9', '%99.3', '%98', '%50', '%0.8', '<%0.1', '%0']);
   assert.equal(formatShare(0, 0), '—', 'payda yoksa oran da yok');
+});
+
+test('geçme aralığı: ortalamanın iki ucunda aynı plan; az kayıtta geniş, işlem arttıkça dar', () => {
+  // Sekiz işlemlik desen: 3 kazanç, 5 kayıp, işlem başı +0.19R
+  const once = [[2.5], [-1], [-1, 2], [-1], [2], [-1, -1]];
+  const times = (k: number) => Array.from({ length: k }, () => once).flat();
+  const p = plan({ riskPct: 1.25, target2: 5, dailyDd: 5, maxDays: 365 });
+  const width = (k: number) => { const r = passRange(times(k), p, 2000)!; return r.hi - r.lo; };
+  const middle = simulateChallenge(times(2), p, 2000)!.pass;
+  const range = passRange(times(2), p, 2000)!;
+  assert.ok(range.lo < middle && middle < range.hi, JSON.stringify([range, middle]));
+  assert.ok(range.lo / 2000 < 0.35 && range.hi / 2000 > 0.85, 'on altı işlem neredeyse hiçbir şey söylemez');
+  assert.ok(width(2) > width(8) && width(8) > width(40), JSON.stringify([2, 8, 40].map(width)));
+  assert.deepEqual(passRange(times(2), p, 2000), range, 'aynı kayıt, aynı aralık');
+  // Günler sıklaşır, sonuçlar değişmez: istenen ortalama birebir tutar
+  const days = times(2);
+  const { mean, se, df } = meanError(days.flat());
+  for (const m of [mean - tCrit80(df) * se, mean, mean + tCrit80(df) * se]) {
+    const w = tilted(days, m);
+    const at = (f: (d: number[]) => number) => days.reduce((x, d, i) => x + w[i] * f(d), 0);
+    assert.ok(Math.abs(at((d) => d.reduce((a, b) => a + b, 0)) / at((d) => d.length) - m) < 1e-9);
+  }
+  assert.deepEqual(tilted([[2], [-1], [1]], 3), [1, 0, 0], 'hiçbir günün varamadığı ortalama: en yakın gün');
+  assert.deepEqual(tilted([[2], [-1], [1]], -2), [0, 1, 0]);
+  // Yalnızca kazanç ya da yalnızca kayıp: aralık yok
+  assert.deepEqual([passRange([[2], [3]], p), passRange([[-1]], p), passRange([], p), passRange([[0], [2]], p)], [null, null, null, null]);
+  // Bir kazanç bir kayıp: her şey olabilir
+  for (const days of [[[2], [-1]], [[2, -1]]]) assert.deepEqual(passRange(days, p, 1000), { lo: 0, hi: 1000 });
+  // Kayıpla biten gün henüz yokken de alt uç kötü gidebilir
+  const lucky = passRange([[2, -1], [2.5], [-1, 3]], p, 1000)!;
+  assert.ok(lucky.lo < 700 && lucky.hi === 1000, JSON.stringify(lucky));
+});
+
+test('haftada kaç işlem günü: ilk kayıttan son kayda, bir haftadan kısaysa bir hafta', () => {
+  assert.equal(daysPerWeek([]), null);
+  assert.equal(daysPerWeek([W(ny('2027-01-04T09:00'))]), 1);
+  assert.equal(daysPerWeek([W(ny('2027-01-04T09:00')), L(ny('2027-01-04T11:00')), W(ny('2027-01-06T09:00'))]), 2);
+  // 4 Ocak – 17 Ocak: iki hafta, beş gün
+  assert.equal(daysPerWeek([4, 5, 8, 12, 17].map((d) => W(ny(`2027-01-${String(d).padStart(2, '0')}T09:00`)))), 2.5);
+  assert.equal(daysPerWeek([W(ny('2026-12-28T09:00')), W(ny('2027-01-10T09:00'))]), 1, 'yıl değişimi');
 });
