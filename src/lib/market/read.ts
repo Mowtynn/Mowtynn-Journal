@@ -84,6 +84,16 @@ export interface Plan {
 export type LoadCandles = (symbol: string, step: '5m' | '1h', from: number, to: number) => Promise<Candle[]>;
 
 const DAY = 24 * HOUR;
+/** Kaynağa bundan dar aralık sorulmaz */
+const LEAST_ASKED = 10 * DAY;
+/**
+ * Kaynağa sorulacak aralık. Vadelilerde bir haftadan dar isteğe boş dönebiliyor (31 Aralık 2026'da böyleydi): yeni başlamış parça geriye, en eski
+ * parça ileriye doğru genişler. İstenenin dışındaki mumları soran atar
+ */
+export function askedRange(from: number, to: number, now: number): { from: number; to: number } {
+  const end = Math.min(now, Math.max(to, from + LEAST_ASKED));
+  return { from: Math.min(from, end - LEAST_ASKED), to: end };
+}
 /** Saklanan mumlar girişten iki işlem günü sonrasına uzar: kaynak 5M'yi 60 günde siler, sonradan denenecek bir çıkış kuralı buradan hesaplanır */
 const KEPT_BARS = 2 * DAY_BARS;
 /** Günlerce açık kalan işlemde saklanan en çok mum: pazartesi girilen işlemin haftası kapanışına kadar sığar */

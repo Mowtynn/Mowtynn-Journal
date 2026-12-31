@@ -5,7 +5,7 @@ import { levelsAt, weekClose } from '../src/lib/market/history';
 import { directionReading, exitTest, pathOf, type ExitGroup, type ExitTest } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
-import { contractsFor, readMarket, type LoadCandles, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
+import { askedRange, contractsFor, readMarket, type LoadCandles, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
 import { daily, fourHour } from '../src/lib/market/history';
 import { alignByCarry, alignToSpot, continuous, fillShift, fitted, M5, packCandles, rollsIn, unpackCandles, withoutStrays } from '../src/lib/market/series';
 import { marketOf, MARKETS } from '../src/lib/market/sources';
@@ -457,4 +457,17 @@ test('Tatil haftasında piyasa perşembe kapanır: hedefe varmadan kapatılan i�
   const v = leftOf(t)!;
   assert.deepEqual([v.aim!.source, v.kept!.by], ['tp', 'time']);
   assert.ok(Math.abs(v.kept!.r! - m.run!.end!) < 0.02 && v.kept!.r! > 0.4, `${v.kept!.r} ${m.run!.end}`);
+});
+
+test('Kaynağa dar aralık sorulmaz: yeni başlamış parça geriye, en eski parça ileriye genişler, dolu parça olduğu gibidir', () => {
+  const now = at(1, 4, 12, 0);
+  const range = (from: number, to: number) => { const r = askedRange(from, to, now); return [(r.from - now) / DAY, (r.to - now) / DAY]; };
+  const kept = 59.9;
+  // İki gün önce başlamış parça; kaynağın 5M'yi tuttuğu en eski güne denk gelen üç günlük parça; bitmiş on günlük parça; uzun geçmiş
+  assert.deepEqual(range(now - 2 * DAY, now), [-10, 0]);
+  assert.deepEqual(range(now - kept * DAY, now - (kept - 3) * DAY).map((x) => Math.round(x * 10) / 10), [-59.9, -49.9]);
+  assert.deepEqual(range(now - 22 * DAY, now - 12 * DAY), [-22, -12]);
+  assert.deepEqual(range(now - 700 * DAY, now), [-700, 0]);
+  // Az önce bitmiş kısa parça gelecekten sormaz
+  assert.deepEqual(range(now - 4 * DAY, now - 3 * DAY), [-10, 0]);
 });

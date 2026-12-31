@@ -8,7 +8,7 @@ import crypto from "crypto";
 import dns from "node:dns/promises";
 import net from "node:net";
 import type { Candle } from "./src/lib/market/levels";
-import { readMarket, type LoadCandles } from "./src/lib/market/read";
+import { askedRange, readMarket, type LoadCandles } from "./src/lib/market/read";
 import { checkRows, matchRows, readCheckRows, readMatchRows } from "./src/lib/market/match";
 import { readMarketQuery } from "./src/lib/market/query";
 
@@ -389,8 +389,9 @@ async function startServer() {
   const priceCache = new Map<string, { bars: Promise<Candle[]>; until: number }>();
   const fetchPrices = async (symbol: string, step: string, from: number, to: number): Promise<Candle[]> => {
     let last = "Fiyat kaynağı yanıt vermedi";
+    const asked = askedRange(from, to, Date.now());
     for (const host of PRICE_HOSTS) {
-      const url = `${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${step}&period1=${Math.floor(from / 1000)}&period2=${Math.floor(to / 1000)}&includePrePost=true`;
+      const url = `${host}/v8/finance/chart/${encodeURIComponent(symbol)}?interval=${step}&period1=${Math.floor(asked.from / 1000)}&period2=${Math.floor(asked.to / 1000)}&includePrePost=true`;
       const r = await safeFetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; TradingJournal/1.0)", "Accept": "application/json" } }).catch(() => null);
       if (!r?.ok) {
         last = `Fiyat kaynağı ${r ? r.status : "bağlantı"} hatası verdi`;
@@ -403,7 +404,7 @@ async function startServer() {
       if (!q || !Array.isArray(result.timestamp)) return [];
       return result.timestamp.flatMap((t: number, i: number) => {
         const bar = { t: t * 1000, o: q.open?.[i], h: q.high?.[i], l: q.low?.[i], c: q.close?.[i] };
-        // Kapalı borsanın (nakit endeks) son fiyatını kaynak, eski günlerin isteğine de ekler
+        // Geniş sorulan aralığın fazlası atılır. Kapalı borsanın (nakit endeks) son fiyatını kaynak, eski günlerin isteğine de ekler
         return Object.values(bar).every(Number.isFinite) && bar.t >= from && bar.t < to ? [bar] : [];
       });
     }
