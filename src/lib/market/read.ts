@@ -4,14 +4,13 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
-import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, isReference, kindOf, leftOn, playOut, stepPath, STOPPED_R, sweptLevels, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type Path, type SweptLevel } from './model';
+import { AFTER_BARS, DAY_BARS, endOf, FAR, goalOf, isReference, kindOf, leftOn, playOut, STOPPED_R, TARGETS, walk, type Goal, type Kind, type Left, type Path } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
-import type { TynnEdge } from './stopTest';
 
 /**
- * İşlemin piyasa kaydı: grafikleri (5M, 4H, Daily mumlar, on seviye, SMT), işlem tipi, stratejinin adımları ve girişten sonra ne olduğu. Sunucuda bir
+ * İşlemin piyasa kaydı: grafikleri (5M, 4H, Daily mumlar, on seviye, SMT), işlem tipi, hedefi ve girişten sonra ne olduğu. Sunucuda bir
  * kez hesaplanır, işlemle birlikte saklanır; fiyat kaynağı 5M mumları 60 gün tuttuğundan sonradan yeniden üretilemez.
  */
 export interface MarketQuery {
@@ -54,7 +53,7 @@ export interface MarketRecord {
   gaps: GapBox[];
   smt: SmtLine | null;
   reason: Reason | null;
-  /** Stratejinin giriş anındaki adımları */
+  /** Girişte bilinenlerden bulunan hedef */
   plan: Plan | null;
   /**
    * 12 saat sonra fiyat işlem yönünde miydi. Aynı oranın çevresindeki günlerde rastgele girişler için karşılığı: `rand` hepsinde,
@@ -65,8 +64,6 @@ export interface MarketRecord {
   run: Run | null;
   /** Masada kalan R; hedefi ya da fiyatları bilinmeyen işlemde null */
   left: Left | null;
-  /** 5M Tynn'in kırdığı grubun gövde sınırı ve fitil ucu. Fiyattan güvenle bulunamadığı için yazılmaz (lib/market/stopTest) */
-  tynn?: TynnEdge;
 }
 
 export interface Run {
@@ -76,13 +73,9 @@ export interface Run {
   worst?: number;
   /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması: `TARGETS` sırasıyla, sonda geçerli referansı olan işlemin kendi hedefi */
   rand?: number[];
-  /** Aynısı, stopu girişe çekerek ve 1R'de yarısını kapatarak. Ekranda gösterilmez; fiyat silinince hesaplanamayacağı için durur */
-  managed?: Record<Exclude<ExitRule, 'hold'>, number[]>;
 }
 
 export interface Plan {
-  /** Girişten önce, işlem gününde süpürülen seviyelerin hepsi, sırayla: hangisinin işlemin sebebi olduğu fiyattan bilinmez */
-  swept: SweptLevel[];
   /** Fiyattan bulunan hedef (model · goalOf); referans mı, yalnızca aday mı olduğunu isReference söyler */
   goal: Goal | null;
 }
@@ -205,13 +198,11 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const { entry, exit, stop, out } = prices;
   const risk = stop === null ? null : Math.abs(entry - stop);
 
-  // Giriş anında bilinenler: hedefin 2R şartı yalnızca platformda yazan stopla ölçülür
-  const aim: GoalQuery = { swept: taken, levels, entry, risk: q.stop === undefined ? null : risk, at: q.at, candle: m5[i].t, today, side: q.side };
-  const goal = goalOf(aim);
+  // Hedef yalnızca giriş anında bilinenlerden; 2R şartı platformda yazan stopla ölçülür
+  const goal = goalOf({ swept: taken, levels, entry, risk: q.stop === undefined ? null : risk, at: q.at, today, side: q.side });
   // Girişten sonrası yalnızca geçerli referansa göre ölçülür, aday hedef yerine geçmez. Uzaklık saklanan (yuvarlanmış) fiyatlardan: karar ekrandakiyle aynıdır
   const away = goal && stop !== null ? Math.abs(px(goal.price) - px(entry)) / Math.abs(px(entry) - px(stop)) : 0;
   const mark = goal && isReference(goal, away) ? goal.price : null;
-  const past = (l: ChartLevel): number => Math.max(0, ...m5.slice(0, i).filter((b) => b.t >= l.takenAt!).map((b) => (short ? b.h - l.price : l.price - b.l)));
 
   // Girişten 12 saat sonrası ve önceki / sonraki 10 günde rastgele girişin oranı
   const later = m5[i + AFTER_BARS];
@@ -225,7 +216,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const bars = now >= close && m5[m5.length - 1].t < close ? [...m5, flat(m5[m5.length - 1], close)] : m5;
   const far = Math.max(FAR, mark !== null ? Math.abs(mark - entry) / risk! : 0);
   const path = stop === null ? null : walk({ bars, entered: i, entry, stop, short, out: prices.est ? null : out, stopped: q.r <= STOPPED_R, until: close }, far);
-  const run = path && { best: cents(path.best), end: path.end === null ? null : cents(path.end), worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, mark === null ? null : Math.abs(mark - entry) / risk!) };
+  const run = path && { best: cents(path.best), end: path.end === null ? null : cents(path.end), worst: worstOf(m5, i, closed, entry, risk!, sign), rand: randomRuns(m5, q.at, risk!, sign, mark === null ? null : Math.abs(mark - entry) / risk!) };
   const left = stop !== null && exit !== null && out !== null && closed >= i
     ? leftOn({ bars, closed, out, entry, exit, stop, goal: mark, short, close: weekClose(out) })
     : null;
@@ -264,10 +255,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
     gaps: (cause ? [cause] : []).map((g) => ({ ...g, high: px(g.high), low: px(g.low) })),
     smt,
     reason: entryReason(cause, smt),
-    plan: {
-      swept: sweptLevels(aim, past, source.blur * entered),
-      goal: goal && { ...goal, price: px(goal.price) },
-    },
+    plan: { goal: goal && { ...goal, price: px(goal.price) } },
     dir: ahead,
     run,
     left,
@@ -373,14 +361,11 @@ function worstOf(m5: readonly Candle[], entered: number, closed: number, entry: 
 /** Rastgele girişler bu kadar mumda bir alınır (yarım saat) */
 const RANDOM_STEP = 6;
 
-/**
- * Aynı yönde, `risk` kadar uzak stopla rastgele girişlerin ortalaması (R): her çıkış kuralında, her hedefte ve işlemin kendi hedefinde
- * (`goal`, R). İşlem gibi haftanın kapanışına kadar tutulur
- */
-function randomRuns(m5: readonly Candle[], at: number, risk: number, sign: number, goal: number | null): Pick<Run, 'rand' | 'managed'> {
+/** Aynı yönde, `risk` kadar uzak stopla rastgele girişlerin ortalaması (R): her hedefte ve işlemin kendi hedefinde (`goal`, R). İşlem gibi haftanın kapanışına kadar tutulur */
+function randomRuns(m5: readonly Candle[], at: number, risk: number, sign: number, goal: number | null): number[] {
   const targets = goal ? [...TARGETS, goal] : TARGETS;
   const far = Math.max(...targets);
-  const sums = EXIT_RULES.map(() => targets.map(() => 0));
+  const sums = targets.map(() => 0);
   // Sıcak döngü: işlem yönünde fiyatlar R cinsinden, düz dizilerde
   const near = m5.filter((b) => Math.abs(b.t - at) <= AROUND + 7 * DAY);
   const [against, along, last] = [new Float64Array(near.length), new Float64Array(near.length), new Float64Array(near.length)];
@@ -403,18 +388,16 @@ function randomRuns(m5: readonly Candle[], at: number, risk: number, sign: numbe
     if (close > known) break;
     if (close - t < LAST_ENTRY) continue;
     const entry = last[k];
-    const path: Path = { best: 0, end: null, back: null };
+    const path: Path = { best: 0, end: null };
     let j = k + 1;
     for (; j < end; j++) {
-      const low = against[j] - entry;
-      const dead = low <= -1;
-      stepPath(path, low, along[j] - entry, dead);
-      if (dead || path.best >= far) break;
+      if (against[j] - entry <= -1) break;
+      path.best = Math.max(path.best, along[j] - entry);
+      if (path.best >= far) break;
     }
     if (j === end) path.end = last[end - 1] - entry;
-    for (let y = 0; y < sums.length; y++) for (let x = 0; x < targets.length; x++) sums[y][x] += endOf(path, targets[x], EXIT_RULES[y]);
+    for (let x = 0; x < targets.length; x++) sums[x] += endOf(path, targets[x]);
     n++;
   }
-  const [hold, be, half] = sums.map((v) => (n ? v.map((x) => cents(x / n)) : []));
-  return { rand: hold, managed: { be, half } };
+  return n ? sums.map((x) => cents(x / n)) : [];
 }

@@ -197,14 +197,22 @@ const SUMMARY = /^\W*(?:Deposit|Yat[iı]r[iı]lan|Withdrawal|[CÇ]ekilen|Profit|
 const isBoxTop = (text: string): boolean =>
   /^\W*[A-Za-z]\S{2,14}\s+\S*[A-Za-z]{2}[^#]*#\s?\d{5,19}\W*$/.test(text) && !LABEL.test(text) && !HEAD.test(text) && !/\b(?:close[ds]?|partial|split|hedge|from|to|by)\b/i.test(text);
 
-interface Block { head: RegExpExecArray; line: ShotLine; body: ShotLine[]; /** Başlıkta numarası yazan: iPhone'da açılan kutu */ box: boolean }
+interface Block { head: RegExpExecArray; line: ShotLine; body: ShotLine[]; /** iPhone'da açılan kutu (`boxAt`) */ box: boolean }
+
+/**
+ * iPhone'da dokunulan satırın kutusu listenin üstüne açılır, satırın kendisi altta durur: ikinci bir işlem değildir. Numarası başlıktadır, iki
+ * saati yan yanadır, stop ve gider etiketleri vardır; listedeki satırda bunların hiçbiri yoktur. Biri okunamasa öteki yeter. Android etiketleri
+ * listede de gösterir ama saati başlığa yazar
+ */
+const boxAt = (head: string, own: readonly ShotLine[]): boolean => TICKET.test(head) || own.some((l) => stampsOf(l.text).length > 1) || (!stampsOf(head).length && own.some((l) => LABEL.test(l.text)));
 
 function blocksOf(lines: readonly ShotLine[]): Block[] {
   const heads = lines.flatMap((l, i) => { const m = HEAD.exec(l.text); return m ? [{ i, m }] : []; });
   return heads.map(({ i, m }, k) => {
     const body = lines.slice(i + 1, Math.min(heads[k + 1]?.i ?? lines.length, i + 9));
     const end = body.findIndex((l) => SUMMARY.test(l.text) || isBoxTop(l.text));
-    return { head: m, line: lines[i], body: end < 0 ? body : body.slice(0, end), box: TICKET.test(lines[i].text) };
+    const own = end < 0 ? body : body.slice(0, end);
+    return { head: m, line: lines[i], body: own, box: boxAt(lines[i].text, own) };
   });
 }
 

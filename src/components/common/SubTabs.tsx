@@ -7,8 +7,6 @@ export interface SubTab<T extends string> {
   /** Telefonda gösterilecek kısa ad */
   short?: string;
   icon: React.ComponentType<{ size?: number; className?: string }>;
-  /** Etiketin yanında "bekliyor" noktası; değeri ekran okuyucuya okunur */
-  dot?: string;
   /** Sekmenin açtığı bölümün kimliği (aria-controls) */
   controls?: string;
 }
@@ -47,7 +45,6 @@ export function SubTabs<T extends string>({
               <Icon size={16} className={`shrink-0 ${on ? 'text-blue-300' : 'text-zinc-500'}`} />
               <span className={`truncate ${t.short ? 'max-sm:hidden' : ''}`}>{t.label}</span>
               {t.short && <span className="truncate sm:hidden">{t.short}</span>}
-              {t.dot && <span className="w-1.5 h-1.5 rounded-full bg-blue-400 shrink-0" aria-label={t.dot} />}
             </span>
           </button>
         );

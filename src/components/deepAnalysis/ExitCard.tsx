@@ -1,11 +1,8 @@
-import { useMemo } from 'react';
-import type { Trade } from '../../types';
 import { formatPct, formatR } from '../../lib/format';
-import { exitTest, type ExitGroup } from '../../lib/market/insights';
+import type { ExitGroup, ExitTest } from '../../lib/market/insights';
 import { lackText } from '../../lib/market/left';
 import { rTone } from '../../lib/tone';
 import { RBar } from '../charts/RBar';
-import { StopCompare } from './StopCompare';
 
 /**
  * Çıkış testi: aynı girişler, aynı stop, başka hedef. Her işlem, hedefi geçmiş ya da stop olmuş olsa da satırın hedefiyle yeniden kapatılır;
@@ -19,16 +16,14 @@ interface Line { name: string; wins: number; n: number; avg: number; random: num
 const linesOf = ({ n, rows }: ExitGroup): Line[] => rows.map((r) => ({ name: r.target === null ? 'Referans Hedef' : `${r.target}R`, wins: r.wins, n, avg: r.netR / n, random: r.random }));
 const ownOf = ({ n, own }: ExitGroup): Line => ({ name: 'Senin Çıkışın', wins: own.wins, n, avg: own.netR / n, random: null, own: true });
 
-export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades: readonly Trade[] }) {
-  const data = useMemo(() => exitTest(trades), [trades]);
-  if (!data) return null;
-  const { fixed, ref, same, lacks } = data;
+export function ExitCard({ data: { fixed, ref, same, lacks }, all }: { data: ExitTest; /** Sayılan bütün işlemler */ all: number }) {
   const main = fixed ? [...linesOf(fixed), ...(ref && same ? linesOf(ref) : []), ownOf(fixed)] : [];
   const apart = ref && !same ? [...linesOf(ref), ownOf(ref)] : [];
-  const all = [...main, ...apart].flatMap((r) => [r.avg, r.random ?? 0]);
-  const hi = Math.max(0, ...all);
-  const lo = Math.max(0, ...all.map((v) => -v));
-  const compared = [...main, ...apart].some((r) => r.random !== null);
+  const shown = [...main, ...apart];
+  const ends = shown.flatMap((r) => [r.avg, r.random ?? 0]);
+  const hi = Math.max(0, ...ends);
+  const lo = Math.max(0, ...ends.map((v) => -v));
+  const compared = shown.some((r) => r.random !== null);
   const unsure = fixed?.unsure ?? ref!.unsure;
   const line = (part: string) => (r: Line) => (
     <li key={part + r.name} className={`${GRID} flex-1 min-h-9 text-sm tabular-nums ${r.own ? 'mt-1.5 pt-1.5 border-t border-zinc-800' : ''}`}>
@@ -42,7 +37,7 @@ export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades:
     <section className="card overflow-hidden flex flex-col" aria-label="Çıkış Testi">
       <div className="card-head">
         <h3 className="heading-1">Çıkış Testi</h3>
-        <span className="text-label text-zinc-500 tabular-nums">{(fixed ?? ref)!.n}/{trades.length} İşlem</span>
+        <span className="text-label text-zinc-500 tabular-nums">{(fixed ?? ref)!.n}/{all} İşlem</span>
       </div>
       <div className="card-body pt-0! flex-1 flex flex-col">
         <p className="-mt-1 text-sm text-zinc-400">Her işlem aynı stopla, satırdaki hedefte kapansaydı işlem başına ne kalırdı?{compared && ' Beyaz çizgi rastgele giriş: önceki ve sonraki 10 gün, haftası kapanmış olanlar, aynı hedef.'}</p>
@@ -70,7 +65,6 @@ export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades:
           Cuma kapanışına kadar hedefe de stopa da varmayan işlem o anki yerinden kapanmış sayılır.{unsure > 0 && ` ${unsure} işlem sayılmadı: hedef ve stop aynı mumda görüldü.`}{!same && lackText(lacks).length > 0 && ` Referans satırına girmeyen: ${lackText(lacks).join(', ')}.`}
         </p>
       </div>
-      <StopCompare trades={trades} />
     </section>
   );
 }

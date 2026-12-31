@@ -95,7 +95,7 @@ export function DirectionCard({ data, all, adverse, after }: { data: DirectionRe
             <Reach name="Kendi TP'ne Varan" s={after.tp} />
             <Reach name="Referans Hedefe Varan" s={after.ref} />
           </dl>
-          <p className="mt-2 text-label text-zinc-500">Girişten sonraki ilk 12 saatte, stop sonrası.{lacks.length > 0 && ` Referansta sayılmayan: ${lacks.join(', ')}.`}{left > 0 && ` ${left} stop ölçülemedi: ${why}.`}</p>
+          <p className="mt-2 text-label text-zinc-500">Girişten sonraki ilk 12 saatte, stop sonrası.{after.noTp > 0 && ` ${after.noTp} stopun emirdeki ilk TP'si bilinmiyor.`}{lacks.length > 0 && ` Referansta sayılmayan: ${lacks.join(', ')}.`}{left > 0 && ` ${left} stop ölçülemedi: ${why}.`}</p>
         </div>
       )}
       {adverse && adverse.worst.length >= MIN_SAMPLE && (

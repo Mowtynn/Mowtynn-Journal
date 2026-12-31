@@ -158,7 +158,7 @@ export function exitTest(trades: readonly Trade[]): ExitTest | null {
     if (!m?.run || took === null) return [];
     const goal = goalR(m);
     if (goal === null) lacks[lackOf(m)]++;
-    return [{ path: pathOf(t) ?? { ...m.run, back: null }, goal, took, rand: m.run.rand ?? [] }];
+    return [{ path: pathOf(t) ?? m.run, goal, took, rand: m.run.rand ?? [] }];
   });
   const play = (pool: typeof known, targets: readonly (number | null)[]) => {
     const place = (target: number | null, k: number) => (target === null ? TARGETS.length : k);
@@ -203,7 +203,7 @@ export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
     const took = measuredR(t);
     const random = m?.run?.rand?.[BASE];
     if (!m?.run || took === null || random === undefined) return [];
-    const path = pathOf(t) ?? { ...m.run, back: null };
+    const path = pathOf(t) ?? m.run;
     return unsure(path, TARGETS[BASE]) ? [] : [{ took, random, fixed: endOf(path, TARGETS[BASE]) }];
   });
   if (!list.length) return null;

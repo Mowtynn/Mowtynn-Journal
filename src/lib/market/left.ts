@@ -22,18 +22,6 @@ const aim = (source: Aim['source'], price: number | undefined, name: string, m: 
 };
 /** Platformda yazan TP: emirdeki ilk hali, okunmadıysa kapanıştaki. Kapanıştaki, işlem sürerken taşınmış olabilir. Grafik de bunu çizer */
 export const tpOf = (t: Pick<Trade, 'fill'>): number | undefined => t.fill?.first?.target ?? t.fill?.target;
-export const brokerAim = (t: Pick<Trade, 'fill'>, m: StoredMarket): Aim | null => aim('tp', tpOf(t), 'TP', m);
-/**
- * TP'nin R'si, fiyat kaydına bakmadan: TP ile stopun girişe uzaklığı. `first`: hangileri emirle verilen ilk halleri; planı yalnızca ikisi birden
- * doğrular. Biri yazmıyorsa ya da girişin yanlış yanındaysa null
- */
-export function plannedAim({ fill, type }: Pick<Trade, 'fill' | 'type'>): { r: number; first: { stop: boolean; target: boolean } } | null {
-  const [stop, target] = [fill?.first?.stop ?? fill?.stop, tpOf({ fill })];
-  if (!fill || !stop || !target) return null;
-  const sign = type === 'LONG' ? 1 : -1;
-  const [risk, reward] = [(fill.entry - stop) * sign, (target - fill.entry) * sign];
-  return risk > 0 && reward > 0 ? { r: reward / risk, first: { stop: !!fill.first?.stop, target: !!fill.first?.target } } : null;
-}
 
 /** Fiyattan bulunan seviye. `lack` boşsa 3M referansıdır; `far` uzatma (önceki gün, hafta, ay), `near` 2R'den yakın karşı uç: ikisi de yalnızca adaydır */
 export interface Found extends Aim { lack: 'far' | 'near' | null }
@@ -87,7 +75,7 @@ function viewOf(t: Trade): LeftView | null {
   const took = m && tookOf(m);
   if (!m?.left || took === null || m.stop === null || m.out === null) return null;
   const short = t.type === 'SHORT';
-  const [tp, ref] = [brokerAim(t, m), referenceAim(m)];
+  const [tp, ref] = [aim('tp', tpOf(t), 'TP', m), referenceAim(m)];
   const base = { took, aim: ref ?? tp, kept: null, later: null, wait: false, est: stopSource(t) !== 'platform' };
   if (took <= STOPPED_R) return base;
   const out = m.out;

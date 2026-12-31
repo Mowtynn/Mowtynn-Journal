@@ -6,7 +6,7 @@ import { resultTone, rText, rTone } from '../../lib/tone';
 import { nyWallDate } from '../../lib/tradingTime';
 import { asksEntryClock, rOrNull, statusOfR } from '../../lib/tradeModel';
 import { trendOf } from '../../lib/market/stored';
-import { leftRows, leftTone } from '../../lib/market/steps';
+import { leftRows, leftTone } from '../../lib/market/leftText';
 import { prefetchChart } from '../../lib/chartLink';
 import { exactClocks } from '../../lib/dayOrder';
 import { dayClusterKey } from '../../lib/edgeStats';

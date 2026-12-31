@@ -55,6 +55,8 @@ const dealKey = (p: ShotPosition) => `${p.type}|${p.entry}|${p.exit}`;
 /** Sonu okunamamış sayının ("4120") bir başka okumadaki devamı ("4120.55") */
 const longer = (v: number, list: readonly number[]): number => list.find((x) => `${x}`.length > `${v}`.length && `${x}`.startsWith(`${v}`)) ?? v;
 
+/** Açılan kutuyu bir okuma bile tanıdıysa kutudur: tanınmazsa listedeki satırıyla iki ayrı işlem sanılır */
+const boxed = (reads: readonly { box?: true }[]): boolean => reads.some((x) => x.box);
 /** Açılan kutunun başlığı gölgelidir: paritesi okunamadıysa yakından bakılır */
 const unnamed = (x: { box?: true; symbol: string }): boolean => !!x.box && !isPair(x.symbol);
 
@@ -86,7 +88,7 @@ function settle({ place, reads: all }: Row<ShotPosition>): Settled {
   const p: ShotPosition = {
     ...base, place, openedAt: opened.top, closedAt: closed.top ?? base.closedAt, stop: stop.top,
     symbol: nameIn(reads), target: tally(reads, (x) => x.target).top, ticket: tally(reads, (x) => x.ticket).top,
-    lots: base.lots ?? tally(reads, (x) => x.lots).top, ...(written ? { named: true } : {}),
+    lots: base.lots ?? tally(reads, (x) => x.lots).top, ...(written ? { named: true } : {}), ...(boxed(reads) ? { box: true as const } : {}),
   };
   if (p.zone === 'mt5') [p.swap, p.fees] = [swapOf(reads), feesOf(reads)];
   else if (base.swap == null) { const paid = reads.find((x) => x.swap != null && dealKey(x) === dealKey(base) && x.lots === p.lots && x.profit === p.profit); if (paid) [p.swap, p.fees] = [paid.swap, paid.fees]; }
@@ -192,6 +194,7 @@ function settleLeg({ place, reads }: Row<ShotLeg>): { leg: ShotLeg; open: boolea
     ...reads[0], place, side: side.top!, dir: dir.top, lots: lots.top, price: price.top!, at: at.top!, symbol: nameIn(reads), profit: profit.top, swap: swapOf(reads), fees: feesOf(reads),
     stop: of((l) => l.stop).top, target: of((l) => l.target).top, id: of((l) => l.id).top, order: of((l) => l.order).top, by: of((l) => l.by).top, level: of((l) => l.level).top,
   };
+  if (boxed(reads)) leg.box = true;
   const raw = tally(reads.filter((l) => l.symbol === leg.symbol), (l) => l.raw).top;
   if (raw) leg.raw = raw;
   else delete leg.raw;

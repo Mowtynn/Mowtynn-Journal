@@ -24,6 +24,16 @@ export const SMALL_MONEY = 5;
 const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
 const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
 
+/** Tek bir kapanışın kâr / zararı bu girişten çıkar mı: 1 çıkıyor, -1 çıkmıyor, 0 paritenin karşılığı ya da tutar bilinmiyor */
+export function paysFrom(symbol: string, type: ShotPosition['type'], entry: number, exit: number, lots: number, profit: number | null): -1 | 0 | 1 {
+  if (profit === null) return 0;
+  const move = (type === 'LONG' ? 1 : -1) * (exit - entry);
+  const gross = grossPerLot(symbol, entry, exit);
+  if (gross !== null) return Math.abs(Math.sign(move) * gross * lots - profit) <= 0.03 + lots * 0.6 ? 1 : -1;
+  if (!isIndex(symbol)) return 0;
+  return POINT_VALUES.some((v) => Math.abs(move * lots * v - profit) <= 0.03 + lots * v * 0.006) ? 1 : -1;
+}
+
 /** Fiyatın bir basamağı: döviz 5, yen ve gümüş 3, altın 2 ondalıkla yazılır */
 const stepAt = (price: number): number => (price < 10 ? 0.00001 : price < 250 ? 0.001 : 0.01);
 

@@ -2,8 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { scopeTrades, scopeKey, scopeLabel } from '../src/lib/accountScope';
 import { applyGlobalFilters, type GlobalTradeFilters } from '../src/lib/tradeFilters';
-import { planQuestion } from '../src/lib/weeklyReview';
-import { nyInputToTs } from '../src/lib/tradingTime';
 import { trade, NOW } from './fixtures';
 
 const trades = [
@@ -45,11 +43,4 @@ test('kapsam anahtarı ve adı', () => {
   assert.equal(scopeKey('DEMO'), 'demo');
   assert.equal(scopeLabel('PROP'), 'Prop');
   assert.equal(scopeLabel('DEMO'), 'Demo');
-});
-
-test('haftanın sorusu kapsam başına ayrıdır', () => {
-  const sat = Date.parse('2027-01-09T12:00:00Z');
-  const wk = [trade({ id: 'w', status: 'WIN', rr: 1, prop: true, createdAt: nyInputToTs('2027-01-05T09:30')! }), trade({ id: 'd', status: 'WIN', rr: 1, accountCategory: 'DEMO', onPlan: true, createdAt: nyInputToTs('2027-01-05T09:30')! })];
-  assert.deepEqual(planQuestion(scopeTrades(wk, 'PROP'), sat)?.open.map((t) => t.id), ['w']);
-  assert.equal(planQuestion(scopeTrades(wk, 'DEMO'), sat), null);
 });

@@ -103,7 +103,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
-  const tested = useMemo(() => !!exitTest(sorted), [sorted]);
+  const exits = useMemo(() => exitTest(sorted), [sorted]);
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
   const chased = useMemo(() => afterStop(sorted), [sorted]);
   const left = useMemo(() => leftSummary(sorted), [sorted]);
@@ -120,7 +120,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
     left && <LeftCard key="left" data={left} all={all} onOpen={openList} />,
     sources && <SourceCard key="source" data={sources} all={all} />,
     direction.short.total + direction.long.total > 0 && <DirectionCard key="direction" data={direction} all={all} adverse={adverse} after={chased} />,
-    tested && <ExitCard key="exit" trades={sorted} />,
+    exits && <ExitCard key="exit" data={exits} all={all} />,
   ].filter((x) => !!x);
   const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
   const openTrade = useCallback((t: Trade) => onViewDetails?.(t, sorted), [onViewDetails, sorted]);

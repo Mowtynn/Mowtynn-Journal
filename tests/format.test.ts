@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fixed, signed, formatPct, formatR, rnum, roundTo, rsigned, formatMoney, trPossessive } from '../src/lib/format';
+import { fixed, formatPct, formatR, rnum, roundTo, rsigned, formatMoney, trPossessive } from '../src/lib/format';
 import { netROf, roundR, normalizeTrade } from '../src/lib/tradeModel';
 import { rText, rTone } from '../src/lib/tone';
 
@@ -17,7 +17,6 @@ test('biçim: R değeri işaretli, gereksiz sıfırsız, eksi sıfır yok', () =
   assert.equal(formatR(Infinity), '0R');
   assert.equal(rnum(2.0), '2');
   assert.equal(rsigned(-1e-12), '0');
-  assert.equal(signed(-1e-12), '0.00');
   assert.equal(fixed(-0.001), '0.00');
 });
 

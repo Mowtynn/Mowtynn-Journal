@@ -9,8 +9,10 @@ import { RecentPanel } from '../src/components/deepAnalysis/RecentPanel';
 import { inCloseOrder } from '../src/lib/closeOrder';
 import { afterLoss, oneADay, tradeDays } from '../src/lib/dayOrder';
 import { edgeOfTrades } from '../src/lib/edgeStats';
-import { formatR } from '../src/lib/format';
-import { entryInstant } from '../src/lib/market/query';
+import { formatPct, formatR } from '../src/lib/format';
+import { leftSummary, leftTotal } from '../src/lib/market/insights';
+import { entryInstant, RECORD_VERSION } from '../src/lib/market/query';
+import { packCandles } from '../src/lib/market/series';
 import { equityCurve } from '../src/lib/performance';
 import { recoveryOf } from '../src/lib/recovery';
 import { applyGlobalFilters } from '../src/lib/tradeFilters';
@@ -31,8 +33,21 @@ const on = (day: number, rr: number, clock?: string, held = 40, more: Partial<Tr
     ...(clock ? { entryNy: clock, fill: { entry: 100, exit: 100 + rr, openedAt: opened + 7000, closedAt: opened + held * MIN + 11_000 } } : {}), ...more,
   });
 };
+/**
+ * Fiyat kaydı: `took` R'de elle kapanmış, `goal` R uzaktaki CRT ucuna kadar tutulsaydı `kept` R kalırdı. Stop platformda yazar; kayıtlı sonuç
+ * başka bir sayıdır ve değişmez
+ */
+const priced = (t: Trade, took: number, goal: number, kept: number): Trade => {
+  const at = (r: number) => 100 + (t.type === 'LONG' ? r : -r);
+  const fill = { ...t.fill!, exit: at(took), stop: at(-1) };
+  const record = {
+    v: RECORD_VERSION, key: '', next: 0, at: fill.openedAt, out: fill.closedAt, entry: 100, exit: at(took), stop: at(-1), bars: packCandles([], 0.01), ema: [100, 100], levels: [], asia: null, gaps: [], smt: null, reason: null, kind: 'Reversal',
+    plan: { goal: { group: 'CRT', side: t.type === 'LONG' ? 'high' : 'low', price: at(goal) } }, dir: null, run: null, left: { exit: { r: kept - took, by: kept < 0 ? 'stop' : 'target', at: fill.closedAt + 60 * MIN } },
+  };
+  return { ...t, fill, market: JSON.stringify(record) };
+};
 const PROP: Trade[] = [
-  on(1, 3.5, '04:10'),
+  priced(on(1, 3.5, '04:10'), 1.6, 3.1, 3.1), // 1.5R masada
   on(2, -1, '03:20', 90), on(2, -1, '04:05', 30), // ikincisi ilki daha açıkken açıldı
   on(3, 2.2), on(3, 2.6),
   on(4, 4.1, '09:35'),
@@ -43,7 +58,7 @@ const PROP: Trade[] = [
   on(11, 1.9), on(11, 2.1), on(11, -1),
   on(12, 0, '04:45'),
   on(15, 2.4), on(15, 2.4),
-  on(16, 2, '03:55'),
+  priced(on(16, 2, '03:55'), 1.8, 2.4, -1), // 2.8R korundu
 ];
 /** Prop'un gününde açılmış tek Demo işlemi: Prop'un sırasına ve sayısına karışmaz */
 const DEMO = on(10, 2, '02:10', 30, { prop: undefined, accountCategory: 'DEMO' });
@@ -56,7 +71,7 @@ const text = <P extends object>(card: ComponentType<P>, props: P): string => ren
 
 test('Kabul örneği: Prop 19 işlem, 12 kazanç, 6 kayıp, 1 breakeven, +27.6R, işlem başı +1.45R, Profit Factor 5.60; Demo tek işlem, +2R', () => {
   const e = edgeOfTrades(scoped('PROP'));
-  assert.deepEqual([e.n, e.wins, e.losses, e.breakevens, formatR(e.netR), formatR(e.expectancy), e.profitFactor!.toFixed(2)], [19, 12, 6, 1, '+27.6R', '+1.45R', '5.60']);
+  assert.deepEqual([e.n, e.wins, e.losses, e.breakevens, formatR(e.netR), formatR(e.expectancy), formatPct(e.winRate, 1), e.profitFactor!.toFixed(2)], [19, 12, 6, 1, '+27.6R', '+1.45R', '%63.2', '5.60']);
   assert.deepEqual([scoped('DEMO').length, edgeOfTrades(scoped('DEMO')).netR], [1, 2]);
   assert.match(text(RecentPanel, { list: inCloseOrder(scoped('PROP')), byResult: false }), /^Son 20 İşlem 19\/20 · İlk Değer İçin 1 İşlem Daha$/);
 });
@@ -86,4 +101,10 @@ test('Kabul örneği: Günlük Tek İşlem 8 günde +13R ile +9.8R, fark +3.2R; 
   // Demo kendi havuzudur: Prop'un günlerini ve ilk girişini değiştirmez
   const own = oneADay(tradeDays(ALL), ids(scoped('DEMO')));
   assert.deepEqual([own.days, own.all.netR, own.first.netR], [1, 2, 2]);
+});
+
+test('Kabul örneği: masada kalan 1.5R, korunan 2.8R; fiyatı bilinmeyen on yedi işlem sıfır sayılmaz, kayıtlı toplam değişmez', () => {
+  const s = leftSummary(scoped('PROP'))!;
+  assert.deepEqual([s.n, s.early, leftTotal(s.lost.trades, 'lost'), leftTotal(s.won.trades, 'won'), formatR(s.diff, 1)], [2, 2, '1.5R Masada Kaldı', '2.8R Korudun', '-1.3R']);
+  assert.deepEqual([leftSummary(scoped('DEMO')), edgeOfTrades(scoped('PROP')).netR], [null, 27.6]);
 });

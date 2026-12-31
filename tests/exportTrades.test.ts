@@ -70,16 +70,16 @@ test('özet sayfası: Performans ekranıyla aynı; kayıp yoksa oran yazılmaz',
   assert.equal(get('Kazanç / Kayıp (Profit Factor)'), '-');
 });
 
-test('haftalık dışa aktarım: sonuç ve plana uygunluk; eski cevapların sütunu yalnızca varsa', () => {
+test('haftalık dışa aktarım: haftanın sonucu; eski cevapların sütunu yalnızca varsa', () => {
   const list = [
-    trade({ id: 'a', status: 'WIN', rr: 2, onPlan: true, createdAt: nyInputToTs('2026-10-20T09:30')! }),
-    trade({ id: 'b', status: 'LOSS', rr: -1, onPlan: false, createdAt: nyInputToTs('2026-10-21T09:30')! }),
+    trade({ id: 'a', status: 'WIN', rr: 2, createdAt: nyInputToTs('2026-10-20T09:30')! }),
+    trade({ id: 'b', status: 'LOSS', rr: -1, createdAt: nyInputToTs('2026-10-21T09:30')! }),
     trade({ id: 'c', status: 'WIN', rr: 1, createdAt: nyInputToTs('2026-10-13T09:30')! }),
   ];
   const yalin = prepareWeeklyExportRows(weekRows(list)) as Record<string, unknown>[];
-  assert.deepEqual(yalin.map((r) => [r['Hafta'], r['Hafta Başı (Pzt)'], r['İşlem'], r['Net R'], r['Plana Uyan'], r['Uymayan'], r['İşaretlenmemiş']]), [
-    ['19–25 Eki 2026', '19.10.2026', 2, 1, 1, 1, 0],
-    ['12–18 Eki 2026', '12.10.2026', 1, 1, 0, 0, 1],
+  assert.deepEqual(yalin.map((r) => Object.values(r)), [
+    [1, '19–25 Eki 2026', '19.10.2026', 2, 1, 0.5, 50],
+    [2, '12–18 Eki 2026', '12.10.2026', 1, 1, 1, 100],
   ]);
   assert.equal('Neyi İyi Yaptım?' in yalin[0], false);
   const eski = { id: 'weekly-2026-10-12', date: '2026-10-12', title: '', content: '', createdAt: 0, updatedAt: 0, weekly: { good: 'plan', avoid: '', focus: ' 2 işlem ' }, focusKept: 'partly' as const };
@@ -96,7 +96,7 @@ test('Excel: tarih metni gerçek tarih olur, başka metin olmaz', () => {
   for (const v of ['2026-12-22', '22.12.26', '22.12.2026 14:00', '-', '']) assert.equal(excelDay(v), null, v);
 });
 
-test('plana uygunluk ve hızlı kayıt sütunu yalnızca listede varsa', () => {
+test('eskiden elle verilmiş plana uygunluk ve hızlı kayıt sütunu yalnızca listede varsa', () => {
   const a = trade({ id: 'a', status: 'WIN', rr: 2 });
   const b = trade({ id: 'b', status: 'LOSS', rr: -1, onPlan: false });
   const only = prepareTradeExportRows([a])[0] as Record<string, unknown>;
@@ -156,22 +156,23 @@ test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işl
   const priced = trade({ id: 'p', status: 'WIN', rr: 3, type: 'SHORT', createdAt: at, entryNy: '05:20', market, fill: { entry: 1.0851, exit: 1.0824, stop: 1.086, target: 1.08, first: { stop: 1.086, target: 1.08 }, openedAt: at, closedAt: at + 3_600_000 } });
   const bare = trade({ id: 'b', status: 'LOSS', rr: -1 });
   const rows = prepareTradeExportRows([priced, bare]) as Record<string, unknown>[];
-  const names = ['İşlem Tipi', 'Sweep', 'Hedef', 'Plana Uygun', 'Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Masada Kalan (R)'];
-  assert.deepEqual(names.map((k) => rows[0][k]), ['Reversal', 'Asia High 02:05', 'İlk TP 5.7R', 'Evet', 1.0851, 1.0824, 1.086, 2.7]);
+  const names = ['İşlem Tipi', 'Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Masada Kalan (R)'];
+  assert.deepEqual(names.map((k) => rows[0][k]), ['Reversal', 1.0851, 1.0824, 1.086, 2.7]);
   assert.deepEqual(names.map((k) => rows[1][k]), names.map(() => '-'));
   const LATER = 'Kapattıktan Sonra En Çok (R)';
   assert.equal(LATER in rows[0], false);
   const held = { ...priced, market: market.replace('"exit":{"r":2.04,"by":"target"}', '"exit":null,"later":{"best":5.24,"at":1,"end":null}') };
   assert.equal((prepareTradeExportRows([held])[0] as Record<string, unknown>)[LATER], 5.2);
-  // İlk emir okunmadıysa kapanıştaki TP planı doğrulamaz; tek seviyesi aday olan işlemde masada kalan yazmaz
+  // Kural değerlendirmesi hiçbir satırda yazmaz
+  assert.deepEqual(['Sweep', 'Hedef', 'Plana Uygun'].filter((k) => k in rows[0]), []);
+  // Tek seviyesi aday olan işlemde masada kalan yazmaz
   const { first: _f, target: _t, ...closing } = priced.fill!;
-  const row = (x: Trade) => { const r = prepareTradeExportRows([x, priced])[0] as Record<string, unknown>; return ['Hedef', 'Plana Uygun', 'Masada Kalan (R)'].map((k) => r[k]); };
-  assert.deepEqual(row({ ...priced, fill: { ...closing, target: 1.08 } }), ['İlk TP Yazmıyor, Kapanışta 5.7R', '-', 2.7]);
-  assert.deepEqual(row({ ...priced, market: market.replace('"goal":{"group":"AS"', '"goal":{"group":"PD"'), fill: closing }), ['Referans Adayı PDL, 5.7R', '-', '-']);
+  const row = (x: Trade) => (prepareTradeExportRows([x, priced])[0] as Record<string, unknown>)['Masada Kalan (R)'];
+  assert.deepEqual([row({ ...priced, fill: { ...closing, target: 1.08 } }), row({ ...priced, market: market.replace('"goal":{"group":"AS"', '"goal":{"group":"PD"'), fill: closing })], [2.7, '-']);
   // Stopu platformda yazmayan işlemde bu R'ler tahmindir: tabloya sayı diye girmez
   const { stop: _, first: _g, target: _h, ...unknown } = priced.fill!;
   const guess = prepareTradeExportRows([{ ...priced, fill: unknown }, { ...held, id: 'h', fill: unknown }, held, { ...priced, id: 'q' }]) as Record<string, unknown>[];
-  assert.deepEqual([guess[0]['Stop'], guess[0]['Masada Kalan (R)'], guess[1][LATER], guess[0]['Hedef']], ['-', '-', '-', 'Referans Asia Low']);
+  assert.deepEqual([guess[0]['Stop'], guess[0]['Masada Kalan (R)'], guess[1][LATER]], ['-', '-', '-']);
   assert.deepEqual(names.filter((k) => k in (prepareTradeExportRows([bare])[0] as Record<string, unknown>)), ['İşlem Tipi']);
   // Fiyat sütununa ortak ondalık verilmez
   assert.equal(tableSheet('x', rows as never).columns.find((c) => c.header === 'Giriş Fiyatı')?.format, undefined);

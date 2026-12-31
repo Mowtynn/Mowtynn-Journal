@@ -160,8 +160,8 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
 test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, gerçek fiyattan ayrıca sayılınca da aynı', async () => {
   const q = { ...query, stop: query.entry! + 0.0012 };
   const run = (await readMarket(q, load, at(12, 24, 9)))!.run!;
-  // Beş sabit hedef, her çıkış kuralında; altıncısı yalnızca geçerli referansı olan işlemde: bu işlemin tek seviyesi PML, yani aday
-  assert.deepEqual([run.rand!.length, run.managed!.be.length, run.managed!.half.length], [5, 5, 5]);
+  // Beş sabit hedef; altıncısı yalnızca geçerli referansı olan işlemde: bu işlemin tek seviyesi PML, yani aday
+  assert.equal(run.rand!.length, 5);
   const bars: Candle[] = [];
   for (let t = Math.ceil((q.at - 10 * DAY) / M5) * M5; t < q.at + 11 * DAY; t += M5) if (open(t)) bars.push(candle(t, M5, euro));
   // Haftası biten girişler, hedefe ya da stopa kadar, en geç cuma 16:00'ya kadar tutulur; cuma öğleden sonra girilmez
@@ -176,13 +176,6 @@ test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, ger�
   }).reduce((x, y) => x + y, 0) / starts.length;
   const two = average((gain, b) => (gain(b.h) <= -1 ? -1 : gain(b.l) >= 2 ? 2 : null));
   assert.ok(Math.abs(run.rand![2] - two) < 0.06, `${run.rand![2]} ${two}`);
-  const safe = { on: false };
-  const be = average((gain, b) => {
-    const end = safe.on ? (gain(b.h) <= 0 ? 0 : gain(b.l) >= 2 ? 2 : null) : gain(b.h) <= -1 ? -1 : gain(b.l) >= 2 ? 2 : null;
-    safe.on = end === null && (safe.on || gain(b.l) >= 1);
-    return end;
-  });
-  assert.ok(Math.abs(run.managed!.be[2] - be) < 0.08, `${run.managed!.be[2]} ${be}`);
   const inside = bars.filter((b) => b.t > q.at && b.t + M5 <= q.out!);
   assert.ok(Math.abs(run.worst! - Math.max(0, ...inside.map((b) => (b.h - q.entry!) / 0.0012))) < 0.15);
 });
@@ -220,7 +213,8 @@ test('Rastgele girişin iki ölçüsü de önceki ve sonraki 10 günden; hedefe 
 test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', async () => {
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
   const m = (await readMarket(q, load, at(12, 11, 9)))!;
-  assert.deepEqual(m.plan, { swept: [{ group: 'AS', side: 'high', at: at(12, 9, 2, 5), open: true }, { group: 'PD', side: 'high', at: at(12, 9, 2, 30), open: true }], goal: { group: 'AS', side: 'low', price: 95_000 } });
+  const taken = (g: string, side: string) => m.levels.find((l) => l.group === g && l.side === side)!.takenAt;
+  assert.deepEqual([taken('AS', 'high'), taken('PD', 'high'), m.plan], [at(12, 9, 2, 5), at(12, 9, 2, 30), { goal: { group: 'AS', side: 'low', price: 95_000 } }]);
   assert.equal(m.kind, 'Reversal');
   assert.ok(m.tip! >= 96_300 && m.tip! < 96_330, `${m.tip}`);
   // Aynı düşüş Daily mumlarda da boşluk bırakır: sebep değilen 4H'dir
@@ -237,11 +231,11 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   assert.equal(open.next, at(12, 11, 16, 30), 'cuma kapanışından sonra');
   const done = (await readMarket(full, load, at(12, 14, 9)))!.left!.later!;
   assert.ok(!done.open && done.end !== null && done.best >= 2.79 && done.at >= full.out, JSON.stringify(done));
-  // Asia Low 2R’den yakın kalınca hedef, o kadar uzaktaki ilk likiditedir; karşı uç yine duruyordur
+  // Asia Low 2R’den yakın kalınca hedef, o kadar uzaktaki ilk likiditedir
   const near = (await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!;
   const lows = new Map(near.levels.filter((l) => l.side === 'low').map((l) => [l.group, (near.entry - l.price) / (near.stop! - near.entry)]));
   assert.ok(lows.get('AS')! < 2 && lows.get('PD')! < 2 && lows.get('PW')! >= 2, JSON.stringify([...lows]));
-  assert.deepEqual([near.plan!.goal!.group, near.plan!.swept[0].open], ['PW', true]);
+  assert.equal(near.plan!.goal!.group, 'PW');
   // O likidite yalnızca adaydır: erken çıkış ona göre ölçülmez, kapanıştan sonrası yazar; rastgele kıyası da yoktur
   assert.deepEqual([near.left!.exit, near.left!.later!.best > 0, near.run!.rand!.length], [null, true, 5]);
   // Akşam, Asia kurulurken girildi: o gecenin Asia ve CRT uçları girişte yoktu, hedef olamaz

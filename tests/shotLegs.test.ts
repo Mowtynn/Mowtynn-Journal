@@ -119,6 +119,41 @@ T / P: — #70000080`;
   assert.deepEqual(fillPatch(late), { id: t.id, fill: { ...t.fill, first: { stop: 1.1, target: 1.1056 } } });
 });
 
+test('Bir hanesi yanlış okunan numara ikinci işlem doğurmaz: aynı saniyenin iki emri çok uzak numara alamaz; yakınsa sorulur', () => {
+  // Hesabın öteki işlemi iki görüntüde de var: aynı hesabın görüntüleridir
+  const other = [DEALS, SUMMARY].map((t) => t.replace(/EURUSD/g, 'GBPUSD').replace(/2027\.03\.02/g, '2027.03.01').replace(/70000(\d+)/g, '69000$1').replace(/1\.10/g, '1.30'));
+  const [deals, summary] = [`${DEALS}\n${other[0]}`, `${SUMMARY}\n${other[1]}`];
+  const order = `EURUSD, buy 2027.03.02 10:05:12
+1.00 / 1.00 at 1.10200 FILLED
+2027.03.02 10:05:12
+S / L: 1.10000
+T / P: 1.10560 #70000101`;
+  const misread = (no: string) => deals.replace('Order 70000101', `Order ${no}`);
+  const euro = (list: ShotDraft[]) => list.filter((d) => d.trade.asset === 'EURUSD');
+  for (const no of ['90000101', '7000101']) {
+    // Hangi sırayla seçilirse seçilsin tek işlem; numarası Pozisyonlar'ın yazdığıdır
+    for (const texts of [[misread(no), summary], [summary, misread(no)]]) {
+      assert.deepEqual([drafts(texts).length, euro(drafts(texts)).map((d) => [d.fill.ticket, d.r, d.twin])], [2, [['70000101', 2, false]]]);
+    }
+    // Yanlış numarayla kaydedilmişse sonraki görüntü onu bulur ve tamamlar, ilk stopu emirden alır
+    const kept = drafts([misread(no)]).map((d) => saved(d, { rr: 2 }));
+    const again = drafts([summary], kept);
+    assert.deepEqual([again.length, again.every((d) => d.existing)], [2, true]);
+    assert.equal(drafts([order], kept)[0]?.existing?.fill?.ticket, no);
+    assert.deepEqual(euro(drafts([misread(no), order]))[0].fill.first, { stop: 1.1, target: 1.1056 });
+  }
+  // Son hanelerdeki fark gerçekten iki emir olabilir: birleştirilmez, ikincisi seçili gelmez
+  const close = euro(drafts([misread('70000107'), summary]));
+  assert.deepEqual(close.map((d) => [d.fill.ticket, d.twin]).sort(), [['70000101', false], ['70000107', true]]);
+  // İşlemin kendi numarası bir görüntüde yanlış okunursa çıkış iki kez sayılmaz
+  const twice = drafts([deals, deals.replace('Deal 70000151', 'Deal 90000151')]);
+  assert.deepEqual([twice.length, euro(twice).map((d) => [d.fill.lots, d.fill.net, d.suspect])], [2, [[1, 299, null]]]);
+  // Fark son hanedeyse aynı anda kapanmış iki parça da olabilir: yarım lotluk ilk çıkış iki kez sayılıp işlemi kapatırsa işaretli gelir
+  const halves = deals.replace('0.60 at 1.10560 216.00', '0.50 at 1.10560 180.00').replace('0.40 at 1.10420 88.00', '0.50 at 1.10420 110.00');
+  assert.deepEqual(euro(drafts([halves, halves])).map((d) => [d.fill.exit, d.suspect]), [[1.1049, null]]);
+  assert.deepEqual(euro(drafts([halves, halves.replace('Deal 70000151', 'Deal 70000157')])).map((d) => d.suspect), ['read']);
+});
+
 const TWO = `XAUUSD, sell 0.10 2027.03.04 11:15:40
 4 204.12 → 4 190.10 140.20
 #80000022 Open: 2027.03.04 09:31:05
@@ -141,6 +176,32 @@ test('Aynı anda açılıp kapanan iki ayrı pozisyon iki kayıttır; ters sıra
   // Numarası görünmeyen, her şeyi aynı iki satır da iki işlemdir; aynı görüntünün tekrarı değildir
   const bare = 'XAUUSD, sell 0.10 2027.03.04 11:15:40\n4 204.12 → 4 190.10 140.20';
   assert.deepEqual([drafts([`${bare}\n${bare}`]).length, drafts([`${bare}\n${bare}`, `${bare}\n${bare}`]).length, drafts([bare, bare]).length], [2, 2, 1]);
+});
+
+/** Aynı paritede aynı yönde birlikte açık duran iki pozisyon, yalnızca İşlemler sekmesinden: [saat, lot, giriş] ve [saat, lot, çıkış, tutar] */
+const pairOf = (symbol: string, ins: [string, string, string][], outs: [string, string, string, string][]) => [
+  ...outs.map(([t, lots, price, profit], i) => `${symbol}, sell, out 2027.03.09 ${t}\n${lots} at ${price} ${profit}\nDeal ${91000100 + i} Swap: 0.00\nOrder ${91000050 + i} Charges: 0.00`),
+  ...ins.map(([t, lots, price], i) => `${symbol}, buy, in 2027.03.09 ${t}\n${lots} at ${price}\nDeal ${91000011 + i} Swap: 0.00\nOrder ${91000001 + i} Charges: 0.00`),
+].join('\n');
+
+test('Birlikte açık iki pozisyonun çıkışları tutarından ayrılır; tutarın da ayıramadığı işaretlenir, sessizce karışmaz', () => {
+  const show = (text: string) => drafts([text]).map((d) => [d.fill.ticket, d.fill.lots, d.fill.net, d.suspect]).sort();
+  // Endekste de: 25000'den açılan önce kısmen, 25040'tan açılan sonra tamamen kapanır. Lotu tutan değil, tutarı tutan pozisyonundur
+  const index = pairOf('US100.cash', [['10:00:03', '1.00', '25 000.00'], ['10:20:07', '0.40', '25 040.00']], [['13:00:00', '0.40', '25 120.00', '32.00'], ['12:00:00', '0.60', '25 100.00', '60.00'], ['11:00:00', '0.40', '25 100.00', '40.00']]);
+  assert.deepEqual(show(index), [['91000001', 1, 100, null], ['91000002', 0.4, 32, null]]);
+  // Girişleri aynı: hangi çıkış hangisinin, bu sekmede yazmaz. Kapanışları da aynıysa fark etmez
+  const same = (second: [string, string, string, string]) => pairOf('EURUSD', [['10:00:03', '0.50', '1.16000'], ['10:00:09', '0.50', '1.16000']], [second, ['12:00:00', '0.50', '1.16200', '100.00']]);
+  assert.deepEqual(show(same(['15:00:00', '0.50', '1.15900', '-50.00'])).map((x) => x[3]), ['read', 'read']);
+  assert.deepEqual(show(same(['12:00:00', '0.50', '1.16200', '100.00'])), [['91000001', 0.5, 100, null], ['91000002', 0.5, 100, null]]);
+  // Tek pozisyonun lotunu aşan çıkış ancak tutarı ortalama girişten çıkıyorsa netting hesabın tek pozisyonudur
+  const both = (profit: string) => pairOf('EURUSD', [['10:00:03', '0.50', '1.16000'], ['11:00:00', '0.50', '1.16100']], [['14:00:00', '1.00', '1.16250', profit]]);
+  assert.deepEqual([show(both('200.00')), show(both('180.00')).map((x) => x[3])], [[['91000001', 1, 200, null]], ['read']]);
+  // Pozisyonlar sekmesi de seçildiyse eşlemeyi o yazar: ikisi de sağlamdır
+  const row = (no: string, open: string, exit: string, at: string, profit: string) => `EURUSD, buy 0.50 2027.03.09 ${at}\n1.16000 → ${exit} ${profit}\n#${no} Open: 2027.03.09 ${open}\nS/L: 1.15900 Swap: 0.00\nT/P: — Charges: 0.00`;
+  const listed = [row('91000001', '10:00:03', '1.15900', '15:00:00', '-50.00'), row('91000002', '10:00:09', '1.16200', '12:00:00', '100.00')].join('\n');
+  for (const order of [[same(['15:00:00', '0.50', '1.15900', '-50.00']), listed], [listed, same(['15:00:00', '0.50', '1.15900', '-50.00'])]]) {
+    assert.deepEqual(drafts(order).map((d) => [d.fill.ticket, d.r, d.suspect]).sort(), [['91000001', -1, null], ['91000002', 2, null]]);
+  }
 });
 
 test('Giderler sonuca bir kez girer: +100, komisyon -4, swap -1, risk 50 dolar → +95 dolar, +1.9R', () => {
@@ -196,6 +257,10 @@ test('Dakikası bilinen kayıt saniyesini sonradan alır; elle düzeltilen sonu�
   assert.equal(now.existing?.id, t.id);
   const patch = fillPatch(now)!;
   assert.deepEqual([patch.id, Object.keys(patch).sort(), new Date(patch.fill!.openedAt!).toISOString().slice(17, 19), new Date(patch.fill!.closedAt).toISOString().slice(17, 19)], [t.id, ['fill', 'id'], '12', '31']);
+  // İlk emrin yalnızca stopu okunmuş kayda hedefi sonradan gelir, stopu değişmez
+  const order = (tp: string) => `EURUSD, buy 2027.03.02 10:05:12\n1.00 / 1.00 at 1.10200 FILLED\n2027.03.02 10:05:12\nS / L: 1.10050\nT / P: ${tp} #70000101`;
+  const half = saved(drafts([SUMMARY, order('—')])[0]);
+  assert.deepEqual([half.fill!.first, fillPatch(drafts([order('1.10560')], [half])[0])!.fill!.first], [{ stop: 1.1005 }, { stop: 1.1005, target: 1.1056 }]);
   // Tersi: saniyesi bilinen kayıt dakikalık okumayla bozulmaz
   assert.equal(fillPatch(drafts([SUMMARY.replace('10:05:12', '10:05:00')], [saved(drafts([SUMMARY])[0])])[0]), null);
 });
@@ -295,6 +360,22 @@ close #70000211 by #70000212
 Deal 70000214 Swap: -0.40
 Order 70000215 Charges: -1.50`, NOW);
   assert.deepEqual([by.lost.length, by.legs!.map((l) => [l.lots, l.price, l.id, l.order, l.swap, l.fees])], [0, [[0.6, 1.1056, '70000214', '70000215', -0.4, -1.5]]]);
+});
+
+test('iPhone’da açılan kutu: numarası okunamasa da saatlerinden ve etiketlerinden, bir okuma tanımasa da ötekinden kutudur; ikinci işlem olmaz', () => {
+  const list = 'GBPUSD.r buy 0.20 119.00\n1.31964 → 1.32559 2027.03.02 23:16:39\nEURUSD.r sell 0.10 41.40\n1.09833 → 1.09419 2027.03.01 02:18:25';
+  const opened = (no: string) => `${list}\nGBPUSD.r buy 0.20 ${no}\nBritish Pound vs US Dollar\n1.31964 → 1.32559 119.00\n2027.03.02 07:09:24 → 2027.03.02 23:16:39\nS/L: 1.31726 Swap: -\nT/P: 1.32559 Charges: -0.50`;
+  const seen = (r: ShotResult) => toDrafts(gather([r]).positions, [], NAMES).map((d) => [d.trade.asset, d.fill.entry, d.fill.stop, d.r, d.suspect]);
+  const right = [['GBPUSD', 1.31964, 1.31726, 2.5, null], ['EURUSD', 1.09833, undefined, null, null]];
+  for (const no of ['#70000321', '4%7OO0O321', '']) assert.deepEqual(seen(parseShot(opened(no), NOW)), right, no);
+  // Oylamada: çoğunluk kutuyu tanımasa da
+  const read = parseShot(opened('#70000321'), NOW);
+  const plain = { ...read, positions: read.positions.map(({ box: _, ...p }) => p) };
+  assert.deepEqual([seen(voteShots([plain, plain, read]).result), seen(plain).length], [right, 3]);
+  // İşlemler sekmesinde kutunun tek saati vardır: etiketlerinden tanınır, çıkış iki kez sayılmaz
+  const deals = 'EURUSD sell, out 216.00\n0.60 at 1.10560 2027.03.02 14:22:31\nEURUSD buy, in\n0.60 at 1.10200 2027.03.02 10:05:12\nEURUSD sell, out 7OO0O213\nEuro vs US Dollar\n0.60 at 1.10560 216.00\n2027.03.02 14:22:31 Swap: -\nOrder: 70000212 Charges: -1.50';
+  const g = gather([parseShot(deals, NOW)]);
+  assert.deepEqual([g.positions.length, g.orphans, g.positions[0].lots, g.positions[0].profit], [1, 0, 0.6, 216]);
 });
 
 test('Rakamı kesik satır listeye girmez; tamamı başka görüntüdeyse susar, hiçbirinde yoksa söylenir', () => {

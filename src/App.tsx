@@ -18,7 +18,6 @@ import { batchWrite, createRecord, heldRecords, isBeingWritten, isOnlyOnDevice, 
 import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS, type RecordCollection } from "./lib/syncedIds";
 import { applyAway, awayRecords, AWAY_KEY, noteAway, noteOldRemovals, settleAway } from "./lib/awayChanges";
 import { watchCloud } from "./lib/cloudWatch";
-import { planQuestion } from "./lib/weeklyReview";
 import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
 import { takeSharedShots, watchLaunch } from "./lib/launch";
 import { useMarketRecords, type MarketUpdate } from "./hooks/useMarketRecords";
@@ -39,8 +38,6 @@ import StatsDashboard from "./components/StatsDashboard";
 import TradeList from "./components/TradeList";
 import { ChartPeekLayer } from "./components/tradeList/ChartPeek";
 import { IncompleteTradesBar } from "./components/dashboard/IncompleteTradesBar";
-import { PlanCheck } from "./components/weekly/PlanCheck";
-import { Collapse } from "./components/ui/Collapse";
 import { PaneLoader } from "./components/common/PaneLoader";
 import { Dialog } from "./components/ui/Dialog";
 import { SectionErrorBoundary } from "./components/SectionErrorBoundary";
@@ -1001,31 +998,6 @@ export default function App() {
     [user, setTrades, offerTradeUndo]
   );
 
-  // Haftanın plana uygunluğu: işaretler işlemlerin kendisine yazılır (undefined: işaret kalkar)
-  const applyPlanMarks = useCallback((marks: Map<string, boolean | undefined>) => {
-    const changed = tradesRef.current.filter((t) => marks.has(t.id) && t.onPlan !== marks.get(t.id));
-    if (!changed.length) return;
-    setTrades((prev) => prev.map((t) => (marks.has(t.id) ? { ...t, onPlan: marks.get(t.id) } : t)));
-    if (!user) {
-      noteAway("trades", changed.map((before) => ({ before, after: before })));
-      return;
-    }
-    changed.forEach((before) => {
-      saveRecord(user.uid, "trades", before.id, { ...before, onPlan: marks.get(before.id) }, { isNew: false }).catch((err) => {
-        reportWriteError("plana uygunluk işareti", err, "İşaret buluta kaydedilemedi, geri alındı. Tekrar dene.");
-        setTrades((current) => current.map((t) => (t.id === before.id ? { ...t, onPlan: before.onPlan } : t)));
-      });
-    });
-  }, [user, setTrades]);
-  const handleMarkPlan = useCallback((marks: Map<string, boolean>) => {
-    const before = new Map(tradesRef.current.filter((t) => marks.has(t.id)).map((t) => [t.id, t.onPlan] as const));
-    applyPlanMarks(marks);
-    const off = [...marks.values()].filter((v) => !v).length;
-    const on = marks.size - off;
-    const text = !off ? (on > 1 ? "Hepsi Uydu" : "Uydu") : !on ? (off > 1 ? "Hiçbiri Uymadı" : "Uymadı") : `${on} Uydu, ${off} Uymadı`;
-    offerUndo(<><span className="font-semibold text-zinc-100">{text}</span> Olarak Kaydedildi</>, () => applyPlanMarks(before));
-  }, [applyPlanMarks]);
-
   // Tanımlamalar'da bir öğe yeniden adlandırılınca, ona bağlı tüm işlemlerdeki değer de güncellenir
   // (aksi halde eski kayıtlar eski adla kalır ve istatistik gruplaması ikiye bölünür).
   const handleRenameDefinition = useCallback(
@@ -1406,16 +1378,6 @@ export default function App() {
   ]);
 
   // Ana sayfa panelleri: modal aç/kapa (isFormOpen, filtre penceresi vb.) bu bloğu yeniden çizmez.
-  // Haftanın sorusu: hafta sonu biten hafta, hafta içi (cevaplanmadıysa) geçen hafta. Uygulama açık kalsa da Cumartesi gelince
-  // görünsün diye 5 dakikada bir yeniden bakılır.
-  const [weeklyTick, setWeeklyTick] = useState(0);
-  useEffect(() => {
-    const id = window.setInterval(() => setWeeklyTick((n) => n + 1), 5 * 60 * 1000);
-    return () => window.clearInterval(id);
-  }, []);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const planAsk = useMemo(() => planQuestion(scopedTrades), [scopedTrades, weeklyTick]);
-
   const openNewTrade = useCallback(() => {
     setEditingTrade(null);
     setIsFormOpen(true);
@@ -1427,20 +1389,6 @@ export default function App() {
             <div className="relative" data-dir={tabDir || undefined}>
                   <TabPane active={currentTab === "dashboard"}
                     className="stack">
-                    {/* Haftanın tek sorusu: cevaplanınca kapanır */}
-                    <Collapse open={!!planAsk} gap="var(--page-gap)">
-                      {planAsk && (
-                        <section className="card card-body" aria-label="Haftanın Sorusu">
-                          <PlanCheck
-                            key={`${planAsk.weekStart}-${planAsk.open.length}`}
-                            when={planAsk.current ? "Bu Hafta" : "Geçen Hafta"}
-                            trades={planAsk.open}
-                            rest={planAsk.open.length < planAsk.total}
-                            onMark={handleMarkPlan}
-                          />
-                        </section>
-                      )}
-                    </Collapse>
                     <ActiveFilterNote parts={filterParts} shown={filteredGlobalTrades.length} total={scopedTrades.length} onEdit={openGlobalFilter} onReset={clearFilters} />
                     <SectionErrorBoundary sectionName="Özet">
                       <StatsDashboard edge={overallEdge} trades={statTrades} byResult={byResult} hour={hourTick} hidden={filteredGlobalTrades.length - statTrades.length} />
@@ -1492,8 +1440,6 @@ export default function App() {
                         weeklyEntries={journals}
                         weeklyScope={activeScopeKey}
                         weeklyScopeName={activeScopeName}
-                        weeklyDue={!!planAsk}
-                        onMarkPlan={handleMarkPlan}
                         onEditTrade={handleStartEdit}
                         onDeleteTrade={handleDeleteTrade}
                         definitionTitles={definitionTitles}
@@ -1511,7 +1457,7 @@ export default function App() {
     trades, statsStartValue, warmLevel, tabDir, currentTab,
     scopedTrades, filteredGlobalTrades, statTrades, scopedStatTrades, overallEdge, hourTick, freshId,
     filterParts, activeFilterCount, clearFilters, openGlobalFilter,
-    planAsk, handleMarkPlan, activeScopeKey, activeScopeName, definitionTitles,
+    activeScopeKey, activeScopeName, definitionTitles,
     notes, journals, payouts, persistPayouts,
     handleSaveNote, handleDeleteNote, handleStartEdit, handleDeleteTrade, openTradeDetail, openNewTrade,
   ]);

@@ -33,12 +33,6 @@ export const formatShare = (n: number, of: number): string => {
   return formatPct(v, v < 1 || v > 99 ? 1 : 0);
 };
 
-/** İşaretli sabit ondalık: "+1.85", "-0.50", "0.00" */
-export const signed = (v: number, d = 2): string => {
-  const s = fixed(v, d);
-  return Number(s) > 0 ? `+${s}` : s;
-};
-
 /** R sayısı, gereksiz sıfırsız: 2 → "2", 2.10 → "2.1", 0.375 → "0.38" (işlem R'si tek ondalık, ortalamalar en çok iki) */
 export const rnum = (v: number, d = 2): string => String(Number(fixed(v, d)));
 

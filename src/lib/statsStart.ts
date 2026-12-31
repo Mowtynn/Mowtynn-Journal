@@ -4,7 +4,7 @@ import { nyDateKey, shiftDay, trToday } from './tradingTime';
 
 /**
  * İstatistiklerin başlangıç günü (ayarlar > Filtrele). Biriken her sayı bu günden başlar: Ana Panel özeti, Performans, Challenge
- * simülatörü, plana uygunluk karşılaştırması, işlem detayındaki ortalama, raporun ve Excel'in özeti. Liste, takvim ve haftaların
+ * simülatörü, işlem detayındaki ortalama, raporun ve Excel'in özeti. Liste, takvim ve haftaların
  * kendisi bütün işlemleri göstermeye devam eder. Boş metin: başlangıç seçilmemiş, hepsi sayılır.
  * Cihazda ve bulut ayar belgesinde tutulur (useSettings).
  */

@@ -13,7 +13,7 @@ import { Direction } from "./tradeList/TradeTable";
 import { resultTone, rText } from "../lib/tone";
 import { nyWallDate, nyDateKey } from "../lib/tradingTime";
 import { ResultPanel } from "./tradeDetail/TradeInsightPanels";
-import { DenseCtx, FactGrid, LeftPanel, RulesPanel } from "./tradeDetail/ModelPanel";
+import { DenseCtx, FactGrid, LeftPanel } from "./tradeDetail/SidePanels";
 import { BAR_BUTTON, ChartBar, TradeChart, type ChartView } from "./tradeDetail/TradeChart";
 import { hasAfter } from "./tradeDetail/chartEngine";
 import { priceChartAsData } from "./tradeDetail/chartPicture";
@@ -56,8 +56,8 @@ const notesBoxMinH = (vh: number, dense = 0) => (dense >= 3 ? 20 : dense === 2 ?
 /** Not bölümünün metin dışındaki yüksekliği: başlık satırı + aradaki boşluk + üst boşluk */
 const notesCardChrome = (dense = 0) => (dense ? 46 : 52);
 
-/** Sol sütunun en dolu hali (girdiler, Kural Kontrolü, masada kalan R, aynı gün, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
-const LEFT_FULL = 620;
+/** Sol sütunun en dolu hali (girdiler, masada kalan R, aynı gün, not), sık yerleşimde: üst kenar bu boya göre de seçilir */
+const LEFT_FULL = 600;
 /** Fiyat kaydı varsa grafik kutusunun üstündeki satır: görsel / fiyat grafiği düğmeleri */
 const CHART_BAR = 40;
 /** Çok dar ya da çok geniş görselde kutu bu oranda kalır (görsel içine sığar, kırpılmaz) */
@@ -269,7 +269,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
       maxH = Math.min(maxH, overlay.clientHeight - parseFloat(os.paddingTop) - parseFloat(os.paddingBottom));
     }
     const headerH = header.offsetHeight;
-    const leftW = Math.round(Math.min(450, Math.max(400, viewport.w * 0.3)));
+    const leftW = Math.round(Math.min(420, Math.max(400, viewport.w * 0.3)));
     // Sol sütunun doğal yüksekliği (notlar en küçük yüksekliğiyle)
     const kids = Array.from(left.children) as HTMLElement[];
     const cs = getComputedStyle(left);
@@ -477,8 +477,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
               <ResultPanel className="max-lg:order-1! max-lg:pt-5" dense={dense} expectancy={expectancy} realizedR={rOf(currentTrade)} />
 
               {/* Girdiler, formdaki sırayla; ardından fiyattan bulunanlar. Formdan kalkan alanlar yalnızca değeri olan eski işlemlerde görünür */}
-              <FactGrid facts={tradeFacts(currentTrade, definitionTitles, clock)} onType={onFix && switchType} className="max-lg:mt-2 max-lg:mx-(--card-x) max-lg:px-0!" />
-              <RulesPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
+              <FactGrid facts={tradeFacts(currentTrade, definitionTitles, clock)} onType={onFix && switchType} className="max-lg:border-t-0 max-lg:mt-0! max-lg:pt-0! max-lg:mx-(--card-x) max-lg:px-0!" />
               <LeftPanel trade={currentTrade} className="max-lg:mx-(--card-x) max-lg:px-0!" />
               {/* O günün diğer işlemleri: tıklayınca o işleme geçilir */}
               {dayCtx && (
@@ -529,7 +528,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
           <div style={fit?.leftW ? { width: 'auto', flex: '1 1 0%' } : undefined} className="max-lg:order-2 max-lg:p-0 max-lg:my-4 w-full lg:w-[60%] min-w-0 flex flex-col p-5 shrink-0 lg:shrink lg:min-h-0 bg-zinc-950/40 max-lg:bg-transparent lg:overflow-y-auto custom-scrollbar">
             <section style={fit?.cw ? { width: fit.cw + 2, alignSelf: 'center' } : undefined} className={`flex flex-col ${fit?.cw ? 'flex-none' : 'flex-shrink-0 lg:flex-1 lg:min-h-0'}`}>
               <div
-                style={fit?.cw && fit.ch ? { height: fit.ch + barH + 2, flex: 'none', minHeight: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', ...(priceView ? { height: 'min(28rem, 72dvh)' } : {}) } : undefined}
+                style={fit?.cw && fit.ch ? { height: fit.ch + barH + 2, flex: 'none', minHeight: 0 } : phoneChart ? { minHeight: 0, maxHeight: 'none', ...(priceView ? { height: 'min(28rem, 52dvh)' } : {}) } : undefined}
                 className={`bg-zinc-950 border border-zinc-800 rounded-xl max-lg:rounded-none max-lg:border-x-0 overflow-hidden relative group w-full flex flex-col ${
                   currentTrade.screenshot || record
                     ? 'min-h-[240px] max-h-[min(440px,45vh)] lg:max-h-none lg:flex-1 lg:min-h-[260px]'

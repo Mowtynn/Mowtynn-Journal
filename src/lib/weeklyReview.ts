@@ -1,15 +1,11 @@
 import type { JournalEntry, Trade, WeeklyAnswers } from '../types';
 import { MONTH_SHORT } from './calendarMonth';
-import { asksOnPanel, planOf } from './market/steps';
 import { byEntryTime, netROf } from './tradeModel';
 import { nyDateKey, shiftDay, trToday } from './tradingTime';
 
 /**
- * Haftalık bölümün hesapları (arayüzden bağımsız). Hafta, Türkiye takvimiyle Pazartesi–Pazar'dır.
- *
- * Tek soru: haftanın işlemleri planına uygun muydu? Cevap fiyattan bulunur (Kural Kontrolü); elle verilen cevap önce gelir ve işlemin
- * kendisinde durur (`onPlan`). Sonuç, günler ve geçmiş her açılışta işlemlerden hesaplanır. Eski yazılı değerlendirmeler (journals, kimliği weekly-<pazartesi>)
- * silinmez, Geçmiş Haftalar'da okunur.
+ * Haftalık bölümün hesapları (arayüzden bağımsız). Hafta, Türkiye takvimiyle Pazartesi–Pazar'dır. Sonuç, günler ve geçmiş her açılışta
+ * işlemlerden hesaplanır, soru sorulmaz. Eski yazılı değerlendirmeler (journals, kimliği weekly-<pazartesi>) silinmez, haftası açılınca okunur.
  */
 
 const WEEKLY_TAG = 'haftalik';
@@ -116,62 +112,11 @@ export function computeWeekReview(allTrades: readonly Trade[], weekStart: string
   };
 }
 
-/* ---------- Plana uygunluk ---------- */
-
-export interface PlanGroup {
-  n: number;
-  netR: number;
-  /** İşlem başına ortalama R */
-  avgR: number;
-}
-export interface PlanStats {
-  on: PlanGroup;
-  off: PlanGroup;
-  /** Cevabı bilinmeyen işlem sayısı */
-  open: number;
-}
-
-/** Plana uyan ve uymayan işlemlerin sonucu; cevabı bilinmeyenler hiçbirine girmez */
-export function planStats(trades: readonly Trade[]): PlanStats {
-  const group = (v: boolean): PlanGroup => {
-    const list = trades.filter((t) => planOf(t) === v);
-    const netR = netROf(list);
-    return { n: list.length, netR, avgR: list.length ? netR / list.length : 0 };
-  };
-  const on = group(true);
-  const off = group(false);
-  return { on, off, open: trades.length - on.n - off.n };
-}
-
-export interface PlanQuestion {
-  weekStart: string;
-  /** Soru bu haftayı mı soruyor (hafta sonu), geçen haftayı mı */
-  current: boolean;
-  /** Haftada kaç işlem var (cevabı bilinenler dahil) */
-  total: number;
-  /** Fiyattan cevaplanamayan, işaretlenmemiş işlemler; giriş sırasıyla */
-  open: Trade[];
-}
-
-/**
- * Sorulacak hafta: Cumartesi ve Pazar biten hafta, hafta içi bir önceki hafta. Yalnızca fiyatı bulunamayan (giriş saati yazılmamış,
- * paritesi tanınmayan) işlem sorulur; çoğu hafta soru yoktur.
- */
-export function planQuestion(trades: readonly Trade[], now = Date.now()): PlanQuestion | null {
-  const today = trToday(now);
-  const current = weekdayIndex(today) >= 5;
-  const weekStart = current ? weekStartOf(today) : shiftDay(weekStartOf(today), -7);
-  const list = inWeekOf(trades, weekStart);
-  const open = list.filter((t) => asksOnPanel(t, now)).sort(byEntryTime);
-  return open.length ? { weekStart, current, total: list.length, open } : null;
-}
-
 /* ---------- Geçmiş haftalar ---------- */
 
 export interface WeekRow {
   weekStart: string;
   totals: WeekTotals;
-  plan: PlanStats;
   /** Eski yazılı değerlendirme (varsa) */
   entry?: JournalEntry;
   /** O haftanın odağı: bir önceki haftanın eski kaydında yazılan */
@@ -198,7 +143,6 @@ export function weekRows(trades: readonly Trade[], entries: readonly JournalEntr
       return {
         weekStart,
         totals: totals(list),
-        plan: planStats(list),
         entry: entry && isWritten(entry) ? entry : undefined,
         focus: entry?.focusKept ? written.get(shiftDay(weekStart, -7))?.weekly?.focus?.trim() || '' : '',
       };

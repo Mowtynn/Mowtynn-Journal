@@ -18,7 +18,7 @@ import { ExitCard } from '../src/components/deepAnalysis/ExitCard';
 import { LeftCard } from '../src/components/deepAnalysis/LeftCard';
 import { SourceCard } from '../src/components/deepAnalysis/SourceCard';
 import { tradeDays } from '../src/lib/dayOrder';
-import { directionReading, edgeSources, leftSummary, priceCoverage } from '../src/lib/market/insights';
+import { directionReading, edgeSources, exitTest, leftSummary, priceCoverage } from '../src/lib/market/insights';
 import { at, bare, cut, ran, sold, trade } from './priced';
 
 /** Kartların ekranda yazdığı metin, satır satır */
@@ -57,7 +57,7 @@ test('Kapsam satırı: kayıtlı R, fiyattan R ve kapsam dışı adıyla yazar; 
 test('Rastgele giriş üç kartta aynı pencereyle anlatılır, farkları yazar', () => {
   const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
   const texts = [
-    lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { trades: list }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after: null }),
+    lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { data: exitTest(list)!, all: list.length }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after: null }),
   ].map((x) => x.join(' '));
   for (const x of texts) assert.match(x, /[Rr]astgele giriş: önceki ve sonraki 10 gün/);
   assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
@@ -115,16 +115,17 @@ test('En Derin Düşüş’ün altı: en uzun toparlanma ve bugünkü durum; gü
   assert.equal(show({ deepest: 0, longest: null, now: null, daily: false }), 'En Derin Düşüş 0R En Uzun Toparlanma — Şu An Zirvede');
 });
 
-test('Stop sonrası hedef kendi TP’si ve referansı ayrı yazar; ölçülemeyen nedeniyle; gövde ve fitil tek satır', () => {
+test('Stop sonrası hedef kendi TP’si ve referansı ayrı yazar; ölçülemeyen nedeniyle', () => {
   const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
   const card = (after: AfterStop | null) => lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after }).join(' ');
   const lacks = { far: 0, near: 0, none: 0 };
-  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, lacks, skipped: { late: 1, wait: 1, unsure: 0 } });
+  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, noTp: 0, lacks, skipped: { late: 1, wait: 1, unsure: 0 } });
   assert.match(text, /Stop Sonrası Hedef 7 Stop Kendi TP'ne Varan %40 2\/5 Referans Hedefe Varan %0 0\/3/);
   assert.match(text, /Girişten sonraki ilk 12 saatte, stop sonrası\. 2 stop ölçülemedi: süreden sonra gelmiş, fiyatı eksik ya da süresi dolmamış\./);
-  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, lacks, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
+  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, noTp: 0, lacks, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
   assert.doesNotMatch(card(null), /Stop Sonrası/);
-  assert.match(lines(ExitCard, { trades: list }).join(' '), /Gövde ve Fitil Stopu Tynn Referansı Doğrulanamadı$/);
+  // İlk TP'si bilinmeyenler paydaya girmez, nedeni aynı satırda; hiçbirininki bilinmiyorsa oran yazılmaz
+  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 3 }, stops: 3, noTp: 3, lacks, skipped: { late: 0, wait: 0, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan %0 0\/3 Girişten sonraki ilk 12 saatte, stop sonrası\. 3 stopun emirdeki ilk TP'si bilinmiyor\./);
 });
 
 test('Challenge Simülatörü: aralık hesaplandığı gibi anlatılır, gelecekteki geçme olasılığı gibi sunulmaz', () => {

@@ -1,7 +1,7 @@
 import type { AccountCategory, Trade, TradeFill } from '../types';
 import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
-import { sameMoment, samePosition, samePrice, type PositionFacts } from './samePosition';
+import { sameFacts, sameMoment, sameNumber, samePosition, samePrice, type PositionFacts } from './samePosition';
 import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
 import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
@@ -199,6 +199,8 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
   const homeOf = new Map([...found].map(([d, t]) => [t.id, account(d.shots[0])]));
   /** Kopyalardan kayıtlı olan, yoksa sonucu bilinen, yoksa önce gelen seçili kalır */
   const rank = (d: Read) => (found.has(d) ? 0 : d.r !== null ? 1 : 2) * rows.length + rows.indexOf(d);
+  /** Numarası dışında her şeyi aynı, başka görüntüdeki satır: aynı satırın numarası yanlış okunmuş hali olabilir */
+  const alike = (a: Read, b: Read) => !a.shots.some((s) => b.shots.includes(s)) && sameFacts(factsOf(a.trade.asset, a.trade.type, a.fill), factsOf(b.trade.asset, b.trade.type, b.fill));
   /**
    * Kendisi değil ama onunla aynı anda açılmış: öteki aynı hesabın görüntüsündeyse iki ayrı pozisyondur, değilse başka hesaptaki kopyası
    * olabilir. Birleştirilmez, sorulur
@@ -206,7 +208,7 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
   const isTwin = (d: Read): boolean => {
     const home = account(d.shots[0]);
     return trades.some((t) => t.fill && sameSide(d, t) && together(t.fill, d.fill) && homeOf.get(t.id) !== home)
-      || rows.some((x) => account(x.shots[0]) !== home && x.trade.asset === d.trade.asset && x.trade.type === d.trade.type && together(x.fill, d.fill) && rank(x) < rank(d));
+      || rows.some((x) => x.trade.asset === d.trade.asset && x.trade.type === d.trade.type && together(x.fill, d.fill) && rank(x) < rank(d) && (account(x.shots[0]) !== home || alike(x, d)));
   };
   const drafts = rows.map(({ shots: _s, ...d }, i): ShotDraft => ({ ...d, existing: found.get(rows[i]) ?? null, similar: near.get(rows[i]) ?? null, twin: !found.has(rows[i]) && isTwin(rows[i]) }));
   return [...drafts, ...fromOrders(orders, trades.filter((t) => !drafts.some((d) => d.existing?.id === t.id)))];
@@ -217,8 +219,11 @@ function fromOrders(orders: readonly ShotLeg[], trades: readonly Trade[]): ShotD
   return orders.flatMap((o): ShotDraft[] => {
     const type = o.side === 'buy' ? 'LONG' : 'SHORT';
     const at = instantOf(o.at, 'mt5');
-    const t = trades.find(({ fill: f, ...x }) => f && x.type === type && instrumentKey(x.asset) === instrumentKey(o.symbol)
-      && (o.id && f.ticket ? o.id === f.ticket : !!f.openedAt && at !== null && sameMoment(f.openedAt, at) && samePrice(f.entry, o.price)));
+    const t = trades.find(({ fill: f, ...x }) => {
+      if (!f || x.type !== type || instrumentKey(x.asset) !== instrumentKey(o.symbol)) return false;
+      const together = !!f.openedAt && at !== null && sameMoment(f.openedAt, at);
+      return sameNumber(o.id, f.ticket, together) ?? (together && samePrice(f.entry, o.price));
+    });
     const plan = t && plannedLevels(type, t.fill!.entry, o);
     if (!t || !plan) return [];
     const first = { ...(plan.stop ? { stop: plan.stop } : {}), ...(plan.target ? { target: plan.target } : {}) };
@@ -226,10 +231,11 @@ function fromOrders(orders: readonly ShotLeg[], trades: readonly Trade[]): ShotD
   });
 }
 
-/** Kayıttaki fiyatlar, ekranın bildikleriyle: yalnızca boş alanlar dolar, yalnızca dakikası bilinen an saniyesini alır */
+/** Kayıttaki fiyatlar, ekranın bildikleriyle: yalnızca boş alanlar dolar (ilk emrin stopu ve hedefi ayrı ayrı), yalnızca dakikası bilinen an saniyesini alır */
 function completed(old: TradeFill, read: TradeFill): TradeFill {
   const finer = (a: number | undefined, b: number | undefined) => (a && b && a % MIN === 0 && b % MIN && sameMoment(a, b) ? b : a ?? b);
-  return { ...read, ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), openedAt: finer(old.openedAt, read.openedAt), closedAt: finer(old.closedAt, read.closedAt)! } as TradeFill;
+  const first = { ...read.first, ...old.first };
+  return { ...read, ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), ...(first.stop || first.target ? { first } : {}), openedAt: finer(old.openedAt, read.openedAt), closedAt: finer(old.closedAt, read.closedAt)! } as TradeFill;
 }
 /** Lot ve tutar tek başına tamamlama nedeni değildir: hiçbir ekranı ve hesabı değiştirmez */
 const written = ({ lots: _l, net: _n, symbol: _s, ...f }: TradeFill): string => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));

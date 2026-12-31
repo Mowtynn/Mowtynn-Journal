@@ -4,7 +4,7 @@ import type { Expectancy } from '../../lib/tradeInsight';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
 import { Direction } from '../tradeList/TradeTable';
-import { FactGrid, LeftPanel, RulesPanel } from './ModelPanel';
+import { FactGrid, LeftPanel } from './SidePanels';
 import { ResultPanel } from './TradeInsightPanels';
 
 const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
@@ -12,7 +12,7 @@ const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', y
 /** Sayfanın genişliği (px): grafik varsa yanında yer ayrılır */
 export const tradeSheetWidth = (hasChart: boolean) => (hasChart ? 1380 : 620);
 
-/** İşlemin indirilen hali: solda sonuç, girdiler, Kural Kontrolü ve masada kalan R, sağda grafik, altta not. Boş alan yazılmaz */
+/** İşlemin indirilen hali: solda sonuç, girdiler ve masada kalan R, sağda grafik, altta not. Boş alan yazılmaz */
 export function TradeSheet({ trade, clock, chart, expectancy, titles }: { trade: Trade; /** Saniyesiyle giriş saati (lib/dayOrder · exactClocks) */ clock?: string; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null; titles: DefinitionTitles }) {
   const facts = tradeFacts(trade, titles, clock).filter((f) => f.value);
   return (
@@ -28,7 +28,6 @@ export function TradeSheet({ trade, clock, chart, expectancy, titles }: { trade:
         <div>
           <ResultPanel realizedR={rOf(trade)} expectancy={expectancy} />
           <FactGrid facts={facts} />
-          <RulesPanel trade={trade} />
           <LeftPanel trade={trade} />
         </div>
         {chart && <img src={chart} alt="" className="block w-full h-auto rounded-xl" />}

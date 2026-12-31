@@ -4,14 +4,12 @@ import type { DefinitionTitles, Trade } from '../../types';
 import { DAY_FULL_NAMES, DAY_NAMES, MONTH_SHORT } from '../../lib/calendarMonth';
 import { formatPct, formatR, rsigned } from '../../lib/format';
 import { rTone } from '../../lib/tone';
-import { nyDateKey, shiftDay, trToday } from '../../lib/tradingTime';
-import { asksPlan, openSteps, planOf } from '../../lib/market/steps';
-import { computeWeekReview, currentWeekStart, planStats, weekdayIndex, type WeekRow } from '../../lib/weeklyReview';
+import { nyDateKey, shiftDay } from '../../lib/tradingTime';
+import { computeWeekReview, currentWeekStart, type WeekRow } from '../../lib/weeklyReview';
 import { weekObservations } from '../../lib/weekObservations';
 import { lazyWithPreload, named } from '../../lib/lazyWithPreload';
 import { usePaneMotion } from '../../hooks/usePaneMotion';
 import { useSwipe } from '../../hooks/useSwipe';
-import { PlanCheck } from './PlanCheck';
 import { OldAnswers } from './OldAnswers';
 
 // İşlem listesi penceresi yalnızca bir güne / haftanın işlemlerine tıklanınca indirilir
@@ -22,14 +20,13 @@ const dayTitle = (key: string, index: number) => {
   return `${DAY_FULL_NAMES[index]}, ${d} ${MONTH_SHORT[m - 1]}`;
 };
 
-/** Bir haftanın sonucu: işlemlerden hesaplanan özet, plana uygunluk ve (varsa) o haftanın eski yazısı */
+/** Bir haftanın sonucu: işlemlerden hesaplanan özet ve (varsa) o haftanın eski yazısı */
 export const WeekCard = React.memo(function WeekCard({
   trades,
   week,
   row,
   scopeName,
   onChangeWeek,
-  onMark,
   onEditTrade,
   onDeleteTrade,
   definitionTitles,
@@ -40,7 +37,6 @@ export const WeekCard = React.memo(function WeekCard({
   row?: WeekRow;
   scopeName: string;
   onChangeWeek: (weekStart: string) => void;
-  onMark: (marks: Map<string, boolean>) => void;
   onEditTrade?: (trade: Trade) => void;
   onDeleteTrade?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
@@ -133,7 +129,6 @@ export const WeekCard = React.memo(function WeekCard({
           )}
         </div>
 
-        {t.n > 0 && <WeekPlan key={week} when={when || review.label} trades={review.trades} ended={week < thisWeek || weekdayIndex(trToday()) >= 5} onMark={onMark} />}
         {row?.entry && <div className="card-body border-t border-zinc-800"><OldAnswers row={row} /></div>}
       </div>
 
@@ -145,63 +140,3 @@ export const WeekCard = React.memo(function WeekCard({
     </section>
   );
 });
-
-/** "TP Yazmıyor (2), Sweep Yok (1)": işlemlerin belirsiz kalan adımları, çoktan aza */
-function openText(trades: readonly Trade[]): string {
-  const count = new Map<string, number>();
-  for (const step of trades.flatMap(openSteps)) count.set(step, (count.get(step) ?? 0) + 1);
-  return [...count].sort((a, b) => b[1] - a[1]).map(([step, n]) => `${step} (${n})`).join(', ');
-}
-
-/**
- * Haftanın plana uygunluğu, işlem penceresindeki Kural Kontrolü'nden. Fiyatından hiçbir şey okunamayan işlem varsa hafta bitince sorulur. Bir
- * adımı belirsiz işlem uymuş da uymamış da sayılmaz, sorulmaz da; cevap elle verilebilir
- */
-function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade[]; ended: boolean; onMark: (marks: Map<string, boolean>) => void }) {
-  const [editing, setEditing] = useState(false);
-  const { on, off, open } = planStats(trades);
-  const asked = editing ? trades : ended ? trades.filter((t) => asksPlan(t, Date.now())) : [];
-  const vague = trades.filter((t) => planOf(t) === undefined && openSteps(t).length > 0);
-  if (!asked.length && !on.n && !off.n && !vague.length) return null;
-  const parts = [
-    on.n > 0 && <span key="on">{!open && !off.n ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : `${on.n} Uydu`}</span>,
-    off.n > 0 && <span key="off" className="text-rose-300">{off.n} Uymadı</span>,
-    vague.length > 0 && <span key="vague" className="text-zinc-300">{trades.length > 1 ? `${vague.length} ` : ''}Belirsiz</span>,
-  ].filter((x) => !!x);
-  const why = openText(vague);
-  const unmarked = open - vague.length;
-  return (
-    <div className="card-body border-t border-zinc-800">
-      {asked.length > 0 ? (
-        <PlanCheck
-          key={editing ? 'edit' : 'ask'}
-          when={when}
-          trades={asked}
-          rest={!editing && asked.length < trades.length}
-          editing={editing}
-          onMark={(marks) => {
-            if (marks.size) onMark(marks);
-            setEditing(false);
-          }}
-          onCancel={() => setEditing(false)}
-        />
-      ) : (
-        <div className="flex items-center justify-between gap-4 min-h-10">
-          <p className="text-sm text-zinc-400">
-            Plana Uygunluk
-            <b className="block text-base font-semibold text-zinc-100">
-              {parts.map((x, i) => <React.Fragment key={i}>{i > 0 && ', '}{x}</React.Fragment>)}
-            </b>
-            {(why || unmarked > 0) && (
-              <span className="mt-0.5 flex flex-wrap gap-x-5 text-label text-zinc-500">
-                {why && <span>{why}</span>}
-                {unmarked > 0 && <span>{unmarked} İşlem İşaretlenmedi</span>}
-              </span>
-            )}
-          </p>
-          <button type="button" onClick={() => setEditing(true)} className="btn-secondary">Değiştir</button>
-        </div>
-      )}
-    </div>
-  );
-}

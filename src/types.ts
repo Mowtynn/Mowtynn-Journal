@@ -25,7 +25,7 @@ export interface Trade {
   entryNy?: string;
   /** Eski biçim: Türkiye saatiyle giriş. Okunurken `entryNy`'ye çevrilir ve silinir (normalizeTrade) */
   entryClock?: string;
-  /** Plana uygun muydu: haftada bir tek dokunuşla işaretlenir (Haftalık). Sorulmadıysa alan yok */
+  /** Eski: plana uygun muydu (Aralık 2026'da kalktı; işaretlenmiş değer kayıtta, yedekte ve dışa aktarımda durur) */
   onPlan?: boolean;
   /** İşlemin platformdaki hali (ekran görüntüsünden): fiyatlar, gerçek anlar, işlem numarası */
   fill?: TradeFill;

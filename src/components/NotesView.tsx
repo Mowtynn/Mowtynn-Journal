@@ -31,15 +31,12 @@ interface NotesViewProps {
   weeklyEntries: JournalEntry[];
   weeklyScope: string;
   weeklyScopeName: string;
-  /** Haftanın sorusu cevap bekliyorsa alt sekmede işaret */
-  weeklyDue: boolean;
-  onMarkPlan: (marks: Map<string, boolean>) => void;
   onEditTrade: (trade: Trade) => void;
   onDeleteTrade: (id: string) => void;
   definitionTitles?: DefinitionTitles;
 }
 
-const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote, trades, weeklyEntries, weeklyScope, weeklyScopeName, weeklyDue, onMarkPlan, onEditTrade, onDeleteTrade, definitionTitles }: NotesViewProps) {
+const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote, trades, weeklyEntries, weeklyScope, weeklyScopeName, onEditTrade, onDeleteTrade, definitionTitles }: NotesViewProps) {
   const [section, setSectionState] = useState<NoteSection>(loadSection);
   // Açılan bölüm bağlı kalır: geri dönüşte açık not, arama ve seçili hafta yerinde durur
   const [visited, setVisited] = useState<ReadonlySet<NoteSection>>(() => new Set([loadSection()]));
@@ -59,7 +56,7 @@ const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote, tra
 
   return (
     <div className="stack">
-      <SubTabs items={SECTIONS.map((x) => (x.id === 'weekly' && weeklyDue ? { ...x, dot: 'Cevap Bekliyor' } : x))} active={section} onChange={setSection} label="Notlar Bölümleri" />
+      <SubTabs items={SECTIONS} active={section} onChange={setSection} label="Notlar Bölümleri" />
       <div ref={paneRef}>
         {visited.has('notes') && (
           <div id="notes-section" role="tabpanel" hidden={section !== 'notes'}>
@@ -70,7 +67,7 @@ const NotesView = memo(function NotesView({ notes, onSaveNote, onDeleteNote, tra
         )}
         {visited.has('weekly') && (
           <div id="weekly-section" role="tabpanel" hidden={section !== 'weekly'}>
-            <WeeklyPage key={weeklyScope} trades={trades} entries={scopedWeekly} scopeName={weeklyScopeName} onMark={onMarkPlan} onEditTrade={onEditTrade} onDeleteTrade={onDeleteTrade} definitionTitles={definitionTitles} />
+            <WeeklyPage key={weeklyScope} trades={trades} entries={scopedWeekly} scopeName={weeklyScopeName} onEditTrade={onEditTrade} onDeleteTrade={onDeleteTrade} definitionTitles={definitionTitles} />
           </div>
         )}
       </div>

@@ -8,7 +8,7 @@ import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
 import { leftOf } from '../lib/market/left';
-import { leftRows, planOf, stepsOf, type Step } from '../lib/market/steps';
+import { leftRows } from '../lib/market/leftText';
 import { measuredR, trendOf } from '../lib/market/stored';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
@@ -170,20 +170,17 @@ const REMOVED_FIELDS: { key: string; label: string; text: (t: Trade) => string }
   { key: 'target', label: 'Target', text: (t) => t.target || '-' },
   { key: 'premiumDiscounts', label: 'Confirmations', text: (t) => listText(tradeConfirmations(t)) },
   { key: 'asiaRange', label: 'Asia Range', text: (t) => t.asiaRange || '-' },
+  { key: 'onPlan', label: 'Plana Uygun', text: (t) => (t.onPlan === undefined ? '-' : t.onPlan ? 'Evet' : 'Hayır') },
 ];
 
 /** Fiyattan bulunanlar; aktarılan işlemlerden en az birinde değer varsa sütunu yazılır. Masada kalan R eksiyse erken kapamak korumuştur; stopu platformda yazmayan işlemde tahmin olacağı için yazılmaz */
 const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = [
-  { label: 'Sweep', value: (t) => stepText(t, 'sweep') },
-  { label: 'Hedef', value: (t) => stepText(t, 'goal') },
-  { label: 'Plana Uygun', value: (t) => { const plan = planOf(t); return plan === undefined ? '-' : plan ? 'Evet' : 'Hayır'; } },
   { label: 'Giriş Fiyatı', value: (t) => t.fill?.entry ?? '-' },
   { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
   { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
   { label: 'Masada Kalan (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
   { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftOf(t)?.later; return x ? roundTo(x.best, 1) : '-'; } },
 ];
-const stepText = (t: Trade, key: Step['key']): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
 
 /**
  * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").
@@ -286,7 +283,7 @@ const OLD_ANSWERS: { label: string; text: (r: WeekRow) => string }[] = [
   { label: 'Haftanın Odağına Uyum', text: (r) => (r.entry?.focusKept ? FOCUS_KEPT_LABELS[r.entry.focusKept] : '-') },
 ];
 
-/** Haftalar (en yeni üstte): işlemlerden hesaplanan sonuç ve plana uygunluk; eski yazılı cevapların sütunu yalnızca varsa */
+/** Haftalar (en yeni üstte): işlemlerden hesaplanan sonuç; eski yazılı cevapların sütunu yalnızca varsa */
 export const prepareWeeklyExportRows = (weeks: WeekRow[]) => {
   const old = OLD_ANSWERS.filter((o) => weeks.some((r) => o.text(r) !== '-'));
   return weeks.map((r, index) => ({
@@ -297,9 +294,6 @@ export const prepareWeeklyExportRows = (weeks: WeekRow[]) => {
     'Net R': roundTo(r.totals.netR),
     'İşlem Başı R': r.totals.n ? roundTo(r.totals.expectancy) : '-',
     'Kazanma (%)': r.totals.n ? roundTo(r.totals.winRate, 1) : '-',
-    'Plana Uyan': r.plan.on.n,
-    'Uymayan': r.plan.off.n,
-    'İşaretlenmemiş': r.plan.open,
     ...Object.fromEntries(old.map((o) => [o.label, o.text(r)])),
   }));
 };

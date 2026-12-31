@@ -12,7 +12,7 @@ import { foundAim, leftOf, referenceAim } from '../src/lib/market/left';
 import type { ChartLevel } from '../src/lib/market/levels';
 import type { MarketRecord } from '../src/lib/market/read';
 import { packCandles } from '../src/lib/market/series';
-import { leftRows, planOf, stepsOf } from '../src/lib/market/steps';
+import { leftRows } from '../src/lib/market/leftText';
 import { marketRecord } from '../src/lib/market/stored';
 import { netROf } from '../src/lib/tradeModel';
 import { prepareTradeExportRows } from '../src/utils/exportTrades';
@@ -29,7 +29,7 @@ const deal = ({ short = false, goal, exit, left = { exit: null }, tp, first, pat
   const level = (r?: number) => (r === undefined ? {} : { target: p(r) });
   return trade({
     out: OUT, entry: 100, stop: p(-1), exit: p(exit), bars: packCandles(walked(path.map(p)), 0.001), left, dir: { ok: dir, rand: 0.5 },
-    plan: { swept: [], goal: goal ? { group: goal[0], side: short ? 'low' : 'high', price: p(goal[1]) } : null }, run: { best: Math.max(0, ...path), end: null, rand: [0, 0, 0, 0, 0, 0] },
+    plan: { goal: goal ? { group: goal[0], side: short ? 'low' : 'high', price: p(goal[1]) } : null }, run: { best: Math.max(0, ...path), end: null, rand: [0, 0, 0, 0, 0, 0] },
   }, {
     type: short ? 'SHORT' : 'LONG', rr, status: rr > 0.1 ? 'WIN' : rr < -0.1 ? 'LOSS' : 'BREAKEVEN', trend: 'Reversal',
     fill: { entry: 100, exit: p(exit), stop: p(-1), ...level(tp), openedAt: at(4), closedAt: OUT, ...(first ? { first: { ...(first.stop === undefined ? {} : { stop: p(first.stop) }), ...level(first.target) } } : {}) },
@@ -64,8 +64,8 @@ test('Masada Kalan R: aday paya da paydaya da girmez, geçerli Asia ve CRT refer
   assert.equal(leftVerdict(s), 'Referans hedeften önce kapanan işlemleri hedefe kadar açık tutsaydın toplam sonuç 0.7R daha düşük olurdu.');
   // Adaylar listede hiç olmasaydı da aynı sonuç: yalnızca neden sayılmadıkları yazar
   assert.deepEqual({ ...leftSummary(VALID)!, skipped: s.skipped }, s);
-  // Karşı test: gerçek TP yok, referans geçerli. Hesaba girer ama planı doğrulamaz
-  assert.deepEqual([leftOf(guarded)!.aim!.source, leftOf(guarded)!.aim!.name, stepsOf(guarded)![1].verdict, stepsOf(guarded)![1].value, planOf(guarded)], ['ref', 'CRT High', 'open', 'Referans CRT High, 2.6R', undefined]);
+  // Karşı test: gerçek TP yok, referans geçerli. Hesaba girer, neye göre ölçüldüğü yazar
+  assert.deepEqual([leftOf(guarded)!.aim!.source, leftOf(guarded)!.aim!.name], ['ref', 'CRT High']);
 });
 
 test('Aday tek başına: ölçülmüş sıfır değil "—"; işlem penceresi, liste ve dışa aktarım da aynı kararı verir', () => {
@@ -73,7 +73,7 @@ test('Aday tek başına: ölçülmüş sıfır değil "—"; işlem penceresi, l
   assert.deepEqual([s.n, s.won.r, s.lost.r, s.diff, leftVerdict(s)], [0, 0, 0, 0, 'Bu grupta ölçülebilen işlem yok.']);
   const card = leftCard([flat]);
   assert.deepEqual([card[1], ...card.slice(3)], ['0/1 İşlem', '— Masada Kaldı', '— Korudun', 'Bu grupta ölçülebilen işlem yok.', 'Sayılmayan: 1 işlemin yalnızca aday hedefi var (uzun vadeli yön girişte doğrulanamıyor).']);
-  assert.deepEqual([stepsOf(flat)![1].value, leftRows(flat), leftOf(flat)!.aim], ['Referans Adayı PDH, 2.4R', [], null]);
+  assert.deepEqual([foundAim(marketRecord(flat)!)!.lack, leftRows(flat), leftOf(flat)!.aim], ['far', [], null]);
   const row = (t: Trade) => (prepareTradeExportRows([t, guarded])[0] as Record<string, unknown>)['Masada Kalan (R)'];
   assert.deepEqual([row(flat), row(guarded), row(short)], ['-', -2.6, 1.9]);
   // Sunucu artık kapanıştan sonrasını yazar: hedefe bakmayan bilgi görünür, korunan R yine yoktur
@@ -112,7 +112,7 @@ test('Çıkış Testi: sabit hedefler bütün ölçülebilen işlemlerden, refer
   // 2R kıyası hedefe bakmaz
   assert.equal(edgeSources(ALL)!.n, 7);
   // Ekranda: örneklem aynıysa gerçek çıkış bir kez; ayrıysa her birinin altında kendi çıkışı; hiç yoksa "—"
-  const card = (list: Trade[]) => lines(ExitCard, { trades: list });
+  const card = (list: Trade[]) => lines(ExitCard, { data: exitTest(list)!, all: list.length });
   const own = (list: Trade[]) => card(list).filter((x) => x.startsWith('Senin Çıkışın')).length;
   assert.deepEqual([own(VALID), own(ALL), own([flat])], [1, 2, 1]);
   assert.ok(card(ALL).includes('Geçerli Referansı Olan 4 İşlem'));
@@ -121,15 +121,19 @@ test('Çıkış Testi: sabit hedefler bütün ölçülebilen işlemlerden, refer
   assert.doesNotMatch(card(VALID).join(' '), /girmeyen|Geçerli Referansı/);
 });
 
-test('Stop Sonrası Hedef: adayın elenmesi stop sayısını ve gerçek TP oranını değiştirmez', () => {
+test('Stop Sonrası Hedef: adayın elenmesi stop sayısını, kapanıştaki TP kendi TP oranını değiştirmez', () => {
   const s = afterStop(ALL)!;
-  assert.deepEqual([s.stops, s.tp, s.ref, s.lacks], [4, { hit: 0, total: 1 }, { hit: 0, total: 2 }, { far: 2, near: 0, none: 0 }]);
+  // `asia`nın TP'si yalnızca kapanışta yazıyor: ilk TP sayılmaz, oran yoktur
+  assert.deepEqual([s.stops, s.tp, s.noTp, s.ref, s.lacks], [4, { hit: 0, total: 0 }, 4, { hit: 0, total: 2 }, { far: 2, near: 0, none: 0 }]);
+  // Emirdeki ilk TP'si okunmuş olanda sayılır; kapanışta başka yere taşınmış olması onu değiştirmez
+  const planned = deal({ goal: ['AS', 3.6], exit: -1, tp: 9, first: { stop: -1, target: 0.1 }, path: [...STOP, 0.3] });
+  assert.deepEqual([afterStop([...ALL, planned])!.tp, afterStop([...ALL, planned])!.noTp], [{ hit: 1, total: 1 }, 4]);
   assert.deepEqual([afterStop(VALID)!.stops, afterStop(VALID)!.ref, afterStop(VALID)!.tp], [2, s.ref, s.tp]);
   const alone = afterStop([month])!;
   assert.deepEqual([alone.stops, alone.ref], [1, { hit: 0, total: 0 }]);
   const text = (list: Trade[]) => lines(DirectionCard, { data: directionReading(list), all: list.length, adverse: null, after: afterStop(list) }).join(' ');
-  assert.match(text(ALL), /Stop Sonrası Hedef 4 Stop Kendi TP'ne Varan %0 0\/1 Referans Hedefe Varan %0 0\/2/);
-  assert.match(text(ALL), /Referansta sayılmayan: 2 stopun yalnızca aday hedefi var \(uzun vadeli yön girişte doğrulanamıyor\)\./);
+  assert.match(text(ALL), /Stop Sonrası Hedef 4 Stop Kendi TP'ne Varan — Referans Hedefe Varan %0 0\/2/);
+  assert.match(text(ALL), /4 stopun emirdeki ilk TP'si bilinmiyor\. Referansta sayılmayan: 2 stopun yalnızca aday hedefi var \(uzun vadeli yön girişte doğrulanamıyor\)\./);
   assert.match(text([month]), /Referans Hedefe Varan —/);
 });
 
@@ -140,7 +144,7 @@ test('Referans şartı: Asia ya da CRT ucu ve tam 2R; bir eksiği yetmez, short 
   // 2R'den yakın karşı uç da adaydır; nedeni ayrı yazar
   const close = deal({ goal: ['AS', 1.9], exit: 0.5, left: { exit: { r: 1.4, by: 'target', at: at(5) } }, path: [0.2, 0.5, 2] });
   assert.equal(referenceAim(marketRecord(close)!), null);
-  assert.equal(stepsOf(close)![1].value, 'Referans Adayı Asia High, 1.9R');
+  assert.deepEqual([foundAim(marketRecord(close)!)!.name, foundAim(marketRecord(close)!)!.lack], ['Asia High', 'near']);
   assert.match(leftCard([close]).join(' '), /Sayılmayan: 1 işlemin karşı ucu 2R'den yakın\./);
 });
 
