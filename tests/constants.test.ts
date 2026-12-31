@@ -54,6 +54,8 @@ test('baş harf büyük: girdiler ve tanımlar her kelimenin ilk harfi büyük, 
   assert.equal(titleCase('iFVG'), 'iFVG');
   assert.equal(titleCase('NY AM'), 'NY AM');
   assert.equal(titleCase('5M'), '5M');
+  // Türkçe harfi atılınca kısaltmaya benzeyen kelime kısaltma değildir; Türkçe klavyenin "ı"sıyla yazılan kısaltma kısaltmadır
+  assert.deepEqual(['beş', 'aşımı', 'açmış', 'şema', 'be', 'ıfvg', 'tp'].map(titleCase), ['Beş', 'Aşımı', 'Açmış', 'Şema', 'BE', 'IFVG', 'TP']);
   assert.equal(titleCase('continuation vs reversal'), 'Continuation vs Reversal');
   assert.deepEqual(titleCaseList(['order block', 'Order Block', 'fvg']), ['Order Block', 'FVG']);
 });

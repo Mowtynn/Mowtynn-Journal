@@ -1,15 +1,17 @@
 import type { DefinitionTitles, Trade } from '../types';
 import { cleanDefinitionTitleString, DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { formatR } from './format';
+import { riskStop } from './market/query';
 import { priceText } from './market/sources';
 import { marketRecord, stopSource, trendOf } from './market/stored';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
 /** Yazılan sonuç fiyatlarınkinden bu kadar (R) ayrılıyorsa ikisi de görünür */
 const APART = 0.3;
-/** Platformdaki giriş, çıkış ve stopa göre sonuç (R); stop bilinmiyorsa ya da girişin öteki yanındaysa null */
+/** Platformdaki giriş ve çıkışa, riskin ölçüldüğü stopa göre sonuç (R); stop bilinmiyorsa ya da girişin öteki yanındaysa null */
 export function priceR({ fill: f, type }: Pick<Trade, 'fill' | 'type'>): number | null {
-  const risk = f?.stop ? (f.entry - f.stop) * (type === 'LONG' ? 1 : -1) : 0;
+  const stop = riskStop(f);
+  const risk = stop ? (f!.entry - stop) * (type === 'LONG' ? 1 : -1) : 0;
   return risk > 0 ? ((f!.exit - f!.entry) * (type === 'LONG' ? 1 : -1)) / risk : null;
 }
 
@@ -38,6 +40,7 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     fact('asiaRange', t.asiaRange),
   ];
   const f = t.fill;
+  const stop = riskStop(f);
   const byPrice = priceR(t);
   // Platform stopu yazmadıysa grafikte ve hesapta kullanılan stop kayıtlı sonuçtan bulunmuştur: öyle yazar
   const guessed = f && stopSource(t) === 'result' ? marketRecord(t)!.stop : null;
@@ -46,7 +49,7 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     ...(t.entryNy || asksEntryClock(t) ? [fact('entryClock', clock)] : []),
     fact('sessions', t.session),
     ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
-    ...(f?.stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, f.stop) }] : guessed ? [{ key: 'stop', label: 'Tahmini Stop', value: priceText(t.asset, guessed) }] : []),
+    ...(stop ? [{ key: 'stop', label: 'Stop', value: priceText(t.asset, stop) }] : guessed ? [{ key: 'stop', label: 'Tahmini Stop', value: priceText(t.asset, guessed) }] : []),
     ...(byPrice !== null && Math.abs(byPrice - t.rr) >= APART ? [{ key: 'priceR', label: 'Fiyata Göre', value: formatR(byPrice, 1) }] : []),
     ...old.filter((x) => x.value),
   ];

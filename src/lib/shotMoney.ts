@@ -120,13 +120,16 @@ export function netOf(p: ShotPosition): number | null {
   return costs === null ? null : Math.round((p.profit + costs) * 100) / 100;
 }
 
+/** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) yerindedir: çıkış da girişin bu kadar yakınındaki stop da girişte sayılır */
+export const FLAT = 1.5e-4;
 /** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */
 const MAX_R = 12;
 
 /**
  * Sonuç R: hesaba geçen tutarın ilk riske oranı. İlk risk, girişle stop arasının lot başına karşılığıdır; paritenin karşılığı bilinmiyorsa
  * ekrandaki kâr / zarardan orantıyla bulunur. Giderler okunamadıysa ya da sayılar birbirini tutmuyorsa yalnızca fiyat farkının orana bakılır.
- * Stop, biliniyorsa emirle verilen ilk stoptur. Stop yoksa ya da girişin ötesine taşınmışsa ilk risk bilinmez: null, tutardan R üretilmez
+ * Stop, biliniyorsa emirle verilen ilk stoptur. Bilinmiyorsa kapanıştaki; o da yoksa, girişe çekilmişse (birkaç puan gerisi de olsa) ya da
+ * girişin ötesine taşınmışsa ilk risk bilinmez: null, tutardan R üretilmez
  */
 export function resultR(p: ShotPosition): number | null {
   const stop = p.first?.stop ?? p.stop;
@@ -134,7 +137,7 @@ export function resultR(p: ShotPosition): number | null {
   const dir = p.type === 'LONG' ? 1 : -1;
   const risk = dir * (p.entry - stop);
   const move = dir * (p.exit - p.entry);
-  if (!(risk > 0) || Math.abs(move / risk) > MAX_R) return null;
+  if (!(risk > (p.first?.stop ? 0 : FLAT * p.entry)) || Math.abs(move / risk) > MAX_R) return null;
   const net = netOf(p);
   if (net === null || soundness(p) < 2 || !p.lots) return move / risk;
   const perLot = grossPerLot(p.symbol, p.entry, stop);

@@ -65,6 +65,20 @@ test('Sonuç stoptan hesaplanır; stop yoksa ya da girişe çekilmişse hesaplan
   assert.equal(resultR({ ...p[1], stop: p[1].entry + 5 }), null);
 });
 
+test('Girişin hemen gerisine çekilmiş stop da ilk risk değildir: -1R de +8R de yazılmaz; ilk stop emirden biliniyorsa risk odur', () => {
+  const [base] = parseShot(TEXT).positions;
+  const draft = (stop: number, exit: number, more: Partial<ShotPosition> = {}) => {
+    const [d] = toDrafts([{ ...base, entry: 1.205, stop, exit, profit: Math.round((1.205 - exit) * 1e7) / 100, fees: 0, ...more }], [], ['EURUSD']);
+    return [d.r, guessR(d), d.fill.stop];
+  };
+  // Short 1.20500: stop yarım pip geriye çekilmiş ve orada kapanmış, sonra 8 pip kârda elle kapanmış
+  assert.deepEqual(draft(1.20505, 1.20505, { by: 'sl' }), [null, 0, undefined]);
+  assert.deepEqual(draft(1.2051, 1.2042), [null, null, undefined]);
+  // Dar ama gerçek stop: 2 pip
+  assert.deepEqual(draft(1.2052, 1.2052, { by: 'sl' }), [-1, null, 1.2052]);
+  assert.deepEqual(draft(1.20505, 1.20505, { by: 'sl', first: { stop: 1.206, target: null } }), [-0.1, null, 1.20505]);
+});
+
 test('Yanlış okunan tek rakam kâr / zararla yakalanır', () => {
   const p = parseShot(TEXT).positions;
   assert.ok(p.every(isConsistent));
@@ -155,6 +169,11 @@ test('Parça parça kapanan pozisyon tek işlemdir: çıkışı lotla ağırlık
   assert.deepEqual([joined.length, joined[0].lots, Number(joined[0].exit.toFixed(5)), joined[0].closedAt, joined[0].profit], [1, 1, 1.2032, '2026-03-03T18:05:40', 180]);
   const drafts = toDrafts([b, a], [], ['EURUSD']);
   assert.deepEqual([drafts.length, drafts[0].r, drafts[0].suspect, drafts[0].trade.entryNy, drafts[0].fill.lots], [1, 1.8, null, '08:12', 1]);
+  // Stop ilk parçadan sonra taşındıysa risk değişmez, satırların sırası da sonucu değiştirmez: ilk kapanan parçanın stopu alınır
+  for (const moved of [1.2052, 1.205, 1.2044, null]) for (const list of [[a, { ...b, stop: moved }], [{ ...b, stop: moved }, a]]) {
+    const [d, ...more] = toDrafts(list, [], ['EURUSD']);
+    assert.deepEqual([more.length, d.r, d.fill.stop], [0, 1.8, 1.206], `${moved}`);
+  }
   // Numarası yoksa saniyesiyle aynı an gerekir; yalnızca dakikası aynıysa ya da lotu görünmüyorsa birleşmez
   const bare = { ticket: null } as const;
   assert.equal(joinParts([{ ...a, ...bare }, { ...b, ...bare }]).length, 1);

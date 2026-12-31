@@ -182,10 +182,10 @@ const BASE = TARGETS.indexOf(2);
 export interface EdgeSources {
   n: number;
   /**
-   * Piyasanın gidişi: rastgele girişlerin ortalaması. İşlemin 10 gün öncesinden 10 gün sonrasına, yarım saatte bir, günün her saatinden
-   * (session'a bakılmaz; cuma öğleden sonrası ve kaydın yapıldığı anda haftası kapanmamış girişler hariç); aynı yönde, işleminki kadar uzak
-   * stopla, hedefe, stopa ya da hafta kapanışına kadar (lib/market/read · randomRuns). Yönün rastgele oranı aynı pencerede başka bir ölçüdür:
-   * saatte bir giriş, 12 saat sonrası (randomShares)
+   * Yön ve piyasa: aynı yöndeki rastgele girişlerin ortalaması; yön seçiminin payı da buradadır. İşlemin 10 gün öncesinden 10 gün
+   * sonrasına, yarım saatte bir, günün her saatinden (session'a bakılmaz; cuma öğleden sonrası ve kaydın yapıldığı anda haftası
+   * kapanmamış girişler hariç); işleminki kadar uzak stopla, hedefe, stopa ya da hafta kapanışına kadar (lib/market/read · randomRuns).
+   * Yönün rastgele oranı aynı pencerede başka bir ölçüdür: saatte bir giriş, 12 saat sonrası (randomShares)
    */
   drift: number;
   /** Girişlerin rastgeleden farkı, 2R hedefle. Saat, bölge, giriş modeli ve şans birlikte: hangisinin payı olduğu buradan bilinmez */

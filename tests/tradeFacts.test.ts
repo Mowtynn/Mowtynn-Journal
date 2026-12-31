@@ -31,6 +31,22 @@ test('yazılan sonuç platform fiyatlarını tutmuyorsa fiyata göre sonuç da g
   assert.equal(seen(sold(-1, { exit: 1.202 })), undefined);
 });
 
+test('İlk stop biliniyorsa pencerede ve fiyata göre sonuçta kapanıştaki stop onun yerine geçmez', () => {
+  const at = entryTimestamp('2026-12-29', '05:20')!;
+  const seen = (rr: number, fill: object) => {
+    const facts = tradeFacts(trade({ status: 'WIN', rr, type: 'SHORT', createdAt: at, entryNy: '05:20', fill: { entry: 1.2, exit: 1.196, openedAt: at, closedAt: at + 3_600_000, ...fill } }));
+    return ['stop', 'priceR'].map((k) => facts.find((f) => f.key === k)?.value);
+  };
+  // 20 pip ilk stop yolda 5 pipe çekilmiş: kayıtlı +2R fiyatla tutar, 8R diye bir şey yoktur
+  assert.deepEqual(seen(2, { stop: 1.2005, first: { stop: 1.202 } }), ['1.20200', undefined]);
+  // Girişin ötesine çekilen stop kayda yazılmaz; ilki yine görünür
+  assert.deepEqual(seen(2, { first: { stop: 1.202 } }), ['1.20200', undefined]);
+  // Sonucu kapanıştaki stopla hesaplanmış kayda emir sonradan eklendiyse doğru sonuç yanında yazar
+  assert.deepEqual(seen(8, { stop: 1.2005, first: { stop: 1.202 } }), ['1.20200', '+2R']);
+  // Emri okunmadıysa ya da emirde yalnızca hedef varsa bilinen tek stop kapanıştakidir
+  assert.deepEqual([seen(8, { stop: 1.2005 }), seen(8, { stop: 1.2005, first: { target: 1.19 } })], [['1.20050', undefined], ['1.20050', undefined]]);
+});
+
 test('platform stop yazmadıysa hesapta kullanılan stop tahmin diye yazar; ikisi de yoksa satırı yoktur', () => {
   const stop = (t: ReturnType<typeof priced>) => tradeFacts(t).filter((f) => f.key === 'stop').map((f) => [f.label, f.value]);
   const t = { ...priced(102, null), asset: 'BTCUSD' };

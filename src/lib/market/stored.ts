@@ -1,7 +1,7 @@
 import type { Trade } from '../../types';
 import { weekClose } from './history';
 import type { Candle, GapBox } from './levels';
-import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
+import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION, riskStop } from './query';
 import type { MarketQuery, MarketRecord } from './read';
 import { flat, unpackCandles } from './series';
 
@@ -54,9 +54,9 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
 }
 
 /**
- * Kayıttaki stopun kaynağı. `platform`: aktarılan işlemde yazıyor ve kayıt onunla hesaplanmış (emri de okunduysa ilk stop; okunmadıysa
- * platformun yazdığı son stop, yolda taşındıysa ilk hali bilinmez). `result`: yazmıyor, kayıtlı sonuçtan geriye hesaplanmış (çıkış kaç R ise
- * stop o kadar yakın, lib/market/read · knownStop). `price`: fiyatı hiç yazmayan işlemde fiyatın yaptığı uçtan tahmin edilmiş. Bulunamadıysa null.
+ * Kayıttaki stopun kaynağı. `platform`: aktarılan işlemde yazıyor ve kayıt riskin ölçüldüğü stopla (`riskStop`) hesaplanmış. `result`:
+ * yazmıyor, kayıtlı sonuçtan geriye hesaplanmış (çıkış kaç R ise stop o kadar yakın, lib/market/read · knownStop). `price`: fiyatı hiç
+ * yazmayan işlemde fiyatın yaptığı uçtan tahmin edilmiş. Bulunamadıysa null.
  */
 export type StopSource = 'platform' | 'result' | 'price';
 /** Kayıttaki fiyatlar yuvarlanmıştır; stop bu kadar payla (uzaklığının oranı) aynı sayılır */
@@ -66,11 +66,9 @@ export function stopSource(t: Pick<Trade, 'fill' | 'type' | 'market'>): StopSour
   if (!m || m.stop === null) return null;
   const f = t.fill;
   if (!f || m.est) return 'price';
-  const written = [f.first?.stop, f.stop].some((stop) => {
-    const risk = stop ? (f.entry - stop) * (t.type === 'LONG' ? 1 : -1) : 0;
-    return risk > 0 && Math.abs(m.stop! - stop!) <= SAME_STOP * risk;
-  });
-  return written ? 'platform' : 'result';
+  const stop = riskStop(f);
+  const risk = stop ? (f.entry - stop) * (t.type === 'LONG' ? 1 : -1) : 0;
+  return risk > 0 && Math.abs(m.stop - stop!) <= SAME_STOP * risk ? 'platform' : 'result';
 }
 
 /** İşlemin fiyatlarından çıkan sonucu: kayıttaki stopa göre R. Kayıtlı R ile karıştırılmaz. Stopu ya da çıkışı bilinmiyorsa null */

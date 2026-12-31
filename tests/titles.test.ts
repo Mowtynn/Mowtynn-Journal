@@ -35,6 +35,11 @@ test('haftanın gözlemleri kısa bilgi satırıdır: her kelime büyük, sonund
     '4 İşlem İki Günde: Perşembe 2 (-2R), Cuma 2 (+1R)',
     "3 Kaybın 2'si EURUSD İşlemlerinde, En Büyük Katkı XAUUSD +1R",
   ]);
+  // Haftanın beş gününde de ikişer işlem: "beş" kısaltma ("BE") sanılıp büyük harfle yazılmaz
+  const five = ['07', '08', '09', '10', '11'].flatMap((d) => [at(`${d}a`, `2026-12-${d}`, 'EURUSD', 1), at(`${d}b`, `2026-12-${d}`, 'EURUSD', 1)]);
+  assert.equal(lines(five)[0], '10 İşlem Beş Günde: Pazartesi 2 (+2R), Salı 2 (+2R), Çarşamba 2 (+2R), Perşembe 2 (+2R), Cuma 2 (+2R)');
+  const pairs = ['EURUSD', 'XAUUSD', 'GBPUSD', 'NAS100', 'USDJPY'].map((asset, i) => at(asset, `2026-12-${['07', '08', '09', '10', '11'][i]}`, asset, -1));
+  assert.deepEqual(lines(pairs), ['5 Kayıp Beş Farklı Paritede (-5R)']);
   // Dar ekranda satır, gün ile sayısı ve toplamı arasından bölünmez
   assert.ok(weekObservations(two)[0].endsWith('Perşembe\u00a02\u00a0(-2R), Cuma\u00a02\u00a0(+1R)'));
 });

@@ -62,6 +62,9 @@ test('Rastgele giriş üç kartta aynı pencereyle anlatılır, farkları yazar'
   for (const x of texts) assert.match(x, /[Rr]astgele giriş: önceki ve sonraki 10 gün/);
   assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
   assert.ok(texts.every((x) => !/aynı günlerde/.test(x)));
+  // İlk kaynak yön seçimini de içerir: adı ve bazı bunu söyler
+  assert.match(texts[0], /Yön ve Piyasa Baz alınan, seninle aynı yöndeki rastgele giriş:/);
+  assert.doesNotMatch(texts[0], /Piyasanın Gidişi/);
 });
 
 test('İlk Zarar Sonrası kartı: oran filtreden önceki günlerden, katkı filtredeki işlemlerden; filtre açıkken kapsamı yazar', () => {
@@ -115,17 +118,16 @@ test('En Derin Düşüş’ün altı: en uzun toparlanma ve bugünkü durum; gü
   assert.equal(show({ deepest: 0, longest: null, now: null, daily: false }), 'En Derin Düşüş 0R En Uzun Toparlanma — Şu An Zirvede');
 });
 
-test('Stop sonrası hedef kendi TP’si ve referansı ayrı yazar; ölçülemeyen nedeniyle', () => {
+test('Stop sonrası hedef yalnızca referansı yazar; ölçülemeyen nedeniyle', () => {
   const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
   const card = (after: AfterStop | null) => lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after }).join(' ');
   const lacks = { far: 0, near: 0, none: 0 };
-  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, noTp: 0, lacks, skipped: { late: 1, wait: 1, unsure: 0 } });
-  assert.match(text, /Stop Sonrası Hedef 7 Stop Kendi TP'ne Varan %40 2\/5 Referans Hedefe Varan %0 0\/3/);
+  const text = card({ ref: { hit: 1, total: 5 }, stops: 7, lacks, skipped: { late: 1, wait: 1, unsure: 0 } });
+  assert.match(text, /Stop Sonrası Hedef 7 Stop Referans Hedefe Varan %20 1\/5/);
   assert.match(text, /Girişten sonraki ilk 12 saatte, stop sonrası\. 2 stop ölçülemedi: süreden sonra gelmiş, fiyatı eksik ya da süresi dolmamış\./);
-  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, noTp: 0, lacks, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
+  assert.match(card({ ref: { hit: 0, total: 0 }, stops: 1, lacks, skipped: { late: 0, wait: 1, unsure: 0 } }), /Stop Sonrası Hedef 1 Stop Referans Hedefe Varan —/);
   assert.doesNotMatch(card(null), /Stop Sonrası/);
-  // İlk TP'si bilinmeyenler paydaya girmez, nedeni aynı satırda; hiçbirininki bilinmiyorsa oran yazılmaz
-  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 3 }, stops: 3, noTp: 3, lacks, skipped: { late: 0, wait: 0, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan %0 0\/3 Girişten sonraki ilk 12 saatte, stop sonrası\. 3 stopun emirdeki ilk TP'si bilinmiyor\./);
+  assert.match(card({ ref: { hit: 0, total: 3 }, stops: 5, lacks: { ...lacks, far: 2 }, skipped: { late: 0, wait: 0, unsure: 0 } }), /Referans Hedefe Varan %0 0\/3 Girişten sonraki ilk 12 saatte, stop sonrası\. Referansta sayılmayan: 2 stopun yalnızca aday hedefi var/);
 });
 
 test('Challenge Simülatörü: aralık hesaplandığı gibi anlatılır, gelecekteki geçme olasılığı gibi sunulmaz', () => {

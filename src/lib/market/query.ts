@@ -1,4 +1,4 @@
-import type { Trade } from '../../types';
+import type { Trade, TradeFill } from '../../types';
 import { nyDateKey, nyInputToTs, shiftDay, trInput } from '../tradingTime';
 import type { MarketQuery } from './read';
 import { marketOf } from './sources';
@@ -36,14 +36,19 @@ export function entryInstant(t: Pick<Trade, 'createdAt' | 'entryNy' | 'fill'>): 
 /** Fiyatı alınabilecek kadar yeni ama giriş saati yazılmamış işlem: grafiği çizilemez */
 export const lacksPrices = (t: Trade, now: number): boolean => !t.entryNy && !t.fill && now - t.createdAt < PRICES_KEPT && t.createdAt < now && !!marketOf(t.asset);
 
+/**
+ * Riskin ölçüldüğü stop: emirle verilen ilk stop. Emri okunmadıysa ya da emirde stop yoksa platformun yazdığı, kapanıştaki stoptur.
+ * İkisi de biliniyorsa kapanıştaki hiçbir hesapta ve ekranda ilkinin yerine geçmez: R, fiyat ölçüleri, işlem penceresi, dışa aktarım
+ */
+export const riskStop = (f: Pick<TradeFill, 'stop' | 'first'> | undefined): number | undefined => f?.first?.stop ?? f?.stop;
+
 /** İşlemin sorusu; paritesinin kaynağı ya da giriş saati yoksa null */
 export function queryOf(t: Pick<Trade, 'asset' | 'type' | 'createdAt' | 'entryNy' | 'fill' | 'rr'>): MarketQuery | null {
   const at = entryInstant(t);
   const market = marketOf(t.asset);
   if (at === null || !market) return null;
   const f = t.fill;
-  // Risk ilk stoptur: emirden bilinmiyorsa platformun yazdığı son hali
-  const stop = f?.first?.stop ?? f?.stop;
+  const stop = riskStop(f);
   return { asset: market.name, side: t.type, at, r: t.rr, ...(f ? { out: f.closedAt, entry: f.entry, exit: f.exit, ...(stop === undefined ? {} : { stop }) } : {}) };
 }
 

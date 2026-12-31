@@ -121,19 +121,18 @@ test('Çıkış Testi: sabit hedefler bütün ölçülebilen işlemlerden, refer
   assert.doesNotMatch(card(VALID).join(' '), /girmeyen|Geçerli Referansı/);
 });
 
-test('Stop Sonrası Hedef: adayın elenmesi stop sayısını, kapanıştaki TP kendi TP oranını değiştirmez', () => {
+test('Stop Sonrası Hedef: adayın elenmesi stop sayısını, platformdaki TP referans oranını değiştirmez', () => {
   const s = afterStop(ALL)!;
-  // `asia`nın TP'si yalnızca kapanışta yazıyor: ilk TP sayılmaz, oran yoktur
-  assert.deepEqual([s.stops, s.tp, s.noTp, s.ref, s.lacks], [4, { hit: 0, total: 0 }, 4, { hit: 0, total: 2 }, { far: 2, near: 0, none: 0 }]);
-  // Emirdeki ilk TP'si okunmuş olanda sayılır; kapanışta başka yere taşınmış olması onu değiştirmez
+  assert.deepEqual([s.stops, s.ref, s.lacks], [4, { hit: 0, total: 2 }, { far: 2, near: 0, none: 0 }]);
+  // Fiyat TP'ye varmış, referansa varmamış: referans oranına vardı diye girmez
   const planned = deal({ goal: ['AS', 3.6], exit: -1, tp: 9, first: { stop: -1, target: 0.1 }, path: [...STOP, 0.3] });
-  assert.deepEqual([afterStop([...ALL, planned])!.tp, afterStop([...ALL, planned])!.noTp], [{ hit: 1, total: 1 }, 4]);
-  assert.deepEqual([afterStop(VALID)!.stops, afterStop(VALID)!.ref, afterStop(VALID)!.tp], [2, s.ref, s.tp]);
+  assert.deepEqual([afterStop([...ALL, planned])!.stops, afterStop([...ALL, planned])!.ref], [5, { hit: 0, total: 3 }]);
+  assert.deepEqual([afterStop(VALID)!.stops, afterStop(VALID)!.ref], [2, s.ref]);
   const alone = afterStop([month])!;
   assert.deepEqual([alone.stops, alone.ref], [1, { hit: 0, total: 0 }]);
   const text = (list: Trade[]) => lines(DirectionCard, { data: directionReading(list), all: list.length, adverse: null, after: afterStop(list) }).join(' ');
-  assert.match(text(ALL), /Stop Sonrası Hedef 4 Stop Kendi TP'ne Varan — Referans Hedefe Varan %0 0\/2/);
-  assert.match(text(ALL), /4 stopun emirdeki ilk TP'si bilinmiyor\. Referansta sayılmayan: 2 stopun yalnızca aday hedefi var \(uzun vadeli yön girişte doğrulanamıyor\)\./);
+  assert.match(text(ALL), /Stop Sonrası Hedef 4 Stop Referans Hedefe Varan %0 0\/2 Girişten sonraki ilk 12 saatte, stop sonrası\. Referansta sayılmayan/);
+  assert.match(text(ALL), /Referansta sayılmayan: 2 stopun yalnızca aday hedefi var \(uzun vadeli yön girişte doğrulanamıyor\)\./);
   assert.match(text([month]), /Referans Hedefe Varan —/);
 });
 

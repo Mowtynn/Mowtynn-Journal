@@ -6,7 +6,7 @@ import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
 import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
 import { plannedLevels } from './shotLegs';
-import { isConsistent, netOf, resultR } from './shotMoney';
+import { FLAT, isConsistent, netOf, resultR } from './shotMoney';
 import type { CutRow, ShotLeg } from './shotMt5';
 import type { ShotPosition } from './shotText';
 import { instantOf, momentsOf } from './shotTime';
@@ -53,9 +53,7 @@ const dayGap = (a: number, b: number) => Math.abs(Date.parse(nyDateKey(a)) - Dat
 /** Aynı anda açık duran ve on beş dakika içinde açılmış iki pozisyon: kopya ya da ek giriş */
 const together = (a: TradeFill, b: TradeFill): boolean => !!a.openedAt && !!b.openedAt && a.openedAt < b.closedAt && b.openedAt < a.closedAt && Math.abs(a.openedAt - b.openedAt) <= 15 * MIN;
 
-/** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) işlem yerinde kapanmıştır */
-const FLAT = 1.5e-4;
-/** Fiyatın işleme göre gittiği yer: 1 kâr, -1 zarar, 0 yerinde */
+/** Fiyatın işleme göre gittiği yer: 1 kâr, -1 zarar, 0 yerinde (`FLAT`) */
 const outcome = ({ trade, fill }: Pick<ShotDraft, 'trade' | 'fill'>): number => {
   const move = ((fill.exit - fill.entry) / fill.entry) * (trade.type === 'LONG' ? 1 : -1);
   return Math.abs(move) < FLAT ? 0 : Math.sign(move);
@@ -141,8 +139,10 @@ export function joinParts(positions: readonly ShotPosition[]): ShotPosition[] {
     if (g.length === 1) return g[0];
     const lots = g.reduce((s, p) => s + p.lots!, 0);
     const last = g.reduce((a, b) => (b.closedAt > a.closedAt ? b : a));
+    // Her parça kendi kapanışındaki stopu yazar; yolda taşınmış olabilir, başlangıçtakine en yakını ilk kapananınki
+    const early = [...g].sort((a, b) => a.closedAt.localeCompare(b.closedAt)).find((p) => p.stop !== null);
     const sum = (pick: (p: ShotPosition) => number | null | undefined) => (g.some((p) => pick(p) == null) ? null : g.reduce((s, p) => s + pick(p)!, 0));
-    return { ...last, lots, exit: g.reduce((s, p) => s + p.exit * p.lots!, 0) / lots, profit: sum((p) => p.profit), swap: sum((p) => p.swap), fees: sum((p) => p.fees), stop: g.find((p) => p.stop !== null)?.stop ?? null };
+    return { ...last, lots, exit: g.reduce((s, p) => s + p.exit * p.lots!, 0) / lots, profit: sum((p) => p.profit), swap: sum((p) => p.swap), fees: sum((p) => p.fees), stop: early?.stop ?? null };
   });
 }
 

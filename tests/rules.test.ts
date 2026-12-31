@@ -105,11 +105,11 @@ test('Tahmini stop hiçbir ölçüye girmez; eski Target etiketi ve kapanıştak
   // Kayıtlı +2.2R, fiyattan 1.36R: iki değer de durur
   const known = await priced(BASE, load, { rr: 2.2 });
   assert.deepEqual([stopSource(known), known.rr, Math.round(measuredR(known)! * 100) / 100, foundAim(marketRecord(known)!)!.name], ['platform', 2.2, 1.36, 'Asia Low']);
-  // Stop olmuş işlem: kapanışta yazan TP ilk emir sayılmaz, emirdeki ilk TP sayılır
+  // Stop sonrası hedef yalnızca referansa bakar: platformda yazan TP, ilk emirdeki de kapanıştaki de onu değiştirmez
   const lost = { ...BASE, exit: 96_325, r: -1, out: at(12, 9, 4) };
   const fill = { entry: lost.entry!, exit: 96_325, stop: 96_325, target: 94_225, openedAt: lost.at, closedAt: lost.out };
   const [closing, first] = [await priced(lost, later, { fill }), await priced(lost, later, { fill: { ...fill, first: { stop: 96_325, target: 95_700 } } })];
-  assert.deepEqual([afterStop([closing])!.tp, afterStop([closing])!.noTp, afterStop([first])!.tp, afterStop([first])!.noTp], [{ hit: 0, total: 0 }, 1, { hit: 1, total: 1 }, 0]);
+  assert.deepEqual([afterStop([closing]), afterStop([first])], Array(2).fill({ ref: { hit: 0, total: 1 }, stops: 1, lacks: { far: 0, near: 0, none: 0 }, skipped: { late: 0, wait: 0, unsure: 0 } }));
   // Asia ve CRT 2R vermiyorsa daha uzak seviye bulunur ama yalnızca aday olarak
   const wide = await priced({ ...BASE, at: at(12, 9, 4, 20), entry: 95_625, stop: 96_325, exit: 95_300 }, load, { entryNy: '04:20' });
   assert.deepEqual([foundAim(marketRecord(wide)!)!.name, foundAim(marketRecord(wide)!)!.lack, leftSummary([wide])!.n], ['PWL', 'far', 0]);

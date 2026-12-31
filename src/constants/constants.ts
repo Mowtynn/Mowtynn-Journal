@@ -146,7 +146,8 @@ export function titleCase(text: string | undefined | null): string {
       const [, lead, ch, rest] = m;
       if (lead && /\d/.test(lead)) return part; // 5M, 10K, 3.
       const lower = part.toLocaleLowerCase("tr-TR").replace(/[^a-zçğıöşü0-9]/gi, "");
-      const enLower = part.toLowerCase().replace(/[^a-z0-9]/g, "");
+      // Türkçe harf atılmaz ("beş" kısaltma olan "be" değildir); Türkçe klavyenin "ı"sı "i" sayılır ("ıfvg")
+      const enLower = part.toLowerCase().replace(/ı/g, "i").replace(/[^a-zçğöşü0-9]/g, "");
       // Kasıtlı büyük harf (FVG, iFVG, PnL) korunur
       if (/[A-ZÇĞİÖŞÜ]/.test(rest)) return part;
       if (ABBREVIATIONS.has(enLower) || ABBREVIATIONS.has(lower)) return lead + (ch + rest).toUpperCase();
