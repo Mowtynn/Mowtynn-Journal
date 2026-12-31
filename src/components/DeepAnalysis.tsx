@@ -5,6 +5,7 @@ import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
 import { edgeOfTrades } from '../lib/edgeStats';
 import { tradeDays } from '../lib/dayOrder';
+import { doubtsIn, ideasOf, recordsOf } from '../lib/ideas';
 import { inCloseOrder } from '../lib/closeOrder';
 import { equityCurve } from '../lib/performance';
 import { recoveryOf } from '../lib/recovery';
@@ -56,7 +57,7 @@ const loadView = (): View => {
 };
 
 interface DeepAnalysisProps {
-  /** Filtrelerden geçen işlemler */
+  /** Filtrelerden geçen işlemler (lib/ideas): riski bölünmüş işlem bir kez sayılır */
   trades: Trade[];
   /** Aynı hesap türü ve tarih aralığının bütün işlemleri, öteki filtreler olmadan */
   pool: Trade[];
@@ -111,7 +112,9 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
   const coverage = useMemo(() => priceCoverage(sorted), [sorted]);
   // Günün sırası bütün kayıtlardan çıkar: filtre ilk işlemi gizleyince sonraki ilk sayılmaz
   const everything = useAllTrades();
-  const days = useMemo(() => tradeDays(everything ?? trades), [everything, trades]);
+  const days = useMemo(() => tradeDays(everything ? ideasOf(everything) : trades), [everything, trades]);
+  const entries = useMemo(() => recordsOf(sorted), [sorted]);
+  const doubts = useMemo(() => doubtsIn(sorted, everything ?? entries), [sorted, everything, entries]);
   const shown = useMemo(() => new Set(sorted.map((t) => t.id)), [sorted]);
   const range = useMemo(() => new Set(sinceStart(pool, statsStart).map((t) => t.id)), [pool, statsStart]);
   const all = sorted.length;
@@ -122,7 +125,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
     direction.short.total + direction.long.total > 0 && <DirectionCard key="direction" data={direction} all={all} adverse={adverse} after={chased} />,
     exits && <ExitCard key="exit" data={exits} all={all} />,
   ].filter((x) => !!x);
-  const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
+  const bare = useMemo(() => entries.filter((t) => lacksPrices(t, Date.now())).length, [entries]);
   const openTrade = useCallback((t: Trade) => onViewDetails?.(t, sorted), [onViewDetails, sorted]);
 
   if (!trades.length) {
@@ -176,7 +179,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
           {cards.length > 0 && (
             <div className={`grid gap-[inherit] xl:grid-cols-2 ${cards.length % 2 ? 'xl:[&>:last-child]:col-span-2' : ''}`}>{cards}</div>
           )}
-          {cards.length > 0 && <CoverageNote {...coverage} />}
+          <CoverageNote prices={cards.length > 0 ? coverage : null} trades={sorted} doubts={doubts} />
           {bare > 0 && onPickShot && (
             <div className="card card-x py-4 flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
               <div>

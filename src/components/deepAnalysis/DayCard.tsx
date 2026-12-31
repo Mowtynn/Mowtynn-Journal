@@ -58,7 +58,7 @@ export function DayCard({ days, shown, pool, byResult, onOpen }: DayCardProps) {
           <div className="card-body pt-0! flex-1 flex flex-col">
             <p className="-mt-1 text-sm text-zinc-400">
               Her gün yalnızca ilk işlemini alsaydın ne değişirdi?
-              {one.days > 0 && (one.multi ? <> <b className="font-medium text-zinc-200">{one.multi} günde birden fazla giriş var</b>, fark oradan gelir.</> : ' Hiçbir günde ikinci giriş yok.')}
+              {one.days > 0 && (one.multi ? <> <b className="font-medium text-zinc-200">{one.multi} günde birden fazla işlem var</b>, fark oradan gelir.</> : ' Hiçbir günde ikinci işlem yok.')}
             </p>
             <table className="mt-4 w-full text-sm tabular-nums">
               <thead>
@@ -121,7 +121,7 @@ export function DayCard({ days, shown, pool, byResult, onOpen }: DayCardProps) {
       </div>
       <div className="card-x py-3.5 border-t border-zinc-800 text-label text-zinc-500">
         <p>Fark, ilk girişten sonraki bütün işlemleri sayar, İlk Zarar Sonrası ise yalnızca zararla kapanan ilk işlemden sonra açılan ikinciyi, bu yüzden iki sayı ayrı olabilir.</p>
-        <p className="mt-1">Pozisyon bazlı: her kayıt ayrı bir işlemdir, alınmamış fırsatlar sayılmaz. Bütün hesaplar aynı günlük sırayı paylaşır.</p>
+        <p className="mt-1">Riski birden çok girişe bölünmüş işlem tek işlemdir, girişleri ikinci hak sayılmaz. Alınmamış fırsatlar sayılmaz, bütün hesaplar aynı günlük sırayı paylaşır.</p>
       </div>
     </section>
   );

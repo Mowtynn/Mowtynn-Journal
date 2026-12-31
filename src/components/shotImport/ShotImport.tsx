@@ -114,8 +114,9 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
   const typedOf = (d: ShotDraft) => { const g = guessR(d); return typed[d.key] ?? (g === null ? '' : String(Math.abs(g))); };
   const rOf = (d: ShotDraft): number | null => {
-    const saved = d.existing ?? (fillPatch(d) ? d.similar : null);
-    if (saved) return saved.rr;
+    const patch = fillPatch(d);
+    const saved = d.existing ?? (patch ? d.similar : null);
+    if (saved) return patch?.rr ?? saved.rr;
     if (d.r !== null) return d.r;
     const v = parseFloat(typedOf(d).replace(',', '.'));
     return Number.isFinite(v) ? roundR(signOf(d) * v) : null;
@@ -323,13 +324,14 @@ interface RowProps {
 
 function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowProps) {
   const t = d.trade;
-  const patch = !!fillPatch(d);
+  const patch = fillPatch(d);
   const known = !!d.existing && !patch;
   const name = `${t.asset} ${t.type === 'LONG' ? 'Long' : 'Short'}`;
   const lost = signOf(d) < 0;
   const flat = !Number(typed.replace(',', '.'));
   /** Kayıtlı sonuç ekrandakinden farklı: yanlış işlemle eşleşmiş olabilir */
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
+  const note = patch?.rr !== undefined ? `Kayıtta ${rText(d.existing?.rr ?? null)}` : differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : d.r === null && !d.existing && !patch ? 'Stop Bilinmiyor' : '';
   return (
     <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : d.suspect || d.similar || d.twin ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (
@@ -352,7 +354,7 @@ function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowPro
           <b className={`text-lg font-semibold leading-none text-right tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}</span>
-        <span className="text-label text-zinc-400 text-right tabular-nums">{differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : ''}</span>
+        <span className="text-label text-zinc-400 text-right tabular-nums">{note}</span>
         {(known ? [] : warnings(d)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>
     </li>

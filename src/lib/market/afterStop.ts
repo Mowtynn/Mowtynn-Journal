@@ -1,4 +1,5 @@
 import type { Trade } from '../../types';
+import { partsOf } from '../ideas';
 import { lackOf, NO_LACK, referenceAim, type Lacks } from './left';
 import type { Candle } from './levels';
 import { AFTER_BARS } from './model';
@@ -46,11 +47,12 @@ function chase(bars: readonly Candle[], closed: number, mark: number, goal: numb
   return touches(bars[closed], goal, short) ? 'unsure' : false;
 }
 
-/** Stopta kapandığı doğrulanan işlem yoksa null */
+/** Stopta kapandığı doğrulanan işlem yoksa null. Bölünmüş işlemin stop olan ilk girişi sayılır: fiyatın o stoptan sonrası bir kez gözlenir */
 export function afterStop(trades: readonly Trade[]): AfterStop | null {
   const out: AfterStop = { ref: { hit: 0, total: 0 }, stops: 0, lacks: { ...NO_LACK }, skipped: { late: 0, wait: 0, unsure: 0 } };
-  for (const t of trades) {
-    if (!stoppedOut(t)) continue;
+  for (const idea of trades) {
+    const t = partsOf(idea).find((p) => stoppedOut(p.trade))?.trade;
+    if (!t) continue;
     out.stops++;
     const m = marketRecord(t);
     const [end, short] = [t.fill!.closedAt, t.type === 'SHORT'];

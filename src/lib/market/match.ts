@@ -1,7 +1,7 @@
 import { nyInputToTs } from '../tradingTime';
 import { HOUR, MIN, type Candle } from './levels';
 import { MAX_CHECKS, PRICES_KEPT } from './query';
-import { contractsFor, type LoadCandles } from './read';
+import { carryFor, contractsFor, type LoadCandles } from './read';
 import { fitted, M5 } from './series';
 import { marketOf, type MarketSource } from './sources';
 
@@ -45,10 +45,11 @@ const ZONES: readonly Zone[] = [...COMMON, ...Array.from({ length: 27 }, (_, i) 
 interface Prices { m5: Candle[]; h1: Candle[]; /** Fiyatın mumdan taşabileceği oran (`MarketSource.stray`) */ slack: number }
 async function pricesFor(source: MarketSource, load: LoadCandles, from: number, to: number, now: number): Promise<Prices> {
   const recent = Math.max(from, now - PRICES_KEPT);
+  const rate = carryFor(source, load, from, to, now);
   const get = async (step: '5m' | '1h', since: number) => {
     if (since >= to) return [];
-    const [own, spot, contracts] = await Promise.all([load(source.series, step, since, to), source.spot ? load(source.spot, step, since, to) : null, contractsFor(source, load, step, since, to, now)]);
-    return fitted(source, own, spot, step === '5m' ? M5 : HOUR, contracts);
+    const [own, spot, contracts, rateAt] = await Promise.all([load(source.series, step, since, to), source.spot ? load(source.spot, step, since, to) : null, contractsFor(source, load, step, since, to, now), rate]);
+    return fitted(source, own, spot, step === '5m' ? M5 : HOUR, contracts, rateAt);
   };
   // 1 saatlikler yalnızca 5M'nin yetişmediği eski günler için indirilir
   const [m5, h1] = await Promise.all([get('5m', recent), from < recent ? get('1h', from) : []]);

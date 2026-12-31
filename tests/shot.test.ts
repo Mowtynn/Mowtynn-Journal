@@ -207,9 +207,9 @@ test('Saatsiz kayıt o günün aynı yönlü işlemiyle, R farklı yazılmış o
   assert.deepEqual(ids([saved('dün', 3.2, '2027-03-01')]), [null, 'dün']);
 });
 
-test('Stop yazmayan satırda öneri: zarar -1R, yerinde kapanan 0, kazanç boş', () => {
+test('Başlangıç riski bilinmeyen satır: yerinde kapanan 0 önerilir; zarar -1R sayılmaz, kazanç gibi elle yazılır', () => {
   const guess = (p: ShotPosition) => guessR(toDrafts([p], [], ['EURUSD'])[0]);
-  assert.equal(guess(row('14:35', '16:20', 1.203, 1.2041)), -1);
+  assert.equal(guess(row('14:35', '16:20', 1.203, 1.2041)), null);
   assert.equal(guess(row('14:35', '16:20', 1.203, 1.2031)), 0);
   assert.equal(guess(row('14:35', '16:20', 1.203, 1.201)), null);
   assert.equal(guess(row('14:35', '16:20', 1.203, 1.2041, { stop: 1.2041 })), null, 'sonuç zaten hesaplandı');

@@ -101,9 +101,9 @@ export function DirectionCard({ data, all, adverse, after }: { data: DirectionRe
         <div className="card-body border-t border-zinc-800">
           <p className="flex items-baseline justify-between gap-4">
             <span className="text-sm font-medium text-zinc-200">Kazananlar Stopa Ne Kadar Yaklaştı</span>
-            <span className="text-label text-zinc-500 tabular-nums">{adverse.worst.length}/{adverse.all} İşlem</span>
+            <span className="text-label text-zinc-500 tabular-nums">{adverse.worst.length}/{adverse.all} {adverse.split ? 'Giriş' : 'İşlem'}</span>
           </p>
-          {/* Her nokta bir kazanan işlem: solda giriş, sağda stop */}
+          {/* Her nokta kazanan bir giriş: solda giriş, sağda stop */}
           <span className="relative block mt-3.5 mx-[5px] h-2 before:absolute before:inset-y-0 before:-inset-x-[5px] before:rounded-full before:bg-zinc-800" aria-hidden>
             {adverse.worst.map((w, i) => <span key={i} className="absolute top-1/2 w-2.5 h-2.5 -ml-[5px] -mt-[5px] rounded-full bg-emerald-400/45" style={{ left: `${w * 100}%` }} />)}
           </span>

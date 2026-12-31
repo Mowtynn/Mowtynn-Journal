@@ -98,10 +98,12 @@ export interface TradeFill {
   /** Son parçanın kapandığı an */
   closedAt: number;
   ticket?: string;
-  /** Platformdaki parite adı, lot ve hesaba geçen tutar (giderler düşülmüş). Hesaplara girmez: okunan satırdan bir şey kaybolmaz */
+  /** Platformdaki parite adı, lot ve hesaba geçen tutar (giderler düşülmüş). Lot ve tutar yalnızca riski bölünmüş girişlerin payını bulur (lib/ideas) */
   symbol?: string;
   lots?: number;
   net?: number;
+  /** Aynı hesabın ekranında birlikte görülen pozisyonların ortak anahtarı; hesap numarası değildir. Birden çoksa (boşlukla) hepsi aynı hesaptır */
+  account?: string;
 }
 
 /** Alınan payout: Prop sekmesinde kaydedilir (hesap takibi yok) */

@@ -6,7 +6,7 @@ import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
 import { AFTER_BARS, DAY_BARS, endOf, FAR, goalOf, isReference, kindOf, leftOn, playOut, STOPPED_R, TARGETS, walk, type Goal, type Kind, type Left, type Path } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
-import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
+import { M5, continuous, fillShift, fitted, flat, measuredCarry, packCandles, rollsIn, shifted, type CarryAt, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
 
 /**
@@ -111,6 +111,16 @@ export async function contractsFor(source: MarketSource, load: LoadCandles, step
   return new Map(await Promise.all(rollsIn(source, from, to, now).map(async (r) => [r.symbol, await load(r.symbol, step, r.from, r.to).catch(() => [])] as const)));
 }
 
+/** Taşıma maliyetinin ölçüldüğü günler aralıktan bu kadar önce başlar: sözleşme değişiminin haftasında da birkaç kapanış bulunur */
+const CARRY_DAYS = 20 * DAY;
+/** Aralığın ölçülmüş taşıma maliyeti (series · measuredCarry); nakit endeksi olmayan paritede ya da endeks alınamayınca undefined */
+export async function carryFor(source: MarketSource, load: LoadCandles, from: number, to: number, now: number): Promise<CarryAt | undefined> {
+  if (!source.cash || !source.carry) return undefined;
+  const since = from - CARRY_DAYS;
+  const [hours, cash, contracts] = await Promise.all([load(source.series, '1h', since, to), load(source.cash, '1h', since, to).catch(() => []), contractsFor(source, load, '1h', since, to, now)]);
+  return measuredCarry(source.carry, hours, cash, contracts);
+}
+
 /** Paritenin mumları, aracı kurumun fiyatına oturtulmuş. `mate`: SMT'de bakılan eş, yalnızca işlemin çevresi gerekir */
 export async function pricesOf(source: MarketSource, load: LoadCandles, at: number, now: number, known: readonly KnownPrice[], mate = false): Promise<Prices> {
   // 5M mumlar saat başından başlar: 1 saatlikler tam orada biter, arada fiyatı bilinmeyen dakikalar kalmaz (haftanın ucu orada olabilir)
@@ -119,11 +129,12 @@ export async function pricesOf(source: MarketSource, load: LoadCandles, at: numb
     const [m5, h1, old] = await Promise.all([load(symbol, '5m', since, until), load(symbol, '1h', at - RECENT, until), mate ? [] : load(symbol, '1h', at - HISTORY, at - RECENT)]);
     return { m5: clean(m5), h1: clean([...old, ...h1]) };
   };
-  const [own, spot, soon, hourly] = await Promise.all([
+  const [own, spot, soon, hourly, rateAt] = await Promise.all([
     get(source.series), source.spot ? get(source.spot) : null, contractsFor(source, load, '5m', since, until, now), contractsFor(source, load, '1h', at - RECENT, until, now),
+    carryFor(source, load, at - RECENT, until, now),
   ]);
-  const m5 = fitted(source, own.m5, spot && spot.m5, M5, soon);
-  const h1 = fitted(source, own.h1, spot && spot.h1, HOUR, hourly);
+  const m5 = fitted(source, own.m5, spot && spot.m5, M5, soon, rateAt);
+  const h1 = fitted(source, own.h1, spot && spot.h1, HOUR, hourly, rateAt);
   // Dövizde en çok ~3 pip, taşıma maliyetiyle bulunan fiyatta (altın) ~5 dolar
   const d = known.length ? fillShift(m5, known, known[0].price * (source.carry ? 0.0015 : 0.0003)) : 0;
   const hours = shifted(h1, d);

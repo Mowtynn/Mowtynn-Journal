@@ -1,10 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Trade } from '../src/types';
+import { ideaWith } from '../src/lib/ideas';
 import { tradeFacts } from '../src/lib/tradeFacts';
 import { DEFAULT_DEFINITION_TITLES } from '../src/constants/constants';
 import { entryTimestamp } from '../src/lib/tradingTime';
 import { trade } from './fixtures';
 import { bare, sold as priced } from './priced';
+import { entryOf } from './split';
 
 test('işlem girdileri: formdaki sıra; eski alanlar yalnızca doluysa, kullanıcının verdiği adlarla', () => {
   const yeni = trade({ status: 'WIN', rr: 2, createdAt: entryTimestamp('2026-12-29', '05:20')!, trend: 'Reversal', entryNy: '05:20', session: 'LON' });
@@ -45,6 +48,17 @@ test('İlk stop biliniyorsa pencerede ve fiyata göre sonuçta kapanıştaki sto
   assert.deepEqual(seen(8, { stop: 1.2005, first: { stop: 1.202 } }), ['1.20200', '+2R']);
   // Emri okunmadıysa ya da emirde yalnızca hedef varsa bilinen tek stop kapanıştakidir
   assert.deepEqual([seen(8, { stop: 1.2005 }), seen(8, { stop: 1.2005, first: { target: 1.19 } })], [['1.20050', undefined], ['1.20050', undefined]]);
+  // İkisi de biliniyor ve ayrıysa ikisi de adıyla yazar; aynıysa ya da biri bilinmiyorsa tek satırdır
+  const stops = (fill: object) => tradeFacts(trade({ status: 'WIN', rr: 2, type: 'SHORT', createdAt: at, entryNy: '05:20', fill: { entry: 1.2, exit: 1.196, openedAt: at, closedAt: at + 3_600_000, ...fill } })).filter((f) => /[Ss]top/.test(f.label)).map((f) => [f.label, f.value]);
+  assert.deepEqual(stops({ stop: 1.2036, first: { stop: 1.202 } }), [['İlk Stop', '1.20200'], ['Kapanıştaki Stop', '1.20360']]);
+  assert.deepEqual([stops({ stop: 1.202, first: { stop: 1.202 } }), stops({ first: { stop: 1.202 } }), stops({ stop: 1.202 })], [[['Stop', '1.20200']], [['Stop', '1.20200']], [['Stop', '1.20200']]]);
+});
+
+test('riski bölünmüş işlemin girişinde işlemin sonucu da yazar; tek girişte satırı yoktur', () => {
+  const list = [entryOf({ open: '02-09T07:10:21', close: '02-09T11:30:05', r: 3 }), entryOf({ open: '02-09T07:40:33', close: '02-09T12:15:40', r: -1 })];
+  const split = (t: Trade, all: Trade[]) => tradeFacts(t, undefined, undefined, ideaWith(t, all)).filter((f) => f.key === 'split').map((f) => [f.label, f.value]);
+  assert.deepEqual(list.map((t) => split(t, list)), [[['Bölünmüş Risk', '2 Giriş, İşlemin Sonucu +1R']], [['Bölünmüş Risk', '2 Giriş, İşlemin Sonucu +1R']]]);
+  assert.deepEqual(split(list[0], [list[0]]), []);
 });
 
 test('platform stop yazmadıysa hesapta kullanılan stop tahmin diye yazar; ikisi de yoksa satırı yoktur', () => {

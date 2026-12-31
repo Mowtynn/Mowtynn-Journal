@@ -6,6 +6,7 @@ import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
 import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
 import { plannedLevels } from './shotLegs';
+import { paidR } from './stake';
 import { FLAT, isConsistent, netOf, resultR } from './shotMoney';
 import type { CutRow, ShotLeg } from './shotMt5';
 import type { ShotPosition } from './shotText';
@@ -58,8 +59,8 @@ const outcome = ({ trade, fill }: Pick<ShotDraft, 'trade' | 'fill'>): number => 
   const move = ((fill.exit - fill.entry) / fill.entry) * (trade.type === 'LONG' ? 1 : -1);
   return Math.abs(move) < FLAT ? 0 : Math.sign(move);
 };
-/** Stop yazmayan ekranda sonuç önerisi: zarar stoptur, yerinde kapanan breakeven'dır; kazancın kaç R olduğu bilinemez. Elle değiştirilebilir */
-export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | null => (d.r !== null || outcome(d) > 0 ? null : outcome(d));
+/** Başlangıç riski bilinmeyen satırda öneri: yalnızca yerinde kapanan breakeven'dır. Kazancın da zararın da kaç R olduğu bilinmez, elle yazılır */
+export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | null => (d.r === null && !outcome(d) ? 0 : null);
 
 /* ---------- kayıtlı işlemle eşleme: ekleme de tamamlama da aynı eşlemeyi kullanır ---------- */
 
@@ -154,6 +155,15 @@ function accountsOf(rows: readonly Read[]): (shot: number) => number {
   return find;
 }
 
+/** Kısa ve değişmeyen özet (FNV-1a) */
+function digest(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+/** Boşlukla ayrılmış hesap anahtarları (types · TradeFill.account); en çok altısı, alana sığar */
+const accountKeys = (list: readonly (string | undefined)[]): string => [...new Set(list.flatMap((k) => k?.split(' ') ?? []))].slice(0, 6).join(' ');
+
 /** Pozisyonlar → kaydedilmeye hazır işlemler, yeniden eskiye. Parite, tanımlı listedeki adıyla yazılır ("EURUSD.r" → "EURUSD") */
 export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[], orders: readonly ShotLeg[] = []): ShotDraft[] {
   const names = assets.map((a) => canonicalAsset(a)).filter(Boolean);
@@ -196,7 +206,14 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
   const near = pairUp(rows.filter((d) => !found.has(d)), free(), looksLike);
 
   const account = accountsOf(rows);
+  /** Kümenin hesap anahtarı: içindeki kayıtlı işlemlerinki, yoksa en eski pozisyonundan çıkan. Aynı görüntü her cihazda aynı anahtarı verir */
+  const accounts = new Map([...new Set(rows.map((d) => account(d.shots[0])))].map((home) => {
+    const own = rows.filter((d) => account(d.shots[0]) === home);
+    return [home, accountKeys(own.map((d) => found.get(d)?.fill?.account)) || digest(own[own.length - 1].key)];
+  }));
   const homeOf = new Map([...found].map(([d, t]) => [t.id, account(d.shots[0])]));
+  /** Kayıtlı işlem bu kümenin hesabında mı: ya bu görüntülerde görünüyor ya da anahtarı kümeninki */
+  const sameHome = (t: Trade, home: number): boolean => homeOf.get(t.id) === home || !!t.fill?.account?.split(' ').some((k) => accounts.get(home)!.split(' ').includes(k));
   /** Kopyalardan kayıtlı olan, yoksa sonucu bilinen, yoksa önce gelen seçili kalır */
   const rank = (d: Read) => (found.has(d) ? 0 : d.r !== null ? 1 : 2) * rows.length + rows.indexOf(d);
   /** Numarası dışında her şeyi aynı, başka görüntüdeki satır: aynı satırın numarası yanlış okunmuş hali olabilir */
@@ -207,10 +224,12 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
    */
   const isTwin = (d: Read): boolean => {
     const home = account(d.shots[0]);
-    return trades.some((t) => t.fill && sameSide(d, t) && together(t.fill, d.fill) && homeOf.get(t.id) !== home)
+    return trades.some((t) => t.fill && sameSide(d, t) && together(t.fill, d.fill) && !sameHome(t, home))
       || rows.some((x) => x.trade.asset === d.trade.asset && x.trade.type === d.trade.type && together(x.fill, d.fill) && rank(x) < rank(d) && (account(x.shots[0]) !== home || alike(x, d)));
   };
-  const drafts = rows.map(({ shots: _s, ...d }, i): ShotDraft => ({ ...d, existing: found.get(rows[i]) ?? null, similar: near.get(rows[i]) ?? null, twin: !found.has(rows[i]) && isTwin(rows[i]) }));
+  const drafts = rows.map(({ shots, ...d }, i): ShotDraft => ({
+    ...d, fill: { ...d.fill, account: accounts.get(account(shots[0])) }, existing: found.get(rows[i]) ?? null, similar: near.get(rows[i]) ?? null, twin: !found.has(rows[i]) && isTwin(rows[i]),
+  }));
   return [...drafts, ...fromOrders(orders, trades.filter((t) => !drafts.some((d) => d.existing?.id === t.id)))];
 }
 
@@ -235,14 +254,29 @@ function fromOrders(orders: readonly ShotLeg[], trades: readonly Trade[]): ShotD
 function completed(old: TradeFill, read: TradeFill): TradeFill {
   const finer = (a: number | undefined, b: number | undefined) => (a && b && a % MIN === 0 && b % MIN && sameMoment(a, b) ? b : a ?? b);
   const first = { ...read.first, ...old.first };
-  return { ...read, ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), ...(first.stop || first.target ? { first } : {}), openedAt: finer(old.openedAt, read.openedAt), closedAt: finer(old.closedAt, read.closedAt)! } as TradeFill;
+  const account = accountKeys([old.account, read.account]);
+  return {
+    ...read, ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), ...(first.stop || first.target ? { first } : {}), ...(account ? { account } : {}),
+    openedAt: finer(old.openedAt, read.openedAt), closedAt: finer(old.closedAt, read.closedAt)!,
+  } as TradeFill;
 }
-/** Lot ve tutar tek başına tamamlama nedeni değildir: hiçbir ekranı ve hesabı değiştirmez */
-const written = ({ lots: _l, net: _n, symbol: _s, ...f }: TradeFill): string => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+/** Lot, tutar ve hesap anahtarı tek başına tamamlama nedeni değildir: işlemin kendisi hakkında yeni bir şey söylemezler */
+const written = ({ lots: _l, net: _n, symbol: _s, account: _a, ...f }: TradeFill): string => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+
+/**
+ * İlk stop sonradan öğrenildi: sonucu kapanıştaki stoptan hesaplanmış kayıt, gerçek başlangıç riskiyle yeniden hesaplanır. Kayıttaki sonuç o
+ * hesabın kendisi değilse elle yazılmış ya da düzeltilmiştir, dokunulmaz
+ */
+function remeasured(t: Trade, fill: TradeFill, d: ShotDraft): Pick<Partial<Trade>, 'rr' | 'status'> {
+  if (t.fill!.first?.stop || !fill.first?.stop || paidR({ ...t, fill }, t.fill!.stop) !== t.rr) return {};
+  // Bu ekranda tutar yazmıyorsa (Emirler) kayıttaki tutar geçerlidir
+  const rr = (d.fill.net === undefined ? null : d.r) ?? paidR({ ...t, fill }, fill.first.stop);
+  return rr === null || rr === t.rr ? {} : { rr, status: statusOfR(rr) };
+}
 
 /**
  * Kayıtlı işleme (benzeriyse saati düzeltilerek) ekranın bildikleri. Fiyatı hiç olmayana giriş saati ve fiyatlar; olana yalnızca eksikleri
- * (saniye, numara, stop, hedef, ilk stop). Sonuç, not, etiketler ve elle düzeltilenler olduğu gibi durur. Eklenecek bir şey yoksa null
+ * (saniye, numara, stop, hedef, ilk stop). Not, etiketler ve elle yazılan ya da düzeltilen her şey olduğu gibi durur. Eklenecek bir şey yoksa null
  */
 export function fillPatch(d: ShotDraft): Partial<Trade> | null {
   const t = d.existing ?? d.similar;
@@ -251,15 +285,9 @@ export function fillPatch(d: ShotDraft): Partial<Trade> | null {
   const fill = completed(t.fill, d.fill);
   if (written(fill) === written(t.fill)) return null;
   const clock = !t.entryNy && fill.openedAt ? { createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session } : {};
-  return { id: t.id, ...clock, fill };
+  return { id: t.id, ...clock, ...remeasured(t, fill, d), fill };
 }
 
-/** Kısa ve değişmeyen özet (FNV-1a) */
-function digest(text: string): string {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
-  return (h >>> 0).toString(36);
-}
 /**
  * Görüntüden eklenen işlemin kimliği pozisyonun kendisinden çıkar: aynı görüntü iki kez kaydedilse, bağlantı koptuğu için yeniden denense ya
  * da ikinci cihazdan da eklense kayıt bir tanedir

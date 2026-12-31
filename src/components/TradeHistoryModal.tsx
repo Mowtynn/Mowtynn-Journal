@@ -8,6 +8,7 @@ import { ExportMenu } from "./common/ExportMenu";
 import { Dialog, DialogHead } from "./ui/Dialog";
 import TradeDetailModal from "./TradeDetailModal";
 import { summarizeDays } from "../lib/dayContext";
+import { ideaWith, recordsOf } from "../lib/ideas";
 import { formatPct, formatR } from "../lib/format";
 import { useAllTrades } from "../lib/allTradesContext";
 import { leftTotal, type LeftSide } from "../lib/market/insights";
@@ -47,11 +48,13 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
   const base = shown.current.trades;
   const side = shown.current.left;
   const live = useAllTrades();
-  const sorted = useMemo(() => {
+  // İşlemler sayılır, satırlarda girişleri görünür: riski bölünmüş işlem birden çok satırdır
+  const ideas = useMemo(() => {
     const byId = live ? new Map(live.map((t) => [t.id, t])) : null;
-    const list = byId ? base.map((t) => byId.get(t.id)).filter((t): t is Trade => !!t) : base;
-    return [...list].sort(byCreatedDesc);
+    const list = byId ? recordsOf(base).flatMap((t) => { const now = byId.get(t.id); return now ? [ideaWith(now, live!)] : []; }) : base;
+    return [...new Set(list)].sort(byCreatedDesc);
   }, [base, live]);
+  const sorted = useMemo(() => recordsOf(ideas).sort(byCreatedDesc), [ideas]);
 
   useEffect(() => {
     if (isOpen) setVisibleCount(PAGE);
@@ -65,16 +68,16 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
     if (emptied) onClose();
   }, [emptied, onClose]);
 
-  const total = sorted.length;
-  const wins = sorted.filter((t) => t.status === "WIN").length;
-  const netR = netROf(sorted);
-  const days = useMemo(() => summarizeDays(sorted), [sorted]);
+  const total = ideas.length;
+  const wins = ideas.filter((t) => t.status === "WIN").length;
+  const netR = netROf(ideas);
+  const days = useMemo(() => summarizeDays(ideas), [ideas]);
 
   const exportList = (kind: "excel" | "csv") => {
     const name = `${fileSlug(`Islem_Gecmisi_${heading || "Rapor"}`)}_${localDateKey()}`;
     const opts = { title: `İşlem Raporu, ${heading}`, definitionTitles: definitionTitles as unknown as Record<string, string> };
     if (kind === "excel") {
-      void toast.promise(exportTradesToExcel(sorted, name, opts), {
+      void toast.promise(exportTradesToExcel(ideas, name, opts), {
         loading: "Excel Hazırlanıyor",
         success: `Excel Dosyası İndirildi (${total} İşlem)`,
         error: (e) => e?.message || "Excel Dosyası Oluşturulamadı",
@@ -82,7 +85,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
       return;
     }
     try {
-      exportTradesToCSV(sorted, name, opts);
+      exportTradesToCSV(ideas, name, opts);
       toast.success(`CSV Dosyası İndirildi (${total} İşlem)`);
     } catch (e: unknown) {
       toast.error((e as Error)?.message || "CSV Dosyası Oluşturulamadı");
@@ -96,10 +99,10 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
           title={heading || "İşlemler"}
           sub={
             <>
-              {total} İşlem
+              {total} İşlem{sorted.length > total && ` (${sorted.length} Giriş)`}
               {total > 0 && (
                 <>
-                  , {side ? <b className="font-semibold text-zinc-200">{leftTotal(sorted, side)}</b> : `${formatPct((wins / total) * 100)} Kazanma`},{' '}
+                  , {side ? <b className="font-semibold text-zinc-200">{leftTotal(ideas, side)}</b> : `${formatPct((wins / total) * 100)} Kazanma`},{' '}
                   <span className="whitespace-nowrap">{side && 'Kayıtlı Net '}<b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b></span>
                 </>
               )}
@@ -115,17 +118,17 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
           ) : (
             <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} left={!!side} titles={definitionTitles} />
           )}
-          {total > visibleCount && (
+          {sorted.length > visibleCount && (
             <div className="p-4 text-center">
               <button type="button" onClick={() => setVisibleCount((c) => c + PAGE)} className="btn-secondary">
-                {Math.min(PAGE, total - visibleCount)} İşlem Daha Göster
+                {Math.min(PAGE, sorted.length - visibleCount)} İşlem Daha Göster
               </button>
             </div>
           )}
         </div>
       </Dialog>
 
-      <PrintReportModal isOpen={reportOpen} onClose={() => setReportOpen(false)} trades={sorted} title="İşlem Raporu" dateRangeText={heading} definitionTitles={definitionTitles} />
+      <PrintReportModal isOpen={reportOpen} onClose={() => setReportOpen(false)} trades={ideas} title="İşlem Raporu" dateRangeText={heading} definitionTitles={definitionTitles} />
 
       <TradeDetailModal
         trade={selectedTrade}

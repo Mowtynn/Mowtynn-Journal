@@ -1,7 +1,7 @@
 import type { Trade } from '../../types';
 import { weekClose } from './history';
 import type { Candle, GapBox } from './levels';
-import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION, riskStop } from './query';
+import { leastVersion, PRICES_KEPT, queryKey, queryOf, RECORD_VERSION, riskStop } from './query';
 import type { MarketQuery, MarketRecord } from './read';
 import { flat, unpackCandles } from './series';
 
@@ -50,7 +50,7 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
   const q = queryOf(t);
   if (!q || q.at > now || now - q.at > PRICES_KEPT) return null;
   const r = marketRecord(t);
-  return !r || r.v < RECORD_VERSION || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
+  return !r || r.v < leastVersion(q.asset) || r.key !== queryKey(q) || (r.next > 0 && now >= r.next) ? q : null;
 }
 
 /**

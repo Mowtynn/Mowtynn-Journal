@@ -23,6 +23,12 @@ export const SMALL_MONEY = 5;
 /** Endekste bir puanın lot başına dolar karşılığı kurumdan kuruma değişir ama hep yuvarlak bir sayıdır */
 const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
 const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
+/** O karşılık, hesaba geçen tutara en yakın olanı: aradaki fark giderlerdir. `move` işlemin yönündedir. Endeks değilse ya da hiçbiri yakın değilse null */
+export function pointValue(symbol: string, move: number, lots: number, net: number): number | null {
+  const off = (v: number) => Math.abs(Math.log(net / (move * lots * v)));
+  const near = POINT_VALUES.reduce((a, b) => (off(b) < off(a) ? b : a));
+  return isIndex(symbol) && off(near) < 0.25 ? near : null;
+}
 
 /** Tek bir kapanışın kâr / zararı bu girişten çıkar mı: 1 çıkıyor, -1 çıkmıyor, 0 paritenin karşılığı ya da tutar bilinmiyor */
 export function paysFrom(symbol: string, type: ShotPosition['type'], entry: number, exit: number, lots: number, profit: number | null): -1 | 0 | 1 {

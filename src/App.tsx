@@ -20,6 +20,7 @@ import { applyAway, awayRecords, AWAY_KEY, noteAway, noteOldRemovals, settleAway
 import { watchCloud } from "./lib/cloudWatch";
 import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
 import { takeSharedShots, watchLaunch } from "./lib/launch";
+import { ideasOf, recordsOf } from "./lib/ideas";
 import { useMarketRecords, type MarketUpdate } from "./hooks/useMarketRecords";
 import { DropVeil, useShotInput } from "./components/shotImport/useShotInput";
 import { prepareTradeSave, prepareShots, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, missingInCloud, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
@@ -200,13 +201,15 @@ export default function App() {
     return () => anim.cancel();
   }, [activeAccountCategory]);
 
+  // Sayılan ve süzülen her liste işlemdir: riski birden çok girişe bölünmüş işlem bir kez sayılır, girişleri liste ve pencerelerde açılır (lib/ideas)
+  const ideas = useMemo(() => ideasOf(trades), [trades]);
   const accountCategoryCounts = useMemo(() => {
     const counts: Record<AccountCategory, number> = { PROP: 0, DEMO: 0 };
-    trades.forEach((t) => {
+    ideas.forEach((t) => {
       counts[getTradeAccountKind(t)]++;
     });
     return counts;
-  }, [trades]);
+  }, [ideas]);
 
   const {
     globalSelectedAssets,
@@ -273,8 +276,8 @@ export default function App() {
   const activeScopeName = scopeLabel(activeAccountCategory);
   // Haftalık değerlendirme ve boş alan hatırlatması yalnızca hesap kapsamına uyar (tarih/parite filtreleri bunları daraltmaz)
   const scopedTrades = useMemo(
-    () => scopeTrades(trades.filter(isAnalyzable), activeAccountCategory),
-    [trades, activeAccountCategory],
+    () => scopeTrades(ideas.filter(isAnalyzable), activeAccountCategory),
+    [ideas, activeAccountCategory],
   );
   // "Son kurulumu kopyala": dizi sırasına güvenmeden en son girilen işlem
   const latestTrade = useMemo(() => trades.reduce<Trade | null>((m, t) => (!m || byCreatedDesc(t, m) < 0 ? t : m), null), [trades]);
@@ -833,8 +836,8 @@ export default function App() {
   // işlemler her zaman güncel kayıttan çözülür.
   const [detailNavIds, setDetailNavIds] = useState<string[] | null>(null);
   const openTradeDetail = useCallback((t: Trade, list?: Trade[]) => {
-    setDetailedTrade(t);
-    setDetailNavIds(list ? list.map((x) => x.id) : null);
+    setDetailedTrade(recordsOf([t])[0]);
+    setDetailNavIds(list ? recordsOf(list).map((x) => x.id) : null);
   }, []);
   const detailNavList = useMemo(() => {
     if (!detailNavIds) return null;
@@ -1291,7 +1294,7 @@ export default function App() {
   const dateWindowTick = globalDateLimit === "all" ? 0 : hourTick;
   const filteredGlobalTrades = useMemo(
     () =>
-      applyGlobalFilters(trades, {
+      applyGlobalFilters(ideas, {
         activeAccountCategory,
         globalDateLimit,
         globalSelectedAssets,
@@ -1302,14 +1305,14 @@ export default function App() {
         globalExtra,
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trades, dateWindowTick, globalExtra, activeAccountCategory, globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes],
+    [ideas, dateWindowTick, globalExtra, activeAccountCategory, globalDateLimit, globalSelectedAssets, globalSelectedSessions, globalSelectedStatuses, globalSelectedTypes, globalSelectedTrendTypes],
   );
 
   // Aynı hesap türü ve tarih aralığı, öteki filtreler olmadan: günün sırası ve ikinci hakkın kullanım oranı filtreden önceki günlerden çıkar
   const rangeTrades = useMemo(
-    () => applyGlobalFilters(trades, { activeAccountCategory, globalDateLimit, globalSelectedAssets: [], globalSelectedSessions: [], globalSelectedStatuses: [], globalSelectedTypes: [], globalSelectedTrendTypes: [] }),
+    () => applyGlobalFilters(ideas, { activeAccountCategory, globalDateLimit, globalSelectedAssets: [], globalSelectedSessions: [], globalSelectedStatuses: [], globalSelectedTypes: [], globalSelectedTrendTypes: [] }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trades, dateWindowTick, activeAccountCategory, globalDateLimit],
+    [ideas, dateWindowTick, activeAccountCategory, globalDateLimit],
   );
   const byResult = picksResult(globalSelectedStatuses);
 
@@ -1317,6 +1320,7 @@ export default function App() {
   const statsStartValue = useMemo(() => ({ day: statsStart, edit: openGlobalFilter }), [statsStart, openGlobalFilter]);
   const statTrades = useMemo(() => sinceStart(filteredGlobalTrades, statsStart), [filteredGlobalTrades, statsStart]);
   const scopedStatTrades = useMemo(() => sinceStart(scopedTrades, statsStart), [scopedTrades, statsStart]);
+  const scopedStatRecords = useMemo(() => recordsOf(scopedStatTrades), [scopedStatTrades]);
   // İşlem başı R ve güven aralığı
   const overallEdge = useMemo(() => edgeOfTrades(statTrades), [statTrades]);
 
@@ -1395,7 +1399,7 @@ export default function App() {
                     </SectionErrorBoundary>
 
                     {/* Kurulum alanı boş işlemler (gizlenebilir; yeni eksik işlem olursa yeniden görünür) */}
-                    <IncompleteTradesBar trades={scopedStatTrades} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
+                    <IncompleteTradesBar trades={scopedStatRecords} onEdit={handleStartEdit} onDelete={handleDeleteTrade} definitionTitles={definitionTitles} />
 
                     {/* İşlem listesi */}
                     <SectionErrorBoundary sectionName="İşlem Listesi">
@@ -1455,7 +1459,7 @@ export default function App() {
           </SharedData>
   ), [
     trades, statsStartValue, warmLevel, tabDir, currentTab,
-    scopedTrades, filteredGlobalTrades, statTrades, scopedStatTrades, overallEdge, hourTick, freshId,
+    scopedTrades, filteredGlobalTrades, statTrades, scopedStatTrades, scopedStatRecords, overallEdge, hourTick, freshId,
     filterParts, activeFilterCount, clearFilters, openGlobalFilter,
     activeScopeKey, activeScopeName, definitionTitles,
     notes, journals, payouts, persistPayouts,

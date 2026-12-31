@@ -18,6 +18,7 @@ import { ExitCard } from '../src/components/deepAnalysis/ExitCard';
 import { LeftCard } from '../src/components/deepAnalysis/LeftCard';
 import { SourceCard } from '../src/components/deepAnalysis/SourceCard';
 import { tradeDays } from '../src/lib/dayOrder';
+import { doubtsIn } from '../src/lib/ideas';
 import { directionReading, edgeSources, exitTest, leftSummary, priceCoverage } from '../src/lib/market/insights';
 import { at, bare, cut, ran, sold, trade } from './priced';
 
@@ -25,7 +26,7 @@ import { at, bare, cut, ran, sold, trade } from './priced';
 const lines = <P extends object>(card: ComponentType<P>, props: P): string[] =>
   renderToStaticMarkup(createElement(card, props)).replace(/<\/(p|li|dt|dd|h3|tr|div|button)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&#x27;/g, "'").replace(/\s*\n\s*/g, '\n').replace(/[^\S\n]+/g, ' ').split('\n').map((x) => x.trim()).filter(Boolean);
 const left = (list: Trade[]) => lines(LeftCard, { data: leftSummary(list)!, all: list.length, onOpen: () => {} });
-const coverage = (list: Trade[]) => lines(CoverageNote, priceCoverage(list));
+const coverage = (list: Trade[], prices = true) => lines(CoverageNote, { prices: prices ? priceCoverage(list) : null, trades: list, doubts: doubtsIn(list, list) });
 
 test('Masada Kalan R kartı: görünen farkla cümle aynı şeyi söyler; yalnızca erken çıkışların değiştiği başlıkta yazar', () => {
   const card = left([cut(103.62, 'target', 0.38)]);
@@ -60,10 +61,10 @@ test('Rastgele giriş üç kartta aynı pencereyle anlatılır, farkları yazar'
     lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { data: exitTest(list)!, all: list.length }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after: null }),
   ].map((x) => x.join(' '));
   for (const x of texts) assert.match(x, /[Rr]astgele giriş: önceki ve sonraki 10 gün/);
-  assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
+  assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar|haftası henüz kapanmamış girişler sayılmaz/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
   assert.ok(texts.every((x) => !/aynı günlerde/.test(x)));
-  // İlk kaynak yön seçimini de içerir: adı ve bazı bunu söyler
-  assert.match(texts[0], /Yön ve Piyasa Baz alınan, seninle aynı yöndeki rastgele giriş:/);
+  // İlk kaynak yön seçimini de içerir: adı, bazı ve nasıl hesaplandığı (read · randomRuns) yazar
+  assert.match(texts[0], /Yön ve Piyasa Baz alınan, seninle aynı yöndeki rastgele giriş:.*aynı stop uzaklığı, 2R hedef, hafta kapanışına kadar\. Cuma öğleden sonrası/);
   assert.doesNotMatch(texts[0], /Piyasanın Gidişi/);
 });
 
@@ -137,6 +138,6 @@ test('Challenge Simülatörü: aralık hesaplandığı gibi anlatılır, gelecek
   const { mean } = passRange(daysFromTrades(list), { riskPct: 1.25, target1: 8, target2: 5, maxDd: 10, dailyDd: 5, trailing: false, maxDays: 365 })!;
   assert.match(text, /Geçen Deneme Aralığı/);
   assert.ok(text.includes(`8 işlem gününe göre işlem başı ortalamanın %80 güven aralığı ${formatR(mean[0])} ile ${formatR(mean[1])}. İki oran, ortalaman bu uçlardayken geçen denemelerin payıdır; gelecekteki geçme olasılığın değildir.`), text);
-  assert.match(text, /4\.000 deneme, 8 işlem günündeki 8 kayıttan türetildi/);
+  assert.match(text, /4\.000 deneme, 8 işlem günündeki 8 işlemden türetildi/);
   assert.doesNotMatch(text, /ihtimal|Aynen Sürerse|Geçme oranın/);
 });

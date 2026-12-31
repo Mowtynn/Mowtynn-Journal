@@ -1,5 +1,6 @@
 import type { Trade } from '../../types';
 import { rnum, roundTo } from '../format';
+import { partsOf, recordsOf } from '../ideas';
 import { cleanR, netROf, rOf, statusOfR } from '../tradeModel';
 import { weekClose } from './history';
 import { lackOf, leftOf, NO_LACK, referenceAim, type Lacks } from './left';
@@ -14,10 +15,22 @@ import { barsOf, marketRecord, measuredR, stopSource, type StoredMarket } from '
  *
  * Kıyasın bütün yanları aynı işlemlerdir ve aynı R'dir: platformda yazan giriş, çıkış ve stoptan (`measuredR`). Kayıtlı R burada
  * kullanılmaz; stopu platformda yazmayan (sonuçtan geriye hesaplanmış) ya da bir yanı bilinmeyen işlem kıyasın hepsinden düşer, payda küçülür.
+ *
+ * Birim işlemdir (lib/ideas). Riski bölünmüş işlemin R'si, girişlerinin R'lerinin risk paylarıyla toplamıdır; bir girişi bile ölçülemiyorsa işlem
+ * ölçülmez. Yön ve stop bir kez sayılır. Yalnızca ters gidiş girişlerin kendisini sayar: her girişin stopa uzaklığı başkadır.
  */
 
 const mean = (v: readonly number[]): number => (v.length ? v.reduce((s, x) => s + x, 0) / v.length : 0);
 const won = (r: number): boolean => statusOfR(r) === 'WIN';
+/** Girişlerin değerlerinden işleminki, risk paylarıyla */
+const weigh = <T extends { share: number }>(parts: readonly T[], read: (x: T) => number): number => parts.reduce((s, x) => s + x.share * read(x), 0);
+/** İşlemin girişlerinin ölçüleri; biri bile ölçülemiyorsa null */
+function every<T>(t: Trade, read: (x: Trade) => T | null): (T & { share: number })[] | null {
+  const out: (T & { share: number })[] = [];
+  for (const { trade, share } of partsOf(t)) { const x = read(trade); if (x === null) return null; out.push({ ...x, share }); }
+  return out;
+}
+const took = (t: Trade): { r: number } | null => { const r = measuredR(t); return r === null ? null : { r }; };
 
 /** Fiyat kaydı olan ve olmayan işlemler: dışarıdakiler farklı kazanmışsa kartlar bütünü anlatmaz */
 export interface Coverage {
@@ -34,12 +47,12 @@ export interface Coverage {
   sureR: number;
 }
 export function priceCoverage(trades: readonly Trade[]): Coverage {
-  const [known, out] = [true, false].map((v) => trades.filter((t) => !!marketRecord(t) === v));
-  const sure = known.filter((t) => measuredR(t) !== null);
+  const [known, out] = [true, false].map((v) => trades.filter((t) => recordsOf([t]).every((x) => marketRecord(x)) === v));
+  const sure = known.flatMap((t) => { const list = every(t, took); return list ? [{ t, r: weigh(list, (x) => x.r) }] : []; });
   const outLong = out.filter((t) => t.type === 'LONG').length;
   return {
     known: known.length, all: trades.length, knownR: netROf(known), outR: netROf(out), outLong, outShort: out.length - outLong,
-    sure: sure.length, priceR: cleanR(sure.reduce((x, t) => x + measuredR(t)!, 0)), sureR: netROf(sure),
+    sure: sure.length, priceR: cleanR(sure.reduce((s, x) => s + x.r, 0)), sureR: netROf(sure.map((x) => x.t)),
   };
 }
 
@@ -73,14 +86,14 @@ function stoppedBefore(t: Trade, m: StoredMarket): boolean {
   return !!mark && m.out <= mark.t;
 }
 
-/** Girişten 12 saat sonra fiyat işlem yönünde miydi; stop olanlarda da */
+/** Girişten 12 saat sonra fiyat işlem yönünde miydi; stop olanlarda da. Bölünmüş işlemde ilk girişten, stop ise ilk stop olan girişten okunur */
 export function directionReading(trades: readonly Trade[]): DirectionReading {
   const side = (type: Trade['type']): DirectionStat => {
     const own = trades.filter((t) => t.type === type);
-    const list = own.flatMap((t) => marketRecord(t)?.dir ?? []);
+    const list = own.flatMap((t) => marketRecord(partsOf(t)[0].trade)?.dir ?? []);
     return { right: list.filter((d) => d.ok).length, total: list.length, all: own.length, random: mean(list.map((d) => d.rand)) };
   };
-  const stops = trades.filter(isStop);
+  const stops = trades.flatMap((t) => partsOf(t).find((p) => isStop(p.trade))?.trade ?? []);
   const stopped = stops.flatMap((t) => { const m = marketRecord(t); return m?.dir && stoppedBefore(t, m) ? [m.dir] : []; });
   const matched = stopped.filter((d) => d.stopped !== undefined);
   const list = matched.length ? matched : stopped;
@@ -153,26 +166,29 @@ export interface ExitTest {
 export function exitTest(trades: readonly Trade[]): ExitTest | null {
   const lacks = { ...NO_LACK };
   const known = trades.flatMap((t) => {
-    const m = marketRecord(t);
-    const took = measuredR(t);
-    if (!m?.run || took === null) return [];
-    const goal = goalR(m);
-    if (goal === null) lacks[lackOf(m)]++;
-    return [{ path: pathOf(t) ?? m.run, goal, took, rand: m.run.rand ?? [] }];
+    const parts = every(t, (x) => {
+      const [m, r] = [marketRecord(x), measuredR(x)];
+      return !m?.run || r === null ? null : { m, path: pathOf(x) ?? m.run, goal: goalR(m), took: r, rand: m.run.rand ?? [] };
+    });
+    if (!parts) return [];
+    const lack = parts.find((x) => x.goal === null);
+    if (lack) lacks[lackOf(lack.m)]++;
+    return [parts];
   });
   const play = (pool: typeof known, targets: readonly (number | null)[]) => {
     const place = (target: number | null, k: number) => (target === null ? TARGETS.length : k);
-    const compared = pool.filter((x) => targets.every((target, k) => x.rand[place(target, k)] !== undefined));
+    const compared = pool.filter((parts) => parts.every((x) => targets.every((target, k) => x.rand[place(target, k)] !== undefined)));
     const base = compared.length ? compared : pool;
-    const list = base.filter((x) => !targets.some((target) => unsure(x.path, target ?? x.goal!)));
+    const list = base.filter((parts) => !parts.some((x) => targets.some((target) => unsure(x.path, target ?? x.goal!))));
     const rows = targets.map((target, k): ExitRow => {
-      const results = list.map((x) => endOf(x.path, target ?? x.goal!));
-      return { target, wins: results.filter(won).length, netR: results.reduce((s, r) => s + r, 0), random: compared.length ? mean(list.map((x) => x.rand[place(target, k)])) : null };
+      const results = list.map((parts) => weigh(parts, (x) => endOf(x.path, target ?? x.goal!)));
+      return { target, wins: results.filter(won).length, netR: results.reduce((s, r) => s + r, 0), random: compared.length ? mean(list.map((parts) => weigh(parts, (x) => x.rand[place(target, k)]))) : null };
     });
-    const own = { wins: list.filter((x) => won(x.took)).length, netR: list.reduce((s, x) => s + x.took, 0) };
+    const real = list.map((parts) => weigh(parts, (x) => x.took));
+    const own = { wins: real.filter(won).length, netR: real.reduce((s, r) => s + r, 0) };
     return { list, group: list.length ? { n: list.length, unsure: base.length - list.length, rows, own } : null };
   };
-  const [fixed, ref] = [play(known, TARGETS), play(known.filter((x) => x.goal !== null), [null])];
+  const [fixed, ref] = [play(known, TARGETS), play(known.filter((parts) => parts.every((x) => x.goal !== null)), [null])];
   if (!fixed.group && !ref.group) return null;
   return { fixed: fixed.group, ref: ref.group, same: ref.list.length === fixed.list.length && ref.list.every((x) => fixed.list.includes(x)), lacks };
 }
@@ -199,15 +215,17 @@ export interface EdgeSources {
 /** İşlem başı kazanç nereden geliyor; rastgele kıyası olan, sırası belirsiz olmayan işlemlerden */
 export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
   const list = trades.flatMap((t) => {
-    const m = marketRecord(t);
-    const took = measuredR(t);
-    const random = m?.run?.rand?.[BASE];
-    if (!m?.run || took === null || random === undefined) return [];
-    const path = pathOf(t) ?? m.run;
-    return unsure(path, TARGETS[BASE]) ? [] : [{ took, random, fixed: endOf(path, TARGETS[BASE]) }];
+    const parts = every(t, (x) => {
+      const [m, r] = [marketRecord(x), measuredR(x)];
+      const random = m?.run?.rand?.[BASE];
+      if (!m?.run || r === null || random === undefined) return null;
+      const path = pathOf(x) ?? m.run;
+      return unsure(path, TARGETS[BASE]) ? null : { took: r, random, fixed: endOf(path, TARGETS[BASE]) };
+    });
+    return parts ? [parts] : [];
   });
   if (!list.length) return null;
-  const [drift, fixed, total] = [mean(list.map((x) => x.random)), mean(list.map((x) => x.fixed)), mean(list.map((x) => x.took))];
+  const [drift, fixed, total] = (['random', 'fixed', 'took'] as const).map((k) => mean(list.map((parts) => weigh(parts, (x) => x[k]))));
   return { n: list.length, drift, pick: fixed - drift, exits: total - fixed, total };
 }
 
@@ -243,19 +261,27 @@ export interface LeftSummary {
 /** Çıkışla hedef arasında yuvarlamadan doğabilecek fark (R) */
 const TOUCH = 0.005;
 
+/** Girişin kıyası nasıl bitti; bölünmüş işlemde öndeki sayılır: bir girişi bile erken kapandıysa işlem erken çıkıştır */
+const ENDS = ['early', 'near', 'reached', 'stopped'] as const;
 /** Masada kalan R. İki yan birlikte sayılır; rastgele bir piyasada fark sıfıra yakındır. Fiyatı bilinen işlem yoksa null, hiçbiri ölçülemiyorsa `n` 0 */
 export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
-  const priced = trades.filter((t) => marketRecord(t));
+  const priced = trades.filter((t) => recordsOf([t]).every((x) => marketRecord(x)));
   if (!priced.length) return null;
   const skipped = { stop: 0, goal: { ...NO_LACK }, wait: 0, unsure: 0 };
   const list = priced.flatMap((t) => {
-    if (measuredR(t) === null) { skipped.stop++; return []; }
-    const v = leftOf(t);
-    if (v?.wait) { skipped.wait++; return []; }
-    if (!v?.aim) { skipped.goal[lackOf(marketRecord(t)!)]++; return []; }
-    if (v.kept && v.kept.r === null) { skipped.unsure++; return []; }
-    const end = v.kept ? 'early' : v.took <= STOPPED_R ? 'stopped' : v.took >= v.aim.r - TOUCH ? 'reached' : 'near';
-    return [{ t, took: v.took, held: v.kept ? v.kept.r! : v.took, end, tp: v.aim.source === 'tp' }];
+    // Ölçülemeyen giriş nedeniyle birlikte sayılır, işlem bir kez
+    const parts = every(t, (x) => {
+      if (measuredR(x) === null) { skipped.stop++; return null; }
+      const v = leftOf(x);
+      if (v?.wait) { skipped.wait++; return null; }
+      if (!v?.aim) { skipped.goal[lackOf(marketRecord(x)!)]++; return null; }
+      if (v.kept && v.kept.r === null) { skipped.unsure++; return null; }
+      const end: (typeof ENDS)[number] = v.kept ? 'early' : v.took <= STOPPED_R ? 'stopped' : v.took >= v.aim.r - TOUCH ? 'reached' : 'near';
+      return { took: v.took, held: v.kept ? v.kept.r! : v.took, end, tp: v.aim.source === 'tp' };
+    });
+    if (!parts) return [];
+    const end = ENDS.find((e) => parts.some((x) => x.end === e))!;
+    return [{ t, took: weigh(parts, (x) => x.took), held: weigh(parts, (x) => x.held), end, tp: parts.every((x) => x.end !== end || x.tp) }];
   });
   const group = (sign: 1 | -1): EarlyGroup => {
     const g = list.map((x) => ({ t: x.t, r: cleanR((x.held - x.took) * sign) })).filter((x) => x.r > 0).sort((a, b) => b.r - a.r);
@@ -289,10 +315,12 @@ export function leftVerdict(s: LeftSummary): string {
 }
 
 export interface Adverse {
-  /** Kazanan işlemlerin çıkıştan önceki en büyük ters gidişi (R, 0..1), küçükten büyüğe */
+  /** Kazanan girişlerin çıkıştan önceki en büyük ters gidişi (R, 0..1), küçükten büyüğe */
   worst: number[];
   /** Bütün kazananlar, ölçülemeyenlerle */
   all: number;
+  /** Riski bölünmüş işlem var: sayılar işlem değil giriştir */
+  split: boolean;
   median: number;
   /** Kazananların %80'i bundan az ters gitti */
   most: number;
@@ -300,10 +328,11 @@ export interface Adverse {
 
 /** Ters gidiş: kazanan işlemler stopa ne kadar yaklaştı. Stopun payı boşa mı gidiyor, dar mı kalıyor buradan görünür */
 export function adverseMoves(trades: readonly Trade[]): Adverse | null {
-  const winners = trades.filter((t) => won(rOf(t)));
+  const entries = recordsOf(trades);
+  const winners = entries.filter((t) => won(rOf(t)));
   const worst = winners.flatMap((t) => { const w = measuredR(t) === null ? undefined : marketRecord(t)?.run?.worst; return w === undefined ? [] : [Math.min(1, w)]; }).sort((a, b) => a - b);
   if (!worst.length) return null;
   const at = (q: number) => worst[Math.min(worst.length - 1, Math.ceil(q * worst.length) - 1)];
   const half = worst.length / 2;
-  return { worst, all: winners.length, median: worst.length % 2 ? worst[Math.floor(half)] : (worst[half - 1] + worst[half]) / 2, most: at(0.8) };
+  return { worst, all: winners.length, split: entries.length > trades.length, median: worst.length % 2 ? worst[Math.floor(half)] : (worst[half - 1] + worst[half]) / 2, most: at(0.8) };
 }

@@ -13,9 +13,14 @@ export interface MarketSource {
   bias?: number;
   /**
    * Spotu olmayan vadeli: yıllık taşıma maliyeti ve sözleşmelerin bittiği günler. Fark bitişe yaklaştıkça sıfıra iner. `root` ve
-   * `exchange` tek tek sözleşmelerin adıdır (GCG27.CMX)
+   * `exchange` tek tek sözleşmelerin adıdır (GCG27.CMX). `over`: aracı kurumlar nakit fiyatın ortalama bu kadar (oran) üstünde yazar
    */
-  carry?: { rate: number; months: readonly number[]; day: 'first' | 'thirdFriday'; root: string; exchange: string };
+  carry?: { rate: number; months: readonly number[]; day: 'first' | 'thirdFriday'; root: string; exchange: string; over?: number };
+  /**
+   * Vadelinin nakit endeksi. Taşıma maliyeti sabit değildir, faizle iki yılda %3.3–4.4 arasında gezdi: her günün kapanışında bundan ölçülür
+   * (series · measuredCarry). Endeks alınamazsa `carry.rate` kullanılır
+   */
+  cash?: string;
   pip: number;
   /**
    * Aracı kurumun fiyatı, kaynağın mumundan en çok bu kadar taşar (oran). Gerçek işlemlerle ölçüldü: dövizde 0.4 pip, altında 2.5 dolar,
@@ -53,7 +58,7 @@ export const MARKETS: Record<string, MarketSource> = {
   USDCAD: { ...loose, series: 'CAD=X', mates: DOLLAR },
   XAUUSD: { series: 'GC=F', carry: { rate: 0.04, months: [1, 3, 5, 7, 11], day: 'first', root: 'GC', exchange: 'CMX' }, pip: 0.1, stray: 1e-3, blur: 1e-4, tick: 0.1, digits: 2, opensAt: 18, mates: [{ asset: 'XAGUSD' }] },
   XAGUSD: { series: 'SI=F', carry: { rate: 0.04, months: [2, 4, 6, 8, 11], day: 'first', root: 'SI', exchange: 'CMX' }, pip: 0.01, stray: 2.5e-3, blur: 3e-4, tick: 0.005, digits: 3, opensAt: 18, mates: [{ asset: 'XAUUSD' }] },
-  NAS100: { ...index, series: 'NQ=F', carry: quarterly('NQ'), mates: [{ asset: 'SPX500' }] },
+  NAS100: { ...index, series: 'NQ=F', carry: { ...quarterly('NQ'), rate: 0.041, over: 4e-4 }, cash: '^NDX', mates: [{ asset: 'SPX500' }] },
   SPX500: { ...index, series: 'ES=F', carry: quarterly('ES'), mates: [{ asset: 'NAS100' }] },
   US30: { ...index, series: 'YM=F', carry: quarterly('YM', 'CBT'), tick: 1, mates: [{ asset: 'SPX500' }] },
   BTCUSD: { series: 'BTC-USD', pip: 1, stray: 2e-3, blur: 3e-4, tick: 0.5, digits: 1, opensAt: 17 },

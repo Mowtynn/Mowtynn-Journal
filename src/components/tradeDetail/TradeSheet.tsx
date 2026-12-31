@@ -1,5 +1,5 @@
-import type { DefinitionTitles, Trade } from '../../types';
-import { tradeFacts } from '../../lib/tradeFacts';
+import type { Trade } from '../../types';
+import type { TradeFact } from '../../lib/tradeFacts';
 import type { Expectancy } from '../../lib/tradeInsight';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate } from '../../lib/tradingTime';
@@ -13,8 +13,7 @@ const DATE = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', y
 export const tradeSheetWidth = (hasChart: boolean) => (hasChart ? 1380 : 620);
 
 /** İşlemin indirilen hali: solda sonuç, girdiler ve masada kalan R, sağda grafik, altta not. Boş alan yazılmaz */
-export function TradeSheet({ trade, clock, chart, expectancy, titles }: { trade: Trade; /** Saniyesiyle giriş saati (lib/dayOrder · exactClocks) */ clock?: string; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null; titles: DefinitionTitles }) {
-  const facts = tradeFacts(trade, titles, clock).filter((f) => f.value);
+export function TradeSheet({ trade, facts, chart, expectancy }: { trade: Trade; /** Penceredeki girdiler (lib/tradeFacts) */ facts: readonly TradeFact[]; /** Grafiğin kendisi (data adresi) */ chart: string | null; expectancy: Expectancy | null }) {
   return (
     <div className="px-10 py-9">
       <header className="flex items-center justify-between gap-8 pb-7">
@@ -27,7 +26,7 @@ export function TradeSheet({ trade, clock, chart, expectancy, titles }: { trade:
       <div className={chart ? 'grid grid-cols-[400px_minmax(0,1fr)] gap-11 items-start' : ''}>
         <div>
           <ResultPanel realizedR={rOf(trade)} expectancy={expectancy} />
-          <FactGrid facts={facts} />
+          <FactGrid facts={facts.filter((f) => f.value)} />
           <LeftPanel trade={trade} />
         </div>
         {chart && <img src={chart} alt="" className="block w-full h-auto rounded-xl" />}

@@ -1,5 +1,6 @@
 import type { Note, Trade } from '../types';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
+import { partsOf, recordsOf } from '../lib/ideas';
 import { getNyParts, istanbulWallDate, WEEKDAY_NAMES_TR, nyWallDate } from '../lib/tradingTime';
 import { getTradeAccountName } from '../constants/constants';
 import { breakevenWinRateOf } from '../lib/stats';
@@ -99,7 +100,7 @@ export const decimalFormat = (values: readonly unknown[]): string | null => {
   return digits ? `0.${'0'.repeat(Math.min(digits, 3))}` : null;
 };
 
-const PRICE_COLUMNS: ReadonlySet<string> = new Set(['Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop']);
+const PRICE_COLUMNS: ReadonlySet<string> = new Set(['Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Kapanıştaki Stop']);
 
 /** En fazla bu kadar karakter genişlik; daha uzun metin hücrede alt satıra iner */
 const MAX_WIDTH = 60;
@@ -179,18 +180,27 @@ const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = 
   { label: 'Giriş Fiyatı', value: (t) => t.fill?.entry ?? '-' },
   { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
   { label: 'Stop', value: (t) => riskStop(t.fill) ?? '-' },
+  // Yalnızca emirdeki ilk stop da biliniyor ve yolda taşınmışsa: 'Stop' sütunu ilkidir
+  { label: 'Kapanıştaki Stop', value: ({ fill: f }) => (f?.first?.stop && f.stop && f.stop !== f.first.stop ? f.stop : '-') },
   { label: 'Masada Kalan (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
   { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftOf(t)?.later; return x ? roundTo(x.best, 1) : '-'; } },
 ];
 
+/** Riski bölünmüş işlem varsa yazılan sütunlar: her girişin risk payı ve işlemin sonucu. Sonuç yalnızca ilk girişte durur, sütunun toplamı Net R'dir */
+const SHARE = 'Risk Payı (%)';
+const WHOLE = 'İşlemin Sonucu (R)';
+
 /**
- * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-").
+ * İşlem satırları: formda girilen her alan eksiksiz bir sütundur (boş alan "-"). Riski bölünmüş işlemin (lib/ideas) her girişi ayrı satırdır.
  * Sütun adları kullanıcının Tanımlamalar'da verdiği başlıkları kullanır.
  */
-export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, string> = {}) => {
+export const prepareTradeExportRows = (ideas: readonly Trade[], titles: Record<string, string> = {}) => {
+  const trades = recordsOf(ideas);
+  const split = trades.length > ideas.length;
+  const shares = new Map(ideas.flatMap((t) => partsOf(t).map((p, i) => [p.trade, { [SHARE]: partsOf(t).length > 1 ? roundTo(p.share * 100, 1) : '-', [WHOLE]: i ? '-' : t.rr }] as const)));
   // Kullanıcının verdiği başlık başka bir sütunla aynıysa (ör. iki alana da "Timeframe" denmiş) sütun EZİLMEZ:
   // ikinci sütun "(Alan adı)" ekiyle ayrışır. Sabit sütun adları da (Gün, Aşama…) korunur.
-  const FIXED = new Set(['Sıra', 'Gün', 'Durum', 'Hızlı Kayıt', ...PRICE_FIELDS.map((f) => f.label)]);
+  const FIXED = new Set(['Sıra', 'Gün', 'Durum', 'Hızlı Kayıt', SHARE, WHOLE, ...PRICE_FIELDS.map((f) => f.label)]);
   // Bu sütunlar yalnızca listede öyle bir işlem varsa yazılır
   const priced = PRICE_FIELDS.filter((f) => trades.some((t) => f.value(t) !== '-'));
   const anyQuick = trades.some((t) => t.quickEntry);
@@ -219,6 +229,7 @@ export const prepareTradeExportRows = (trades: Trade[], titles: Record<string, s
       // Durum formda seçilmez; R'nin işaretinden gelir (kayıtta tutulur)
       'Durum': STATUS_TEXT[t.status] || '-',
       [`${T('rr', 'Sonuç')} (R)`]: Number(t.rr) || 0,
+      ...(split ? shares.get(t) : {}),
       [T('platforms', 'Hesap')]: getTradeAccountName(t),
       // Kurulum: formdaki sırayla
       [T('trendTypes', 'İşlem Tipi')]: trendOf(t) || '-',
@@ -239,7 +250,7 @@ export const exportTradesToExcel = async (trades: Trade[], filename: string, opt
   await saveWorkbook([tableSheet('İşlemler', prepareTradeExportRows(trades, options?.definitionTitles)), summarySheet('Özet', tradeSummaryRows(trades, options?.title, options?.statsStart))], filename);
 };
 
-/** Özet sayfası: Performans ekranındaki sayılarla aynı hesap */
+/** Özet sayfası: Performans ekranındaki sayılarla aynı hesap (işlemler lib/ideas'tan) */
 export const tradeSummaryRows = (trades: Trade[], title?: string, statsStart = '') => {
   const sorted = [...trades].sort(byEntryTime);
   const { list, since } = countedIn(sorted, statsStart);
@@ -252,6 +263,7 @@ export const tradeSummaryRows = (trades: Trade[], title?: string, statsStart = '
     { Metrik: 'İşlem Tarih Aralığı', Değer: range },
     ...(since ? [{ Metrik: 'İstatistiklerin Başlangıcı', Değer: since.split('-').reverse().join('.') }] : []),
     { Metrik: 'İşlem Sayısı', Değer: e.n },
+    ...(recordsOf(list).length > e.n ? [{ Metrik: 'Giriş Sayısı', Değer: `${recordsOf(list).length} (Riski Bölünmüş İşlemler Bir Kez Sayılır)` }] : []),
     { Metrik: 'Kazanç', Değer: e.wins },
     { Metrik: 'Kayıp', Değer: e.losses },
     { Metrik: 'Breakeven', Değer: e.breakevens },

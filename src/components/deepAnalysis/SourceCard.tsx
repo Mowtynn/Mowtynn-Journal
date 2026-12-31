@@ -12,7 +12,7 @@ const GRID = 'grid items-center gap-x-5 grid-cols-[minmax(0,1fr)_auto]';
 
 export function SourceCard({ data, all }: { data: EdgeSources; /** Sayılan bütün işlemler */ all: number }) {
   const steps = [
-    { name: 'Yön ve Piyasa', text: 'Baz alınan, seninle aynı yöndeki rastgele giriş: önceki ve sonraki 10 gün, haftası kapanmış olanlar, yarım saatte bir, aynı stop uzaklığı.', from: 0, r: data.drift },
+    { name: 'Yön ve Piyasa', text: 'Baz alınan, seninle aynı yöndeki rastgele giriş: önceki ve sonraki 10 gün, yarım saatte bir, aynı stop uzaklığı, 2R hedef, hafta kapanışına kadar. Cuma öğleden sonrası ve haftası henüz kapanmamış girişler sayılmaz.', from: 0, r: data.drift },
     { name: 'Giriş Farkı', text: 'Senin girişlerinin rastgeleden farkı, 2R hedefle. Saat, bölge, giriş modeli ve şans birlikte.', from: data.drift, r: data.pick },
     { name: 'Çıkışların', text: '2R’de kapatmak yerine senin kapattığın yer.', from: data.drift + data.pick, r: data.exits },
   ];

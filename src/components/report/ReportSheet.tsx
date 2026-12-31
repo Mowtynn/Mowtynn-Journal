@@ -6,6 +6,7 @@ import { resultTone, rText, rTone } from '../../lib/tone';
 import { exactClocks } from '../../lib/dayOrder';
 import { edgeOfTrades } from '../../lib/edgeStats';
 import { breakevenWinRateOf } from '../../lib/stats';
+import { partsOf } from '../../lib/ideas';
 import { countedIn, startMark, statsStartFrom, statsStartTitle } from '../../lib/statsStart';
 import { rOf } from '../../lib/tradeModel';
 import { nyWallDate, trNow } from '../../lib/tradingTime';
@@ -45,7 +46,8 @@ function FullRow({ className, columns, children }: { className: string; /** Geni
  * Raporun kâğıdı: pencerede, indirilen görselde ve PDF'te aynı bileşen. Yerleşim ekranın değil kâğıdın genişliğine bakar
  * (container query), bu yüzden telefondan indirilen rapor da masaüstü düzeninde çıkar. Özetteki dört sayı ile tablonun
  * sütunları aynı çizgilerden başlar: %0, %25, %50, %75. Başlangıç günü seçiliyse Ana Panel'deki gibi: özet o günden sayar, tablo
- * bütün işlemleri gösterir ve o güne ayraç koyar.
+ * bütün işlemleri gösterir ve o güne ayraç koyar. Riski bölünmüş işlem (lib/ideas) özette bir kez sayılır, tabloda girişleri ayrı satırdır ve
+ * altlarında işlemin sonucu yazar.
  */
 export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT_DEFINITION_TITLES }: { trades: readonly Trade[]; title: string; range: string; /** İstatistiklerin başlangıç günü */ start?: string; titles?: DefinitionTitles }) {
   const s = useMemo(() => {
@@ -53,8 +55,10 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
     // Performans ve Excel özetiyle aynı hesap
     return { ...edgeOfTrades(list), longs: list.filter((t) => t.type === 'LONG').length, breakeven: breakevenWinRateOf(list), span: spanOf(trades, range), since, mark: startMark(trades, since) };
   }, [trades, range, start]);
+  /** Satırlar: işlemlerin girişleri; riski bölünmüşse işlemin sonucuyla */
+  const rows = useMemo(() => trades.flatMap((idea) => partsOf(idea).map((p, _, all) => ({ t: p.trade, whole: all.length > 1 ? idea.rr : null }))), [trades]);
+  const clocks = useMemo(() => exactClocks(rows.map((x) => x.t)), [rows]);
   // Liste her zaman tek hesap türünden gelir (üst çubuktaki Prop / Demo): tabloda sütun yerine başlıkta yazar
-  const clocks = exactClocks(trades);
   const kind = trades.length ? ACCOUNT_KIND_LABELS[getTradeAccountKind(trades[0])] : '';
   const columns = 6;
 
@@ -104,10 +108,10 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
           </tr>
         </thead>
         <tbody className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
-          {trades.length === 0 && (
+          {rows.length === 0 && (
             <FullRow columns={columns} className="py-8 text-zinc-500">Seçili Aralıkta İşlem Yok</FullRow>
           )}
-          {trades.map((t) => {
+          {rows.map(({ t, whole }) => {
             const r = rOf(t);
             const type = trendOf(t);
             const clock = clocks.get(t.id) ?? t.entryNy;
@@ -127,7 +131,10 @@ export function ReportSheet({ trades, title, range, start = '', titles = DEFAULT
                 <td lang="en" className={`text-zinc-300 break-words ${WIDE}`}>{type || '—'}</td>
                 {/* Eski kayıtlarda giriş saati yok */}
                 <td className={`text-center tabular-nums ${WIDE} ${clock ? 'text-zinc-300' : 'text-zinc-500'}`}>{clock || '—'}</td>
-                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${resultTone(r, 'text-zinc-100')}`}>{rText(r)}</td>
+                <td className={`pr-0! text-right whitespace-nowrap font-semibold ${resultTone(r, 'text-zinc-100')}`}>
+                  {rText(r)}
+                  {whole !== null && <span className="block text-label font-normal text-zinc-500">İşlem {rText(whole)}</span>}
+                </td>
               </tr>
               </Fragment>
             );

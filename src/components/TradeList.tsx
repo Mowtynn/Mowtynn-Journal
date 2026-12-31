@@ -13,6 +13,7 @@ import { usePaneMotion } from '../hooks/usePaneMotion';
 import { entryRank, nyDateKey } from '../lib/tradingTime';
 import { prefetchChart } from '../lib/chartLink';
 import { byEntryTime, tradeConfirmations } from '../lib/tradeModel';
+import { partsOf, recordsOf } from '../lib/ideas';
 import { trendOf } from '../lib/market/stored';
 import { byCreatedDesc } from '../lib/recordStore';
 import { summarizeDays } from '../lib/dayContext';
@@ -49,7 +50,34 @@ const rangeLabel = (start?: string, end?: string) =>
 /** Bu kadar işleme kadar arama ve sıralama gerekmez: liste zaten tek bakışta görünür */
 const TOOLS_FROM = 8;
 
+/** Sıralama; eşitlikte yeni işlem önce */
+function compareBy(sortBy: TradeFilter['sortBy']): (a: Trade, b: Trade) => number {
+  switch (sortBy) {
+    case 'dateAsc':
+      return byEntryTime;
+    case 'assetAsc':
+      return (a, b) => TR_COLLATOR.compare(a.asset, b.asset) || byCreatedDesc(a, b);
+    case 'assetDes':
+      return (a, b) => TR_COLLATOR.compare(b.asset, a.asset) || byCreatedDesc(a, b);
+    case 'typeAsc':
+      return (a, b) => TR_COLLATOR.compare(a.type, b.type) || byCreatedDesc(a, b);
+    case 'typeDes':
+      return (a, b) => TR_COLLATOR.compare(b.type, a.type) || byCreatedDesc(a, b);
+    case 'rrAsc':
+      return (a, b) => (a.rr || 0) - (b.rr || 0) || byCreatedDesc(a, b);
+    case 'rrDes':
+      return (a, b) => (b.rr || 0) - (a.rr || 0) || byCreatedDesc(a, b);
+    // Giriş saati: boşlar en sonda
+    case 'timeAsc':
+    case 'timeDes':
+      return (a, b) => byEntryClock(a, b, sortBy === 'timeAsc') || byCreatedDesc(a, b);
+    default:
+      return byCreatedDesc;
+  }
+}
+
 interface TradeListProps {
+  /** Süzülmüş işlemler (lib/ideas): riski bölünmüş işlem bir kez sayılır, satırlarda bütün girişleri görünür */
   trades: Trade[];
   onEdit: (trade: Trade) => void;
   onDelete: (id: string) => void;
@@ -91,63 +119,38 @@ const TradeList = React.memo(function TradeList({
   const sectionRef = useRef<HTMLElement>(null);
   const [currentPage, setCurrentPage] = useState(1);
 
-  // Arama, tarih aralığı ve sıralama
-  const filteredTrades = useMemo(() => {
+  // Arama, tarih aralığı ve sıralama. Bölünmüş işlemin girişlerinden biri aramaya uyuyorsa hepsi görünür
+  const found = useMemo(() => {
     // Tarih aralığı işlem gününe göre (YYYY-MM-DD karşılaştırması)
     const startKey = filter.startDate;
     const endKey = filter.endDate;
+    const matches = (trade: Trade) =>
+      caseInsensitiveMatch(trade.asset, filter.search) ||
+      caseInsensitiveMatch(trade.notes, filter.search) ||
+      caseInsensitiveMatch(trade.session, filter.search) ||
+      caseInsensitiveMatch(getTradeAccountName(trade), filter.search) ||
+      caseInsensitiveMatch(trade.entryNy, filter.search) ||
+      caseInsensitiveMatch(trendOf(trade), filter.search) ||
+      // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
+      caseInsensitiveMatch(trade.asiaRange, filter.search) ||
+      caseInsensitiveMatch(trade.level, filter.search) ||
+      caseInsensitiveMatch(trade.target, filter.search) ||
+      tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, filter.search));
 
     return trades
-      .filter(trade => {
+      .filter((trade) => {
         if (startKey || endKey) {
           const k = nyDateKey(trade.createdAt);
           if (startKey && k < startKey) return false;
           if (endKey && k > endKey) return false;
         }
-
-        const matchesSearch = !filter.search || 
-          caseInsensitiveMatch(trade.asset, filter.search) || 
-          caseInsensitiveMatch(trade.notes, filter.search) ||
-          caseInsensitiveMatch(trade.session, filter.search) ||
-          caseInsensitiveMatch(getTradeAccountName(trade), filter.search) ||
-          caseInsensitiveMatch(trade.entryNy, filter.search) ||
-          caseInsensitiveMatch(trendOf(trade), filter.search) ||
-          // Formdan kalkan alanlar: eski kayıtlarda duruyor ve işlem detayında görünüyor, aranabilir kalır
-          caseInsensitiveMatch(trade.asiaRange, filter.search) ||
-          caseInsensitiveMatch(trade.level, filter.search) ||
-          caseInsensitiveMatch(trade.target, filter.search) ||
-          tradeConfirmations(trade).some((c) => caseInsensitiveMatch(c, filter.search));
-        
-        if (!matchesSearch) return false;
-
-        return true;
+        return !filter.search || partsOf(trade).some((p) => matches(p.trade));
       })
-      .sort((a, b) => {
-        // Eşitlikte yeni işlem önce
-        switch (filter.sortBy) {
-          case 'dateAsc':
-            return byEntryTime(a, b);
-          case 'assetAsc':
-            return TR_COLLATOR.compare(a.asset, b.asset) || byCreatedDesc(a, b);
-          case 'assetDes':
-            return TR_COLLATOR.compare(b.asset, a.asset) || byCreatedDesc(a, b);
-          case 'typeAsc':
-            return TR_COLLATOR.compare(a.type, b.type) || byCreatedDesc(a, b);
-          case 'typeDes':
-            return TR_COLLATOR.compare(b.type, a.type) || byCreatedDesc(a, b);
-          case 'rrAsc':
-            return (a.rr || 0) - (b.rr || 0) || byCreatedDesc(a, b);
-          case 'rrDes':
-            return (b.rr || 0) - (a.rr || 0) || byCreatedDesc(a, b);
-          // Giriş saati: boşlar en sonda
-          case 'timeAsc':
-          case 'timeDes':
-            return byEntryClock(a, b, filter.sortBy === 'timeAsc') || byCreatedDesc(a, b);
-          default:
-            return byCreatedDesc(a, b);
-        }
-      });
+      .sort(compareBy(filter.sortBy));
   }, [trades, filter]);
+  /** Satırlar: işlemlerin girişleri */
+  const filteredTrades = useMemo(() => recordsOf(found).sort(compareBy(filter.sortBy)), [found, filter.sortBy]);
+  const split = filteredTrades.length > found.length;
 
   const maxPage = Math.max(1, Math.ceil(filteredTrades.length / PAGE_SIZE));
   const effectivePage = Math.min(Math.max(1, currentPage), maxPage);
@@ -173,7 +176,7 @@ const TradeList = React.memo(function TradeList({
 
   // Tarihe göre sıralıyken aynı günün satırları tarihi bir kez yazar; günün toplamı süzülmüş listenin tamamından
   const dateSorted = filter.sortBy === 'dateDes' || filter.sortBy === 'dateAsc';
-  const days = useMemo(() => (dateSorted ? summarizeDays(filteredTrades) : null), [dateSorted, filteredTrades]);
+  const days = useMemo(() => (dateSorted ? summarizeDays(found) : null), [dateSorted, found]);
 
   // İstatistiklerin başladığı yere ince bir ayraç konur
   const { day: statsStart } = useStatsStart();
@@ -229,7 +232,7 @@ const TradeList = React.memo(function TradeList({
       <div className="card-head flex-wrap">
         <h2 className="heading-1 flex items-baseline gap-2.5">
           İşlemler
-          <span className="text-sm font-normal text-zinc-500 tabular-nums">{filteredTrades.length === trades.length ? trades.length : `${filteredTrades.length} / ${trades.length}`}</span>
+          <span className="text-sm font-normal text-zinc-500 tabular-nums">{found.length === trades.length ? trades.length : `${found.length} / ${trades.length}`}{split && ` İşlem, ${filteredTrades.length} Giriş`}</span>
         </h2>
         <div className="flex items-center gap-1.5 max-sm:contents">
           {tools && (
@@ -268,7 +271,7 @@ const TradeList = React.memo(function TradeList({
             {trades.length > 0 && (
               <TradeExportMenu
                 trades={trades}
-                visible={filteredTrades}
+                visible={found}
                 rangeText={rangeLabel(filter.startDate, filter.endDate)}
                 filterText={filterText}
                 definitionTitles={definitionTitles}
@@ -351,7 +354,7 @@ const TradeList = React.memo(function TradeList({
           {filteredTrades.length > PAGE_SIZE && (
             <div className="flex items-center justify-between gap-3 border-t border-zinc-800 card-x py-4">
               <span className="text-label text-zinc-500 tabular-nums">
-                {(effectivePage - 1) * PAGE_SIZE + 1}–{Math.min(effectivePage * PAGE_SIZE, filteredTrades.length)} / {filteredTrades.length} İşlem
+                {(effectivePage - 1) * PAGE_SIZE + 1}–{Math.min(effectivePage * PAGE_SIZE, filteredTrades.length)} / {filteredTrades.length} {split ? 'Giriş' : 'İşlem'}
               </span>
               <div className="flex gap-2">
                 <button type="button" disabled={effectivePage === 1} onClick={() => goToPage(Math.max(1, effectivePage - 1))} className="btn-secondary">

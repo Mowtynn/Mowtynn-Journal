@@ -99,7 +99,7 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
   const twoPhase = !!plan?.target2;
   const timeLimited = !!num(form.maxDays);
   const tradeCount = days.reduce((s, d) => s + d.length, 0);
-  const basis = `${days.length} işlem günündeki ${tradeCount} kayıttan türetildi`;
+  const basis = `${days.length} işlem günündeki ${tradeCount} işlemden türetildi`;
 
   const [low, high] = range ? [range.lo, range.hi].map((n) => formatShare(n, RUNS)) : ['—', '—'];
 
@@ -117,7 +117,7 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
       <div>
         <h3 className="heading-1">Challenge Simülatörü</h3>
         <p className="mt-1 text-label text-zinc-500">
-          {days.length ? `${days.length} işlem gününden (${tradeCount} kayıt${scopeName ? `, ${scopeName}` : ''}${statsStart ? `, ${statsStartFrom(statsStart)} beri` : ''})` : 'İşlem günlerinden'} rastgele günler seçilir, plan {count(RUNS)} kez denenir. Geçmişin tekrarıdır, geçeceğini söylemez.
+          {days.length ? `${days.length} işlem gününden (${tradeCount} işlem${scopeName ? `, ${scopeName}` : ''}${statsStart ? `, ${statsStartFrom(statsStart)} beri` : ''})` : 'İşlem günlerinden'} rastgele günler seçilir, plan {count(RUNS)} kez denenir. Geçmişin tekrarıdır, geçeceğini söylemez.
         </p>
       </div>
 

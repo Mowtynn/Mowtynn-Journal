@@ -13,9 +13,11 @@ const DAY = 86_400_000;
  * sonuca göre ve hedefe ya da stopa kadar. 8: 4H ve Daily mumlar, işlem tipi, hedefte kapanan işlemin sonrası; onay aranmaz. 9: referans
  * hedef her işlemde aynı sırayla, yalnızca girişte duran seviyelerden. 10: süpürülen seviyelerin hepsi, tam 2R şartı; referans hedef
  * sonuçtan bulunan stopa bakmaz. 11: girişten sonrası yalnızca geçerli referansa (Asia ya da CRT ucu, en az 2R) göre ölçülür; yalnızca adayı
- * olan işlemde kapanıştan sonrası yazar
+ * olan işlemde kapanıştan sonrası yazar. 12: NAS100'ün vadeli farkı nakit endeksten ölçülür
  */
-export const RECORD_VERSION = 11;
+export const RECORD_VERSION = 12;
+/** Kaydı bundan eski olan işlem yeniden hesaplanır: 12. sürüm yalnızca NAS100'ün fiyatını değiştirdi, ötekilerin kaydı geçerlidir */
+export const leastVersion = (asset: string): number => (asset === 'NAS100' ? 12 : 11);
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */

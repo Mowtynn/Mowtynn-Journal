@@ -53,7 +53,7 @@ interface RowInfo {
   trade: Trade;
   /** Aynı günün sayfadaki ilk satırı mı */
   first: boolean;
-  /** Günde birden çok işlem varsa günün özeti (yalnızca ilk satırda) */
+  /** Günde birden çok giriş varsa günün özeti (yalnızca ilk satırda) */
   day: DaySummary | null;
   /** Giriş saati; aynı dakikada açılmış başka işlem varsa saniyesiyle */
   clock?: string;
@@ -118,6 +118,9 @@ function LeftAmount({ t }: { t: Trade }) {
   return x && x.r !== null ? <b className={`font-semibold tabular-nums ${leftTone(x)}`}>{rnum(Math.abs(x.r), 1)}R</b> : <span className="text-zinc-600">—</span>;
 }
 
+/** Telefonda günün satırı; riski bölünmüş işlemin girişleri toplamda bir işlemdir */
+const dayText = ({ n, entries }: DaySummary): string => (n > 1 ? `Aynı Gün ${n} İşlem${entries > n ? ` (${entries} Giriş)` : ''}, Toplam` : `${entries} Giriş, Tek İşlem`);
+
 /** Breakeven sayılan küçük sonucun çubuğu yoktur */
 const barOf = (r: number | null): number | null => (r !== null && statusOfR(r) === 'BREAKEVEN' ? 0 : r);
 
@@ -148,7 +151,7 @@ const TableRow = React.memo(function TableRow({ row, max, fresh, longDate, left,
           {/* Tarih ve gün adı sabit genişlikte: gün adları ve gün toplamları alt alta aynı hizada */}
           <span className={`shrink-0 whitespace-nowrap ${longDate ? 'w-[5.6rem]' : 'w-[2.9rem]'} ${row.first ? 'text-zinc-200' : 'text-zinc-500'}`}>{date}</span>
           <span className="shrink-0 w-[1.85rem] text-zinc-500">{weekday}</span>
-          {row.day && <span className={`text-label whitespace-nowrap ${longDate ? '@max-[1280px]:hidden' : '@max-[1180px]:hidden'} ${rTone(row.day.netR)}`}>Gün {formatR(row.day.netR)}</span>}
+          {row.day && <span className={`text-label whitespace-nowrap ${longDate ? '@max-[1280px]:hidden' : '@max-[1180px]:hidden'} ${rTone(row.day.netR)}`}>{row.day.n > 1 ? 'Gün' : 'İşlem'} {formatR(row.day.netR)}</span>}
         </span>
       </td>
       <td>
@@ -220,7 +223,7 @@ const PhoneRow = React.memo(function PhoneRow({ row, max, fresh, left, onOpen }:
         {left && <span className="col-span-2 text-label text-zinc-500">Hedefe Göre <LeftAmount t={t} /></span>}
         {row.day && (
           <span className="col-span-2 text-label text-zinc-500">
-            Aynı Gün {row.day.n} İşlem, Toplam <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
+            {dayText(row.day)} <span className={rTone(row.day.netR)}>{formatR(row.day.netR)}</span>
           </span>
         )}
       </button>
@@ -259,7 +262,7 @@ export const TradeTable = React.memo(function TradeTable({ trades, onOpen, onEdi
       const first = k !== prev;
       prev = k;
       const day = days.get(k);
-      return { trade, first, day: first && day && day.n > 1 ? day : null, clock };
+      return { trade, first, day: first && day && day.entries > 1 ? day : null, clock };
     });
   }, [trades, days, clocks]);
   // Ölçek: listedeki en büyük kazanç (3R ile 8R arası; tek uç işlem diğerlerini ezmesin)

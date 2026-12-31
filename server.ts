@@ -403,7 +403,8 @@ async function startServer() {
       if (!q || !Array.isArray(result.timestamp)) return [];
       return result.timestamp.flatMap((t: number, i: number) => {
         const bar = { t: t * 1000, o: q.open?.[i], h: q.high?.[i], l: q.low?.[i], c: q.close?.[i] };
-        return Object.values(bar).every(Number.isFinite) ? [bar] : [];
+        // Kapalı borsanın (nakit endeks) son fiyatını kaynak, eski günlerin isteğine de ekler
+        return Object.values(bar).every(Number.isFinite) && bar.t >= from && bar.t < to ? [bar] : [];
       });
     }
     throw new Error(last);

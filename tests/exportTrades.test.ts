@@ -172,6 +172,9 @@ test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işl
   // Stop, sonucun ölçüldüğü ilk stoptur: kapanışta yazan onun yerine geçmez
   const stopIn = (fill: object) => (prepareTradeExportRows([{ ...priced, fill: { ...closing, ...fill } }])[0] as Record<string, unknown>)['Stop'];
   assert.deepEqual([stopIn({ stop: 1.0853, first: { stop: 1.086 } }), stopIn({ stop: 1.0853 }), stopIn({ stop: undefined, first: { stop: 1.086 } })], [1.086, 1.0853, 1.086]);
+  // Kapanıştaki stop yalnızca ilkinden ayrıysa, kendi sütununda
+  const lastIn = (fill: object) => (prepareTradeExportRows([{ ...priced, fill: { ...closing, ...fill } }])[0] as Record<string, unknown>)['Kapanıştaki Stop'];
+  assert.deepEqual([lastIn({ stop: 1.0853, first: { stop: 1.086 } }), lastIn({ stop: 1.0853 }), lastIn({ stop: 1.086, first: { stop: 1.086 } })], [1.0853, undefined, undefined]);
   // Stopu platformda yazmayan işlemde bu R'ler tahmindir: tabloya sayı diye girmez
   const { stop: _, first: _g, target: _h, ...unknown } = priced.fill!;
   const guess = prepareTradeExportRows([{ ...priced, fill: unknown }, { ...held, id: 'h', fill: unknown }, held, { ...priced, id: 'q' }]) as Record<string, unknown>[];

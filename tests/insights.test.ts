@@ -123,7 +123,7 @@ test('İşlem başı kazancın kaynağı: rastgele giriş, giriş farkı ve çı
 
 test('Kazananların ters gidişi: ortanca ve %80; kapsam bütün kazananlardır', () => {
   const list = [0.9, 0.1, 0.5, 0.3, 1.2].map((worst) => trade({ run: { best: 3, end: null, worst } })).concat(trade({ run: { best: 0, end: null, worst: 1 } }, { rr: -1 }), trade({ run: { best: 3, end: null } }), bare(trade({ run: { best: 3, end: null, worst: 0.2 } })), trade(null));
-  assert.deepEqual(adverseMoves(list), { worst: [0.1, 0.3, 0.5, 0.9, 1], all: 8, median: 0.5, most: 0.9 });
+  assert.deepEqual(adverseMoves(list), { worst: [0.1, 0.3, 0.5, 0.9, 1], all: 8, split: false, median: 0.5, most: 0.9 });
   assert.equal(adverseMoves([trade(null)]), null);
 });
 
