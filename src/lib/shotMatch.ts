@@ -2,6 +2,8 @@ import type { CheckResult, CheckRow, KnownZone, MatchResult, MatchRow } from './
 import { MAX_CHECKS } from './market/query';
 import { authFetch } from './api';
 import { assetByPrice, priceFits } from './shotBasics';
+import { acrossZones, gather, halfRows, inOrder } from './shotLegs';
+import type { CutRow, ShotLeg } from './shotMt5';
 import { tablePositions, type TableRow } from './shotTable';
 import type { ShotPosition, ShotResult } from './shotText';
 import { voteShots } from './shotVote';
@@ -64,26 +66,46 @@ async function checked(positions: ShotPosition[], zone: KnownZone): Promise<Shot
   }
 }
 
-/** Okunan görüntüler → fiyatla sınanmış işlemler. Aynı platformun görüntüleri tek istekte sınanır */
-export async function checkShots(reads: readonly ShotResult[]): Promise<ShotResult> {
-  const read = reads.flatMap((r) => r.positions);
-  const out: ShotResult = { positions: [], lost: reads.flatMap((r) => r.lost) };
+/** Seçilen görüntülerin hepsinden çıkanlar */
+export interface ShotsRead {
+  positions: ShotPosition[];
+  /** Kayıtlı bir işlemi açmış olabilecek emirler: ilk stop ve hedef bunlarda yazar */
+  orders: ShotLeg[];
+  /** Görüntü başına okunamayan satır sayısı */
+  lost: number[];
+  /** Görüntü başına, kenarda kesik kalan ve tamamı ötekilerde de görünmeyen satırlar */
+  cut: CutRow[][];
+  /** Kapanışı görünmeyen ya da hâlâ açık pozisyon; girişi görünmeyen kapanış */
+  open: number;
+  orphans: number;
+  /** Görüntülerin hepsi MT5'in Emirler sekmesi: emir tek başına işlem değildir */
+  ordersOnly?: boolean;
+  /** Tablonun satırları okundu ama hiçbiri fiyatla tutmadı: saat dilimi bulunamadı */
+  unmatched?: boolean;
+}
+
+/** Okunan görüntüler → fiyatla sınanmış işlemler, her pozisyon bir kez. Aynı platformun görüntüleri tek istekte sınanır */
+export async function checkShots(reads: readonly ShotResult[]): Promise<ShotsRead> {
+  const { positions: read, orders, open, orphans } = gather(reads);
+  const lost = reads.map((r) => r.lost.length);
+  const lists: ShotPosition[][] = [];
+  let unmatched = false;
   for (const zone of new Set(read.map((p) => p.zone))) {
     const rows = read.filter((p) => p.zone === zone);
-    out.positions.push(...(zone === 'table' ? rows : await checked(rows, zone)));
+    lists.push(zone === 'table' ? rows : await checked(rows, zone));
   }
-  for (const { tables } of reads) {
+  for (const [{ tables }, i] of inOrder(reads)) {
     if (!tables?.length) continue;
     try {
-      const { positions, lost } = await matchTables(tables);
-      out.positions.push(...positions);
-      out.lost.push(...lost);
-      if (!positions.length) out.unmatched = true;
+      const found = await matchTables(tables);
+      lists.push(found.positions.map((p) => ({ ...p, shots: [i] })));
+      lost[i] += found.lost.length;
+      if (!found.positions.length) unmatched = true;
     } catch (e) {
       // Öteki görüntülerin işlemleri kaybolmaz; bu tablonun satırları okunamamış sayılır
-      if (!out.positions.length) throw e;
-      out.lost.push(...tables[0].map((r) => r.place));
+      if (!lists.some((l) => l.length)) throw e;
+      lost[i] += tables[0].length;
     }
   }
-  return out;
+  return { positions: acrossZones(lists), orders, lost, cut: halfRows(reads), open, orphans, ordersOnly: reads.every((r) => r.view === 'orders'), unmatched };
 }

@@ -118,7 +118,13 @@ function cleanFill(v: unknown): TradeFill | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const f = v as Record<string, unknown>;
   const num = (k: string) => (typeof f[k] === 'number' && Number.isFinite(f[k]) && (f[k] as number) > 0 ? { [k]: f[k] as number } : {});
-  const out = { ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...num('openedAt'), ...num('closedAt'), ...(typeof f.ticket === 'string' && f.ticket ? { ticket: f.ticket.slice(0, 40) } : {}) } as TradeFill;
+  const word = (k: string, max: number) => (typeof f[k] === 'string' && f[k] ? { [k]: (f[k] as string).slice(0, max) } : {});
+  const plan = f.first && typeof f.first === 'object' ? (f.first as Record<string, unknown>) : {};
+  const first = Object.fromEntries(['stop', 'target'].filter((k) => typeof plan[k] === 'number' && Number.isFinite(plan[k]) && (plan[k] as number) > 0).map((k) => [k, plan[k]]));
+  const out = {
+    ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...(Object.keys(first).length ? { first } : {}), ...(f.by === 'sl' || f.by === 'tp' ? { by: f.by } : {}),
+    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...num('lots'), ...(typeof f.net === 'number' && Number.isFinite(f.net) ? { net: f.net } : {}),
+  } as TradeFill;
   return out.entry && out.exit && out.closedAt ? out : undefined;
 }
 
@@ -176,13 +182,14 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
       else delete t.level;
     }
   }
-  // R her zaman sonlu bir sayı: metin "2.5" → 2.5; bozuk / sonsuz değer → 0 (istatistikleri NaN/∞ ile bozmasın)
+  // R sonlu bir sayıdır: metin "2.5" → 2.5. Okunamayan sonuç breakeven sayılmaz: kazanç ya da kayıp yazan kayıt geçersiz kalır, analizlere ve
+  // buluta girmez (yedekten yüklerken atlandığı söylenir). Breakeven'ın kendisi 0R'dir
   if (typeof t.rr !== 'number' || !Number.isFinite(t.rr)) {
-    const n = Number(t.rr);
-    t.rr = Number.isFinite(n) ? n : 0;
+    const n = typeof t.rr === 'string' && t.rr.trim() ? Number(t.rr) : NaN;
+    t.rr = Number.isFinite(n) ? n : t.status === 'BREAKEVEN' ? 0 : NaN;
   }
   // Tek ondalık: eski kayıtlardaki 2.08 gibi değerler de 2.1 olarak hesaplanır ve görünür
-  if (t.rr !== 0) {
+  if (t.rr && Number.isFinite(t.rr)) {
     t.rr = roundR(t.rr);
     if (t.rr === 0) t.status = 'BREAKEVEN';
   }
@@ -192,7 +199,7 @@ export function normalizeTrade<T extends Partial<Trade> & Record<string, any>>(r
   if (t.status === 'BREAKEVEN' && Math.abs(t.rr) > BREAKEVEN_R) t.rr = 0;
   else if ((t.status === 'WIN' && t.rr < 0) || (t.status === 'LOSS' && t.rr > 0)) t.rr = -t.rr;
   // Durum R'den türetilir. (Tanımsız durum ise kaydı geçersiz bırakır: Yedek Kurtarma'da görünür, analizlere girmez.)
-  if (t.status === 'WIN' || t.status === 'LOSS' || t.status === 'BREAKEVEN') t.status = statusOfR(t.rr);
+  if (Number.isFinite(t.rr) && (t.status === 'WIN' || t.status === 'LOSS' || t.status === 'BREAKEVEN')) t.status = statusOfR(t.rr);
   if (t.newsDay !== true && t.newsDay !== false) delete t.newsDay;
   // Asia Range: yalnızca Range / Trend / Swept (harf farkı onarılır); saatler "HH:mm"
   if (t.asiaRange !== undefined) {

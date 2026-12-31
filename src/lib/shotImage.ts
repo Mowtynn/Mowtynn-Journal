@@ -140,30 +140,41 @@ export function* inkRender({ ink, peak, w, h, cols, rows }: InkMap, { scale, lo,
   return { bytes, w: W, h: H };
 }
 
-/** Satır aralığı bu sütunlara bakılarak bulunur: iki tablonun da (Atlas, The5ers) içinde kalır, yan menünün yazısına takılmaz */
+/** Satır aralığı önce bu sütunlarda aranır: iki tablonun da (Atlas, The5ers) içinde kalır, yan menünün yazısına takılmaz */
 const GAP_FROM = 0.55, GAP_TO = 0.88;
+/** Kesim yazıdan en az bu kadar uzak olmalı (px) */
+const CLEAR = 4;
 
-/** Görüntüyü yatay şeritlere böler: her şerit ayrı okuyucuda, aynı anda okunur. Kesim yeri hep satır arasıdır */
+/**
+ * Görüntüyü yatay şeritlere böler: her şerit ayrı okuyucuda, aynı anda okunur. Kesim yeri hep satır arasıdır. Aralık orta sütunlarda
+ * bulunur, kesimin yeri bütün genişliğe bakılarak: hücresi birkaç satır olan tabloda satır ortadan bölünmez, sağı boş tabloda da
+ */
 export function splitBands({ ink, w, h }: InkMap, count: number): [number, number][] {
   if (count < 2) return [[0, h]];
-  const x0 = Math.floor(w * GAP_FROM), x1 = Math.floor(w * GAP_TO);
-  const gaps: { at: number; size: number }[] = [];
+  const inked = (x0: number, x1: number, y: number) => { let n = 0; for (let x = y * w + x0, end = y * w + x1; x < end; x += 2) if (ink[x] > 48) n++; return n; };
+  const [left, right] = [Math.floor(w * GAP_FROM), Math.floor(w * GAP_TO)];
+  const whole = Uint16Array.from({ length: h }, (_, y) => inked(0, w, y));
+  /** Kesim burada olursa yazının ne kadarına değer */
+  const touched = (y: number) => Math.max(...whole.subarray(Math.max(0, y - CLEAR), y + CLEAR + 1));
+  const part = h / count;
+  const gaps: { from: number; to: number }[] = [];
   let from = -1;
   for (let y = 0; y <= h; y++) {
-    // Satırda yazı var mı: zeminden belirgin ayrılan en az birkaç piksel
-    let n = 0;
-    if (y < h) for (let x = y * w + x0, end = y * w + x1; x < end && n < 4; x += 2) if (ink[x] > 48) n++;
-    if (y < h && n < 4) { if (from < 0) from = y; }
-    else if (from >= 0) { if (y - from >= 8) gaps.push({ at: (from + y) >> 1, size: y - from }); from = -1; }
+    if (y < h && inked(left, right, y) < 4) { if (from < 0) from = y; }
+    else if (from >= 0) { if (y - from >= 8) gaps.push({ from, to: y }); from = -1; }
   }
-  const part = h / count;
   const cuts: number[] = [];
   for (let i = 1; i < count; i++) {
     const want = part * i;
-    // Eşit bölünmeye yakın ve geniş aralık yeğlenir
-    const score = (g: { at: number; size: number }) => Math.min(g.size, 40) - (Math.abs(g.at - want) / part) * 60;
-    const best = gaps.filter((g) => Math.abs(g.at - want) < part * 0.45 && g.at > (cuts[cuts.length - 1] ?? 0) + part * 0.3).sort((m, k) => score(k) - score(m))[0];
-    if (best) cuts.push(best.at);
+    const found = gaps.flatMap(({ from, to }) => {
+      // Dar aralığın ortası, sütunu boş kalan geniş alanda eşit bölünmeye en yakın yer
+      const aim = to - from < part * 0.15 ? (from + to) >> 1 : Math.min(to - 1, Math.max(from, Math.round(want)));
+      const reach = Math.min(to - from, Math.round(part * 0.15));
+      const near = Array.from({ length: 2 * reach + 1 }, (_, k) => aim + (k % 2 ? (k + 1) / 2 : -k / 2)).filter((y) => y >= from && y < to);
+      const at = near.reduce((a, b) => (touched(b) < touched(a) ? b : a), aim);
+      return Math.abs(at - want) < part * 0.45 && at > (cuts[cuts.length - 1] ?? 0) + part * 0.3 ? [{ at, score: Math.min(to - from, 40) - (Math.abs(at - want) / part) * 60 - touched(at) * 0.5 }] : [];
+    }).sort((a, b) => b.score - a.score)[0];
+    if (found) cuts.push(found.at);
   }
   return [0, ...cuts].map((y, i) => [y, cuts[i] ?? h]);
 }
@@ -209,4 +220,15 @@ export function finish<T>(steps: Generator<void, T>): T {
     const r = steps.next();
     if (r.done) return r.value;
   }
+}
+
+/** Çeyrek tur döndürülmüş RGBA pikseller: `right` saat yönünde */
+export function quarterTurn(px: ArrayLike<number>, w: number, h: number, right: boolean): Uint8Array {
+  const out = new Uint8Array(px.length);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const from = (y * w + x) * 4;
+    const to = ((right ? x : w - 1 - x) * h + (right ? h - 1 - y : y)) * 4;
+    for (let c = 0; c < 4; c++) out[to + c] = px[from + c];
+  }
+  return out;
 }

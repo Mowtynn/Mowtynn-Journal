@@ -5,13 +5,20 @@ export const p2 = (n: number | string) => String(n).padStart(2, '0');
 
 /** Satırın görüntüdeki yeri (px): `y` ortası, `h` yazının boyu. İşlem birkaç satıra yayılıyorsa hepsi `top` ile `bottom` arasındadır */
 export interface Place { y: number; h: number; top: number; bottom: number }
-export interface ShotLine extends Place { text: string }
+export interface ShotLine extends Place {
+  text: string;
+  /** Satırdaki sayıların boyu (px): kesik satır buradan anlaşılır */
+  digits?: number;
+  /** Resmin üst ya da alt kenarına değiyor */
+  edge?: true;
+}
 /** Okunan yazı: yeri bilinen satırlar ya da düz yazı (satırın yeri sırasıdır) */
 export type ShotText = string | readonly ShotLine[];
 
 export const linesOf = (read: ShotText): ShotLine[] =>
   (typeof read === 'string' ? read.split(/\r?\n/).map((text, i): ShotLine => ({ text, y: i * 10, h: 6, top: i * 10 - 3, bottom: i * 10 + 3 })) : read)
-    .map((l) => ({ ...l, text: l.text.replace(/\s+/g, ' ').trim() })).filter((l) => l.text);
+    // Eksinin her yazılışı aynı işarettir (U+2212, kısa ve dar çizgiler)
+    .map((l) => ({ ...l, text: l.text.replace(/[\u2212\u2010-\u2012\uFE63\uFF0D]/g, '-').replace(/\s+/g, ' ').trim() })).filter((l) => l.text);
 /** Birkaç satıra yayılan işlemin yeri: ortası `main` satırıdır */
 export const placeOf = (main: Place, rows: readonly Place[] = []): Place => ({
   y: main.y, h: main.h, top: Math.min(main.top, ...rows.map((r) => r.top)), bottom: Math.max(main.bottom, ...rows.map((r) => r.bottom)),
@@ -38,6 +45,24 @@ export function priceFits(symbol: string, price: number): boolean {
   const band = BANDS.find(([n]) => n === name);
   if (band) return price > band[1] * 0.6 && price < band[2] * 1.6;
   return !new RegExp(`^(${CCY})(${CCY})$`).test(name) || price < 250;
+}
+
+/** Tanınan bir araç mı: iki para birimi, metal, endeks */
+export const isPair = (name: string): boolean => !!instrumentName(name) || SYMBOL.test(name);
+
+/** İki adın sırası bozulmadan ortak harf sayısı */
+function shared(a: string, b: string): number {
+  let row = new Array<number>(b.length + 1).fill(0);
+  for (const x of a) row = b.split('').reduce<number[]>((next, y, j) => [...next, x === y ? row[j] + 1 : Math.max(row[j + 1], next[j])], [0]);
+  return row[b.length];
+}
+/** Bir iki harfi yanlış okunan parite adı ("EURWSD", "XAULOSD.x"), fiyatı da o pariteninse doğrusuna çevrilir. Tanınan ad olduğu gibi kalır */
+export function symbolFrom(raw: string, price: number): string {
+  const name = raw.replace(/[._]+$/, '').replace(/\.{2,}/g, '.').toUpperCase();
+  const base = name.replace(/[.#_].*$/, '');
+  const likely = assetByPrice(price);
+  if (!likely || base === likely || instrumentName(name) || SYMBOL.test(base)) return name;
+  return base.length <= likely.length + 2 && shared(base, likely) >= likely.length - 2 ? likely : name;
 }
 
 /**

@@ -1,0 +1,216 @@
+import type { Trade } from '../types';
+import { instrumentKey } from './market/names';
+import { isPair, near } from './shotBasics';
+import { samePosition, samePrice, type PositionFacts } from './samePosition';
+import { grossPerLot, soundness } from './shotMoney';
+import { cutRow, type CutRow, type ShotLeg } from './shotMt5';
+import type { ShotPosition, ShotResult } from './shotText';
+import { momentsOf } from './shotTime';
+
+/**
+ * Görüntülerin okumaları → tek liste. Üst üste binen görüntülerde aynı satır bir kez sayılır, kesik satır ötekindeki tam haliyle
+ * tamamlanır. MT5'in İşlemler sekmesinden pozisyonlar kurulur (giriş, parça parça çıkış, ters dönüş), Emirler sekmesinden ilk stop ve hedef
+ * alınır. Görüntülerin sırası sonucu değiştirmez. Saf fonksiyonlar.
+ */
+export interface Gathered {
+  positions: ShotPosition[];
+  /** Pozisyonu bu görüntülerde olmayan giriş emirleri: kayıtlı işlemin ilk stopunu ve hedefini tamamlayabilir */
+  orders: ShotLeg[];
+  /** Kapanışı görünmeyen ya da bir kısmı hâlâ açık pozisyon sayısı */
+  open: number;
+  /** Girişi görünmeyen kapanış sayısı */
+  orphans: number;
+}
+interface Built { positions: ShotPosition[]; /** Kapanışı görünmeyenler */ open: Pick<Book, 'symbol' | 'type' | 'ins'>[]; orphans: ShotLeg[] }
+
+/** Lotlar yüzde birin katıdır: bundan küçük fark yuvarlamadır */
+const TINY = 0.005;
+const sameLots = (a: number | null, b: number | null): boolean => a === null || b === null || Math.abs(a - b) < TINY;
+/** "EURUSD.x" bir görüntüde "EURUSD" okunabilir: aynı araçtır */
+const samePair = (a: string, b: string): boolean => a === b || instrumentKey(a) === instrumentKey(b);
+/** Açılan kutu listedeki bir satırın kendisidir: adı okunamadıysa saati ve fiyatı tutan satırınkidir */
+const namedBy = <T extends { symbol: string; raw?: string; box?: true }>(a: T, b: T): [T, T] => {
+  const like = (box: T, row: T): T => (box.box && !isPair(box.symbol) ? { ...box, symbol: row.symbol, raw: row.raw } : box);
+  return [like(a, b), like(b, a)];
+};
+/** Boş alan ötekinden dolar */
+const filled = <T extends object>(a: T, b: T): T => ({ ...b, ...Object.fromEntries(Object.entries(a).filter(([, v]) => v !== null && v !== undefined && v !== '')) }) as T;
+
+/** Görüntüler seçildikleri sıraya bağlı olmayan bir düzende, asıl numaralarıyla: hangi sırayla seçilirse seçilsin sonuç aynıdır */
+export const inOrder = <T>(images: readonly T[]): [T, number][] => {
+  const keys = new Map(images.map((x) => [x, JSON.stringify(x)]));
+  return images.map((x, i): [T, number] => [x, i]).sort(([a, i], [b, k]) => (keys.get(a)! < keys.get(b)! ? -1 : keys.get(a)! > keys.get(b)! ? 1 : i - k));
+};
+
+/**
+ * Görüntülerin satırları, her biri bir kez. Bir görüntüdeki iki satır iki ayrı satırdır, birbirinin aynı olsa da; yalnızca açılmış kutu
+ * (iPhone) listedeki satırın kendisidir. Her görüntü birikenlerle bire bir eşlenir
+ */
+function onceEach<T extends { symbol: string; raw?: string; box?: true; shots?: number[] }>(images: readonly (readonly [readonly T[], number])[], same: (a: T, b: T) => boolean, join: (a: T, b: T) => T): T[] {
+  const out: T[] = [];
+  images.forEach(([rows, shot]) => {
+    const taken = new Set<number>();
+    for (const row of [...rows].sort((a, b) => +!!a.box - +!!b.box)) {
+      const i = out.findIndex((x, k) => (row.box || !taken.has(k)) && same(...namedBy(x, row)));
+      if (i < 0) taken.add(out.push({ ...row, shots: [shot] }) - 1);
+      else {
+        out[i] = { ...join(...namedBy(out[i], row)), shots: [...new Set([...out[i].shots!, shot])] };
+        taken.add(i);
+      }
+    }
+  });
+  return out;
+}
+
+const sameLeg = (a: ShotLeg, b: ShotLeg): boolean =>
+  a.view === b.view && samePair(a.symbol, b.symbol) && a.side === b.side && a.dir === b.dir && a.at === b.at && samePrice(a.price, b.price) && sameLots(a.lots, b.lots) && (!a.id || !b.id || a.id === b.id);
+const joinLegs = (a: ShotLeg, b: ShotLeg): ShotLeg => { const { box: _box, unsure: _u, ...leg } = filled(a, b); return a.unsure && b.unsure ? { ...leg, unsure: true } : leg; };
+
+const factsOf = (p: ShotPosition): PositionFacts | null => {
+  const { openedAt, closedAt } = momentsOf(p);
+  return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots };
+};
+/** Aynı satırın bir görüntüde yanlış okunmuş hali: anları aynı, fiyatlarının biri tutuyor, sağlaması yalnızca birinde tutuyor */
+const misread = (a: ShotPosition, b: ShotPosition): boolean =>
+  a.zone === b.zone && samePair(a.symbol, b.symbol) && a.type === b.type && a.closedAt === b.closedAt && (!a.openedAt || !b.openedAt || a.openedAt === b.openedAt)
+  && (!a.ticket || !b.ticket || a.ticket === b.ticket) && (samePrice(a.entry, b.entry) || samePrice(a.exit, b.exit)) && Math.min(soundness(a), soundness(b)) === 0 && Math.max(soundness(a), soundness(b)) >= 2;
+const sameRead = (a: ShotPosition, b: ShotPosition): boolean => { const [x, y] = [factsOf(a), factsOf(b)]; return (!!x && !!y && samePosition(x, y)) || misread(a, b); };
+/** Sağlaması tutan, eşitse ayrıntısı çok olan hali geçerlidir; boş alanları öteki tamamlar */
+function joinPositions(a: ShotPosition, b: ShotPosition): ShotPosition {
+  const known = (p: ShotPosition) => [p.openedAt, p.stop, p.target, p.ticket, p.lots, p.profit].filter((v) => v !== null).length;
+  const [main, other] = soundness(b) > soundness(a) || (soundness(b) === soundness(a) && known(b) > known(a)) ? [b, a] : [a, b];
+  const { box: _box, unsure, ...p } = filled(main, other);
+  // MT5 kâr / zararı giderler hariç, paneller giderler düşülmüş yazar: tutarlar bir ekrandan alınır
+  const money = main.zone === other.zone ? {} : { profit: main.profit, swap: main.swap, fees: main.fees };
+  return { ...p, ...money, ...(main.unsure && other.unsure ? { unsure } : {}) };
+}
+/** Başka platformların ekranlarında da görünen pozisyonlar bir kez; saatler gerçek anlarıyla karşılaştırılır */
+export const acrossZones = (lists: readonly (readonly ShotPosition[])[]): ShotPosition[] => {
+  const shots = new Map(lists.flat().map((p) => [p, p.shots ?? []]));
+  return onceEach(lists.map((l, i) => [l, i]), sameRead, joinPositions).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p)).flatMap((x) => shots.get(x)!))] }));
+};
+
+interface Book { symbol: string; raw?: string; type: Trade['type']; ins: ShotLeg[]; outs: ShotLeg[]; /** Kapanmamış lot */ left: number; doubt?: true }
+const total = (legs: readonly ShotLeg[]): number => legs.reduce((s, l) => s + l.lots!, 0);
+/** Lotla ağırlıklı ortalama fiyat */
+const average = (legs: readonly ShotLeg[]): number => (legs.length === 1 ? legs[0].price : Number((legs.reduce((s, l) => s + l.price * l.lots!, 0) / total(legs)).toFixed(6)));
+
+/** Bu çıkış o pozisyonunsa kâr / zararı bu olmalıydı: 1 tutuyor, 0 bilinmiyor, -1 tutmuyor */
+function pays(b: Book, out: ShotLeg, lots: number): -1 | 0 | 1 {
+  const entry = average(b.ins);
+  const gross = grossPerLot(b.symbol, entry, out.price);
+  if (gross === null || out.profit === null) return 0;
+  const move = (b.type === 'LONG' ? 1 : -1) * Math.sign(out.price - entry);
+  return Math.abs(move * gross * lots - out.profit) <= 0.03 + lots * 0.6 ? 1 : -1;
+}
+
+/**
+ * İşlemler → pozisyonlar. Alış satış tek başına yön değildir: "out" yazan satış, uzun pozisyonu kapatır. Çıkış, kâr / zararının tuttuğu
+ * pozisyona yazılır; birden çoğuna uyuyorsa lotu tam kapatana, sonra ilk açılana. Son lotu da kapanan pozisyon tamamdır, ilk parça tek başına
+ * kapanış sayılmaz. Ters dönüşte (netting hesap) açık lot kapanır, kalanı yeni pozisyondur.
+ */
+export function fromDeals(deals: readonly ShotLeg[]): Built {
+  const books: Book[] = [];
+  const orphans: ShotLeg[] = [];
+  const live = (symbol: string, type: Trade['type']) => books.filter((b) => samePair(b.symbol, symbol) && b.type === type && b.left > TINY);
+  const closeOut = (l: ShotLeg, lots: number) => {
+    const list = live(l.symbol, l.side === 'sell' ? 'LONG' : 'SHORT');
+    const ranked = list.filter((b) => b.left >= lots - TINY).map((b) => ({ b, score: pays(b, l, lots) * 2 + (Math.abs(b.left - lots) < TINY ? 1 : 0) })).sort((x, y) => y.score - x.score);
+    let book = ranked[0]?.b;
+    if (!book && list.length && list.reduce((s, b) => s + b.left, 0) >= lots - TINY) {
+      // Tek pozisyonun lotunu aşan çıkış: hesap netting'dir, girişler tek pozisyonun parçasıdır
+      book = { ...list[0], ins: list.flatMap((b) => b.ins), outs: list.flatMap((b) => b.outs), left: list.reduce((s, b) => s + b.left, 0) };
+      books.splice(books.indexOf(list[0]), 1, book);
+      for (const b of list.slice(1)) books.splice(books.indexOf(b), 1);
+    }
+    if (!book) return void orphans.push(l);
+    if (ranked.length > 1 && ranked[0].score === ranked[1].score && !samePrice(average(ranked[0].b.ins), average(ranked[1].b.ins))) book.doubt = true;
+    if (ranked.length && pays(book, l, lots) < 0) book.doubt = true;
+    book.outs.push({ ...l, lots });
+    book.left -= lots;
+  };
+  for (const l of [...deals].sort((a, b) => a.at.localeCompare(b.at) || +(a.dir !== 'in') - +(b.dir !== 'in'))) {
+    if (l.lots === null) { orphans.push(l); continue; }
+    const type = l.side === 'buy' ? 'LONG' : 'SHORT';
+    if (l.dir === 'out') { closeOut(l, l.lots); continue; }
+    const against = l.dir === 'flip' ? live(l.symbol, type === 'LONG' ? 'SHORT' : 'LONG').reduce((s, b) => s + b.left, 0) : 0;
+    if (against > TINY) closeOut(l, Math.min(against, l.lots));
+    if (l.lots - against > TINY) books.push({ symbol: l.symbol, ...(l.raw ? { raw: l.raw } : {}), type, ins: [{ ...l, lots: l.lots - against, ...(against > TINY ? { profit: null, swap: 0, fees: 0 } : {}) }], outs: [], left: l.lots - against });
+  }
+  const done = books.filter((b) => b.left <= TINY && b.outs.length);
+  return {
+    orphans,
+    open: books.filter((b) => !done.includes(b)),
+    positions: done.map((b): ShotPosition => {
+      const [first, last] = [b.ins[0], b.outs[b.outs.length - 1]];
+      const legs = [...b.ins, ...b.outs];
+      const sum = (list: readonly ShotLeg[], pick: (l: ShotLeg) => number | null) => (list.some((l) => pick(l) === null) ? null : Math.round(list.reduce((s, l) => s + pick(l)!, 0) * 100) / 100);
+      const levels = { stop: first.stop, target: first.target };
+      return {
+        zone: 'mt5', symbol: b.symbol, ...(b.raw ? { raw: b.raw } : {}), type: b.type, lots: Math.round(total(b.ins) * 100) / 100, entry: average(b.ins), exit: average(b.outs),
+        stop: last.by === 'sl' ? last.level : null, target: last.by === 'tp' ? last.level : null, ...(levels.stop || levels.target ? { first: levels } : {}), ...(last.by ? { by: last.by } : {}),
+        profit: sum(b.outs, (l) => l.profit), swap: sum(legs, (l) => l.swap), fees: sum(legs, (l) => l.fees),
+        openedAt: first.at, closedAt: last.at, ticket: first.order, place: last.place, shots: [...new Set(legs.flatMap((l) => l.shots ?? []))],
+        ...(b.doubt || legs.some((l) => l.unsure) ? { unsure: 'look' as const } : {}),
+      };
+    }),
+  };
+}
+
+/** Emir bu pozisyonu açan emir mi: MT5'te pozisyonun numarası onu açan emrinkidir. Açılış saati ekranda kesikse fiyatı ve lotu aynı olan emir */
+const opens = (o: ShotLeg, p: ShotPosition): boolean =>
+  !!o.lots && (p.type === 'LONG') === (o.side === 'buy') && (o.id && p.ticket ? o.id === p.ticket
+    : samePair(o.symbol, p.symbol) && sameLots(o.lots, p.lots) && (p.openedAt ? o.at === p.openedAt && near(o.price, p.entry) : !!p.lots && o.at <= p.closedAt && samePrice(o.price, p.entry)));
+const closes = (o: ShotLeg, p: ShotPosition): boolean => !!o.lots && !!o.by && samePair(o.symbol, p.symbol) && (p.type === 'LONG') === (o.side === 'sell') && o.at === p.closedAt;
+/** Zarar tarafındaki stop, kâr tarafındaki hedef: tersinde duran seviye emrin planı değildir */
+export const plannedLevels = (type: Trade['type'], entry: number, { stop, target }: Pick<ShotLeg, 'stop' | 'target'>): { stop: number | null; target: number | null } | null => {
+  const sign = type === 'LONG' ? 1 : -1;
+  const out = { stop: stop && (entry - stop) * sign > 0 ? stop : null, target: target && (target - entry) * sign > 0 ? target : null };
+  return out.stop || out.target ? out : null;
+};
+
+export function gather(reads: readonly ShotResult[]): Gathered {
+  const images = inOrder(reads);
+  const legs = (view: ShotLeg['view']) => onceEach(images.map(([r, i]) => [(r.legs ?? []).filter((l) => l.view === view), i]), sameLeg, joinLegs);
+  const built = fromDeals(legs('deals'));
+  const orders = legs('orders');
+  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), sameRead, joinPositions);
+  // İşlemlerden kurulan, Pozisyonlar sekmesinde de görünüyorsa aynı pozisyondur
+  const spare = [...built.positions];
+  const merged = seen.map((p) => {
+    const k = spare.findIndex((b) => sameRead(p, b));
+    if (k < 0) return p;
+    const [b] = spare.splice(k, 1);
+    return { ...joinPositions(p, b), shots: [...new Set([...p.shots!, ...b.shots!])] };
+  });
+  const used = new Set<ShotLeg>();
+  const positions = [...merged, ...spare].map((p) => {
+    if (p.zone !== 'mt5') return p;
+    const [entries, exit] = [orders.filter((o) => opens(o, p)), orders.find((o) => closes(o, p))];
+    // Saati kesik satırın fiyatına ve lotuna iki emir uyuyorsa hangisi olduğu bilinmez
+    const entry = entries.length === 1 || p.openedAt ? entries[0] : undefined;
+    for (const o of [entry, exit]) if (o) used.add(o);
+    const first = entry && plannedLevels(p.type, p.entry, entry);
+    const opening = entry && !p.openedAt ? { openedAt: entry.at, ticket: p.ticket ?? entry.id } : {};
+    return { ...p, ...opening, ...(first ? { first } : {}), ...(exit?.by && !p.by ? { by: exit.by } : {}), ...(exit?.by === 'sl' && p.stop === null ? { stop: exit.level } : {}) };
+  });
+  // Pozisyonlar sekmesinde de görünen işlemin eksik parçası eksik değildir
+  const known = (symbol: string, type: Trade['type'], at: string) => positions.some((p) => samePair(p.symbol, symbol) && p.type === type && (p.openedAt === at || p.closedAt === at || (!!p.openedAt && p.openedAt < at && at < p.closedAt)));
+  return {
+    positions,
+    orders: orders.filter((o) => !used.has(o) && !!o.lots && !!plannedLevels(o.side === 'buy' ? 'LONG' : 'SHORT', o.price, o)),
+    open: built.open.filter((b) => !known(b.symbol, b.type, b.ins[0].at)).length + reads.reduce((s, r) => s + (r.open?.length ?? 0), 0),
+    orphans: built.orphans.filter((l) => !known(l.symbol, l.side === 'sell' ? 'LONG' : 'SHORT', l.at)).length,
+  };
+}
+
+/** Kesik satırın kendisi mi: rakamlarından biri yanlış okunmuş olabilir, saati ya da fiyatları tutması yeter */
+const sameRow = (a: CutRow, b: CutRow): boolean =>
+  a.view === b.view && (a.buy === null || b.buy === null || a.buy === b.buy) && (!a.symbol || !b.symbol || samePair(a.symbol, b.symbol))
+  && (a.at.some((t) => b.at.includes(t)) || (a.prices.length > 0 && a.prices.every((v, i) => b.prices[i] !== undefined && samePrice(v, b.prices[i]))));
+
+/** Görüntü başına, kenarda kesik kalan ve tamamı hiçbir görüntüde görünmeyen satırlar. İki görüntüde de kesikse bir kez alınır */
+export function halfRows(reads: readonly ShotResult[]): CutRow[][] {
+  const seen = reads.flatMap((r) => [...r.positions, ...(r.legs ?? [])]).map(cutRow);
+  return reads.map((r) => (r.cut ?? []).filter((c) => !seen.some((x) => sameRow(c, x)) && seen.push(c)));
+}

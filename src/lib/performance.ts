@@ -1,4 +1,5 @@
 import type { Trade } from '../types';
+import { inCloseOrder, sureEdges } from './closeOrder';
 import { byEntryTime, cleanR, rOf } from './tradeModel';
 import { normalizePair } from './tradingTime';
 import { hourBucket1h, hourBucketOrder } from './edgeStats';
@@ -13,19 +14,22 @@ export interface CurvePoint {
   trade: Trade;
   /** Bu işleme kadar toplam R */
   cum: number;
-  /** Zirveden uzaklık (0 ya da eksi) */
-  drawdown: number;
+  /** Zirveden uzaklık (0 ya da eksi); aynı gün kapanan işlemlerin sırası bilinmiyorsa null */
+  drawdown: number | null;
 }
 
-/** Kümülatif R: giriş sırasıyla, işlem başına bir nokta */
+/** Kümülatif R: kapanış sırasıyla (lib/closeOrder), işlem başına bir nokta */
 export function equityCurve(trades: readonly Trade[]): CurvePoint[] {
   let cum = 0;
   let peak = 0;
-  return [...trades].sort(byEntryTime).map((trade) => {
+  const list = inCloseOrder(trades);
+  const sure = sureEdges(list);
+  return list.map(({ trade, r }, i) => {
     // Kayan nokta artığı birikmesin (0,1 + 0,2 …): 6 basamakta tutulur
-    cum = cleanR(cum + rOf(trade));
-    peak = Math.max(peak, cum);
-    return { trade, cum, drawdown: cleanR(cum - peak) };
+    cum = cleanR(cum + r);
+    // Sırası bilinmeyen grubun içindeki tepe gerçek olmayabilir: zirve yalnızca kesin noktalarda ilerler
+    if (sure[i + 1]) peak = Math.max(peak, cum);
+    return { trade, cum, drawdown: sure[i + 1] ? cleanR(cum - peak) : null };
   });
 }
 

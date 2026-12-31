@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeTrade, normalizeTrades, isValidTrade, canonicalAssetList, statusOfR, tradeConfirmations } from '../src/lib/tradeModel';
+import { applyGlobalFilters } from '../src/lib/tradeFilters';
 import { trade } from './fixtures';
 
 test('dolar sonucu (pnl) kayıttan düşer', () => {
@@ -19,10 +20,16 @@ test('breakeven girişten kapanan işlemdir: ±0.1R; R silinmez, daha büyük he
   assert.equal(normalizeTrade({ id: '1', status: 'NE', rr: 2 } as any).status, 'NE', 'tanımsız durum düzeltilmez, kayıt geçersiz kalır');
 });
 
-test('R metin/bozuk gelirse sayıya çevrilir', () => {
-  assert.equal(normalizeTrade({ id: '1', status: 'WIN', rr: '2.5' } as any).rr, 2.5);
-  assert.equal(normalizeTrade({ id: '1', status: 'WIN', rr: 'abc' } as any).rr, 0);
-  assert.equal(normalizeTrade({ id: '1', status: 'WIN', rr: Infinity } as any).rr, 0);
+test('R metin gelirse sayıya çevrilir; okunamayan sonuç breakeven sayılmaz, kayıt geçersiz kalır', () => {
+  const of = (rr: unknown, status = 'WIN') => normalizeTrade({ id: 't1', asset: 'EURUSD', type: 'LONG', createdAt: 1792624020000, notes: '', screenshot: null, status, rr } as any);
+  assert.deepEqual([of('2.5').rr, of(' -1 ', 'LOSS').rr, isValidTrade(of('2.5'))], [2.5, -1, true]);
+  for (const rr of ['abc', '', ' ', null, undefined, Infinity, NaN]) for (const status of ['WIN', 'LOSS']) {
+    const t = of(rr, status);
+    assert.deepEqual([t.rr, t.status, isValidTrade(t)], [NaN, status, false]);
+    assert.equal(normalizeTrade(JSON.parse(JSON.stringify(t))).status, status, 'cihazdan yeniden okununca da 0 olmaz');
+    assert.deepEqual(applyGlobalFilters([t, of(2)], { activeAccountCategory: 'DEMO', globalDateLimit: 'ALL', globalSelectedAssets: [], globalSelectedSessions: [], globalSelectedStatuses: [], globalSelectedTypes: [], globalSelectedTrendTypes: [] } as any).map((x) => x.rr), [2]);
+  }
+  assert.deepEqual([of(null, 'BREAKEVEN').rr, isValidTrade(of(null, 'BREAKEVEN'))], [0, true]);
 });
 
 test('eski "entry" metni Entry Model dizisine çevrilir, eski alanlar silinir', () => {

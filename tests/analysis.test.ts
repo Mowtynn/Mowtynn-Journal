@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeTrade, normalizeTrades } from '../src/lib/tradeModel';
+import { isValidTrade, normalizeTrade, normalizeTrades } from '../src/lib/tradeModel';
 import { breakevenWinRateOf, recentR } from '../src/lib/stats';
 import { edgeOfTrades } from '../src/lib/edgeStats';
 import { computeBreakdowns, equityCurve } from '../src/lib/performance';
@@ -85,13 +85,14 @@ for (const weird of [false, true]) {
     test(`${size} işlem${weird ? ' (bozuk değerli)' : ''}: hiçbir hesap çökmez ya da NaN üretmez`, () => {
       const all = make(size, weird);
       for (const t of all) {
-        assert.ok(Number.isFinite(t.rr), `rr: ${t.rr}`);
+        // Sonucu okunamayan kayıt sayı uydurmaz, geçersiz kalır
+        if (!Number.isFinite(t.rr)) { assert.equal(isValidTrade(t), false); continue; }
         if (t.status === 'WIN') assert.ok(t.rr >= 0);
         if (t.status === 'LOSS') assert.ok(t.rr <= 0);
         if (t.status === 'BREAKEVEN') assert.ok(Math.abs(t.rr) <= 0.1);
       }
-      // Uygulamadaki gibi: zamanı bozuk kayıt analizlere girmez
-      const trades = all.filter((t) => Number.isFinite(t.createdAt));
+      // Uygulamadaki gibi: zamanı ya da sonucu okunamayan kayıt analizlere girmez
+      const trades = all.filter((t) => Number.isFinite(t.createdAt) && Number.isFinite(t.rr));
       finite(everything(trades), 'sonuç');
       prepareTradeExportRows(trades);
       if (trades.length) finite(expectancyWithout(trades[0], trades) ?? {}, 'ortalama');
@@ -110,11 +111,13 @@ test('saklanma sırası sonucu değiştirmez (aynı dakikaya düşen işlemler d
 });
 
 test('aynı sayı her ekranda aynı: panel, performans, kırılım, takvim, Excel', () => {
-  const trades = make(160);
+  // Kapanış saatleri saniyesiyle biliniyor
+  const trades = make(160).map((t, i): Trade => ({ ...t, fill: { entry: 1, exit: 1, closedAt: Math.floor(t.createdAt / 60_000) * 60_000 + 3_600_000 + i * 2000 + 1000 } }));
   const e = edgeOfTrades([...trades].sort(byEntryTime));
+  assert.equal(e.dailyDrawdown, undefined);
   const curve = equityCurve(trades);
   assert.equal(curve[curve.length - 1].cum, e.netR);
-  assert.ok(Math.abs(Math.min(...curve.map((p) => p.drawdown)) + e.maxDrawdownR) < 1e-6);
+  assert.ok(Math.abs(Math.min(...curve.map((p) => p.drawdown!)) + e.maxDrawdownR) < 1e-6);
   const b = computeBreakdowns(trades);
   assert.ok(Math.abs(b.direction.rows.reduce((s, r) => s + r.netR, 0) - e.netR) < 1e-6);
   const excel = Object.fromEntries(tradeSummaryRows(trades).map((r) => [r.Metrik, r.Değer]));
@@ -152,7 +155,7 @@ test('zamanı bozuk kayıt: çıkış zamanı varsa onarılır, yoksa hiçbir ek
 test('bozuk yedek: her şey güvenle elenir ya da onarılır', () => {
   const junk = [null, 1, 'x', [], { id: 5 }, { id: 'ok', asset: 'eurusd', type: 'short', status: 'loss', rr: '-1', createdAt: String(NOW) }, { id: 'big', asset: 'X'.repeat(100000), type: 'LONG', status: 'WIN', rr: 1e308 * 10, createdAt: NOW }];
   const out = normalizeTrades(junk as never);
-  for (const t of out) assert.ok(Number.isFinite(t.rr));
+  assert.deepEqual(out.filter((t) => isValidTrade(t)).map((t) => t.id), ['ok'], 'sonucu, paritesi ya da yönü okunamayan atlanır');
   const ok = out.find((t) => t.id === 'ok')!;
   assert.deepEqual([ok.status, ok.rr, ok.asset], ['LOSS', -1, 'EURUSD']);
   assert.equal(normalizeTrades({} as never).length, 0);

@@ -1,22 +1,14 @@
 import type { Trade } from '../types';
-import { instrumentName } from './market/names';
 import { assetByPrice, linesOf, near, placeOf, priceFits, stampAt, symbolIn, tokens, type Place, type ShotText, type Token } from './shotBasics';
+import { grossPerLot, lengthened, SMALL_MONEY, soundness } from './shotMoney';
+import { parseDesk, parsePhone, type CutRow, type Mt5Read, type Mt5View, type ShotLeg } from './shotMt5';
 import { parseTable, type TableRow } from './shotTable';
 
 /**
- * Ekran görüntüsünden okunan yazı → pozisyonlar. Üç ekran tanınır: MT5 telefon uygulamasının Geçmiş ekranı (stop, hedef ve işlem
- * numarasıyla), Atlas Funded'ın Trade History tablosu (stopla) ve The5ers Hub'ın Trades tablosu (stop yazmaz). Öteki platformların
- * tablosu satır satır alınır, fiyatla eşlenir (shotTable).
- *
- * MT5'te ayrıntısı açık her pozisyon beş satırdır:
- *
- *   EURUSD, sell 1.00            2027.03.02 16:20:00     parite, yön, lot · kapanış
- *   1.20500 → 1.20560                         -60.00     giriş → çıkış · kâr / zarar
- *   #10000001         Açılış:    2027.03.02 15:10:00     işlem numarası · açılış
- *   S/L:      1.20560 Swap:                     0.00
- *   T/P:      1.20320 Komisyon:                -5.00
- *
- * Ekranın kenarında yarım kalan pozisyon da okunur; eksik alan null kalır. Saf fonksiyonlar.
+ * Ekran görüntüsünden okunan yazı → pozisyonlar. Önce ekranın türü anlaşılır: MT5'in Geçmiş ekranı (telefon ve masaüstü, üç sekmesiyle,
+ * shotMt5), Atlas Funded'ın Trade History tablosu (stopla) ve The5ers Hub'ın Trades tablosu (stop yazmaz). Öteki platformların tablosu
+ * satır satır alınır, fiyatla eşlenir (shotTable). Grafik görüntüsünde işlem satırı yoktur, boş döner. Ekranın kenarında yarım kalan
+ * pozisyon da okunur; eksik alan null kalır. Saf fonksiyonlar.
  */
 /** Ekrandaki saatin dilimi: MT5 sunucusu, UTC (Atlas) ya da Türkiye (The5ers, tarayıcının saati); 'table': fiyattan bulundu (`at`) */
 export type ShotZone = 'mt5' | 'utc' | 'tr' | 'table';
@@ -25,19 +17,34 @@ export interface ShotPosition {
   zone: ShotZone;
   /** Ekranda yazmıyorsa boş: fiyattan bulunur (shotImport) */
   symbol: string;
+  /** Platformun yazdığı ad ("EURUSD.r"); yanlış okunup düzeltildiyse yok */
+  raw?: string;
   type: 'LONG' | 'SHORT';
   lots: number | null;
   entry: number;
   exit: number;
+  /** Kapanıştaki stop ve hedef: platform son hallerini yazar */
   stop: number | null;
   target: number | null;
+  /** Emirle verilen ilk stop ve hedef; yalnızca emri de görünüyorsa bilinir (shotLegs) */
+  first?: { stop: number | null; target: number | null };
+  /** Stopta ya da hedefte kapandığı platformda yazıyor */
+  by?: 'sl' | 'tp';
+  /** Ekrandaki kâr / zarar: MT5'te fiyat farkının karşılığı, Atlas ve The5ers'ta giderler düşülmüş hali */
   profit: number | null;
+  /** Swap ile komisyon ve ücret; ekranda yazmıyorsa ya da okunamadıysa null */
+  swap?: number | null;
+  fees?: number | null;
   /** Ekrandaki saat, "YYYY-MM-DDTHH:mm:ss" */
   openedAt: string | null;
   closedAt: string;
   ticket: string | null;
   /** Görüntüdeki yeri: okumalar buna göre eşlenir, kontrol edilecek satır buradan gösterilir */
   place: Place;
+  /** iPhone'da açılan ayrıntı kutusu: listedeki bir satırın kendisidir */
+  box?: true;
+  /** Göründüğü görüntülerin sırası */
+  shots?: number[];
   /** Gerçek anlar, fiyattan: saat dilimi bilinmeyen tabloda ya da platformun saati beklenenden farklıysa */
   at?: { open: number; close: number };
   /** Okunamayan bir yer tahminle dolduruldu ya da okumalar ayrı söyledi. `price`: doğrusunu fiyat söyleyebilir, `look`: yalnızca göz (yön, stop) */
@@ -56,94 +63,41 @@ export interface ShotResult {
   positions: ShotPosition[];
   /** İşleme benzeyen ama okunamayan satırlar */
   lost: Place[];
+  /** MT5'in hangi sekmesi */
+  view?: Mt5View;
+  /** MT5'in İşlemler ve Emirler satırları: pozisyonlar bunlardan kurulur, tek başlarına kayıt olmazlar */
+  legs?: ShotLeg[];
+  /** Henüz kapanmamış pozisyonlar */
+  open?: Place[];
+  /** Ekranın kenarında ya da bir çubuğun altında rakamları kesik satırlar: okunur ama güvenilmez, listeye girmez */
+  cut?: CutRow[];
   /** Tanınmayan platformun tablosu: her okumanın satırları, fiyatla eşlenmeyi bekler */
   tables?: TableRow[][];
-  /** Tablonun satırları okundu ama hiçbiri fiyatla tutmadı: saat dilimi bulunamadı */
-  unmatched?: boolean;
 }
 
-/** Binlik boşluklu ondalık sayı: "4 120.50", "1.20500". Virgül de ondalık sayılır */
-const NUM = String.raw`\d+(?: \d{3})*[.,]\d+`;
-const STAMP = /(20\d\d)[.,\s-]{0,2}(\d\d)[.,\s-]{0,2}(\d\d)\s*(\d\d)\s?[:.;]?\s?(\d\d)\s?[:.;]?\s?(\d\d)(?!\d)/;
-const HEAD = new RegExp(String.raw`([A-Za-z][A-Za-z0-9#._]{2,14})[,.;:]?\s+(buy|sell)\b\s*(${NUM})?`, 'i');
+const found = ({ view, positions, legs, open, lost, cut }: Mt5Read): ShotResult => ({ positions, lost, view: view!, ...(legs.length ? { legs } : {}), ...(open.length ? { open } : {}), ...(cut.length ? { cut } : {}) });
 
-const num = (s: string): number => Number(s.replace(/ /g, '').replace(',', '.'));
-const positive = (s: string | undefined): number | null => {
-  const v = s ? num(s) : NaN;
-  return v > 0 ? v : null;
-};
-
-function stampOf(line: string): string | null {
-  const m = STAMP.exec(line);
-  if (!m) return null;
-  const [, y, mo, d, h, mi, s] = m;
-  if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31 || +h > 23 || +mi > 59 || +s > 59) return null;
-  return `${y}-${mo}-${d}T${h}:${mi}:${s}`;
-}
-
-/** "S/L: 1.20560 Swap: 0.00": etiketin hemen ardındaki sayı. Stop yoksa ("S/L: Swap: 0.00") yandaki sayı alınmaz */
-const labelled = (line: string, label: RegExp): number | null => positive(new RegExp(`${label.source}\\s*[:;.]?\\s*(${NUM})`, 'i').exec(line)?.[1]);
-
-
-/** Görüntüdeki işlemler; hangi ekran olduğu yazının biçiminden anlaşılır. `now`: yılı yazmayan tarihler (Atlas) için */
-export function parseShot(text: ShotText, now: number = Date.now()): ShotResult {
-  const mt5 = parseMt5(text);
-  if (mt5.positions.length) return mt5;
+/**
+ * Görüntüdeki işlemler; hangi ekran olduğu yazının biçiminden anlaşılır. `now`: yılı yazmayan tarihler (Atlas) için. `view`: MT5'in hangi
+ * sekmesi olduğu biliniyorsa
+ */
+export function parseShot(read: ShotText, now: number = Date.now(), view: Mt5View | null = null): ShotResult {
+  const desk = parseDesk(read);
+  if (desk.positions.length || desk.legs.length || desk.cut.length) return found(desk);
+  const phone = parsePhone(read, view);
+  if (phone.positions.length || phone.legs.length || phone.cut.length) return found(phone);
+  // Öteki platformlarda satır tablodadır: resmin kenarına değen satır alınmaz, okunamamış sayılır
+  const lines = linesOf(read);
+  const text = lines.filter((l) => !l.edge);
+  const halves = lines.filter((l) => l.edge && symbolIn(l.text.toUpperCase()) && (l.text.match(/\d[.,]\d/g)?.length ?? 0) > 1).map((l) => placeOf(l));
   const atlas = parseAtlas(text, now);
-  if (atlas.positions.length) return atlas;
+  if (atlas.positions.length) return { ...atlas, lost: [...atlas.lost, ...halves] };
   const hub = parseHub(text, now);
-  if (hub.positions.length) return hub;
+  if (hub.positions.length) return { ...hub, lost: [...hub.lost, ...halves] };
   const { rows, lost } = parseTable(text, now);
-  return rows.length ? { positions: [], lost, tables: [rows] } : { positions: [], lost: [mt5.lost, hub.lost, lost].sort((a, b) => b.length - a.length)[0] };
-}
-
-/** Fiyat satırındaki sayılar: ok yazı olarak farklı okunabilir (→, —, =), yalnızca sayılara bakılır. İlk ikisi fiyat, sonuncusu kâr / zarar */
-const amounts = (line: string) => [...line.matchAll(new RegExp(String.raw`(-\s?)?(${NUM})`, 'g'))];
-
-export function parseMt5(text: ShotText): ShotResult {
-  const lines = linesOf(text);
-  const words = lines.map((l) => l.text);
-  // Telefon ekranında satır başına tek tarih vardır; iki tarihli satır masaüstü tablosudur
-  const heads = words.flatMap((l, i) => { const at = HEAD.test(l) ? stampOf(l) : null; return at && !stampOf(l.slice(l.indexOf(at.slice(0, 4)) + 19)) ? [i] : []; });
-  const whole = (i: number) => placeOf(lines[i], lines.slice(i, Math.min(heads.find((h) => h > i) ?? lines.length, i + 5)));
-  // Fiyatları okunan ama başlığı çözülemeyen pozisyon sessizce kaybolmaz, sayılır. Ekranın üstünde başlığı görünmeyen sayılmaz
-  const lost: Place[] = words.flatMap((l, i) => {
-    const [a, b, money] = amounts(l).map((m) => positive(m[2]) ?? 0);
-    const above = words[i - 1] ?? '';
-    const orphan = money !== undefined && a > 0 && b > 0 && near(a, b) && !heads.includes(i - 1) && !above.includes('#') && (/\b(buy|sell)\b/i.test(above) || !!stampOf(above));
-    return orphan ? [whole(i - 1)] : [];
-  });
-  const positions = heads.flatMap((at, k) => {
-    const head = HEAD.exec(words[at])!;
-    const block = words.slice(at + 1, Math.min(heads[k + 1] ?? lines.length, at + 6));
-    const [priceLine = '', ...rest] = block;
-    const values = amounts(priceLine);
-    const entry = positive(values[0]?.[2]);
-    const exit = positive(values[1]?.[2]);
-    if (!entry || !exit || !near(entry, exit)) {
-      // Ekranın altında yarım kalan sayılmaz
-      if (k + 1 < heads.length || rest.some((l) => /#\s?\d{5}/.test(l))) lost.push(whole(at));
-      return [];
-    }
-    const money = values[2];
-    const opened = rest.find((l) => stampOf(l));
-    return [{
-      zone: 'mt5',
-      symbol: head[1].replace(/[._]+$/, '').toUpperCase(),
-      type: head[2].toLowerCase() === 'buy' ? 'LONG' : 'SHORT',
-      lots: positive(head[3]),
-      entry,
-      exit,
-      stop: rest.map((l) => labelled(l, /S\s?[/|\\lI1]?\s?L/)).find((v) => v !== null) ?? null,
-      target: rest.map((l) => labelled(l, /T\s?[/|\\lI1]?\s?P/)).find((v) => v !== null) ?? null,
-      profit: money ? (money[1] ? -1 : 1) * num(money[2]) : null,
-      openedAt: opened ? stampOf(opened) : null,
-      closedAt: stampOf(words[at])!,
-      ticket: rest.map((l) => /#\s?(\d{5,12})/.exec(l)?.[1]).find(Boolean) ?? null,
-      place: whole(at),
-    } satisfies ShotPosition];
-  });
-  return { positions, lost };
+  // MT5'in İşlem sekmesi: yalnızca açık pozisyonlar
+  if (!rows.length && phone.open.length) return found(phone);
+  return rows.length ? { positions: [], lost: [...lost, ...halves], tables: [rows] } : { positions: [], lost: [phone.lost, desk.lost, hub.lost, lost].sort((a, b) => b.length - a.length)[0] };
 }
 
 /* ---------- web tabloları (bilgisayardan alınan görüntü) ----------
@@ -165,6 +119,18 @@ function moneyAtEnd(text: string, cents: boolean): number[] {
   // Atlas her tutarı kuruşuyla yazar: "3040", noktası okunmamış 30.40'tır. The5ers küsuratsız da yazar: iki okunuş da denenir
   const values = (t: string) => { const v = sign * Number(t.replace(/,/g, '')); return t.includes('.') ? [v] : cents ? [v / 100] : t.length > 2 ? [v, v / 100] : [v]; };
   return [...values(m[3]), ...(/^[3568]\d/.test(m[3]) ? values(m[3].slice(1)) : [])];
+}
+
+/**
+ * Kâr / zarardan önceki gider sütunları: Atlas'ta komisyon, ücret ve swap, The5ers'ta ücret ve swap. Yalnızca fiyat farkıyla birlikte kâr /
+ * zararı kuruşu kuruşuna veriyorsa yazılır: "$0" bazen "50" okunur. Sonu düşmüş fiyat ("160.77", 160.777) da bu hesapla tamamlanır
+ */
+function withCosts(p: ShotPosition, tail: string, columns: 2 | 3): ShotPosition {
+  const list = [...tail.matchAll(/([-–—]\s?)?[$§S]?\s?(\d[\d,]*(?:\.\d{1,2})?)(?![\d.])/g)].map((m) => (m[1] ? -1 : 1) * Number(m[2].replace(/,/g, '')));
+  const paid = list.slice(-1 - columns, -1);
+  if (paid.length < columns) return p;
+  const read = { ...p, swap: paid[columns - 1], fees: -paid.slice(0, -1).reduce((s, v) => s + Math.abs(v), 0) || 0 };
+  return soundness(read) === 3 ? read : lengthened(read) ?? p;
 }
 
 interface Deal { lots: number | null; entry: number; exit: number; profit: number | null }
@@ -212,8 +178,6 @@ function dealOf(list: Token[], money: number[], lotFirst: boolean, symbol = ''):
   return best ?? (symbol ? dealOf(list, money, lotFirst) : null);
 }
 
-/** Bu kadar küçük kâr / zararı komisyon tersine çevirebilir ($) */
-const SMALL_MONEY = 5;
 /**
  * Yön: Side sütunundaki etiketten; okunmadıysa sonuçtan (`won`: işaret ya da Win / Loss etiketi). Etiketle çelişen tutar kâr / zarar değil,
  * yandaki sütunun sayısıdır: atılır.
@@ -300,7 +264,7 @@ export function parseAtlas(text: ShotText, now: number = Date.now()): ShotResult
     if (tp !== undefined) for (let j = tp; j < r.i; j++) if ((target = priceIn(words[j]) ?? null)) break;
     const dir = type === 'LONG' ? 1 : -1;
     if (target && dir * (target - deal.entry) <= 0) target = null;
-    positions.push({ zone: 'utc', symbol, ...side, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop, target, openedAt, closedAt, ticket: null, place, ...(sure && exact && openedAt ? {} : { unsure: 'price' as const }) });
+    positions.push(withCosts({ zone: 'utc', symbol, ...side, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop, target, openedAt, closedAt, ticket: null, place, ...(sure && exact && openedAt ? {} : { unsure: 'price' as const }) }, r.tail, 3));
   });
   return { positions, lost };
 }
@@ -328,78 +292,7 @@ export function parseHub(text: ShotText, now: number = Date.now()): ShotResult {
     const side = deal && sideOf(head, deal, won);
     if (d.length < 2 || !deal || !side) { if (money.length || deal) lost.push(placeOf(at)); continue; }
     const [openedAt, closedAt] = [stamp(d[0]), stamp(d[1])];
-    positions.push({ zone: 'tr', symbol, ...side, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop: null, target: null, openedAt: openedAt <= closedAt ? openedAt : null, closedAt, ticket: null, place: placeOf(at) });
+    positions.push(withCosts({ zone: 'tr', symbol, ...side, lots: deal.lots, entry: deal.entry, exit: deal.exit, stop: null, target: null, openedAt: openedAt <= closedAt ? openedAt : null, closedAt, ticket: null, place: placeOf(at) }, tail.replace(/[^\d]*(?:w[il1|]n|l[o0]ss).*$/i, ''), 2));
   }
   return { positions, lost };
-}
-
-/** Bir lotun girişten çıkışa dolar karşılığı; hesaplanamayan paritede null. Parite bilinmiyorsa fiyattan anlaşılır */
-function grossPerLot(symbol: string, entry: number, exit: number): number | null {
-  const name = symbol && (instrumentName(symbol) ?? symbol);
-  const is = (re: RegExp, lo: number, hi: number) => (name ? re.test(name) : entry >= lo && entry < hi);
-  const move = Math.abs(exit - entry);
-  if (is(/^XAUUSD/, 1500, 6000)) return move * 100;
-  if (is(/^XAGUSD/, 20, 95)) return move * 5_000;
-  if (is(/^(EUR|GBP|AUD|NZD)USD/, 0.5, 2.5)) return move * 100_000;
-  if (is(/^USDJPY/, 120, 250)) return (move * 100_000) / exit;
-  return null;
-}
-
-/** Endekste bir puanın lot başına dolar karşılığı kurumdan kuruma değişir ama hep yuvarlak bir sayıdır */
-const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
-const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
-
-/**
- * Okunan sayıların sağlaması: giriş, çıkış ve lottan hesaplanan kâr / zarar ekrandakiyle aynı mı? 2 tutuyor, tek bir rakam yanlış okunsa
- * tutmazdı; 1 akla yatkın ama kanıtlanamıyor (lot görünmüyor, paritenin karşılığı bilinmiyor); 0 tutmuyor.
- */
-export function soundness(p: ShotPosition): 0 | 1 | 2 {
-  const { profit, zone, entry } = p;
-  const web = zone !== 'mt5';
-  // Fiyatları ve saatleri gerçek mumlarla eşlendi
-  if (zone === 'table' || profit === null) return 1;
-  const move = (p.type === 'LONG' ? 1 : -1) * (p.exit - entry);
-  if (Math.sign(move) !== Math.sign(profit) && Math.abs(profit) >= SMALL_MONEY) return 0;
-  const gross = grossPerLot(p.symbol, entry, p.exit);
-  if (gross === null) {
-    if (web || !p.lots || !isIndex(p.symbol)) return 1;
-    const value = Math.abs(profit) / (Math.abs(move) * p.lots);
-    return !Number.isFinite(value) ? 1 : POINT_VALUES.some((v) => Math.abs(value / v - 1) < 0.02) ? 2 : 0;
-  }
-  // MT5'te komisyon ayrı yazar; Atlas ve The5ers tablolarında kâr / zararın içindedir, gece taşınan işlemin swap'ı da
-  const metal = entry > 1500 ? 100 : entry >= 20 && entry < 95 ? 5_000 : 0;
-  const fee = !web ? 0 : zone === 'utc' ? 5 : metal ? entry * metal * 0.00002 : 4;
-  const nights = web && p.openedAt ? Math.round((Date.parse(p.closedAt.slice(0, 10)) - Date.parse(p.openedAt.slice(0, 10))) / 86_400_000) : 0;
-  const perLot = Math.max(1e-6, gross + (profit < 0 ? fee : -fee));
-  const paid = Math.abs(profit);
-  // Üç platform da kuruşu kuruşuna yazar; gecelik swap'ın tutarı ise bilinmez
-  const explains = (lots: number) => Math.abs(perLot * lots - paid) <= 0.06 + lots * nights * (metal ? 40 : 12);
-  if (p.lots) return explains(p.lots) ? 2 : 0;
-  // Lot görünmüyorsa 0.01'in katı, akla yatkın bir lot kâr / zararı açıklamalı
-  const lots = Math.max(0.01, Math.round((paid / perLot) * 100) / 100);
-  return lots <= 10 && explains(lots) ? 1 : 0;
-}
-
-/**
- * Satır olduğu gibi kaydedilebilir mi? Fiyatla sınandıysa kaynak son sözü söyler; sınanamadıysa (eski işlem, bilinmeyen parite, bağlantı yok)
- * sağlaması tutmalıdır. Web tablolarında yazı küçük olduğundan sağlaması yapılamayan satır da "kontrol et" sayılır.
- */
-export function isConsistent(p: ShotPosition): boolean {
-  if (p.unsure || p.priced === false) return false;
-  const sound = soundness(p);
-  // Kâr / zarar yanlış okunmuş olabilir: fiyatları hem okumalar hem gerçek mumlar doğruluyorsa satır sağlamdır
-  if (!sound && p.priced && p.agreed) return true;
-  return sound > 0 && (sound === 2 || p.priced === true || p.zone === 'mt5' || p.zone === 'table' || (p.profit !== null && grossPerLot(p.symbol, p.entry, p.exit) !== null));
-}
-
-/** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */
-const MAX_R = 12;
-
-/** Sonuç R: hareketin, girişle stop arasındaki mesafeye oranı. Stop yoksa ya da taşınmışsa hesaplanamaz (null) */
-export function resultR(p: ShotPosition): number | null {
-  if (p.stop === null) return null;
-  const dir = p.type === 'LONG' ? 1 : -1;
-  const risk = dir * (p.entry - p.stop);
-  const r = risk > 0 ? (dir * (p.exit - p.entry)) / risk : null;
-  return r !== null && Math.abs(r) <= MAX_R ? r : null;
 }

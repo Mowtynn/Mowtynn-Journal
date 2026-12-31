@@ -1,9 +1,9 @@
 import React from 'react';
-import { ArrowLeftRight, Check, Minus } from 'lucide-react';
+import { ArrowLeftRight, Check, Minus, X } from 'lucide-react';
 import type { Trade } from '../../types';
 import { rnum } from '../../lib/format';
 import { leftOf } from '../../lib/market/left';
-import { leftRows, leftTone, stepsOf } from '../../lib/market/steps';
+import { leftRows, leftTone, stepsOf, stepsSummary, VERDICT_TEXT, type Verdict } from '../../lib/market/steps';
 import { stopSource } from '../../lib/market/stored';
 import type { TradeFact } from '../../lib/tradeFacts';
 
@@ -53,22 +53,28 @@ export function FactGrid({ facts, onType, className = '', children }: { facts: r
   );
 }
 
-/** Kural Kontrolü: modelin iki adımı, fiyattan. Yalnızca ölçülenler sayılır; eksik bilgi uymadı demek değildir */
+const VERDICT_ICON: Record<Verdict, { Icon: typeof Check; tone: string }> = {
+  ok: { Icon: Check, tone: 'text-emerald-400' }, bad: { Icon: X, tone: 'text-rose-400' }, open: { Icon: Minus, tone: 'text-zinc-500' }, none: { Icon: Minus, tone: 'text-zinc-700' },
+};
+
+/** Kural Kontrolü: modelin iki adımı, giriş anında bilinenlerden. Belirsiz adım uymuş da uymamış da sayılmaz */
 export function RulesPanel({ trade, className }: { trade: Trade; className?: string }) {
   const dense = React.useContext(DenseCtx);
   const steps = stepsOf(trade);
-  if (!steps?.length) return null;
-  const met = steps.filter((s) => s.ok).length;
+  if (!steps) return null;
   return (
-    <Section title="Kural Kontrolü" side={met ? `${met}/${met}` : undefined} className={className}>
+    <Section title="Kural Kontrolü" side={stepsSummary(steps)} className={className}>
       <ul className={dense >= 2 ? 'mt-1' : 'mt-2 max-lg:mt-1'}>
-        {steps.map((s) => (
-          <li key={s.key} className={`flex items-center gap-2.5 text-sm ${dense >= 3 ? 'min-h-6' : dense === 2 ? 'min-h-7' : 'min-h-8'}`}>
-            {s.ok ? <Check size={15} strokeWidth={2.4} className="shrink-0 text-emerald-400" aria-label="Uydu" /> : <Minus size={15} strokeWidth={2.4} className="shrink-0 text-zinc-500" aria-hidden />}
-            <span className="shrink-0 text-zinc-400">{s.label}</span>
-            <span lang="en" className={`ml-auto min-w-0 text-right tabular-nums ${s.ok ? 'font-medium text-zinc-100' : 'text-zinc-400'}`}>{s.value}</span>
-          </li>
-        ))}
+        {steps.map((s) => {
+          const { Icon, tone } = VERDICT_ICON[s.verdict];
+          return (
+            <li key={s.key} className={`flex items-center gap-2.5 text-sm ${dense >= 3 ? 'min-h-6' : dense === 2 ? 'min-h-7' : 'min-h-8'}`}>
+              <Icon size={15} strokeWidth={2.4} className={`shrink-0 ${tone}`} aria-label={VERDICT_TEXT[s.verdict]} />
+              <span className="shrink-0 text-zinc-400">{s.label}</span>
+              <span lang="en" className={`ml-auto min-w-0 text-right tabular-nums ${s.verdict === 'ok' ? 'font-medium text-zinc-100' : s.verdict === 'bad' ? 'font-medium text-rose-300' : 'text-zinc-400'}`}>{s.value}</span>
+            </li>
+          );
+        })}
       </ul>
     </Section>
   );

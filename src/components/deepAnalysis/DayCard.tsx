@@ -71,7 +71,7 @@ export function DayCard({ days, shown, pool, byResult, onOpen }: DayCardProps) {
                 {row('Net R', (s) => s.netR)}
                 {row('Gün Başına', (s) => s.perDay)}
                 <tr>
-                  <th scope="row" className="py-2.5 text-left font-normal text-zinc-400">En Derin Düşüş</th>
+                  <th scope="row" className="py-2.5 text-left font-normal text-zinc-400">En Derin Düşüş<span className="block text-label text-zinc-500">Gün Sonu</span></th>
                   {[one.all, one.first].map((s, i) => <td key={i} className={`${CELL} font-semibold ${s.drawdown ? 'text-rose-400' : s.n ? 'text-zinc-100' : 'text-zinc-600'}`}>{s.n ? formatR(-s.drawdown) : '—'}</td>)}
                   <td />
                 </tr>
@@ -106,6 +106,7 @@ export function DayCard({ days, shown, pool, byResult, onOpen }: DayCardProps) {
                 cls={after.days ? undefined : 'text-zinc-600'}
               />
               <Metric label="Toplam Katkı" value={after.n ? formatR(after.netR) : '—'} cls={after.n ? tone(after.netR) : 'text-zinc-600'} note={after.n ? `${after.n} İşlem` : undefined} />
+              <Metric label="En İyi İkinci İşlem Hariç" value={after.withoutBest === null ? '—' : formatR(after.withoutBest)} cls={after.withoutBest === null ? 'text-zinc-600' : tone(after.withoutBest)} />
               <Metric label="İşlem Başı" value={after.n ? formatR(after.avgR) : '—'} cls={after.n ? tone(after.avgR) : 'text-zinc-600'} note={after.n >= MIN_SAMPLE ? rangeNote(after.edge, byResult) : undefined} />
             </dl>
             {(after.open > 0 || after.unclear > 0 || filtered) && (

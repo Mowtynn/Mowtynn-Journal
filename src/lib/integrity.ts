@@ -18,6 +18,7 @@ export function logicProblem(t: Trade): string | null {
   if (!t.asset || !t.status) return 'Parite veya Durum Eksik';
   if (t.type !== 'LONG' && t.type !== 'SHORT') return 'Yön Eksik';
   if (!Number.isFinite(t.createdAt)) return 'Tarih Eksik';
+  if (!Number.isFinite(t.rr)) return 'Sonuç Eksik';
   if (t.status !== statusOfR(t.rr)) return 'Durum Sonuçla Uyuşmuyor';
   return null;
 }

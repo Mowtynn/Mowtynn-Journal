@@ -21,7 +21,7 @@ export const trade = (record: Partial<MarketRecord> | null, t: Partial<Trade> = 
 export const bare = (t: Trade): Trade => { const { stop: _, ...fill } = t.fill!; return { ...t, id: `${t.id}b`, fill }; };
 
 /** 04:00'te 100'den long, stop 99; 08:00'de `exit`'te kapatıldı. Referans hedef 104 */
-export const sold = (exit: number, left: MarketRecord['left'], t: Partial<Trade> = {}, more: Partial<MarketRecord> = {}) => trade({ entry: 100, stop: 99, exit, left, plan: { swept: null, goal: { group: 'AS', side: 'high', price: 104 } }, ...more }, { type: 'LONG', rr: exit - 100, ...t });
+export const sold = (exit: number, left: MarketRecord['left'], t: Partial<Trade> = {}, more: Partial<MarketRecord> = {}) => trade({ entry: 100, stop: 99, exit, left, plan: { swept: [], goal: { group: 'AS', side: 'high', price: 104 } }, ...more }, { type: 'LONG', rr: exit - 100, ...t });
 
 /** 04:00'te 100'den girilen işlemin saklanan mumları: dakikası dakikasına bilinen yol, sonra gün boyu son fiyat */
 export const walked = (prices: number[]): Candle[] => {
@@ -29,7 +29,7 @@ export const walked = (prices: number[]): Candle[] => {
   return all.map((c, i) => ({ t: at(4) + i * M5, o: i ? all[i - 1] : c, h: Math.max(i ? all[i - 1] : c, c), l: Math.min(i ? all[i - 1] : c, c), c }));
 };
 export const ran = (prices: number[], goal: number | null, r: number, more: Partial<MarketRecord> = {}, bars = walked(prices)): Trade => trade({
-  out: null, entry: 100, stop: 99, exit: 100 + r, bars: packCandles(bars, 0.01), plan: { swept: null, goal: goal === null ? null : { group: 'AS', side: 'high', price: goal } },
+  out: null, entry: 100, stop: 99, exit: 100 + r, bars: packCandles(bars, 0.01), plan: { swept: [], goal: goal === null ? null : { group: 'AS', side: 'high', price: goal } },
   run: { best: 0, end: null, rand: [0, 0, 0, 0, 0, 0.3], managed: { be: [0, 0, 0, 0, 0, 0.1], half: [0, 0, 0, 0, 0, 0.2] } }, ...more,
 }, { type: 'LONG', asset: 'XAUUSD', rr: r, status: r > 0 ? 'WIN' : 'LOSS' });
 

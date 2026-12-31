@@ -8,7 +8,7 @@ import type { Trade } from '../src/types';
 const t = (rr: number, at: number, p: Partial<Trade> = {}) =>
   trade({ status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN', rr, createdAt: at, ...p });
 
-test('R eğrisi: saklanma sırasından bağımsız, giriş sırasıyla birikir; zirveden uzaklık her noktada', () => {
+test('R eğrisi: saklanma sırasından bağımsız, kapanış sırasıyla birikir; zirveden uzaklık her noktada', () => {
   const list = [t(-1, NOW, { id: 'c' }), t(2, NOW - 2 * DAY, { id: 'a' }), t(1, NOW - DAY, { id: 'b' }), t(0.5, NOW + DAY, { id: 'd' })];
   const c = equityCurve(list);
   assert.deepEqual(c.map((p) => p.trade.id), ['a', 'b', 'c', 'd']);
@@ -17,9 +17,9 @@ test('R eğrisi: saklanma sırasından bağımsız, giriş sırasıyla birikir; 
   assert.deepEqual(equityCurve([]), []);
 });
 
-test('R eğrisi: kayan nokta artığı birikmez, geçersiz R sıfır sayılır', () => {
+test('R eğrisi: kayan nokta artığı birikmez, geçersiz R nokta olmaz', () => {
   const c = equityCurve([t(0.7, NOW), t(-0.4, NOW + 1), t(-0.3, NOW + 2), t(Number.NaN, NOW + 3)]);
-  assert.deepEqual(c.map((p) => p.cum), [0.7, 0.3, 0, 0]);
+  assert.deepEqual(c.map((p) => p.cum), [0.7, 0.3, 0]);
 });
 
 test('kırılımlar formdaki girdilerle birebir ve yalnızca onlar', () => {
@@ -88,6 +88,8 @@ test('eğri yolu: noktalardan geçer, olmayan tepe ya da dip çizmez', () => {
 test('kılavuz çizgileri: yuvarlak değerler, en çok 5 çizgi, sıfır her zaman tam', () => {
   assert.deepEqual(guideValues(0, 28.4), [0, 10, 20]);
   assert.deepEqual(guideValues(-2, 6), [-2, 0, 2, 4, 6]);
+  // İşlem başı R'nin dar aralığı: yalnızca 0R yazıp ölçeksiz kalmaz
+  assert.deepEqual([guideValues(0, 0.31), guideValues(-0.32, 0.4)], [[0, 0.1, 0.2, 0.3], [-0.2, 0, 0.2, 0.4]]);
   for (const [lo, hi] of [[-3.1, 0.4], [0, 1], [-1, 450], [-12.5, 13]]) {
     const g = guideValues(lo, hi);
     assert.ok(g.length >= 1 && g.length <= 5, `${lo}…${hi}: ${g}`);

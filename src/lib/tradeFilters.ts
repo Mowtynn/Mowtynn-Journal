@@ -62,8 +62,10 @@ export interface GlobalTradeFilters {
 /** İşlemler sonucuna göre seçilmiş mi (yalnızca kazançlar, kayıplar …): o ortalama stratejinin beklentisi değildir. Üçü birden seçiliyse seçim yoktur */
 export const picksResult = (statuses: readonly string[]): boolean => statuses.length > 0 && !['WIN', 'LOSS', 'BREAKEVEN'].every((s) => statuses.includes(s));
 
-const isAnalyzable = (t: Trade): boolean =>
+/** Zamanı, sonucu ve yönü okunabilen kayıt; ötekiler hiçbir ekranda ve sayımda yer almaz */
+export const isAnalyzable = (t: Trade): boolean =>
   Number.isFinite(t.createdAt) &&
+  Number.isFinite(t.rr) &&
   (t.status === 'WIN' || t.status === 'LOSS' || t.status === 'BREAKEVEN') &&
   (t.type === 'LONG' || t.type === 'SHORT');
 
@@ -85,7 +87,7 @@ export function applyGlobalFilters(trades: Trade[], filters: GlobalTradeFilters,
   const extra = globalExtra || EMPTY_EXTRA_FILTERS;
   const minTime = getMinTimestamp(globalDateLimit, now);
 
-  // Giriş zamanı, durumu ya da yönü bozuk kayıt (Yedek Kurtarma'da onarılır) analizlere girmez: sıralamayı ve eğriyi
+  // Giriş zamanı, sonucu ya da yönü okunamayan kayıt analizlere girmez: sıralamayı ve eğriyi
   // NaN ile bozmasın; net R'ye girip WR / Long-Short toplamlarına girmeyen "yarım" kayıt sayıları tutarsızlaştırmasın.
   const timed = trades.every(isAnalyzable) ? trades : trades.filter(isAnalyzable);
   const setOf = (list: string[], key: (v: string) => string) => (list.length ? new Set(list.map(key)) : null);

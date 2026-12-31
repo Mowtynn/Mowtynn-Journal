@@ -34,6 +34,13 @@ test('ilk −1R kapandıktan sonra ikinci +2R: gerçekleşen +1R, yalnız ilk �
   assert.deepEqual([after.days, after.n, after.netR, after.avgR, after.open, after.unclear], [1, 1, 2, 2, 0, 0]);
 });
 
+test('en iyi ikinci işlem hariç katkı: +3, +3, -1 → +2R, eşitlikte yalnızca biri çıkar; tek işlemde yazılmaz', () => {
+  const day = (d: number, second: number) => [filled(`11-${d}T08:12:20`, `11-${d}T09:41:05`, -1), filled(`11-${d}T10:25:45`, `11-${d}T12:50:15`, second, { asset: 'XAUUSD' })];
+  const of = (...rs: number[]) => { const { after } = both(rs.flatMap((r, i) => day(16 + i, r))); return [after.n, after.netR, after.withoutBest]; };
+  assert.deepEqual([of(3, 3, -1), of(4.2), of(-1, -1), of(0.3, -0.2, -0.1)], [[3, 5, 2], [1, 4.2, null], [2, -2, -1], [3, 0, -0.3]]);
+  assert.equal(both([filled('11-17T08:12:20', '11-17T09:41:05', -1)]).after.withoutBest, null);
+});
+
 test('Challenge, Funded, firma ve hesap numarası günlük sırayı bölmez; Demo işlemi Prop sonucunu değiştirmez', () => {
   const lost = filled('11-17T08:12:20', '11-17T09:41:05', -1, { prop: undefined, accountCategory: 'CHALLENGE', accountId: 'a', platform: 'Birinci', accountStage: 1 });
   const won = filled('11-17T10:25:45', '11-17T12:50:15', 2, { asset: 'XAUUSD', prop: undefined, accountCategory: 'FUNDED', accountId: 'b', platform: 'İkinci', accountStage: 0 });

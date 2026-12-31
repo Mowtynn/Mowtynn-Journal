@@ -1,6 +1,7 @@
 import type { Trade } from '../../types';
 import { weekClose } from './history';
 import type { Candle, GapBox } from './levels';
+import type { SweptLevel } from './model';
 import { PRICES_KEPT, queryKey, queryOf, RECORD_VERSION } from './query';
 import type { MarketQuery, MarketRecord } from './read';
 import { flat, unpackCandles } from './series';
@@ -18,6 +19,12 @@ type FirstRecord = Omit<StoredMarket, 'gaps' | 'plan' | 'left'> & { gap: Omit<Ga
 const upgraded = ({ gap, ...r }: FirstRecord): StoredMarket => ({ ...r, gaps: gap ? [{ ...gap, tf: '4H' }] : [], plan: null, left: null });
 /** Masada kalan R'nin gerçek sonuca göre ölçüldüğü ilk sürüm. Fiyatı artık alınamayan daha eski kayıtta gösterilmez */
 const TRUE_LEFT = 7;
+/** Onuncu sürümden önce yalnızca ilk süpürülen seviye yazılırdı; dokuzuncudan önce karşı ucun durumu da (hedef yalnızca ondan seçilirdi) */
+type OldSwept = (Omit<SweptLevel, 'open'> & { open?: boolean }) | null;
+const listed = (r: StoredMarket): StoredMarket => {
+  const old = r.plan?.swept as unknown as OldSwept | SweptLevel[] | undefined;
+  return !r.plan || Array.isArray(old) ? r : { ...r, plan: { ...r.plan, swept: old ? [{ ...old, open: old.open ?? !!r.plan.goal }] : [] } };
+};
 
 /** İşlemin kaydı; yoksa ya da bozuksa null. Aynı metin bir kez çözülür */
 export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
@@ -27,7 +34,7 @@ export function marketRecord(t: Pick<Trade, 'market'>): StoredMarket | null {
   let r: StoredMarket | null = null;
   try {
     const v = JSON.parse(t.market) as StoredMarket | FirstRecord;
-    if (v?.v >= 1 && v.v <= RECORD_VERSION && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = !('gaps' in v) ? upgraded(v) : v.v < TRUE_LEFT ? { ...v, left: null } : v;
+    if (v?.v >= 1 && v.v <= RECORD_VERSION && typeof v.bars?.data === 'string' && Array.isArray(v.levels) && Number.isFinite(v.entry)) r = listed(!('gaps' in v) ? upgraded(v) : v.v < TRUE_LEFT ? { ...v, left: null } : v);
   } catch {
     /* bozuk kayıt: yok sayılır, yeniden hesaplanır */
   }
@@ -54,9 +61,9 @@ export function dueMarket(t: Trade, now: number): MarketQuery | null {
 }
 
 /**
- * Kayıttaki stopun kaynağı. `platform`: aktarılan işlemde yazıyor ve kayıt onunla hesaplanmış (platform son stopu yazar, yolda taşındıysa ilk
- * hali bilinmez). `result`: yazmıyor, kayıtlı sonuçtan geriye hesaplanmış (çıkış kaç R ise stop o kadar yakın, lib/market/read · knownStop).
- * `price`: fiyatı hiç yazmayan işlemde fiyatın yaptığı uçtan tahmin edilmiş. Bulunamadıysa null.
+ * Kayıttaki stopun kaynağı. `platform`: aktarılan işlemde yazıyor ve kayıt onunla hesaplanmış (emri de okunduysa ilk stop; okunmadıysa
+ * platformun yazdığı son stop, yolda taşındıysa ilk hali bilinmez). `result`: yazmıyor, kayıtlı sonuçtan geriye hesaplanmış (çıkış kaç R ise
+ * stop o kadar yakın, lib/market/read · knownStop). `price`: fiyatı hiç yazmayan işlemde fiyatın yaptığı uçtan tahmin edilmiş. Bulunamadıysa null.
  */
 export type StopSource = 'platform' | 'result' | 'price';
 /** Kayıttaki fiyatlar yuvarlanmıştır; stop bu kadar payla (uzaklığının oranı) aynı sayılır */
@@ -66,8 +73,11 @@ export function stopSource(t: Pick<Trade, 'fill' | 'type' | 'market'>): StopSour
   if (!m || m.stop === null) return null;
   const f = t.fill;
   if (!f || m.est) return 'price';
-  const risk = f.stop ? (f.entry - f.stop) * (t.type === 'LONG' ? 1 : -1) : 0;
-  return risk > 0 && Math.abs(m.stop - f.stop!) <= SAME_STOP * risk ? 'platform' : 'result';
+  const written = [f.first?.stop, f.stop].some((stop) => {
+    const risk = stop ? (f.entry - stop) * (t.type === 'LONG' ? 1 : -1) : 0;
+    return risk > 0 && Math.abs(m.stop! - stop!) <= SAME_STOP * risk;
+  });
+  return written ? 'platform' : 'result';
 }
 
 /** İşlemin fiyatlarından çıkan sonucu: kayıttaki stopa göre R. Kayıtlı R ile karıştırılmaz. Stopu ya da çıkışı bilinmiyorsa null */

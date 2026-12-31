@@ -4,6 +4,7 @@ import { formatPct, formatR } from '../../lib/format';
 import { exitTest } from '../../lib/market/insights';
 import { rTone } from '../../lib/tone';
 import { RBar } from '../charts/RBar';
+import { StopCompare } from './StopCompare';
 
 /**
  * Çıkış testi: aynı girişler, aynı stop, başka hedef. Her işlem, hedefi geçmiş ya da stop olmuş olsa da satırın hedefiyle yeniden kapatılır;
@@ -52,6 +53,7 @@ export function ExitCard({ trades }: { /** Sayılan bütün işlemler */ trades:
           Cuma kapanışına kadar hedefe de stopa da varmayan işlem o anki yerinden kapanmış sayılır.{data.unsure > 0 && ` ${data.unsure} işlem sayılmadı: hedef ve stop aynı mumda görüldü.`}
         </p>
       </div>
+      <StopCompare trades={trades} />
     </section>
   );
 }

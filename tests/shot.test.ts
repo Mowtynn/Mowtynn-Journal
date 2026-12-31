@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Trade } from '../src/types';
 import { closeUps, cutBand, finish, inkMap, inkRender, readPlan, splitBands, toneIn } from '../src/lib/shotImage';
-import { isConsistent, parseAtlas, parseHub, parseShot, resultR, soundness, type ShotPosition, type ShotResult } from '../src/lib/shotText';
+import { parseAtlas, parseHub, parseShot, type ShotPosition, type ShotResult } from '../src/lib/shotText';
+import { isConsistent, resultR, soundness } from '../src/lib/shotMoney';
 import { voteShots } from '../src/lib/shotVote';
 import { linesFrom, type Tone, type Word } from '../src/lib/shotLines';
 import { fillPatch, guessR, joinParts, toDrafts, unknownPairs } from '../src/lib/shotImport';
@@ -32,7 +33,7 @@ S/L: Swap: 0.00`;
 test('MT5 geçmişi: üç pozisyon, özet satırları karışmaz', () => {
   const p = parseShot(TEXT).positions;
   assert.equal(p.length, 3);
-  assert.deepEqual({ ...p[0], place: null }, { place: null, zone: 'mt5', symbol: 'EURUSD', type: 'SHORT', lots: 1, entry: 1.20500, exit: 1.20570, stop: 1.20570, target: 1.20320, profit: -70, openedAt: '2026-03-03T15:12:05', closedAt: '2026-03-03T16:20:10', ticket: '10000001' });
+  assert.deepEqual({ ...p[0], place: null }, { place: null, zone: 'mt5', symbol: 'EURUSD', type: 'SHORT', lots: 1, entry: 1.20500, exit: 1.20570, stop: 1.20570, target: 1.20320, profit: -70, swap: 0, fees: -5, raw: 'EURUSD', openedAt: '2026-03-03T15:12:05', closedAt: '2026-03-03T16:20:10', ticket: '10000001' });
   assert.equal(p[1].entry, 4120.5);
   assert.equal(p[1].stop, 4110.5);
   // Stop yazmıyorsa yandaki Swap değeri stop sanılmaz
@@ -43,7 +44,8 @@ test('MT5 geçmişi: üç pozisyon, özet satırları karışmaz', () => {
 test('MT5: başlığı ya da fiyatı okunamayan pozisyon sayılır, ekranın kenarında yarım kalan sayılmaz', () => {
   const count = (text: string) => { const r = parseShot(text); return [r.positions.length, r.lost.length]; };
   assert.deepEqual(count(TEXT), [3, 0]);
-  assert.deepEqual(count(TEXT.replace('XAUUSD, buy 0.10', 'XAUUSD, bvy 0.10')), [2, 1]);
+  assert.deepEqual(count(TEXT.replace('XAUUSD, buy 0.10', 'XAUUSD, bvy 0.10')), [3, 0]);
+  assert.deepEqual(count(TEXT.replace('XAUUSD, buy 0.10', 'XAUUSD, 6=y 0.10')), [2, 1]);
   assert.deepEqual(count(TEXT.replace('sell 1.00 2026.03.03 16:20:10', 'sell 1.00 2026.O3.O3 l6:2O:1O')), [2, 1]);
   assert.deepEqual(count(TEXT.replace('4 120.50 — 4 145.50 250.00', '4 l2O.SO — 4 l4S.SO')), [2, 1]);
   const [only] = [TEXT.split('\n').slice(0, 10).join('\n').replace('1.20500 = 1.20570', 'l.2OSOO = l.2OS7O')];
@@ -54,8 +56,10 @@ test('MT5: başlığı ya da fiyatı okunamayan pozisyon sayılır, ekranın ken
 
 test('Sonuç stoptan hesaplanır; stop yoksa ya da girişe çekilmişse hesaplanmaz', () => {
   const p = parseShot(TEXT).positions;
-  assert.equal(resultR(p[0])!.toFixed(6), '-1.000000');
-  assert.equal(resultR(p[1])!.toFixed(6), '2.500000');
+  // Komisyon düşülür: -70 - 5 → 70 dolarlık riske göre; giderleri görünmeyen satırda yalnızca fiyat farkı
+  assert.equal(resultR(p[0])!.toFixed(6), '-1.071429');
+  assert.equal(resultR(p[1])!.toFixed(6), '2.490000');
+  assert.equal(resultR({ ...p[0], fees: null })!.toFixed(6), '-1.000000');
   assert.equal(resultR(p[2]), null);
   assert.equal(resultR({ ...p[1], stop: p[1].entry }), null);
   assert.equal(resultR({ ...p[1], stop: p[1].entry + 5 }), null);
@@ -75,7 +79,7 @@ test('Kayda çevirme: saat New York, gün Türkiye, session saatten', () => {
   assert.equal(eur.entryNy, '08:12');
   assert.equal(eur.session, 'NY');
   assert.equal(nyDateKey(eur.createdAt), '2026-03-03');
-  assert.equal(eur.rr, -1);
+  assert.equal(eur.rr, -1.1);
   // Sunucuda 5 Mart 00:40 = New York 4 Mart 17:40 = Türkiye 5 Mart 01:40
   assert.equal(d[0].trade.entryNy, '17:40');
   assert.equal(nyDateKey(d[0].trade.createdAt), '2026-03-05');
@@ -124,22 +128,20 @@ const row = (open: string, close: string, entry: number, exit: number, o: Partia
   zone: 'tr', symbol: entry > 1000 ? 'XAUUSD' : 'EURUSD', type: 'SHORT', lots: 0.5, entry, exit, stop: null, target: null, profit: null, openedAt: `2027-03-02T${open}:00`, closedAt: `2027-03-02T${close}:00`, ticket: null, place: { y: 0, h: 6, top: -3, bottom: 3 }, ...o,
 });
 
-test('Aynı fikrin pozisyonları tek işlemdir: iki hesap, sonradan ekleme; kapandıktan sonra açılan ayrıdır', () => {
-  const list = [
-    row('14:35', '16:20', 1.205, 1.2033), row('14:41', '16:24', 1.2051, 1.2034),
-    row('16:30', '17:10', 1.2036, 1.2041), row('14:36', '16:20', 1.205, 1.2067, { type: 'LONG' }),
-    row('10:00', '15:00', 4120.5, 4080.5), row('10:50', '15:01', 4115.5, 4080), row('12:00', '14:00', 4110, 4100),
-  ];
+test('Her pozisyon bir kayıttır: aynı anda açılmış iki pozisyon birleşmez, kayıtlı olanın kendisi yeniden eklenmez', () => {
+  const list = [row('14:35', '16:20', 1.205, 1.2033, { stop: 1.2059 }), row('14:41', '16:24', 1.2051, 1.2034, { stop: 1.2059 }), row('16:30', '17:10', 1.2036, 1.2041)];
   const d = toDrafts(list, [], ['EURUSD', 'XAUUSD']);
-  assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.type, x.fill.entry, x.count]), [
-    ['EURUSD', 'SHORT', 1.2036, 1], ['EURUSD', 'SHORT', 1.205, 2], ['EURUSD', 'LONG', 1.205, 1], ['XAUUSD', 'SHORT', 4110, 1], ['XAUUSD', 'SHORT', 4120.5, 2],
-  ]);
-  // Stopu bilinen pozisyon öne geçer: sonuç elle yazılmaz
-  const [one] = toDrafts([list[0], { ...list[1], stop: 1.2059 }], [], ['EURUSD']);
-  assert.deepEqual([one.count, one.fill.entry, one.r], [2, 1.2051, 2.1]);
-  // İlk hesaptan kaydedilmişse ikinci hesabın görüntüsünde yeni işlem çıkmaz; sonraki giriş çıkar
-  const saved = { ...d[1].trade, id: 'a', fill: d[1].fill, rr: 2, notes: '', screenshot: null } as Trade;
-  assert.deepEqual(toDrafts([list[1], list[2]], [saved], ['EURUSD']).map((x) => x.existing?.id ?? null), [null, 'a']);
+  assert.deepEqual(d.map((x) => [x.fill.entry, x.twin]), [[1.2036, false], [1.2051, false], [1.205, false]]);
+  const saved = { ...d[2].trade, id: 'a', fill: d[2].fill, notes: '', screenshot: null } as Trade;
+  // Kayıtlı pozisyon da aynı görüntüdeyse öteki aynı hesabın ayrı pozisyonudur; değilse başka hesaptaki kopya olabilir, sorulur
+  assert.deepEqual(toDrafts(list, [saved], ['EURUSD']).map((x) => [x.existing?.id ?? null, x.twin]), [[null, false], [null, false], ['a', false]]);
+  assert.deepEqual(toDrafts([list[1]], [saved], ['EURUSD']).map((x) => [x.existing, x.twin]), [[null, true]]);
+  // İki görüntü ortak bir pozisyon gösteriyorsa hesap birdir
+  const linked = [{ ...list[0], shots: [0] }, { ...list[2], shots: [0, 1] }, { ...list[1], shots: [1] }];
+  assert.deepEqual(toDrafts(linked, [saved], ['EURUSD']).map((x) => x.twin), [false, false, false]);
+  // Aynı ana denk gelen iki platform: sonucu bilinen seçili gelir, stop yazmayan sorulur
+  const panel: ShotPosition = { ...list[0], zone: 'utc', openedAt: '2027-03-02T11:36:10', closedAt: '2027-03-02T13:20:05', entry: 1.20502, shots: [1] };
+  assert.deepEqual(toDrafts([{ ...list[0], stop: null, shots: [0] }, panel], [], ['EURUSD']).map((x) => [x.r === null, x.twin]).sort(), [[false, false], [true, true]]);
 });
 
 test('Parça parça kapanan pozisyon tek işlemdir: çıkışı lotla ağırlıklı, kapanışı son parçanınki', () => {
@@ -151,8 +153,8 @@ test('Parça parça kapanan pozisyon tek işlemdir: çıkışı lotla ağırlık
   const [a, b] = [part(0.6, 1.204, '16:20:10'), part(0.4, 1.202, '18:05:40')];
   const joined = joinParts([a, b, { ...b }]); // ikinci görüntüde de duran satır yeniden sayılmaz
   assert.deepEqual([joined.length, joined[0].lots, Number(joined[0].exit.toFixed(5)), joined[0].closedAt, joined[0].profit], [1, 1, 1.2032, '2026-03-03T18:05:40', 180]);
-  const [d] = toDrafts([b, a], [], ['EURUSD']);
-  assert.deepEqual([d.r, d.count, d.suspect, d.trade.entryNy], [1.8, 1, null, '08:12']);
+  const drafts = toDrafts([b, a], [], ['EURUSD']);
+  assert.deepEqual([drafts.length, drafts[0].r, drafts[0].suspect, drafts[0].trade.entryNy, drafts[0].fill.lots], [1, 1.8, null, '08:12', 1]);
   // Numarası yoksa saniyesiyle aynı an gerekir; yalnızca dakikası aynıysa ya da lotu görünmüyorsa birleşmez
   const bare = { ticket: null } as const;
   assert.equal(joinParts([{ ...a, ...bare }, { ...b, ...bare }]).length, 1);
@@ -222,7 +224,7 @@ test('Atlas tablosu: stop alttaki satırdan, yön kâr / zarardan, parite fiyatt
   // Tahminle doldurulan yer işaretlenir
   assert.deepEqual(p.map(isConsistent), [true, false, true]);
   const d = toDrafts(p, [], ['EURUSD', 'XAUUSD']);
-  assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.entryNy, x.r]), [['XAUUSD', '10:41', 1.3], ['EURUSD', '07:26', 2], ['EURUSD', '05:27', -1]]);
+  assert.deepEqual(d.map((x) => [x.trade.asset, x.trade.entryNy, x.r]), [['XAUUSD', '10:41', 1.3], ['EURUSD', '07:26', 2], ['EURUSD', '05:27', -1.1]]);
 });
 
 test('The5ers tablosu: saat Türkiye, stop yok, sonuç elle yazılır; okunamayan parite fiyattan bulunur', () => {
@@ -383,8 +385,13 @@ test('Şeritlere bölme: kesim satır arasındadır, bütün satırlar bir şeri
 
 test('Sağlama: kuruşu kuruşuna tutmalı; lot görünmüyorsa akla yatkınlık yeter', () => {
   const [p] = parseHub('XAUUSD (Sell) 01.02.27 13:20 01.02.27 14:52 $4,120.5 $4,135.61 0.03 -$0.24 $0 -$45.57').positions;
-  assert.equal(soundness(p), 2);
+  assert.deepEqual([soundness(p), p.swap, p.fees], [3, 0, -0.24]);
+  assert.equal(soundness({ ...p, swap: null }), 2, 'gider sütunu okunamadı');
   assert.equal(soundness({ ...p, exit: 4135.5 }), 0, 'sonu kesilmiş fiyat');
+  // Sonu düşmüş fiyatı satırın öteki sayıları tamamlar; birden çok devamı uyuyorsa tamamlanmaz
+  const cut = (line: string) => { const [x] = parseHub(line).positions; return [x.entry, x.exit]; };
+  assert.deepEqual(cut('XAUUSD (Sell) 01.02.27 13:20 01.02.27 14:52 $4,120.5 $4,135.6 0.30 -$2.4 $0 -$455.7'), [4120.5, 4135.61]);
+  assert.deepEqual(cut('USDJPY (Buy) 01.02.27 13:20 01.02.27 14:52 $160.5 $160.77 1 -$4 $0 +$168.29'), [160.5, 160.777]);
   assert.equal(soundness({ ...p, lots: null }), 1);
   // Fiyatları hem okumalar hem gerçek mumlar doğruluyorsa yanlış okunan kâr / zarar satırı düşürmez
   const off = { ...p, profit: -95.57 };

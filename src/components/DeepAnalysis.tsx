@@ -5,13 +5,16 @@ import { DEFAULT_DEFINITION_TITLES } from '../constants/constants';
 import { byEntryTime } from '../lib/tradeModel';
 import { edgeOfTrades } from '../lib/edgeStats';
 import { tradeDays } from '../lib/dayOrder';
+import { inCloseOrder } from '../lib/closeOrder';
 import { equityCurve } from '../lib/performance';
+import { recoveryOf } from '../lib/recovery';
 import { breakevenWinRateOf } from '../lib/stats';
 import { fixed, formatPct, formatR } from '../lib/format';
 import { rangeNote } from '../lib/rangeNote';
 import { rTone } from '../lib/tone';
 import { useAllTrades, useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
+import { afterStop } from '../lib/market/afterStop';
 import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
 import { usePaneMotion } from '../hooks/usePaneMotion';
@@ -23,16 +26,19 @@ import { Breakdowns } from './deepAnalysis/Breakdowns';
 import { CoverageNote } from './deepAnalysis/CoverageNote';
 import { DayCard } from './deepAnalysis/DayCard';
 import { DirectionCard } from './deepAnalysis/DirectionCard';
+import { DrawdownMetric } from './deepAnalysis/DrawdownMetric';
 import { ExitCard } from './deepAnalysis/ExitCard';
 import { LeftCard } from './deepAnalysis/LeftCard';
 import { Metric } from './deepAnalysis/Metric';
+import { RecentPanel } from './deepAnalysis/RecentPanel';
 import { SourceCard } from './deepAnalysis/SourceCard';
 import { CalendarView } from './CalendarView';
 import { TradeHistoryModal } from './TradeHistoryModal';
 
 /**
- * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, günlük tek işlem karşılaştırması, fiyattan çıkan dört analiz: masada kalan
- * R, edge'in kaynağı, yön okuması, çıkış testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
+ * Detaylı Analiz: iki görünüm. Performans (eğri, altı temel ölçü, son 20 işlem, günlük tek işlem karşılaştırması, fiyattan çıkan dört analiz:
+ * masada kalan R, edge'in kaynağı, yön ve stop, çıkış testi; girdilere göre kırılımlar) ve Takvim. Yalnızca karar verdiren sayılar var; az
+ * işlemde şans gösteren çapraz tablolar ve kural taramaları bilerek yok.
  */
 
 type View = 'overview' | 'calendar';
@@ -91,11 +97,15 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
   // Performans başlangıç gününden bu yana sayar; takvim bütün işlemleri gösterir
   const sorted = useMemo(() => [...sinceStart(trades, statsStart)].sort(byEntryTime), [trades, statsStart]);
   const curve = useMemo(() => equityCurve(sorted), [sorted]);
+  // Kapanışa dayananlar (son 20, düşüş, toparlanma) kayıtlı R'den çıkar, fiyatı beklemez
+  const closings = useMemo(() => inCloseOrder(sorted), [sorted]);
+  const recovery = useMemo(() => recoveryOf(closings), [closings]);
   const edge = useMemo(() => edgeOfTrades(sorted), [sorted]);
   const be = useMemo(() => breakevenWinRateOf(sorted), [sorted]);
   const direction = useMemo(() => directionReading(sorted), [sorted]);
   const tested = useMemo(() => !!exitTest(sorted), [sorted]);
   const adverse = useMemo(() => adverseMoves(sorted), [sorted]);
+  const chased = useMemo(() => afterStop(sorted), [sorted]);
   const left = useMemo(() => leftSummary(sorted), [sorted]);
   const sources = useMemo(() => edgeSources(sorted), [sorted]);
   const coverage = useMemo(() => priceCoverage(sorted), [sorted]);
@@ -109,7 +119,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
   const cards = [
     left && <LeftCard key="left" data={left} all={all} onOpen={openList} />,
     sources && <SourceCard key="source" data={sources} all={all} />,
-    direction.short.total + direction.long.total > 0 && <DirectionCard key="direction" data={direction} all={all} adverse={adverse} />,
+    direction.short.total + direction.long.total > 0 && <DirectionCard key="direction" data={direction} all={all} adverse={adverse} after={chased} />,
     tested && <ExitCard key="exit" trades={sorted} />,
   ].filter((x) => !!x);
   const bare = useMemo(() => sorted.filter((t) => lacksPrices(t, Date.now())).length, [sorted]);
@@ -149,7 +159,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
               {curve.length < 2 ? (
                 <p className="flex-1 grid place-items-center min-h-40 text-sm text-zinc-500 text-center">Eğri İkinci İşlemle Birlikte Çizilir</p>
               ) : (
-                <EquityLine points={curve} detailed onOpen={openTrade} className="[&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px]" />
+                <EquityLine points={curve} detailed onOpen={openTrade} className="lg:flex-1 lg:flex lg:flex-col [&>div:first-child]:h-[220px] sm:[&>div:first-child]:h-[270px] lg:[&>div:first-child]:h-auto lg:[&>div:first-child]:min-h-[270px] lg:[&>div:first-child]:flex-1" />
               )}
             </div>
             <dl className="border-t lg:border-t-0 lg:border-l border-zinc-800 card-x py-3 sm:py-4 divide-y divide-zinc-800/80 self-stretch flex flex-col justify-center">
@@ -158,8 +168,9 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
               <Metric label="Ortalama Kazanç" value={edge.wins ? formatR(edge.avgWin) : '—'} />
               <Metric label="Ortalama Kayıp" value={edge.losses ? formatR(-Math.abs(edge.avgLoss)) : '—'} />
               <Metric label="Kazanç / Kayıp" value={edge.profitFactor === null ? '—' : fixed(edge.profitFactor)} note="Profit Factor" />
-              <Metric label="En Derin Düşüş" value={edge.maxDrawdownR > 0 ? formatR(-edge.maxDrawdownR) : '0R'} cls={edge.maxDrawdownR > 0 ? 'text-rose-400' : undefined} />
+              <DrawdownMetric data={recovery} />
             </dl>
+            <RecentPanel list={closings} byResult={byResult} />
           </section>
           <DayCard days={days} shown={shown} pool={range} byResult={byResult} onOpen={openList} />
           {cards.length > 0 && (

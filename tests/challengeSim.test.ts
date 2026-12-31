@@ -62,6 +62,11 @@ test('challenge sim: kesin sonuçlar ve kurallar', () => {
   assert.equal(simulateChallenge(win, plan({ riskPct: 0 })), null);
 });
 
+test('challenge sim: tek günlük +2R, %1 risk ve %8 hedefle 3 günde hiçbiri, 4. günde hepsi geçer', () => {
+  const run = (maxDays: number) => { const r = simulateChallenge([[2]], plan({ maxDays }))!; return [r.pass, r.timeout, r.failMax + r.failDaily]; };
+  assert.deepEqual([run(3), run(4)], [[0, 4000, 0], [4000, 0, 0]]);
+});
+
 test('challenge sim: az günlük örneklemde kalan denemeler yuvarlanıp kaybolmaz', () => {
   // On üç gün, on dokuz kayıt: kayıp günleri seyrek
   const days = [[2.5], [-1, 3.6], [1.4], [-1, 0, -1], [2.8], [2.1], [3.9], [1.7], [-1], [-1], [2.2, 1.6], [4.4, 2.3], [-1, 1.5]];

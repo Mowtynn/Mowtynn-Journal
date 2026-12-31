@@ -6,10 +6,10 @@ import { M5, unpackCandles } from './series';
 import { barsOf, marketRecord, stopSource, tookOf, type StoredMarket } from './stored';
 
 /**
- * Masada kalan R'nin hesabı. Üç ayrı hedef vardır ve karıştırılmaz: eski kayıttaki Target etiketi (fiyatı yazmaz, hesapta kullanılmaz),
- * platformda yazan TP ve fiyattan bulunan referans hedef (model · goalOf). TP'ye varmadan elle kapatılan işlem TP'siyle,
- * ötekiler referansla kıyaslanır; hangisi olduğu yazar. Kıyasın iki yanı da fiyattandır: aynı giriş, aynı stop, aynı R. Stop platformda
- * yazmıyorsa tahmindir (`est`): işlem penceresinde öyle yazar, toplamlara girmez. Saf fonksiyonlar.
+ * İşlemin hedefleri ve masada kalan R'nin hesabı. Üç ayrı hedef vardır ve karıştırılmaz: eski kayıttaki Target etiketi (fiyatı yazmaz,
+ * hesapta kullanılmaz), platformda yazan TP (emirdeki ilk hali, okunmadıysa kapanıştaki) ve fiyattan bulunan referans hedef (model · goalOf).
+ * TP'ye varmadan elle kapatılan işlem TP'siyle, ötekiler referansla kıyaslanır; hangisi olduğu yazar. Kıyasın iki yanı da fiyattandır: aynı
+ * giriş, aynı stop, aynı R. Stop platformda yazmıyorsa tahmindir (`est`): işlem penceresinde öyle yazar, toplamlara girmez. Saf fonksiyonlar.
  */
 export interface Aim { source: 'tp' | 'ref'; price: number; /** Girişe uzaklığı, kayıttaki stopa göre */ r: number; name: string }
 
@@ -18,8 +18,16 @@ const aim = (source: Aim['source'], price: number | undefined, name: string, m: 
   const r = price ? farOf(m, price) : null;
   return r !== null && r > 0 ? { source, price: price!, r, name } : null;
 };
-/** Platformda yazan TP. İşlem sürerken yaklaştırılmış olabilir */
-export const brokerAim = (t: Pick<Trade, 'fill'>, m: StoredMarket): Aim | null => aim('tp', t.fill?.target, 'TP', m);
+/** Platformda yazan TP: emirdeki ilk hali, okunmadıysa kapanıştaki. Kapanıştaki, işlem sürerken yaklaştırılmış olabilir */
+export const brokerAim = (t: Pick<Trade, 'fill'>, m: StoredMarket): Aim | null => aim('tp', t.fill?.first?.target ?? t.fill?.target, 'TP', m);
+/** Planlanan hedefin R'si, fiyat kaydına bakmadan: TP ile stopun girişe uzaklığı. `first`: ikisi de emirle verilen ilk halleri. Biri yazmıyorsa ya da girişin yanlış yanındaysa null */
+export function plannedAim({ fill, type }: Pick<Trade, 'fill' | 'type'>): { r: number; first: boolean } | null {
+  const [stop, target] = [fill?.first?.stop ?? fill?.stop, fill?.first?.target ?? fill?.target];
+  if (!fill || !stop || !target) return null;
+  const sign = type === 'LONG' ? 1 : -1;
+  const [risk, reward] = [(fill.entry - stop) * sign, (target - fill.entry) * sign];
+  return risk > 0 && reward > 0 ? { r: reward / risk, first: !!fill.first?.stop && !!fill.first.target } : null;
+}
 /** Fiyattan bulunan hedef: planlanan değil, stratejiye göre beklenen */
 export const referenceAim = (m: StoredMarket): Aim | null => aim('ref', m.plan?.goal?.price, m.plan?.goal ? levelName(m.plan.goal) : '', m);
 

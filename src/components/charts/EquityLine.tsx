@@ -1,5 +1,6 @@
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Trade } from '../../types';
+import { useBoxSize } from '../../hooks/useBoxSize';
 import type { CurvePoint } from '../../lib/performance';
 import { guideValues, monotonePath } from '../../lib/curve';
 import { formatR } from '../../lib/format';
@@ -28,25 +29,9 @@ const reduced = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').
 
 export const EquityLine = React.memo(function EquityLine({ points, detailed = false, onOpen, className = '' }: { points: CurvePoint[]; detailed?: boolean; onOpen?: (t: Trade) => void; className?: string }) {
   const id = useId().replace(/:/g, '');
-  const box = useRef<HTMLDivElement>(null);
+  const { box, size } = useBoxSize<HTMLDivElement>();
   const curve = useRef<SVGSVGElement>(null);
-  const [size, setSize] = useState({ w: 0, h: 0 });
   const [hover, setHover] = useState<number | null>(null);
-
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el) return;
-    const read = () => {
-      const [w, h] = [el.clientWidth, el.clientHeight];
-      // Sekme gizliyken ölçü 0 gelir: son ölçü kalır, sekmeye dönünce eğri yeniden kurulmaz
-      if (w && h) setSize((s) => (s.w === w && s.h === h ? s : { w, h }));
-    };
-    read();
-    if (typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(read);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   const g = useMemo(() => {
     const { w, h } = size;
@@ -172,7 +157,7 @@ export const EquityLine = React.memo(function EquityLine({ points, detailed = fa
               </span>
               <b className={`font-semibold tabular-nums ${resultTone(rOf(at.c.trade))}`}>{rText(rOf(at.c.trade))}</b>
             </p>
-            {at.c.drawdown < 0 && (
+            {at.c.drawdown !== null && at.c.drawdown < 0 && (
               <p className="mt-1 flex justify-between text-label text-zinc-400">
                 Zirveden <span className="tabular-nums text-rose-300">{formatR(at.c.drawdown)}</span>
               </p>

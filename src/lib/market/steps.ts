@@ -1,73 +1,95 @@
 import type { Trade } from '../../types';
 import { formatR, rnum } from '../format';
 import { nyDateKey } from '../tradingTime';
-import { brokerAim, leftOf, referenceAim, type LeftView } from './left';
+import { leftOf, plannedAim, referenceAim, type LeftView } from './left';
 import { levelName, nyClock } from './levels';
 import { farEnough, type Later } from './model';
-import { dueMarket, marketRecord, stopSource, tookOf, trendOf, type StoredMarket } from './stored';
+import { dueMarket, marketRecord, stopSource, trendOf, type StoredMarket } from './stored';
 
 /**
  * Fiyat kaydının işlem penceresinde, haftalıkta ve çıktılarda yazan hali: modelin iki adımı (Kural Kontrolü) ve masada kalan R. Saf
- * fonksiyonlar; kayıt yoksa null döner. Bölgeye, biasa, 5M onayına ve stopun yerine bakılmaz: fiyat onları bilmez.
+ * fonksiyonlar. Bölgeye, biasa, 5M onayına ve stopun yerine bakılmaz: fiyat onları bilmez. Hüküm yalnızca girişte bilinenlerden çıkar;
+ * çıkış fiyatı, sonuç ve kayıtlı R hiçbir hükmü değiştirmez.
  */
 
 /**
- * `ok`: ölçüldü, uyuyor (`true`) ya da fiyattan değerlendirilemedi (`null`). Fiyat "uymadı" diyemez: önceden belirlenmiş bölgede süpürme
- * şart değildir, karşı uç 2R vermeyince sonraki likidite hedeflenebilir, TP işlem sürerken yaklaştırılmış olabilir. "Uymadı" yalnızca elle
+ * `ok` ve `bad`: kural uygulanıyor ve ölçüldü. `open`: veri yetmiyor (önceden belirlenmiş bölgede süpürme şart değildir, referans hedef oraya
+ * emir konduğunu göstermez). `none`: kural bu işlemde aranmaz. Oranlara yalnızca ilk ikisi girer
  */
-export interface Step { key: 'sweep' | 'goal'; label: string; ok: true | null; value: string; /** Değerlendirilemediyse neden */ miss: string; /** Verisi hiç yok */ blind?: true }
+export type Verdict = 'ok' | 'bad' | 'open' | 'none';
+export const VERDICT_TEXT: Record<Verdict, string> = { ok: 'Uydu', bad: 'Uymadı', open: 'Belirsiz', none: 'Gerekli Değil' };
+export interface Step { key: 'sweep' | 'goal'; label: string; verdict: Verdict; value: string; /** Uymadıysa ya da belirsizse neden */ why: string; /** Verisi hiç yok */ blind?: true }
 
-const unknown = (key: Step['key'], label: string, seen: string, miss: string): Step => ({ key, label, ok: null, value: `Değerlendirilemedi (${seen})`, miss });
-const passed = (key: Step['key'], label: string, value: string): Step => ({ key, label, ok: true, value, miss: '' });
+const step = (key: Step['key'], verdict: Verdict, value: string, why = ''): Step => ({ key, label: key === 'sweep' ? 'Sweep' : 'Hedef', verdict, value, why });
+const unclear = (key: Step['key'], why: string): Step => step(key, 'open', `Belirsiz (${why})`, why);
+
+/** 1.97R yuvarlanınca 2.0R görünür, kuralı tutmuş sanılırdı */
+const far = (r: number): string => (r < 2 && r >= 1.95 ? `${rnum(Math.floor(r * 100 + 1e-6) / 100, 2)}R` : `${rnum(r, 1)}R`);
 
 /**
- * En az 2R'lik hedef: platformdaki TP, o yoksa referans hedef, o da yakınsa 2R'nin ötesinde kapanmış olması. Stop platformda yazmıyorsa
- * uzaklıklar tahmindir, o zaman yalnızca yazdığın sonuç ölçüdür
+ * Bir ucu alınan aralığın karşı ucu girişte duruyor mu. Alınanların hepsi yazılır, hangisinin işlemin sebebi olduğu seçilmez. Önceki günün,
+ * haftanın ya da ayın alınması SMT kanıtı değildir, yalnızca o seviyenin hareketidir
  */
-function goalStep(t: Trade, m: StoredMarket): Step {
-  const [tp, ref, took] = [brokerAim(t, m), referenceAim(m), tookOf(m)];
-  const yes = (value: string) => passed('goal', 'Hedef', value);
-  if (m.stop !== null && stopSource(t) !== 'platform') return farEnough(t.rr) ? yes(`Kayıtlı Sonuç ${rnum(t.rr, 1)}R`) : unknown('goal', 'Hedef', 'Stop Tahmini', 'Stop Platformda Yok');
-  if (tp && farEnough(tp.r)) return yes(`TP ${rnum(tp.r, 1)}R`);
-  if (!tp && ref && farEnough(ref.r)) return yes(`Referans ${ref.name}, ${rnum(ref.r, 1)}R`);
-  if (took !== null && farEnough(took)) return yes(`Çıkış ${rnum(took, 1)}R`);
-  const no = (seen: string, miss: string) => unknown('goal', 'Hedef', seen, miss);
-  if (tp) return no(`TP ${rnum(tp.r, 1)}R`, 'TP 2R Altında');
-  if (ref) return no(`Referans ${rnum(ref.r, 1)}R`, 'Referans Hedef 2R Altında');
-  return { ...(m.stop === null ? no('Stop Yok', 'Stop Bilinmiyor') : no('Hedef Yok', 'Hedef Bilinmiyor')), blind: true };
+function sweepStep(t: Trade, m: StoredMarket | null): Step {
+  if (/^cont/i.test(trendOf(t) ?? '')) return step('sweep', 'none', VERDICT_TEXT.none);
+  if (!m?.plan) return { ...unclear('sweep', 'Fiyatı Yok'), blind: true };
+  const { swept } = m.plan;
+  const sure = swept.filter((s) => s.open && !s.doubt);
+  if (sure.length) return step('sweep', 'ok', sure.slice(0, 2).map((s) => `${levelName(s)} ${nyClock(s.at)}`).join(', '));
+  const [vague] = swept.filter((s) => s.open);
+  if (vague) return unclear('sweep', `${levelName(vague)} ${vague.doubt === 'edge' ? 'Sınırda' : 'Giriş Mumunda'}`);
+  return unclear('sweep', swept.length ? 'Karşı Uç Alınmış' : 'Sweep Yok');
 }
 
-/** Modelin adımları, giriş anındaki haliyle. Continuation işleminde ve tipi bilinmeyende süpürme aranmaz, varsa yazılır */
+/**
+ * Planlanan hedef en az 2R mı: girişte emirle verilen ilk TP ve ilk stoptan. Emir okunmadıysa platformun kapanışta yazdığı TP ve stop; o zaman
+ * 2R'nin altı ihlal sayılmaz, TP yolda yaklaştırılmış olabilir. İkisi de yoksa fiyattan bulunan referans yazılır, hüküm verilmez
+ */
+function goalStep(t: Trade, m: StoredMarket | null): Step {
+  const plan = plannedAim(t);
+  if (plan) {
+    const value = `${plan.first ? 'İlk TP' : 'TP'} ${far(plan.r)}`;
+    if (farEnough(plan.r)) return step('goal', 'ok', value);
+    return step('goal', plan.first ? 'bad' : 'open', value, plan.first ? 'İlk TP 2R Altında' : 'TP 2R Altında');
+  }
+  const goal = m?.plan?.goal;
+  if (!m || !goal) return { ...unclear('goal', 'Hedef Bilinmiyor'), blind: true };
+  const ref = stopSource(t) === 'platform' ? referenceAim(m) : null;
+  // Önceki günün, haftanın ve ayın seviyesi ancak uzun vadeli yön uyuyorsa hedeftir: burada adaydır
+  return step('goal', 'open', `Referans${/^P/.test(goal.group) ? ' Adayı' : ''} ${levelName(goal)}${ref ? `, ${far(ref.r)}` : ''}`, 'TP Yazmıyor');
+}
+
+/** Modelin iki adımı, giriş anındaki haliyle; ne fiyatı ne planı bilinen işlemde null */
 export function stepsOf(t: Trade): Step[] | null {
   const m = marketRecord(t);
-  if (!m?.plan) return null;
-  const { swept, goal } = m.plan;
-  const type = trendOf(t);
-  // Eski kayıtta referans yalnızca karşı uçtan seçilirdi: hedef varsa karşı uç duruyordu
-  const sweep = swept && (swept.open ?? !!goal) ? passed('sweep', 'Sweep', `${levelName(swept)} ${nyClock(swept.at)}`)
-    : !type || /^cont/i.test(type) ? null
-    : swept ? unknown('sweep', 'Sweep', `${levelName(swept)}, Karşı Uç Alınmış`, 'Karşı Uç Alınmış') : unknown('sweep', 'Sweep', 'Yok', 'Sweep Yok');
-  return [...(sweep ? [sweep] : []), goalStep(t, m)];
+  const steps = [sweepStep(t, m), goalStep(t, m)];
+  return steps.every((s) => s.blind || s.verdict === 'none') ? null : steps;
+}
+
+/** "1 Uyumlu · 1 Belirsiz": ölçülemeyen adım uymuş gibi sayılmaz, aranmayan adım hiç sayılmaz */
+export function stepsSummary(steps: readonly Step[]): string {
+  const count = (v: Verdict) => steps.filter((s) => s.verdict === v).length;
+  return ([['ok', 'Uyumlu'], ['bad', 'İhlal'], ['open', 'Belirsiz']] as const).flatMap(([v, name]) => (count(v) ? [`${count(v)} ${name}`] : [])).join(' · ');
 }
 
 /** Adımlar bu günden beri geçerli: daha eski işlemde görünür, plana uygunluğu kendiliğinden işaretlemez */
 const RULES_SINCE = '2026-12-24';
 const underRules = (t: Trade): boolean => nyDateKey(t.createdAt) >= RULES_SINCE;
 
-/** Plana uygun muydu: elle işaretlendiyse o, yoksa adımların hepsi ölçülüp uyduysa evet. Eksik bilgiden cevap üretilmez: undefined */
+/** Plana uygun muydu: elle işaretlendiyse o. Yoksa bir adım uymadıysa hayır, aranan adımların hepsi uyduysa evet. Eksik bilgiden cevap üretilmez: undefined */
 export function planOf(t: Trade): boolean | undefined {
   if (t.onPlan !== undefined || !underRules(t)) return t.onPlan;
-  const steps = stepsOf(t);
-  return steps?.length && steps.every((s) => s.ok) ? true : undefined;
+  const verdicts = (stepsOf(t) ?? []).map((s) => s.verdict);
+  return verdicts.includes('bad') ? false : verdicts.includes('ok') && !verdicts.includes('open') ? true : undefined;
 }
 
-/** Haftalıkta sorulacak işlem: işaretlenmemiş, fiyatından da hiçbir şey okunamayan. Fiyatı birazdan gelecek olan ve değerlendirilemeyen sorulmaz */
+/** Haftalıkta sorulacak işlem: işaretlenmemiş, fiyatından da hiçbir şey okunamayan. Fiyatı birazdan gelecek olan ve belirsiz kalan sorulmaz */
 export const asksPlan = (t: Trade, now: number): boolean => t.onPlan === undefined && !(underRules(t) && (!!dueMarket(t, now) || !!stepsOf(t)?.some((s) => !s.blind)));
 /** Ana Panel yalnızca kuralların geçerli olduğu günlerin işlemini sorar; öncekiler Haftalık'tan işaretlenebilir */
 export const asksOnPanel = (t: Trade, now: number): boolean => underRules(t) && asksPlan(t, now);
 
-/** Değerlendirilemeyen adımlar: "Sweep Yok", "Referans Hedef 2R Altında". Elle işaretlenmiş ve kurallardan eski işlemde boş */
-export const openSteps = (t: Trade): string[] => (t.onPlan === undefined && underRules(t) ? (stepsOf(t) ?? []).filter((s) => !s.ok && !s.blind).map((s) => s.miss) : []);
+/** Belirsiz kalan adımların nedeni: "Sweep Yok", "TP Yazmıyor". Elle işaretlenmiş, uymamış ve kurallardan eski işlemde boş */
+export const openSteps = (t: Trade): string[] => (planOf(t) === undefined && underRules(t) ? (stepsOf(t) ?? []).filter((s) => s.verdict === 'open' && !s.blind).map((s) => s.why) : []);
 
 const HOUR = 3_600_000;
 const lasted = (ms: number): string => (ms < 90 * 60_000 ? `${Math.max(1, Math.round(ms / 60_000))} dakika` : ms <= 36 * HOUR ? `${Math.round(ms / HOUR)} saat` : `${Math.round(ms / (24 * HOUR))} gün`);

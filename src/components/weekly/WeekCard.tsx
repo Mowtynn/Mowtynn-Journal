@@ -146,7 +146,7 @@ export const WeekCard = React.memo(function WeekCard({
   );
 });
 
-/** "Referans Hedef 2R Altında (2), Sweep Yok (1)": işlemlerin fiyattan değerlendirilemeyen adımları, çoktan aza */
+/** "TP Yazmıyor (2), Sweep Yok (1)": işlemlerin belirsiz kalan adımları, çoktan aza */
 function openText(trades: readonly Trade[]): string {
   const count = new Map<string, number>();
   for (const step of trades.flatMap(openSteps)) count.set(step, (count.get(step) ?? 0) + 1);
@@ -154,8 +154,8 @@ function openText(trades: readonly Trade[]): string {
 }
 
 /**
- * Haftanın plana uygunluğu, fiyattan. Fiyatından hiçbir şey okunamayan işlem varsa hafta bitince sorulur. Bir adımı değerlendirilemeyen
- * işlem uymamış sayılmaz da sorulmaz da; cevap elle verilebilir
+ * Haftanın plana uygunluğu, işlem penceresindeki Kural Kontrolü'nden. Fiyatından hiçbir şey okunamayan işlem varsa hafta bitince sorulur. Bir
+ * adımı belirsiz işlem uymuş da uymamış da sayılmaz, sorulmaz da; cevap elle verilebilir
  */
 function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade[]; ended: boolean; onMark: (marks: Map<string, boolean>) => void }) {
   const [editing, setEditing] = useState(false);
@@ -166,7 +166,7 @@ function WeekPlan({ when, trades, ended, onMark }: { when: string; trades: Trade
   const parts = [
     on.n > 0 && <span key="on">{!open && !off.n ? (on.n > 1 ? 'Hepsi Uydu' : 'Uydu') : `${on.n} Uydu`}</span>,
     off.n > 0 && <span key="off" className="text-rose-300">{off.n} Uymadı</span>,
-    vague.length > 0 && <span key="vague" className="text-zinc-300">{trades.length > 1 ? `${vague.length} ` : ''}Değerlendirilemedi</span>,
+    vague.length > 0 && <span key="vague" className="text-zinc-300">{trades.length > 1 ? `${vague.length} ` : ''}Belirsiz</span>,
   ].filter((x) => !!x);
   const why = openText(vague);
   const unmarked = open - vague.length;

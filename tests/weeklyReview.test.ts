@@ -59,22 +59,24 @@ test('haftanın sorusu: hafta sonu bu hafta, hafta içi geçen hafta; hepsi işa
   assert.equal(planQuestion([], now('2027-01-02T09:00:00Z')), null);
 });
 
-test('haftanın cevabı fiyattan: adımlar tamsa uydu, değerlendirilemeyen uymadı sayılmaz ve sorulmaz', () => {
+test('haftanın cevabı Kural Kontrolü’nden: adımlar tamsa uydu, belirsiz uymadı sayılmaz ve sorulmaz, ilk TP 2R altındaysa uymadı', () => {
   const now = Date.parse('2027-01-02T09:00:00Z');
-  const plan = (price: number) => ({ swept: { group: 'AS' as const, side: 'high' as const, at: at('2026-12-29', '02:05') }, goal: { group: 'AS' as const, side: 'low' as const, price } });
-  const read = (x: Trade, price: number): Trade => {
-    const priced = { ...x, asset: 'EURUSD', entryNy: '05:20', fill: { entry: 1, exit: 1, stop: x.type === 'LONG' ? 0.99 : 1.01, closedAt: x.createdAt } };
+  const plan = (price: number) => ({ swept: [{ group: 'AS' as const, side: 'high' as const, at: at('2026-12-29', '02:05'), open: true }], goal: { group: 'AS' as const, side: 'low' as const, price } });
+  const read = (x: Trade, price: number, first = false): Trade => {
+    const stop = x.type === 'LONG' ? 0.99 : 1.01;
+    const priced = { ...x, asset: 'EURUSD', entryNy: '05:20', fill: { entry: 1, exit: 1, stop, closedAt: x.createdAt, target: price, ...(first ? { first: { stop, target: price } } : {}) } };
     const q = queryOf(priced)!;
     return { ...priced, market: packMarket(q, { v: RECORD_VERSION, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: x.type === 'LONG' ? 0.99 : 1.01, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(price), dir: null, run: null, left: null }) };
   };
-  const away = (x: Trade, r: number) => read(x, x.type === 'LONG' ? 1 + r / 100 : 1 - r / 100);
+  const away = (x: Trade, r: number, first = false) => read(x, x.type === 'LONG' ? 1 + r / 100 : 1 - r / 100, first);
   const kept = away(t('a', '2026-12-29', 2), 3);
   const early = away(t('b', '2026-12-30', -1), 1.2);
   const s = planStats([kept, early]);
   assert.deepEqual([s.on.n, s.off.n, s.open], [1, 0, 1]);
-  assert.deepEqual([openSteps(kept), openSteps(early), openSteps({ ...early, onPlan: false })], [[], ['Referans Hedef 2R Altında'], []]);
+  assert.deepEqual([openSteps(kept), openSteps(early), openSteps({ ...early, onPlan: false })], [[], ['TP 2R Altında'], []]);
   assert.equal(planQuestion([kept, early], now), null, 'eksik bilgi yeni soru çıkarmaz');
-  assert.deepEqual(planStats([kept, { ...early, onPlan: false }]).off.n, 1, 'uymadı yalnızca elle');
+  assert.deepEqual(planStats([kept, { ...early, onPlan: false }]).off.n, 1, 'elle');
+  assert.deepEqual(planStats([kept, away(t('e', '2026-12-30', -1), 1.2, true)]).off.n, 1, 'emirdeki ilk TP 2R altında');
   // Kurallar 24 Aralık 2026'da son halini aldı: daha eskisi elle işaretlenir, Ana Panel'de sorulmaz
   const before = away(t('c', '2026-12-23', 1), 1.2);
   assert.deepEqual([planOf(before), asksPlan(before, now), asksOnPanel(before, now)], [undefined, true, false]);

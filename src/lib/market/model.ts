@@ -10,10 +10,9 @@ export interface LevelRef { group: LevelGroup; side: ChartLevel['side'] }
 /** Referans hedef: işlem yönünde, girişte duran seviyelerden strateji sırasıyla yeterince uzaktaki ilki (`goalOf`) */
 export interface Goal extends LevelRef { price: number }
 
-/** Hedef girişten en az bu kadar uzakta olmalı (R) */
+/** Hedef girişten en az bu kadar uzakta olmalı (R). Eşik yuvarlanmamış sayıya uygulanır: 1.999R yetmez, tam 2R yeter (pay yalnızca kayan nokta hatasıdır) */
 const MIN_GOAL_R = 2;
-/** Yazıda 2.0R görünen hedef 2R sayılır */
-export const farEnough = (r: number): boolean => r >= MIN_GOAL_R - 0.05;
+export const farEnough = (r: number): boolean => r >= MIN_GOAL_R - 1e-6;
 /** Çıkış Testi'nin sabit hedefleri (R) */
 export const TARGETS = [1, 1.5, 2, 2.5, 3] as const;
 /** Bir işlem günü, 5M mum sayısıyla */
@@ -112,14 +111,22 @@ const bornAt = (l: LevelRef, today: number): number => today + (l.group === 'AS'
 /** Stratejinin hedef sırası */
 const GOAL_ORDER: readonly LevelGroup[] = ['AS', 'CRT', 'PD', 'PW', 'PM'];
 
+/**
+ * İşlem gününde, girişten önce, işlemin arkasında alınan seviye. `open`: aralığın karşı ucu girişte duruyordu. `doubt`: alındığı kesin değil;
+ * `edge` seviyeye yalnızca değilmiş (aşım iki kaynağın farkından küçük), `order` girişle aynı mumda alınmış, hangisi önce bilinmez
+ */
+export interface SweptLevel extends LevelRef { at: number; open: boolean; doubt?: 'edge' | 'order' }
+
 export interface GoalQuery {
   /** İşlem gününde, girişten önce, işlemin arkasında alınan seviyeler */
   swept: readonly ChartLevel[];
   levels: readonly ChartLevel[];
   entry: number;
-  /** Stopun girişe uzaklığı; bilinmiyorsa null */
+  /** Platformda yazan stopun girişe uzaklığı; bilinmiyorsa null. Sonuçtan geriye bulunan stop buraya girmez: kapanış, girişteki hükmü değiştirmez */
   risk: number | null;
+  /** Giriş anı ve giriş mumunun başı: o mumda değilen seviyenin girişten önce mi sonra mı değildiği bilinmez */
   at: number;
+  candle: number;
   /** İşlem gününün başı */
   today: number;
   side: Side;
@@ -132,11 +139,24 @@ function standing(q: GoalQuery): ChartLevel[] {
   return q.levels.filter((l) => l.side === (q.side === 'SHORT' ? 'low' : 'high') && q.at >= bornAt(l, q.today) && (!l.until || q.at < l.until) && (l.takenAt === null || l.takenAt > q.at) && away(l) > 0);
 }
 /** Süpürülen seviyelerin girişte hâlâ duran karşı uçları */
-export const facingEnds = (q: GoalQuery): ChartLevel[] => standing(q).filter((l) => q.swept.some((s) => s.group === l.group));
+const facingEnds = (q: GoalQuery): ChartLevel[] => standing(q).filter((l) => q.swept.some((s) => s.group === l.group));
+
+/**
+ * Süpürülen seviyeler, sırayla. Fitilin seviyeyi geçmesi yeter, kapanış aranmaz (gövdeyle kırılım 5M Tynn'in şartıdır). `past` seviyenin
+ * girişten önceki mumlarda en çok ne kadar aşıldığı; `blur` iki kaynağın aynı mumdaki olağan farkı
+ */
+export function sweptLevels(q: GoalQuery, past: (l: ChartLevel) => number, blur: number): SweptLevel[] {
+  const ends = facingEnds(q);
+  return q.swept.map((l): SweptLevel => {
+    const doubt = l.takenAt! >= q.candle ? 'order' : past(l) <= blur ? 'edge' : null;
+    return { group: l.group, side: l.side, at: l.takenAt!, open: ends.some((x) => x.group === l.group), ...(doubt ? { doubt } : {}) };
+  });
+}
 
 /**
  * Referans hedef: sırayla (Asia, CRT, önceki gün, hafta, ay) en az 2R uzaktaki ilk seviye. Hiçbiri o kadar uzak değilse süpürülen
- * seviyelerin duran karşı uçlarından en uzaktaki, o da yoksa null. Stop bilinmiyorsa sıradaki ilk seviye
+ * seviyelerin duran karşı uçlarından en uzaktaki, o da yoksa null. Stop bilinmiyorsa sıradaki ilk seviye. Yalnızca giriş anında bilinenlere
+ * bakar; planlanan hedefin yerine geçmez
  */
 export function goalOf(q: GoalQuery): Goal | null {
   const away = awayFrom(q);

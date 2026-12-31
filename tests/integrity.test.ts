@@ -37,6 +37,8 @@ test('mantık hataları: durum ile R çelişirse', () => {
   assert.equal(logicProblem(trade({ status: 'BREAKEVEN', rr: -0.1 })), null);
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2 })), null);
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, asset: '' })), 'Parite veya Durum Eksik');
+  // Sonucu okunamayan kayıt breakeven sayılmaz, adıyla görünür
+  for (const status of ['WIN', 'LOSS'] as const) assert.equal(logicProblem(trade({ status, rr: NaN })), 'Sonuç Eksik');
   // Yönü ya da tarihi okunamayan kayıt analizlere girmez: kontrol listesinde görünür
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, type: '' as never })), 'Yön Eksik');
   assert.equal(logicProblem(trade({ status: 'WIN', rr: 2, createdAt: NaN })), 'Tarih Eksik');

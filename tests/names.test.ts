@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { instrumentName, pairName } from '../src/lib/market/names';
 import { marketOf, MARKETS } from '../src/lib/market/sources';
-import { isConsistent, parseHub, parseShot } from '../src/lib/shotText';
+import { isConsistent } from '../src/lib/shotMoney';
+import { parseHub, parseShot } from '../src/lib/shotText';
 import { toDrafts } from '../src/lib/shotImport';
 
 test('Aracı kurumların aynı araca verdiği bütün adlar tek araçtır', () => {

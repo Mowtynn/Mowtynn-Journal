@@ -4,7 +4,9 @@
  */
 import { Trade } from '../types';
 import { getTradeAccountKind } from '../constants/constants';
-import { byEntryTime, rOf, statusOfR } from './tradeModel';
+import { inCloseOrder } from './closeOrder';
+import { recoveryOf } from './recovery';
+import { rOf, statusOfR } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 const T_CRIT_95 = [
@@ -30,7 +32,8 @@ export const tCrit80 = tCrit(T_CRIT_80, 1.281552);
 const round = (v: number, digits = 2): number => {
   if (!Number.isFinite(v)) return 0;
   const m = Math.pow(10, digits);
-  return Math.round(v * m) / m;
+  // Eksi sıfır dönmez
+  return Math.round(v * m) / m || 0;
 };
 
 /**
@@ -62,6 +65,8 @@ export interface EdgeStats {
   avgWin: number;
   avgLoss: number;
   maxDrawdownR: number;
+  /** En derin düşüş gün sonu değerlerinden: aynı gün kapanan işlemlerin sırası bilinmiyor (lib/recovery) */
+  dailyDrawdown?: true;
 }
 
 const EMPTY_EDGE: EdgeStats = { n: 0, wins: 0, losses: 0, breakevens: 0, winRate: 0, netR: 0, expectancy: 0, expLo: null, expHi: null, profitFactor: null, avgWin: 0, avgLoss: 0, maxDrawdownR: 0 };
@@ -152,10 +157,11 @@ export function dayClusterKey(t: Trade): string {
   return k;
 }
 
-/** İşlem listesinin istatistiği, gün kümesi düzeltmesiyle. Liste hangi sırayla gelirse gelsin en derin düşüş giriş sırasıyla hesaplanır */
+/** İşlem listesinin istatistiği, gün kümesi düzeltmesiyle. Liste hangi sırayla gelirse gelsin en derin düşüş kapanış sırasıyla hesaplanır */
 export function edgeOfTrades(trades: readonly Trade[]): EdgeStats {
-  const list = [...trades].sort(byEntryTime);
-  return edgeFromR(list.map(rOf), list.map(dayClusterKey));
+  if (!trades.length) return { ...EMPTY_EDGE };
+  const { deepest, daily } = recoveryOf(inCloseOrder(trades));
+  return { ...edgeFromR(trades.map(rOf), trades.map(dayClusterKey)), maxDrawdownR: deepest, ...(daily ? { dailyDrawdown: true as const } : {}) };
 }
 
 /** Giriş saati "HH:mm" 1 saatlik dönemlere: 02:15 → "02:00–03:00"; geçersizse null (az veride 30 dk dilimler çok dağılır) */

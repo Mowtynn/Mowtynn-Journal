@@ -19,8 +19,8 @@ test('son 7 / 30 gün: bugün dahil takvim günleri, günün başından', () => 
   assert.deepEqual(recentR([t(0.7, { createdAt: NOW }), t(-0.4, { createdAt: NOW }), t(-0.3, { createdAt: NOW }), t(Number.NaN, { createdAt: NOW })], 7, NOW), { r: 0, n: 4 });
 });
 
-test('en derin düşüş listenin sırasına bağlı değil: hep giriş sırasıyla', () => {
-  const list = [3, -1, -1, 4, -1].map((rr, i) => t(rr, { createdAt: NOW + i * 60_000 }));
+test('en derin düşüş listenin sırasına bağlı değil: hep kapanış sırasıyla', () => {
+  const list = [3, -1, -1, 4, -1].map((rr, i) => t(rr, { createdAt: NOW + i * 86_400_000 }));
   for (const order of [list, [...list].reverse(), [list[2], list[0], list[4], list[1], list[3]]]) {
     assert.equal(edgeOfTrades(order).maxDrawdownR, 2);
     assert.equal(edgeOfTrades(order).netR, 4);

@@ -7,14 +7,14 @@ import { Trade, Note, JournalEntry, AccountCategory, TradeFix } from "./types";
 import { PAYOUTS_KEY, LEGACY_PROP_ACCOUNTS_KEY } from "./lib/payouts";
 import { edgeOfTrades } from "./lib/edgeStats";
 import { rText } from "./lib/tone";
-import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS, picksResult } from "./lib/tradeFilters";
+import { applyGlobalFilters, countExtraFilters, DEFAULT_DATE_LIMIT, describeFilters, EMPTY_EXTRA_FILTERS, isAnalyzable, picksResult } from "./lib/tradeFilters";
 import { getTradeAccountKind, getTradeAccountName, titleCase } from "./constants/constants";
 import { lazyWithPreload, named, preloadWhenIdle } from "./lib/lazyWithPreload";
 import { canonicalAsset, normalizeTrade, normalizeTrades, isValidTrade, hasRenamedValues } from "./lib/tradeModel";
 import { auth, db, logout, refreshSession } from "./lib/firebase";
 import { saveImage, deleteAllUserImages } from "./lib/imageStore";
 import { reportCloudError, reportWriteError, muteAuthErrors } from "./lib/cloudErrors";
-import { batchWrite, heldRecords, isBeingWritten, isOnlyOnDevice, patchRecord, removeRecord, saveRecord } from "./lib/cloudRecords";
+import { batchWrite, createRecord, heldRecords, isBeingWritten, isOnlyOnDevice, patchRecord, removeRecord, saveRecord } from "./lib/cloudRecords";
 import { loadSyncedIds, markSynced, saveSyncedIds, SYNCED_KEYS, type RecordCollection } from "./lib/syncedIds";
 import { applyAway, awayRecords, AWAY_KEY, noteAway, noteOldRemovals, settleAway } from "./lib/awayChanges";
 import { watchCloud } from "./lib/cloudWatch";
@@ -276,7 +276,7 @@ export default function App() {
   const activeScopeName = scopeLabel(activeAccountCategory);
   // Haftalık değerlendirme ve boş alan hatırlatması yalnızca hesap kapsamına uyar (tarih/parite filtreleri bunları daraltmaz)
   const scopedTrades = useMemo(
-    () => scopeTrades(trades, activeAccountCategory),
+    () => scopeTrades(trades.filter(isAnalyzable), activeAccountCategory),
     [trades, activeAccountCategory],
   );
   // "Son kurulumu kopyala": dizi sırasına güvenmeden en son girilen işlem
@@ -753,34 +753,44 @@ export default function App() {
   const pickMissingShots = useCallback(() => pickShots(true), [pickShots]);
   const draggingShot = useShotInput(openShots);
 
-  const handleImportShots = useCallback((fresh: Partial<Trade>[], patches: Partial<Trade>[]) => {
+  /** Kaydedilen son görüntüler: Kaydet'e arka arkaya basılırsa ikinci basış sayılmaz */
+  const savedShots = useRef<Blob[] | null>(null);
+  const handleImportShots = useCallback((read: Partial<Trade>[], patches: Partial<Trade>[], left: { known: number; review: number }) => {
+    if (!shots || savedShots.current === shots) return;
+    savedShots.current = shots;
+    setShots(null);
     const now = Date.now();
-    const prepared = [...fresh, ...patches].map((data, i) => prepareTradeSave(tradesRef.current, data, now + i, () => `trade-${now + i}-${Math.random().toString(36).slice(2, 6)}`));
-    const list = prepared.map((p) => ({ ...p, trade: normalizeTrade(p.trade) }));
+    // Kimlik pozisyonun kendisinden çıkar (shotId): başka cihazdan da eklense işlem bir tanedir. Silinmişse yeni kimlikle eklenir
+    const removed = loadSyncedIds("trades");
+    const fresh = read.filter((t) => !tradesRef.current.some((x) => x.id === t.id)).map((t) => (t.id && removed.has(t.id) ? { ...t, id: undefined } : t));
+    const list = [...fresh, ...patches]
+      .map((data, i) => prepareTradeSave(tradesRef.current, data, now + i, () => `trade-${now + i}-${Math.random().toString(36).slice(2, 6)}`))
+      .map((p) => ({ ...p, trade: normalizeTrade(p.trade) }));
+    if (!list.length) return;
+    tradesRef.current = list.reduce((acc, p) => upsertById(acc, p.trade, byCreatedDesc), tradesRef.current);
     setTrades((prev) => list.reduce((acc, p) => upsertById(acc, p.trade, byCreatedDesc), prev));
     if (user) {
       list.forEach(({ trade, isNew, previous }) => {
-        saveRecord(user.uid, "trades", trade.id, trade, { isNew }).catch((err) => {
+        const sent = isNew
+          ? createRecord(user.uid, "trades", trade.id, trade).then((there) => { if (there) setTrades((cur) => cur.map((t) => (t.id === trade.id ? normalizeTrade({ ...there, id: trade.id } as Trade) : t))); })
+          : saveRecord(user.uid, "trades", trade.id, trade);
+        sent.catch((err) => {
           reportWriteError("işlem geçmişi", err, "Bazı işlemler buluta kaydedilemedi.");
           if (!isOnlyOnDevice(trade.id)) setTrades((cur) => rollbackUpsert(cur, trade.id, previous));
         });
       });
     } else noteAway("trades", list.map(({ previous, trade }) => ({ before: previous, after: trade })));
     fresh.forEach((t) => learnFromTrade(t));
-    if (fresh.length) {
-      const last = list.filter((p) => p.isNew).sort((a, b) => byCreatedDesc(a.trade, b.trade))[0];
-      if (last) setFreshId(last.trade.id);
+    const shown = list.filter((p) => p.isNew).sort((a, b) => byCreatedDesc(a.trade, b.trade))[0]?.trade;
+    if (shown) {
+      setFreshId(shown.id);
       if (window.scrollY > 0) window.scrollTo({ top: 0, behavior: "smooth" });
     }
-    const shown = list.find((p) => p.isNew)?.trade;
-    if (shown && !inScope(shown, scopeRef.current)) toast.success(`${fresh.length} işlem kaydedildi. Görmek için üstten ${getTradeAccountName(shown)} seç.`, { duration: 5000 });
-    else {
-      const saved = fresh.length > 1 ? `${fresh.length} İşlem Kaydedildi` : "İşlem Kaydedildi";
-      const completed = `${patches.length} İşlem Tamamlandı`;
-      toast.success(!patches.length ? saved : fresh.length ? `${saved}, ${completed}` : completed);
-    }
-    setShots(null);
-  }, [user, setTrades, learnFromTrade]);
+    const counts = ([[fresh.length, "Kaydedildi"], [patches.length, "Tamamlandı"], [left.known, "Zaten Kayıtlı"], [left.review, "İncelenmedi"]] as const).filter(([n]) => n);
+    const text = counts.map(([n, what], i) => `${n} ${i ? "" : "İşlem "}${what}`).join(", ");
+    if (shown && !inScope(shown, scopeRef.current)) toast.success(`${text}. Görmek için üstten ${getTradeAccountName(shown)} seç.`, { duration: 5000 });
+    else toast.success(text);
+  }, [shots, user, setTrades, learnFromTrade]);
 
   // Listedeki satır formda açılır: yanlış okunan alan orada düzeltilir
   const editShot = useCallback((draft: Partial<Trade>) => {

@@ -4,10 +4,11 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
-import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, facingEnds, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type LevelRef, type Path } from './model';
+import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, sweptLevels, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type Path, type SweptLevel } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
+import type { TynnEdge } from './stopTest';
 
 /**
  * İşlemin piyasa kaydı: grafikleri (5M, 4H, Daily mumlar, on seviye, SMT), işlem tipi, stratejinin adımları ve girişten sonra ne olduğu. Sunucuda bir
@@ -64,6 +65,8 @@ export interface MarketRecord {
   run: Run | null;
   /** Masada kalan R; hedefi ya da fiyatları bilinmeyen işlemde null */
   left: Left | null;
+  /** 5M Tynn'in kırdığı grubun gövde sınırı ve fitil ucu. Fiyattan güvenle bulunamadığı için yazılmaz (lib/market/stopTest) */
+  tynn?: TynnEdge;
 }
 
 export interface Run {
@@ -78,8 +81,8 @@ export interface Run {
 }
 
 export interface Plan {
-  /** İşlem gününde ilk süpürülen seviye ve alındığı an. `open`: süpürülenlerden birinin karşı ucu girişte duruyordu; dokuzuncu sürümden önce yazılmaz */
-  swept: (LevelRef & { at: number; open?: boolean }) | null;
+  /** Girişten önce, işlem gününde süpürülen seviyelerin hepsi, sırayla: hangisinin işlemin sebebi olduğu fiyattan bilinmez */
+  swept: SweptLevel[];
   /** Referans hedef (model: goalOf) */
   goal: Goal | null;
 }
@@ -171,12 +174,12 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const slack = SLACK * span;
   const entered = q.entry ?? m5[i].c;
   const approach: Approach = { side: q.side, at: q.at, entry: entered, leg: legStart(m5, i, short, entered, knownStop(q), slack), swept, slack, over: OVER * span };
-  const past = [...own.old, ...all.filter((b) => b.t <= q.at)];
-  const wide = ([['Daily', daily(past)], ['Weekly', weekly(past)]] as const).map(([tf, bars]) => [tf, wideGaps(tf, bars)] as const);
+  const before = [...own.old, ...all.filter((b) => b.t <= q.at)];
+  const wide = ([['Daily', daily(before)], ['Weekly', weekly(before)]] as const).map(([tf, bars]) => [tf, wideGaps(tf, bars)] as const);
   const fours = findGaps(fourBars);
   const [thick, slim] = [fours.filter((g) => g.high - g.low >= THIN * span), fours.filter((g) => g.high - g.low < THIN * span)];
   const cause = touchedGap(thick, approach, m5)
-    ?? wide.reduce<GapBox | null>((found, [tf, gaps]) => found ?? freshGap(tf, gaps, approach, past), null)
+    ?? wide.reduce<GapBox | null>((found, [tf, gaps]) => found ?? freshGap(tf, gaps, approach, before), null)
     // İnce boşluk ancak fiyat tam ondan döndüyse sebeptir: iki aracı kurumda genişliği bir iki pip farklıdır
     ?? touchedGap(slim, { ...approach, over: slack }, m5);
 
@@ -202,8 +205,10 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const { entry, exit, stop, out } = prices;
   const risk = stop === null ? null : Math.abs(entry - stop);
 
-  const aim: GoalQuery = { swept: taken, levels, entry, risk, at: q.at, today, side: q.side };
+  // Giriş anında bilinenler: hedefin 2R şartı yalnızca platformda yazan stopla ölçülür
+  const aim: GoalQuery = { swept: taken, levels, entry, risk: q.stop === undefined ? null : risk, at: q.at, candle: m5[i].t, today, side: q.side };
   const goal = goalOf(aim);
+  const past = (l: ChartLevel): number => Math.max(0, ...m5.slice(0, i).filter((b) => b.t >= l.takenAt!).map((b) => (short ? b.h - l.price : l.price - b.l)));
 
   // Girişten 12 saat sonrası ve önceki / sonraki 10 günde rastgele girişin oranı
   const later = m5[i + AFTER_BARS];
@@ -257,7 +262,7 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
     smt,
     reason: entryReason(cause, smt),
     plan: {
-      swept: swept && { group: taken[0].group, side: taken[0].side, at: swept.at, open: facingEnds(aim).length > 0 },
+      swept: sweptLevels(aim, past, source.blur * entered),
       goal: goal && { ...goal, price: px(goal.price) },
     },
     dir: ahead,

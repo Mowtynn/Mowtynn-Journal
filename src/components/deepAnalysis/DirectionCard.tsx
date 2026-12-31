@@ -1,4 +1,5 @@
-import { formatPct, rnum } from '../../lib/format';
+import { formatPct, formatShare, rnum } from '../../lib/format';
+import type { AfterStop, Reached } from '../../lib/market/afterStop';
 import type { Adverse, DirectionReading, DirectionStat } from '../../lib/market/insights';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 
@@ -8,8 +9,8 @@ const Mark = ({ at }: { at: number }) => <span className="absolute -inset-y-1 w-
 /**
  * Yön ve stop: girişten 12 saat sonra fiyat işlemin yönünde miydi? Yanındaki çizgi rastgele girişin oranıdır (önceki ve sonraki 10 günün her
  * saatinde, aynı yönde); trendin payı böyle ayrılır. İsabet (kaçında lehte) ile kapsam (kaçının fiyatı biliniyor) ayrı yazar. Stop olanlarda yalnızca
- * görülen yazar, neden stop olunduğu buradan çıkmaz: stoptan sonra, 12. saatte fiyat girişin hangi yanındaydı. En altta kazananların ters
- * gidişi: stop dar mı, boşa mı geniş?
+ * görülen yazar, neden stop olunduğu buradan çıkmaz: stoptan sonra, 12. saatte fiyat girişin hangi yanındaydı ve o ana kadar hedefe değdi mi.
+ * En altta kazananların ters gidişi: stop dar mı, boşa mı geniş?
  */
 function Line({ name, s }: { name: string; s: DirectionStat }) {
   const pct = s.total ? (s.right / s.total) * 100 : 0;
@@ -39,9 +40,20 @@ function Line({ name, s }: { name: string; s: DirectionStat }) {
   );
 }
 
-export function DirectionCard({ data, all, adverse }: { data: DirectionReading; /** Sayılan bütün işlemler */ all: number; adverse: Adverse | null }) {
+/** Stoptan sonra hedefe varanlar; değerlendirilebilen yoksa "—" */
+const Reach = ({ name, s: { hit, total } }: { name: string; s: Reached }) => (
+  <div className="flex items-baseline justify-between gap-4">
+    <dt className="text-sm text-zinc-400">{name}</dt>
+    <dd className="tabular-nums"><b className={`font-semibold ${total ? 'text-zinc-100' : 'text-zinc-600'}`}>{total ? formatShare(hit, total) : '—'}</b>{total > 0 && <span className="ml-2 text-label text-zinc-500">{hit}/{total}</span>}</dd>
+  </div>
+);
+
+export function DirectionCard({ data, all, adverse, after }: { data: DirectionReading; /** Sayılan bütün işlemler */ all: number; adverse: Adverse | null; after: AfterStop | null }) {
   const { short, long, stops } = data;
   const n = stops.ahead + stops.behind;
+  const { late = 0, wait = 0, unsure = 0 } = after?.skipped ?? {};
+  const left = late + wait + unsure;
+  const why = [late && 'süreden sonra gelmiş', wait && 'fiyatı eksik ya da süresi dolmamış', unsure && 'hedef aynı mumda görülmüş'].filter(Boolean).join(', ');
   return (
     <section className="card overflow-hidden" aria-label="Yön ve Stop">
       <div className="card-head">
@@ -69,6 +81,19 @@ export function DirectionCard({ data, all, adverse }: { data: DirectionReading; 
             <span className="text-right"><b className="font-semibold text-zinc-100 tabular-nums">{stops.behind}</b> Fiyat Aleyhte</span>
           </div>
           <p className="mt-1 text-label text-zinc-500">Yalnızca stopu platformda yazan ve 12 saat dolmadan değen işlemler.{stops.random !== null && ` Beyaz çizgi: aynı rastgele girişlerden stop olanların ${formatPct(stops.random * 100)} kadarında fiyat lehteydi.`}</p>
+        </div>
+      )}
+      {after && (
+        <div className="card-body border-t border-zinc-800">
+          <p className="flex items-baseline justify-between gap-4">
+            <span className="text-sm font-medium text-zinc-200">Stop Sonrası Hedef</span>
+            <span className="shrink-0 text-label text-zinc-500 tabular-nums">{after.stops} Stop</span>
+          </p>
+          <dl className="mt-2 grid gap-1.5">
+            <Reach name="Kendi TP'ne Varan" s={after.tp} />
+            <Reach name="Referans Hedefe Varan" s={after.ref} />
+          </dl>
+          <p className="mt-2 text-label text-zinc-500">Girişten sonraki ilk 12 saatte, stop sonrası.{left > 0 && ` ${left} stop ölçülemedi: ${why}.`}</p>
         </div>
       )}
       {adverse && adverse.worst.length >= MIN_SAMPLE && (

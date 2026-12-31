@@ -11,9 +11,10 @@ const DAY = 86_400_000;
  * geç giriş. 5: altın, gümüş ve endekslerde sözleşme değişiminin anı kesin (yeni sözleşmenin kendi mumlarından).
  * 6: süpürme de bölge de yoksa erken ve geç giriş ölçülmez. 7: 5M onayı uçtan sonraki son küçük dibin kırılımı; masada kalan R gerçek
  * sonuca göre ve hedefe ya da stopa kadar. 8: 4H ve Daily mumlar, işlem tipi, hedefte kapanan işlemin sonrası; onay aranmaz. 9: referans
- * hedef her işlemde aynı sırayla, yalnızca girişte duran seviyelerden
+ * hedef her işlemde aynı sırayla, yalnızca girişte duran seviyelerden. 10: süpürülen seviyelerin hepsi, tam 2R şartı; referans hedef
+ * sonuçtan bulunan stopa bakmaz
  */
-export const RECORD_VERSION = 9;
+export const RECORD_VERSION = 10;
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */
@@ -40,7 +41,9 @@ export function queryOf(t: Pick<Trade, 'asset' | 'type' | 'createdAt' | 'entryNy
   const market = marketOf(t.asset);
   if (at === null || !market) return null;
   const f = t.fill;
-  return { asset: market.name, side: t.type, at, r: t.rr, ...(f ? { out: f.closedAt, entry: f.entry, exit: f.exit, ...(f.stop === undefined ? {} : { stop: f.stop }) } : {}) };
+  // Risk ilk stoptur: emirden bilinmiyorsa platformun yazdığı son hali
+  const stop = f?.first?.stop ?? f?.stop;
+  return { asset: market.name, side: t.type, at, r: t.rr, ...(f ? { out: f.closedAt, entry: f.entry, exit: f.exit, ...(stop === undefined ? {} : { stop }) } : {}) };
 }
 
 /** Sorunun kendisi: işlem düzenlenirse değişir, kayıt yeniden hesaplanır */

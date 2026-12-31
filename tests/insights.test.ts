@@ -3,60 +3,80 @@ import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, leftVerdict, pathOf, priceCoverage } from '../src/lib/market/insights';
 import { leftOf } from '../src/lib/market/left';
-import { AFTER_BARS, TARGETS, unsure } from '../src/lib/market/model';
+import { AFTER_BARS, TARGETS, unsure, type SweptLevel } from '../src/lib/market/model';
 import { RECORD_VERSION } from '../src/lib/market/query';
 import type { MarketRecord } from '../src/lib/market/read';
 import type { Candle } from '../src/lib/market/levels';
 import { M5, packCandles } from '../src/lib/market/series';
-import { asksPlan, leftRows, openSteps, planOf, stepsOf } from '../src/lib/market/steps';
+import { asksPlan, leftRows, openSteps, planOf, stepsOf, stepsSummary } from '../src/lib/market/steps';
 import { measuredR, stopSource } from '../src/lib/market/stored';
 import { at, bare, cut, ran, sold, trade, walked } from './priced';
 
-const swept = { group: 'AS', side: 'high', at: at(2, 5) } as const;
+const swept: SweptLevel[] = [{ group: 'AS', side: 'high', at: at(2, 5), open: true }];
 const goal = { group: 'AS', side: 'low', price: 97 } as const;
 const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≠ ${b}`);
 
-test('Kural Kontrolü: yalnızca ölçülen koşul sayılır, ölçülemeyen "uymadı" değildir', () => {
+test('Kural Kontrolü: sweep yalnızca kesinse uydu; fiyatın bilmediği belirsizdir, Continuation’da aranmaz', () => {
   const [entry, stop] = [100, 101];
-  const show = (t: Trade) => stepsOf(t)!.map((s) => [s.label, s.ok, s.value]);
-  const full = trade({ kind: 'Reversal', entry, stop, exit: 99.5, plan: { swept, goal } });
-  assert.deepEqual(show(full), [['Sweep', true, 'Asia High 02:05'], ['Hedef', true, 'Referans Asia Low, 3R']]);
-  assert.deepEqual([planOf(full), planOf({ ...full, onPlan: false }), openSteps(full)], [true, false, []], 'elle verilen cevap geçerlidir');
+  const sweep = (plan: SweptLevel[], t: Partial<Trade> = {}) => { const s = stepsOf(trade({ kind: 'Reversal', entry, stop, exit: 99.5, plan: { swept: plan, goal } }, t))![0]; return [s.verdict, s.value]; };
+  const [asia] = swept;
+  assert.deepEqual(sweep(swept), ['ok', 'Asia High 02:05']);
+  // Birden çok seviye alındıysa hangisinin sebep olduğu seçilmez, hepsi yazılır; karşı ucu alınmış olan yazılmaz
+  assert.deepEqual(sweep([asia, { group: 'PD', side: 'high', at: at(3), open: true }]), ['ok', 'Asia High 02:05, PDH 03:00']);
+  assert.deepEqual(sweep([{ ...asia, open: false }, { group: 'PD', side: 'high', at: at(3), open: true }]), ['ok', 'PDH 03:00']);
   // Süpürme yok ya da karşı uç alınmış: önceden belirlenmiş bölgede şart değildir, fiyat bunu bilmez
-  const plain = trade({ entry, stop, exit: 99.5, plan: { swept: null, goal } }, { trend: 'Reversal' });
-  assert.deepEqual([show(plain)[0], openSteps(plain), planOf(plain)], [['Sweep', null, 'Değerlendirilemedi (Yok)'], ['Sweep Yok'], undefined]);
-  const spent = trade({ kind: 'Reversal', entry, stop, exit: 99.5, plan: { swept, goal: null } });
-  assert.deepEqual([show(spent)[0], openSteps(spent), planOf(spent)], [['Sweep', null, 'Değerlendirilemedi (Asia High, Karşı Uç Alınmış)'], ['Karşı Uç Alınmış'], undefined]);
-  // Elle Continuation yapılınca süpürme aranmaz; tipi bilinmeyende de
-  assert.deepEqual([planOf({ ...plain, trend: 'Continuation' }), planOf({ ...plain, trend: undefined })], [true, true]);
-  assert.equal(show({ ...full, trend: 'Continuation' }).length, 2, 'varsa yazılır');
-  // Fiyatın hiçbir hali kendiliğinden "uymadı" üretmez
-  for (const t of [full, plain, spent, bare(full)]) assert.ok(planOf(t) !== false && stepsOf(t)!.every((s) => s.ok !== (false as never)));
+  assert.deepEqual([sweep([]), sweep([{ ...asia, open: false }])], [['open', 'Belirsiz (Sweep Yok)'], ['open', 'Belirsiz (Karşı Uç Alınmış)']]);
+  assert.deepEqual([sweep([{ ...asia, doubt: 'edge' }]), sweep([{ ...asia, doubt: 'order' }])], [['open', 'Belirsiz (Asia High Sınırda)'], ['open', 'Belirsiz (Asia High Giriş Mumunda)']]);
+  assert.deepEqual([sweep(swept, { trend: 'Continuation' }), sweep([], { trend: 'Continuation' })], [['none', 'Gerekli Değil'], ['none', 'Gerekli Değil']]);
   assert.deepEqual([stepsOf(trade(null)), planOf(trade(null)), planOf(trade(null, { onPlan: true }))], [null, undefined, true]);
 });
 
-test('Hedefin kaynağı ayrılır: platformdaki TP, fiyattan bulunan referans, gerçek çıkış; eski etiket kullanılmaz', () => {
+test('Hedefin kaynağı ayrılır: emirdeki ilk TP, kapanıştaki TP, fiyattan bulunan referans; hüküm sonuca bakmaz', () => {
   const [entry, stop] = [100, 101];
-  const make = (price: number, exit: number, tp?: number, t: Partial<Trade> = {}) =>
-    trade({ kind: 'Reversal', entry, stop, exit, plan: { swept, goal: { ...goal, price } } }, tp ? { fill: { entry, exit, stop, target: tp, closedAt: at(8) }, ...t } : t);
-  const aim = (t: Trade) => { const s = stepsOf(t)![1]; return [s.ok, s.value]; };
-  assert.deepEqual(aim(make(97, 99.5)), [true, 'Referans Asia Low, 3R']);
-  assert.deepEqual(aim(make(98.05, 99.5)), [true, 'Referans Asia Low, 2R'], '1.95R yazıda 2R');
-  assert.deepEqual(aim(make(98.4, 99.5)), [null, 'Değerlendirilemedi (Referans 1.6R)'], 'karşı uç yakınsa sonraki likidite hedeflenmiş olabilir');
-  assert.deepEqual(aim(make(98.4, 99.5, 97.5)), [true, 'TP 2.5R']);
-  assert.deepEqual(aim(make(97, 99.5, 99)), [null, 'Değerlendirilemedi (TP 1R)'], 'TP yazıyorsa referans onun yerine geçmez; yaklaştırılmış olabilir');
-  assert.deepEqual([aim(make(98.4, 97.4)), aim(make(98.4, 97.4, 99))], [[true, 'Çıkış 2.6R'], [true, 'Çıkış 2.6R']]);
-  // Eski kayıttaki Target etiketi fiyat yazmaz: sonucu değiştirmez, kayıtta olduğu gibi kalır
-  const old = make(97, 99.5, undefined, { target: 'Asia H/L' });
-  assert.deepEqual([aim(old), old.target], [aim(make(97, 99.5)), 'Asia H/L']);
-  // Stopu bilinmeyen işlemde ölçü yoktur; başka söyleyecek sözü de yoksa haftada bir sorulan odur
-  const blank = trade({ entry, stop: null, exit: 99.5, plan: { swept: null, goal } });
-  assert.deepEqual([aim({ ...blank, trend: 'Reversal' }), openSteps(blank)], [[null, 'Değerlendirilemedi (Stop Yok)'], []]);
-  // Stopu platformda yazmayan işlemin uzaklıkları tahmindir: yalnızca yazılan sonuç 2R'yi geçtiyse adım bellidir
-  const guess = bare(make(97, 98));
-  assert.deepEqual([aim({ ...guess, rr: 2.3 }), aim({ ...guess, rr: 1.4 }), openSteps({ ...guess, rr: 1.4 })], [[true, 'Kayıtlı Sonuç 2.3R'], [null, 'Değerlendirilemedi (Stop Tahmini)'], ['Stop Platformda Yok']]);
+  type Fill = NonNullable<Trade['fill']>;
+  const make = (exit: number, more: Partial<Fill> = {}, t: Partial<Trade> = {}, price = 97) =>
+    trade({ kind: 'Reversal', entry, stop, exit, plan: { swept, goal: { ...goal, price } } }, { fill: { entry, exit, stop, closedAt: at(8), ...more }, ...t });
+  const aim = (t: Trade) => { const s = stepsOf(t)![1]; return [s.verdict, s.value, s.why]; };
+  // Emirle verilen ilk TP ve ilk stop: hem uydu hem uymadı denebilir
+  assert.deepEqual(aim(make(101, { first: { stop: 101, target: 97.5 } })), ['ok', 'İlk TP 2.5R', '']);
+  assert.deepEqual(aim(make(97, { first: { stop: 101, target: 98.7 }, target: 97 })), ['bad', 'İlk TP 1.3R', 'İlk TP 2R Altında']);
+  // Kapanıştaki TP: 2R ve üstü uyar; altı yolda yaklaştırılmış olabilir
+  assert.deepEqual([aim(make(101, { target: 95 })), aim(make(98.7, { target: 98.7 }))], [['ok', 'TP 5R', ''], ['open', 'TP 1.3R', 'TP 2R Altında']]);
+  // TP yazmıyorsa referans yazılır, uzak da olsa hüküm değildir; önceki gün, hafta ve ay yalnızca adaydır
+  assert.deepEqual([aim(make(99.5)), aim(make(99.5, {}, {}, 98.4))], [['open', 'Referans Asia Low, 3R', 'TP Yazmıyor'], ['open', 'Referans Asia Low, 1.6R', 'TP Yazmıyor']]);
+  const far = trade({ kind: 'Reversal', entry, stop, exit: 97.9, plan: { swept, goal: { group: 'PD', side: 'low', price: 97.9 } } });
+  assert.deepEqual([aim(far), planOf(far)], [['open', 'Referans Adayı PDL, 2.1R', 'TP Yazmıyor'], undefined]);
+  // Eski kayıttaki Target etiketi fiyat yazmaz: hükmü değiştirmez, kayıtta olduğu gibi kalır
+  const old = make(99.5, {}, { target: 'Asia H/L' });
+  assert.deepEqual([aim(old), old.target], [aim(make(99.5)), 'Asia H/L']);
+  // Stopu platformda yazmayan işlemde referansın R'si de yazılmaz: stop sonuçtan bulunmuştur
+  assert.deepEqual([aim(bare(make(97, {}, { rr: 3 }))), aim(bare(make(98.6, {}, { rr: 1.4 })))].map((x) => x.slice(0, 2)), [['open', 'Referans Asia Low'], ['open', 'Referans Asia Low']]);
+  // Tam 2R yeter, 1.999R yetmez ve 2.0R diye yazılmaz
+  const at2 = (target: number) => aim(make(99, { first: { stop: 101, target } })).slice(0, 2);
+  assert.deepEqual([at2(98), at2(98.001), at2(98.03)], [['ok', 'İlk TP 2R'], ['bad', 'İlk TP 1.99R'], ['bad', 'İlk TP 1.97R']]);
+  const euro = (target: number) => stepsOf(trade(null, { type: 'LONG', fill: { entry: 1.105, exit: 1.1, stop: 1.1025, target, closedAt: at(8), first: { stop: 1.1025, target } } }))![1].verdict;
+  assert.deepEqual([euro(1.11), euro(1.10999)], ['ok', 'bad'], 'ondalık hatası eşiği bozmaz');
+  // Kapanış ve kayıtlı sonuç değişince hüküm değişmez
+  const facts = { first: { stop: 101, target: 97.5 } };
+  for (const [exit, rr] of [[101, -1], [97.5, 2.5], [100, 0], [99.1, 7]]) assert.deepEqual(stepsOf(make(exit, facts, { rr })), stepsOf(make(101, facts)));
+  // Fiyat kaydı hiç yoksa da planlanan hedef işlemin kendisinden bilinir
+  const offline = trade(null, { trend: 'Continuation', fill: { entry, exit: 101, stop, target: 97, closedAt: at(8) } });
+  assert.deepEqual([stepsOf(offline)!.map((s) => s.verdict), planOf(offline)], [['none', 'ok'], true]);
+});
+
+test('Başlıktaki özet ve plana uygunluk: belirsiz adım uymuş sayılmaz, ihlal hayırdır, aranmayan adım sayılmaz', () => {
+  const [entry, stop] = [100, 101];
+  const make = (target: number | undefined, more: Partial<Trade> = {}, list = swept) => trade({ kind: 'Reversal', entry, stop, exit: 99, plan: { swept: list, goal } }, { fill: { entry, exit: 99, stop, closedAt: at(8), ...(target ? { first: { stop, target } } : {}) }, ...more });
+  const say = (t: Trade) => [stepsSummary(stepsOf(t)!), planOf(t), openSteps(t)];
+  assert.deepEqual(say(make(97)), ['2 Uyumlu', true, []]);
+  assert.deepEqual(say(make(undefined)), ['1 Uyumlu · 1 Belirsiz', undefined, ['TP Yazmıyor']]);
+  assert.deepEqual(say(make(99, {}, [])), ['1 İhlal · 1 Belirsiz', false, []]);
+  assert.deepEqual(say(make(97, { trend: 'Continuation' })), ['1 Uyumlu', true, []]);
+  assert.deepEqual(say(make(undefined, {}, [])), ['2 Belirsiz', undefined, ['Sweep Yok', 'TP Yazmıyor']]);
+  assert.equal(planOf({ ...make(99), onPlan: true }), true, 'elle verilen cevap geçerlidir');
+  // Belirsiz adım yeni soru çıkarmaz; hiçbir şeyi bilinmeyen işlem haftada bir sorulur
   const later = at(20);
-  assert.deepEqual([asksPlan({ ...blank, entryNy: undefined }, later), asksPlan({ ...make(98.4, 99.5), entryNy: undefined }, later)], [true, false], 'değerlendirilemeyen adım yeni soru çıkarmaz');
+  assert.deepEqual([asksPlan({ ...make(undefined), entryNy: undefined }, later), asksPlan({ ...trade(null), entryNy: undefined }, later)], [false, true]);
 });
 
 test('Masada kalan R satırı: referans hedefe göre ne kalırdı, hedefte kapandıysa sonrası', () => {
@@ -96,7 +116,7 @@ test('TP’ye varmadan elle kapatılan işlem TP’siyle kıyaslanır; TP’de k
   const bars = packCandles(walked([100.5, 101, 101, 102, 103.5, 98]), 0.01);
   const out = at(4, 12);
   const sell = (exit: number, target?: number) => trade(
-    { out, entry: 100, stop: 99, exit, bars, left: { exit: { r: 104 - 100 - (exit - 100), by: 'target', at: at(6) } }, plan: { swept: null, goal: { group: 'AS', side: 'high', price: 104 } } },
+    { out, entry: 100, stop: 99, exit, bars, left: { exit: { r: 104 - 100 - (exit - 100), by: 'target', at: at(6) } }, plan: { swept: [], goal: { group: 'AS', side: 'high', price: 104 } } },
     { type: 'LONG', rr: exit - 100, fill: { entry: 100, exit, stop: 99, ...(target ? { target } : {}), closedAt: out } },
   );
   const early = leftOf(sell(101, 103))!;
@@ -118,7 +138,7 @@ test('Hedef ve stop aynı mumda görüldüyse sonuç belirsizdir, hiçbir yana s
   const [k, out] = [49, at(8)];
   assert.equal(start[k].t, at(8, 5));
   const both = (high: number) => trade(
-    { out, entry: 100, stop: 99, exit: 101, bars: packCandles(wide(start, k, 98.9, high), 0.01), left: { exit: { r: -2, by: 'stop', at: at(8, 5) } }, plan: { swept: null, goal: { group: 'AS', side: 'high', price: 104 } } },
+    { out, entry: 100, stop: 99, exit: 101, bars: packCandles(wide(start, k, 98.9, high), 0.01), left: { exit: { r: -2, by: 'stop', at: at(8, 5) } }, plan: { swept: [], goal: { group: 'AS', side: 'high', price: 104 } } },
     { type: 'LONG', rr: 1 },
   );
   assert.deepEqual(leftRows(both(104.2)), [{ key: 'exit', label: 'Referans Hedefe Göre', r: null, amount: 'Belirsiz', text: 'Hedef ve stop aynı mumda görüldü, hangisinin önce geldiği bilinmiyor.' }]);

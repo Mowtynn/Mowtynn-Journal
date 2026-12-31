@@ -33,10 +33,10 @@ export interface MatchResult {
   sure: boolean;
 }
 
-const wallOf = (stamp: string): number => Date.parse(`${stamp.slice(0, 16)}Z`);
+const wallOf = (stamp: string): number => Date.parse(`${stamp}Z`);
 type Zone = (wall: number) => number | null;
 /** New York'a göre sabit ilerideki sunucu saati: MT5 ve cTrader sunucuları New York'tan 7 saat ileridedir */
-const fromNy = (ahead: number): Zone => (wall) => nyInputToTs(new Date(wall - ahead * HOUR).toISOString().slice(0, 19));
+const fromNy = (ahead: number): Zone => (wall) => { const ts = nyInputToTs(new Date(wall - ahead * HOUR).toISOString().slice(0, 16)); return ts === null ? null : ts + (wall % MIN); };
 const fixed = (h: number): Zone => (wall) => wall - h * HOUR;
 /** Denenen dilimler, yaygından seyreğe: sunucu saati, UTC, Türkiye, New York; ardından bütün tam saatler */
 const COMMON: readonly Zone[] = [fromNy(7), fixed(0), fixed(3), fromNy(0)];

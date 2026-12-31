@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
-import { fillPatch, guessR, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
-import { checkShots, wakeServer } from '../../lib/shotMatch';
+import { fillPatch, guessR, recordedHalf, shotId, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
 import type { ShotResult } from '../../lib/shotText';
 import { roundR, statusOfR } from '../../lib/tradeModel';
@@ -16,9 +16,9 @@ import { EmptyState } from '../ui/EmptyState';
 
 /**
  * Ekran görüntüsünden kayıt (MT5, Atlas, The5ers ve işlem geçmişini tablo olarak gösteren öteki platformlar): görüntülerdeki işlemler
- * okunur, listelenir ve birlikte kaydedilir. İşlem Tipi kayıttan sonra fiyattan bulunur; stop yazmayan ekranda kazancın kaç R olduğu da satırda yazılır. İki hesapta
- * açılan aynı işlem tek satırdır. Journal'da zaten olan işlem yeniden eklenmez; saati ve fiyatları eksikse tamamlanır (grafiği ve
- * analizleri bununla çıkar), saati elle yanlış yazılmışa benziyorsa işaretlenince düzeltilir.
+ * okunur, listelenir ve birlikte kaydedilir. İşlem Tipi kayıttan sonra fiyattan bulunur; stop yazmayan ekranda kazancın kaç R olduğu da
+ * satırda yazılır. Sağlam satırlar seçili gelir, kontrol edilmesi gerekenler ayrı durur ve dokunulmadıkça kaydedilmez. Journal'da zaten olan
+ * işlem yeniden eklenmez; eksiği varsa (saat, fiyat, stop) tamamlanır, saati elle yanlış yazılmışa benziyorsa işaretlenince düzeltilir.
  */
 interface ShotImportProps {
   open: boolean;
@@ -31,8 +31,8 @@ interface ShotImportProps {
   trades: Trade[];
   assets: string[];
   defaultAccountKind?: AccountCategory | null;
-  /** Yeni işlemler ve kayıtlı işlemlere eklenecek saat / fiyatlar */
-  onSave: (trades: Partial<Trade>[], patches: Partial<Trade>[]) => void;
+  /** Yeni işlemler, kayıtlı işlemlere eklenecekler ve dokunulmayanların sayısı */
+  onSave: (trades: Partial<Trade>[], patches: Partial<Trade>[], left: { known: number; review: number }) => void;
   /** Tek işlemi formda aç: yanlış okunan alan orada düzeltilir */
   onEdit: (draft: Partial<Trade>) => void;
 }
@@ -48,7 +48,7 @@ const dayText = (ts: number) => {
 };
 
 export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
-  const [result, setResult] = useState<ShotResult | null>(null);
+  const [result, setResult] = useState<ShotsRead | null>(null);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<{ p: number; step: Step }>({ p: 0, step: 'read' });
   const [round, setRound] = useState(0);
@@ -89,7 +89,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         if (!live) return;
         reads.push(read);
       }
-      if (reads.some((r) => r.tables || r.positions.length)) setProgress((old) => ({ ...old, step: 'match' }));
+      if (reads.some((r) => r.tables || r.positions.length || r.legs)) setProgress((old) => ({ ...old, step: 'match' }));
       const checked = await checkShots(reads);
       if (live) setResult(checked);
     })().catch(() => live && setFailed(true));
@@ -99,15 +99,17 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     };
   }, [open, files, round]);
 
-  const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets) : []), [result, trades, assets]);
-  const unread = result ? result.lost.length + unknownPairs(result.positions) : 0;
+  const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets, result.orders) : []), [result, trades, assets]);
   const due = drafts.filter((d) => fillPatch(d));
-  const fresh = drafts.filter((d) => !d.existing && !fillPatch(d));
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
+  const added = drafts.filter((d) => !d.existing && !fillPatch(d));
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
-  const preset = (d: ShotDraft) => !d.suspect && !d.similar && (!!d.existing || !(complete && due.length > 0));
+  const doubtful = (d: ShotDraft) => !!d.suspect || !!d.similar || d.twin || (!d.existing && !d.trade.entryNy);
+  const [fresh, review] = [added.filter((d) => !doubtful(d)), added.filter(doubtful)];
+  // Kayıtlı işlemleri tamamlarken eşleşmeyen satır yeni işlem olarak eklenmez, istenirse seçilir
+  const preset = (d: ShotDraft) => !doubtful(d) && (!!d.existing || !complete);
   const isOn = (d: ShotDraft) => preset(d) !== flipped.has(d.key);
-  const picked = fresh.filter(isOn);
+  const picked = added.filter(isOn);
   const patches = due.filter(isOn).flatMap((d) => fillPatch(d) ?? []);
   /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
   const typedOf = (d: ShotDraft) => { const g = guessR(d); return typed[d.key] ?? (g === null ? '' : String(Math.abs(g))); };
@@ -126,6 +128,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const record = (d: ShotDraft): Partial<Trade> => {
     const r = rOf(d);
     return {
+      id: shotId(d),
       ...d.trade,
       ...(r === null ? {} : { rr: r, status: statusOfR(r) }),
       prop: kind === 'PROP' ? true : undefined,
@@ -146,7 +149,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   });
   const save = () => {
     if (picked.length && missing.length) return setTried(true);
-    onSave(picked.map(record), patches);
+    onSave(picked.map(record), patches, { known: known.length, review: review.filter((d) => !isOn(d)).length });
   };
 
   const list = (rows: ShotDraft[]) => (
@@ -158,15 +161,16 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
           on={isOn(d)}
           r={rOf(d)}
           typed={typedOf(d)}
+          guessed={!d.existing && !fillPatch(d) && typed[d.key] === undefined && guessR(d) !== null}
           wanted={tried && isOn(d) && rOf(d) === null}
           onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
           onToggle={() => toggle(d.key)}
-          onOpen={() => onEdit(record({ ...d, similar: null }))}
+          onOpen={() => { const { id: _id, ...draft } = record({ ...d, similar: null }); onEdit(draft); }}
         />
       ))}
     </ul>
   );
-  const missed = unread > 0 && <p className="mt-1 text-sm text-amber-300">{unread} Satır Okunamadı, Elle Ekle</p>;
+  const missed = result && gaps(result, unknownPairs(result.positions), trades).map((text) => <p key={text} className="mt-1 text-sm text-amber-300">{text}</p>);
   const completing = due.length > 0 && (
     <section className="not-first:mt-7">
       <h3 className="text-lg font-semibold text-zinc-50">{due.length} Kayıtlı İşlem Tamamlanacak</h3>
@@ -174,23 +178,32 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
       {list(due)}
     </section>
   );
-  const adding = fresh.length > 0 && (
+  const adding = added.length > 0 && (
     <section className="not-first:mt-7">
       <div className="flex items-baseline justify-between gap-4">
-        <h3 className="text-lg font-semibold text-zinc-50">{fresh.length} Yeni İşlem</h3>
+        <h3 className="text-lg font-semibold text-zinc-50">{fresh.length ? `${fresh.length} Yeni İşlem` : `${review.length} İşlem İncelenecek`}</h3>
         {fresh.length > 1 && <button type="button" onClick={() => pickAll(!picked.length)} className="relative text-sm font-medium text-blue-300 hover:text-blue-200 transition-ui cursor-pointer after:absolute after:-inset-3">{picked.length ? 'Seçimi Kaldır' : 'Hepsini Seç'}</button>}
       </div>
+      {(complete || !fresh.length) && <p className="mt-0.5 text-sm text-zinc-400">{fresh.length ? 'Kayıtlı işlemlerinle eşleşmedi. Eklemek istediklerini seç.' : CHECK_FIRST}</p>}
       {missed}
       <div inert={!picked.length} className={`mt-4 grid gap-4 transition-opacity duration-200 ${picked.length ? '' : 'opacity-40'}`}>
         <Pick label="Hesap" error={tried && !kind}>
           <Segmented<AccountCategory> label="Hesap" value={kind} onChange={setKind} className={tried && !kind ? 'border-rose-400/70!' : ''} options={[{ value: 'PROP', label: 'Prop' }, { value: 'DEMO', label: 'Demo' }]} />
         </Pick>
       </div>
-      {list(fresh)}
+      {list(fresh.length ? fresh : review)}
+    </section>
+  );
+  const checking = fresh.length > 0 && review.length > 0 && (
+    <section className="mt-7">
+      <h3 className="text-lg font-semibold text-zinc-50">{review.length} İşlem İncelenecek</h3>
+      <p className="mt-0.5 text-sm text-zinc-400">{CHECK_FIRST}</p>
+      {list(review)}
     </section>
   );
 
   const reading = !result && !failed;
+  const nothing = emptyText(result);
   const empty = failed || (result !== null && drafts.length === 0);
 
   return (
@@ -202,31 +215,31 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         <div className="dlg-body grid place-items-center">
           <EmptyState
             icon={<ScanText size={22} />}
-            title={failed ? 'Görüntü Okunamadı' : result?.unmatched ? 'Saat Dilimi Bulunamadı' : 'İşlem Bulunamadı'}
+            title={failed ? 'Görüntü Okunamadı' : nothing.title}
             action={failed
               ? <button type="button" onClick={() => setRound((n) => n + 1)} className="btn-primary"><RotateCw size={16} /> Yeniden Dene</button>
               : <button type="button" onClick={onPick} className="btn-primary"><ImageUp size={17} /> Başka Görüntü Seç</button>}
           >
-            {failed ? 'Okuyucu inmedi, görüntü açılmadı ya da fiyat kaynağı yanıt vermedi. Bağlantını kontrol edip yeniden dene.' : result?.unmatched ? 'Satırlar okundu ama saatleri fiyatla eşleşmedi. Görüntüde birkaç işlem daha görünürse bulunur.' : 'İşlem geçmişin açıkken ekran görüntüsü al. Parite, yön, giriş ve çıkış fiyatı ile açılış ve kapanış saati görünmeli.'}
+            {failed ? 'Okuyucu inmedi, görüntü açılmadı ya da fiyat kaynağı yanıt vermedi. Bağlantını kontrol edip yeniden dene.' : nothing.text}
           </EmptyState>
         </div>
       ) : (
         <>
           <div className="dlg-body pane-content-in custom-scrollbar">
-            {!fresh.length && missed}
-            {complete ? <>{completing}{adding}</> : <>{adding}{completing}</>}
+            {!added.length && missed}
+            {complete ? <>{completing}{adding}{checking}</> : <>{adding}{checking}{completing}</>}
             {known.length > 0 && (
               <section className="not-first:mt-7">
-                <h3 className={fresh.length + due.length ? 'text-sm text-zinc-400' : 'text-lg font-semibold text-zinc-50'}>{fresh.length + due.length ? `${known.length} İşlem Zaten Kayıtlı` : 'Hepsi Zaten Kayıtlı'}</h3>
+                <h3 className={added.length + due.length ? 'text-sm text-zinc-400' : 'text-lg font-semibold text-zinc-50'}>{added.length + due.length ? `${known.length} İşlem Zaten Kayıtlı` : 'Hepsi Zaten Kayıtlı'}</h3>
                 {list(known)}
               </section>
             )}
           </div>
           <div className="dlg-foot flex-col items-stretch!">
             {tried && picked.length > 0 && missing.length > 0 && <p role="alert" className="text-sm text-rose-300">Eksik: {missing.join(', ')}</p>}
-            {fresh.length || due.length ? (
+            {added.length || due.length ? (
               <button type="button" onClick={save} disabled={!picked.length && !patches.length} className="btn-primary h-12 text-base">
-                <Check size={18} /> {saveText(picked.length, patches.length, !fresh.length)}
+                <Check size={18} /> {saveText(picked.length, patches.length, !added.length)}
               </button>
             ) : (
               <button type="button" onClick={onClose} className="btn-secondary h-12">Kapat</button>
@@ -236,6 +249,31 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
       )}
     </Dialog>
   );
+}
+
+const CHECK_FIRST = 'Seçmezsen kaydedilmez. Adına dokununca formda düzeltilir.';
+
+/** Görüntülerden çıkmayanlar: okunamayan ya da kesik satır (hangi görüntüde), girişi ya da kapanışı görünmeyen pozisyon */
+function gaps({ lost, cut, open, orphans }: ShotsRead, unnamed: number, trades: readonly Trade[]): string[] {
+  const half = cut.map((rows) => rows.filter((c) => !recordedHalf(c, trades)).length);
+  const sum = (list: readonly number[]) => list.reduce((s, n) => s + n, 0);
+  const place = (list: readonly number[]) => (list.length > 1 && list.filter(Boolean).length === 1 ? `${list.findIndex(Boolean) + 1}. Görüntüde ` : '');
+  const total = sum(lost) + unnamed;
+  return [
+    ...(total ? [`${unnamed ? '' : place(lost)}${total} Satır Okunamadı, Elle Ekle`] : []),
+    ...(sum(half) ? [`${place(half)}${sum(half)} Satır Kenarda Kesik, Tamamını Gösteren Görüntüyü de Seç`] : []),
+    ...(orphans ? [`${orphans} Kapanışın Girişi Görünmüyor, Daha Eski Satırları da Seç`] : []),
+    ...(open ? [`${open} Pozisyonun Kapanışı Görünmüyor, Kaydedilmez`] : []),
+  ];
+}
+/** Hiçbir işlem çıkmadıysa neden */
+function emptyText(r: ShotsRead | null): { title: string; text: string } {
+  if (r?.unmatched) return { title: 'Saat Dilimi Bulunamadı', text: 'Satırlar okundu ama saatleri fiyatla eşleşmedi. Görüntüde birkaç işlem daha görünürse bulunur.' };
+  if (r?.ordersOnly) return { title: 'Emirler İşlem Değildir', text: "Emirler sekmesinde kapanış ve sonuç yazmaz. MT5'te Geçmiş ekranının Pozisyonlar sekmesini al; ikisini birlikte seçersen ilk stop ve hedef de eklenir." };
+  if (r?.orphans) return { title: 'Girişler Görünmüyor', text: "İşlemler sekmesinde giriş ve çıkış ayrı satırdadır. Daha eski satırların görüntüsünü de seç ya da Pozisyonlar sekmesini al." };
+  if (r?.open) return { title: 'Pozisyon Kapanmamış', text: "Yalnızca tamamı kapanan pozisyon kaydedilir. Kapanınca MT5'te Geçmiş ekranının Pozisyonlar sekmesinde görünür." };
+  if (r?.cut.some((rows) => rows.length)) return { title: 'Satır Kenarda Kesik', text: 'Satırın tamamı görünmüyor. Listeyi biraz kaydırıp görüntüyü yeniden al.' };
+  return { title: 'İşlem Bulunamadı', text: 'İşlem geçmişin açıkken ekran görüntüsü al. Parite, yön, giriş ve çıkış fiyatı ile açılış ve kapanış saati görünmeli.' };
 }
 
 /** Kaydet düğmesinin yazısı: yeni işlemler, tamamlanacaklar ya da ikisi birden */
@@ -271,7 +309,8 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
 /** Kaydetmeden önce bakılacaklar */
 const warnings = (d: ShotDraft): string[] => [
   ...(d.similar ? [fillPatch(d) ? `Kayıttaki Saat ${d.similar.entryNy}, Seçersen Düzeltilir` : `Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
-  ...(d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
+  ...(d.twin ? ['Aynı Anda Açılmış Başka Pozisyon Var, Öteki Hesaptaki Kopyasıysa Ekleme'] : []),
+  ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
   ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
 ];
 
@@ -283,6 +322,8 @@ interface RowProps {
   on: boolean;
   r: number | null;
   typed: string;
+  /** Sonuç yazılmadı, öneri duruyor: ekranda stop yok */
+  guessed: boolean;
   /** Kaydet'e basıldı ama sonuç yazılmadı */
   wanted: boolean;
   onR: (v: string) => void;
@@ -290,7 +331,7 @@ interface RowProps {
   onOpen: () => void;
 }
 
-function Row({ d, on, r, typed, wanted, onR, onToggle, onOpen }: RowProps) {
+function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowProps) {
   const t = d.trade;
   const patch = !!fillPatch(d);
   const known = !!d.existing && !patch;
@@ -300,7 +341,7 @@ function Row({ d, on, r, typed, wanted, onR, onToggle, onOpen }: RowProps) {
   /** Kayıtlı sonuç ekrandakinden farklı: yanlış işlemle eşleşmiş olabilir */
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
   return (
-    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : d.suspect || d.similar ? 'opacity-75' : 'opacity-45'}`}>
+    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : d.suspect || d.similar || d.twin ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (
         <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} ${patch ? 'Tamamlansın' : 'Kaydedilsin'}`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
           <span className={`grid place-items-center w-[1.35rem] h-[1.35rem] rounded-md border transition-ui ${on ? 'border-blue-400/70 bg-blue-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={14} strokeWidth={3} /></span>
@@ -320,10 +361,8 @@ function Row({ d, on, r, typed, wanted, onR, onToggle, onOpen }: RowProps) {
         ) : (
           <b className={`text-lg font-semibold leading-none text-right tabular-nums ${resultTone(r)}`}>{rText(r)}</b>
         )}
-        <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}{d.count > 1 ? `, ${d.count} Pozisyon` : ''}</span>
-        {d.existing || patch ? (
-          <span className="text-label text-zinc-400 tabular-nums">{differs ? `Platformda ${rText(d.r)}` : ''}</span>
-        ) : <span />}
+        <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}</span>
+        <span className="text-label text-zinc-400 text-right tabular-nums">{differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : ''}</span>
         {(known ? [] : warnings(d)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>
     </li>

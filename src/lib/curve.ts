@@ -30,7 +30,7 @@ export function monotonePath(p: Point[]): string {
 /** Yuvarlak kılavuz değerleri (en çok 5 çizgi) */
 export function guideValues(min: number, max: number): number[] {
   const span = max - min || 1;
-  const step = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => span / s <= 4.5) ?? 1000;
+  const step = [0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500].find((s) => span / s <= 4.5) ?? 1000;
   const out: number[] = [];
   for (let v = Math.ceil(min / step) * step; v <= max + 1e-9; v += step) out.push(Math.round(v * 100) / 100);
   return out;

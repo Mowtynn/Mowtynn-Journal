@@ -6,12 +6,17 @@ import type { Trade } from '../src/types';
 import { CoverageNote } from '../src/components/deepAnalysis/CoverageNote';
 import { DayCard } from '../src/components/deepAnalysis/DayCard';
 import { DirectionCard } from '../src/components/deepAnalysis/DirectionCard';
+import { DrawdownMetric } from '../src/components/deepAnalysis/DrawdownMetric';
+import { RecentPanel } from '../src/components/deepAnalysis/RecentPanel';
+import { inCloseOrder } from '../src/lib/closeOrder';
+import type { AfterStop } from '../src/lib/market/afterStop';
+import type { Recovery } from '../src/lib/recovery';
 import { ExitCard } from '../src/components/deepAnalysis/ExitCard';
 import { LeftCard } from '../src/components/deepAnalysis/LeftCard';
 import { SourceCard } from '../src/components/deepAnalysis/SourceCard';
 import { tradeDays } from '../src/lib/dayOrder';
 import { directionReading, edgeSources, leftSummary, priceCoverage } from '../src/lib/market/insights';
-import { bare, cut, ran, sold, trade } from './priced';
+import { at, bare, cut, ran, sold, trade } from './priced';
 
 /** Kartların ekranda yazdığı metin, satır satır */
 const lines = <P extends object>(card: ComponentType<P>, props: P): string[] =>
@@ -49,7 +54,7 @@ test('Kapsam satırı: kayıtlı R, fiyattan R ve kapsam dışı adıyla yazar; 
 test('Rastgele giriş üç kartta aynı pencereyle anlatılır, farkları yazar', () => {
   const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
   const texts = [
-    lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { trades: list }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null }),
+    lines(SourceCard, { data: edgeSources(list)!, all: 1 }), lines(ExitCard, { trades: list }), lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after: null }),
   ].map((x) => x.join(' '));
   for (const x of texts) assert.match(x, /[Rr]astgele giriş: önceki ve sonraki 10 gün/);
   assert.deepEqual(texts.map((x) => [/haftası kapanmış olanlar/.test(x), /yarım saatte bir/.test(x), /, saatte bir/.test(x)]), [[true, true, false], [true, false, false], [false, false, true]]);
@@ -65,14 +70,51 @@ test('İlk Zarar Sonrası kartı: oran filtreden önceki günlerden, katkı filt
   const card = (shown: Trade[], byResult = false) => {
     const ids = (list: Trade[]) => new Set(list.map((t) => t.id));
     const x = lines(DayCard, { days: tradeDays(all), shown: ids(shown), pool: ids(all), byResult, onOpen: () => {} } satisfies ComponentProps<typeof DayCard>);
-    return x.slice(x.indexOf('İkinci Hak')).slice(0, 6);
+    return x.slice(x.indexOf('İkinci Hak')).slice(0, 8);
   };
-  assert.deepEqual(card(all), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '+2.6R 1 İşlem', 'İşlem Başı', '+2.6R']);
+  assert.deepEqual(card(all), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '+2.6R 1 İşlem', 'En İyi İkinci İşlem Hariç', '—', 'İşlem Başı', '+2.6R']);
   // Yalnızca kayıplar ya da yalnızca EURUSD: günler aynı, altının katkısı yazılmaz
-  for (const shown of [all.filter((t) => t.rr < 0), all.filter((t) => t.asset === 'EURUSD')]) assert.deepEqual(card(shown, true), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '—', 'İşlem Başı', '—']);
+  for (const shown of [all.filter((t) => t.rr < 0), all.filter((t) => t.asset === 'EURUSD')]) assert.deepEqual(card(shown, true), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '—', 'En İyi İkinci İşlem Hariç', '—', 'İşlem Başı', '—']);
   assert.deepEqual(card(all.filter((t) => t.rr > 0), true).slice(0, 4), ['İkinci Hak', '1/3 Gün', 'Toplam Katkı', '+2.6R 1 İşlem']);
   const ids = new Set(all.filter((t) => t.rr > 0).map((t) => t.id));
   const text = (shown: Set<string>) => lines(DayCard, { days: tradeDays(all), shown, pool: new Set(all.map((t) => t.id)), byResult: true, onOpen: () => {} }).join(' ');
   assert.match(text(ids), /İkinci hakkın oranı filtreden önceki bütün günlerden, katkı yalnızca filtredeki işlemlerden\./);
   assert.doesNotMatch(text(new Set(all.map((t) => t.id))), /filtre/);
+});
+
+test('Son 20 İşlem: 20’ye kadar tek satır, 40’a kadar kıyassız, sonra iki dönem; aynı sayı iki kez yazılmaz', () => {
+  const rs = (n: number) => Array.from({ length: n }, (_, i) => (i >= n - 20 ? [2, -1, 2, -1, 0][i % 5] : i % 2 ? -1 : 2));
+  const list = (n: number, more: Partial<Trade> = {}) => inCloseOrder(rs(n).map((rr, i) => ({ ...trade(null, { rr, status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN' }), id: `s${String(i).padStart(3, '0')}`, createdAt: at(4) + i * 86_400_000, entryNy: undefined, fill: { entry: 1, exit: 1, openedAt: at(4) + i * 86_400_000, closedAt: at(5) + i * 86_400_000 + 7000 }, ...more })));
+  const show = (n: number, byResult = false, more: Partial<Trade> = {}) => lines(RecentPanel, { list: list(n, more), byResult }).join(' ');
+  assert.match(show(19), /^Son 20 İşlem 19\/20 · İlk Değer İçin 1 İşlem Daha$/);
+  assert.match(show(0), /0\/20 · İlk Değer İçin 20 İşlem Daha/);
+  const some = show(25);
+  assert.match(some, /Karşılaştırma 40\. işlemde başlar, 15 işlem kaldı\./);
+  assert.doesNotMatch(some, /Önceki|Öncekiler/);
+  const full = show(40);
+  assert.match(full, /Son 20 · İşlem Başı \+0\.4R Önceki 20 İşleme Göre -0\.1R Öncekiler \+0\.5R/);
+  assert.match(full, /Kazanma Oranı %40\.0 %50\.0 Ortalama Kazanç \+2R \+2R Ortalama Kayıp -1R -1R Profit Factor 2\.00 2\.00/);
+  assert.equal(full.match(/\+0\.4R/g)?.length, 1);
+  assert.doesNotMatch(full, /filtreli|kapanış saati/);
+  assert.match(show(40, true), /Sonuç filtreli: yalnızca seçilen sonuçlar kıyaslanıyor, beklenti değil\./);
+  assert.match(show(40, false, { fill: undefined }), /40 işlemin kapanış saati yazmıyor, yalnızca günüyle sıralandı\./);
+});
+
+test('En Derin Düşüş’ün altı: en uzun toparlanma ve bugünkü durum; gün sonu ayrıca yazar', () => {
+  const show = (data: Recovery) => lines(DrawdownMetric, { data }).join(' ');
+  assert.equal(show({ deepest: 3, longest: { days: 6, trades: 9 }, now: { r: 1.2, days: 3, trades: 4 }, daily: false }), 'En Derin Düşüş -3R En Uzun Toparlanma 6 Gün, 9 İşlem Şu An Zirvenin 1.2R Altında, 3 Gün, 4 İşlem');
+  assert.equal(show({ deepest: 2, longest: { days: 2, trades: 4 }, now: null, daily: true }), 'En Derin Düşüş Gün Sonu -2R En Uzun Toparlanma 2 Gün, 4 İşlem Şu An Zirvede');
+  assert.equal(show({ deepest: 1, longest: null, now: { r: 1, days: 1, trades: 1 }, daily: false }), 'En Derin Düşüş -1R En Uzun Toparlanma — Şu An Zirvenin 1R Altında, 1 Gün, 1 İşlem');
+  assert.equal(show({ deepest: 0, longest: null, now: null, daily: false }), 'En Derin Düşüş 0R En Uzun Toparlanma — Şu An Zirvede');
+});
+
+test('Stop sonrası hedef kendi TP’si ve referansı ayrı yazar; ölçülemeyen nedeniyle; gövde ve fitil tek satır', () => {
+  const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
+  const card = (after: AfterStop | null) => lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after }).join(' ');
+  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, skipped: { late: 1, wait: 1, unsure: 0 } });
+  assert.match(text, /Stop Sonrası Hedef 7 Stop Kendi TP'ne Varan %40 2\/5 Referans Hedefe Varan %0 0\/3/);
+  assert.match(text, /Girişten sonraki ilk 12 saatte, stop sonrası\. 2 stop ölçülemedi: süreden sonra gelmiş, fiyatı eksik ya da süresi dolmamış\./);
+  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
+  assert.doesNotMatch(card(null), /Stop Sonrası/);
+  assert.match(lines(ExitCard, { trades: list }).join(' '), /Gövde ve Fitil Stopu Tynn Referansı Doğrulanamadı$/);
 });

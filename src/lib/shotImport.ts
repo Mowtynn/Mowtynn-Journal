@@ -1,25 +1,17 @@
 import type { Trade, TradeFill } from '../types';
 import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
+import { sameMoment, samePosition, samePrice, type PositionFacts } from './samePosition';
 import { sessionForEntry } from './sessions';
 import { roundR, statusOfR } from './tradeModel';
 import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
-import { isConsistent, resultR, type ShotPosition, type ShotZone } from './shotText';
+import { plannedLevels } from './shotLegs';
+import { isConsistent, netOf, resultR } from './shotMoney';
+import type { CutRow, ShotLeg } from './shotMt5';
+import type { ShotPosition } from './shotText';
+import { instantOf, momentsOf } from './shotTime';
 
-/** Ekran görüntüsünden okunan pozisyonların journal kaydına çevrilmesi. Saf fonksiyonlar. */
-
-/** MT5 sunucusu New York'tan 7 saat ileridedir (günlük mum New York 17:00'de kapanır) */
-const SERVER_AHEAD_H = 7;
-
-/** Ekrandaki saat → gerçek an */
-function toTs(stamp: string, zone: ShotZone): number | null {
-  const wall = Date.parse(`${stamp}Z`);
-  if (!Number.isFinite(wall)) return null;
-  if (zone === 'utc') return wall;
-  // Türkiye yıl boyu UTC+3
-  if (zone === 'tr') return wall - 3 * 3_600_000;
-  return nyInputToTs(new Date(wall - SERVER_AHEAD_H * 3_600_000).toISOString().slice(0, 16));
-}
+/** Ekran görüntüsünden okunan pozisyonların journal kaydına çevrilmesi ve kayıtlı işlemlerle eşlenmesi. Saf fonksiyonlar. */
 
 /** Aracın journal'daki adı ("US100.cash" → "NAS100"). Bir harfi yanlış okunan parite de tanımlı pariteye oturtulur ("XAUUS0" → "XAUUSD") */
 function matchAsset(raw: string, names: readonly string[]): string {
@@ -32,42 +24,34 @@ function matchAsset(raw: string, names: readonly string[]): string {
 }
 
 export interface ShotDraft {
-  /** Liste anahtarı */
+  /** Liste anahtarı; yeni kaydın kimliği de ondan çıkar (`shotId`) */
   key: string;
   trade: Partial<Trade> & { asset: string; type: Trade['type']; createdAt: number };
   fill: TradeFill;
-  /** Stoptan hesaplanan sonuç; stop ekranda yoksa ya da taşınmışsa null (elle yazılır) */
+  /** Hesaplanan sonuç; stop ekranda yoksa ya da taşınmışsa null (elle yazılır) */
   r: number | null;
-  /** Kaydetmeden önce bakılmalı. `price`: o dakikada bu fiyat yoktu; `read`: rakamlar birbirini ya da kâr / zararı tutmuyor */
-  suspect: 'price' | 'read' | null;
+  /** Kaydetmeden önce bakılmalı. `price`: o dakikada bu fiyat yoktu; `read`: rakamlar birbirini ya da kâr / zararı tutmuyor; `pair`: parite tanınmadı */
+  suspect: 'price' | 'read' | 'pair' | null;
   /** Journal'da zaten olan aynı işlem */
   existing: Trade | null;
   /** Aynı günün benzer kaydı, saati başka: elle yanlış yazılmış aynı işlem olabilir. Kendiliğinden düzeltilmez de eklenmez de, sorulur */
   similar: Trade | null;
-  /** Aynı fikrin kaç pozisyonu var (iki hesap, parça parça giriş) */
-  count: number;
+  /** Aynı anda açılmış ama başka bir pozisyon, aynı hesapta olduğu bilinmiyor: öteki hesaptaki kopyası olabilir. Seçili gelmez */
+  twin: boolean;
 }
 
-type Read = Omit<ShotDraft, 'existing' | 'similar' | 'count'>;
+type Read = Omit<ShotDraft, 'existing' | 'similar' | 'twin'> & { shots: readonly number[] };
 
 /** Elle girilmiş işlemde saat birkaç dakika farklı yazılmış olabilir */
 const SAME_ENTRY_MIN = 10;
 /** Saati girilmemiş eski işlem komşu günde aranırken elle yazılan R en çok bu kadar farklı olabilir */
 const SAME_RESULT_R = 0.3;
+const MIN = 60_000;
 
 const dayGap = (a: number, b: number) => Math.abs(Date.parse(nyDateKey(a)) - Date.parse(nyDateKey(b))) / 86_400_000;
-const within = (a: number, b: number, min: number) => Math.abs(a - b) <= min * 60_000;
 
-/**
- * İki pozisyon aynı fikir mi: aynı anda açık ve ya girişleri 15 dakika içinde (iki hesap, parça parça giriş) ya da birlikte kapatılmış
- * (sonradan ekleme). Biri kapandıktan sonra açılan, yeni bir işlemdir.
- */
-function sameIdea(a: TradeFill, b: TradeFill): boolean {
-  const closed = within(a.closedAt, b.closedAt, 3);
-  if (!a.openedAt || !b.openedAt) return closed;
-  const together = a.openedAt < b.closedAt && b.openedAt < a.closedAt;
-  return together && (within(a.openedAt, b.openedAt, 15) || (closed && within(a.openedAt, b.openedAt, 90)));
-}
+/** Aynı anda açık duran ve on beş dakika içinde açılmış iki pozisyon: kopya ya da ek giriş */
+const together = (a: TradeFill, b: TradeFill): boolean => !!a.openedAt && !!b.openedAt && a.openedAt < b.closedAt && b.openedAt < a.closedAt && Math.abs(a.openedAt - b.openedAt) <= 15 * MIN;
 
 /** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) işlem yerinde kapanmıştır */
 const FLAT = 1.5e-4;
@@ -79,30 +63,19 @@ const outcome = ({ trade, fill }: Pick<ShotDraft, 'trade' | 'fill'>): number => 
 /** Stop yazmayan ekranda sonuç önerisi: zarar stoptur, yerinde kapanan breakeven'dır; kazancın kaç R olduğu bilinemez. Elle değiştirilebilir */
 export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | null => (d.r !== null || outcome(d) > 0 ? null : outcome(d));
 
-/** Journal'daki aynı işlem: işlem numarasından, okunmuş fiyatlarından ya da parite, yön, gün ve giriş saatinden */
-function findExisting(d: Read, trades: readonly Trade[]): Trade | null {
-  const rank = entryRank(d.trade.entryNy);
-  const same = trades.filter((t) => instrumentKey(t.asset) === instrumentKey(d.trade.asset) && t.type === d.trade.type);
-  const byNumber = d.fill.ticket ? same.find((t) => t.fill?.ticket === d.fill.ticket) : undefined;
-  return byNumber ?? same.find((t) => {
-    if (t.fill) return sameIdea(t.fill, d.fill);
-    const other = entryRank(t.entryNy);
-    return !dayGap(t.createdAt, d.trade.createdAt) && rank !== null && other !== null && Math.abs(rank - other) <= SAME_ENTRY_MIN;
-  }) ?? null;
-}
+/* ---------- kayıtlı işlemle eşleme: ekleme de tamamlama da aynı eşlemeyi kullanır ---------- */
+
+const factsOf = (asset: string, type: Trade['type'], f: TradeFill): PositionFacts => ({ asset, type, entry: f.entry, exit: f.exit, openedAt: f.openedAt, closedAt: f.closedAt, ticket: f.ticket, lots: f.lots });
+const sameSide = (d: Read, t: Trade): boolean => t.type === d.trade.type && instrumentKey(t.asset) === instrumentKey(d.trade.asset);
 
 /** Satırların kayıtlarla eşleşmesi, en yakından başlayarak: her kayıt en çok bir satırındır. `cost` null ise ikisi aynı işlem olamaz */
-function pairUp(groups: Read[][], trades: readonly Trade[], cost: (d: Read, t: Trade) => number | null): Map<Read[], Trade> {
-  const pairs = groups.flatMap((g) => trades.flatMap((t) => {
-    if (instrumentKey(t.asset) !== instrumentKey(g[0].trade.asset) || t.type !== g[0].trade.type) return [];
-    const costs = g.flatMap((d) => cost(d, t) ?? []);
-    return costs.length ? [{ g, t, cost: Math.min(...costs) }] : [];
-  })).sort((a, b) => a.cost - b.cost);
-  const out = new Map<Read[], Trade>();
+function pairUp(rows: readonly Read[], trades: readonly Trade[], cost: (d: Read, t: Trade) => number | null): Map<Read, Trade> {
+  const pairs = rows.flatMap((d) => trades.flatMap((t) => { const c = sameSide(d, t) ? cost(d, t) : null; return c === null ? [] : [{ d, t, c }]; })).sort((a, b) => a.c - b.c);
+  const out = new Map<Read, Trade>();
   const used = new Set<string>();
-  for (const { g, t } of pairs) {
-    if (out.has(g) || used.has(t.id)) continue;
-    out.set(g, t);
+  for (const { d, t } of pairs) {
+    if (out.has(d) || used.has(t.id)) continue;
+    out.set(d, t);
     used.add(t.id);
   }
   return out;
@@ -112,6 +85,14 @@ function pairUp(groups: Read[][], trades: readonly Trade[], cost: (d: Read, t: T
 const resultGap = (d: Read, t: Trade): number => (d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr));
 const wonBy = (d: Read): number => (d.r === null ? outcome(d) : Math.sign(d.r));
 
+/** Fiyatı kayıtlı işlem: aynı pozisyon mu (samePosition) */
+const sameFill = (d: Read, t: Trade): number | null => (t.fill && samePosition(factsOf(t.asset, t.type, t.fill), factsOf(d.trade.asset, d.trade.type, d.fill)) ? 0 : null);
+/** Elle girilmiş işlem: aynı gün, giriş saati en çok birkaç dakika farklı */
+const sameClock = (d: Read, t: Trade): number | null => {
+  const [rank, other] = [entryRank(d.trade.entryNy), entryRank(t.entryNy)];
+  if (t.fill || rank === null || other === null || dayGap(t.createdAt, d.trade.createdAt) || Math.abs(rank - other) > SAME_ENTRY_MIN) return null;
+  return Math.abs(rank - other) + resultGap(d, t) / 100;
+};
 /**
  * Giriş saatinin sorulmadığı dönemin (23 Aralık 2026 öncesi) işlemi: aynı gün, ikisi de kazanç ya da ikisi de kayıp; birden çoksa R'si en
  * yakın olan. Gece açılan işlem bir gün farkla yazılmış olabilir, o zaman R de tutmalıdır.
@@ -123,7 +104,6 @@ const clockless = (d: Read, t: Trade): number | null => {
   const alike = won === Math.sign(t.rr) || (off <= SAME_RESULT_R && (!won || !t.rr));
   return days > 1 || !alike || (days && off > SAME_RESULT_R) ? null : days * 10 + off;
 };
-
 /** Elle girilmiş (fiyatı olmayan) aynı günün aynı sonuçlu işlemi, giriş saati tutmuyor. Sonucu aynıysa saati yakın olan önce gelir */
 const looksLike = (d: Read, t: Trade): number | null => {
   const [rank, other] = [entryRank(d.trade.entryNy), entryRank(t.entryNy)];
@@ -136,14 +116,18 @@ const pairOf = (p: ShotPosition, names: readonly string[]) => matchAsset(p.symbo
 /** Paritesi anlaşılmayan satır listeye giremez: "okunamadı" sayılır */
 export const unknownPairs = (positions: readonly ShotPosition[]): number => positions.filter((p) => !pairOf(p, [])).length;
 
+/** Kenarda kesik kalan satır kayıtlı bir işleminse eksik sayılmaz: yazan fiyatların hepsi o işlemin girişi ve çıkışıdır */
+export const recordedHalf = (c: CutRow, trades: readonly Trade[]): boolean =>
+  c.prices.length > 0 && trades.some(({ asset, fill: f }) => !!f && (!c.symbol || instrumentKey(asset) === instrumentKey(c.symbol)) && c.prices.every((v) => samePrice(v, f.entry) || samePrice(v, f.exit)));
+
 /** Aynı pozisyonun iki kapanışı: işlem numarası aynı ya da aynı saniyede aynı fiyattan açılmış. Aynı dakika yetmez */
 const samePart = (a: ShotPosition, b: ShotPosition): boolean =>
   a.type === b.type && a.symbol === b.symbol && a.entry === b.entry
   && (a.ticket && b.ticket ? a.ticket === b.ticket : !!a.openedAt && a.openedAt === b.openedAt && !a.openedAt.endsWith(':00'));
 
 /**
- * Parça parça kapanan pozisyon tek satırdır: çıkışı parçaların lotla ağırlıklı ortalaması, kapanışı son parçanınkidir. Lotu görünmeyen ya da
- * sayıları tutmayan satır birleşmez; iki görüntüde de duran satır bir kez sayılır.
+ * Her parçasını ayrı satırda yazan tabloda parça parça kapanan pozisyon tek satırdır: çıkışı parçaların lotla ağırlıklı ortalaması, kapanışı
+ * son parçanınki. Lotu görünmeyen ya da sayıları tutmayan satır birleşmez; iki kez gelen satır bir kez sayılır.
  */
 export function joinParts(positions: readonly ShotPosition[]): ShotPosition[] {
   const groups: ShotPosition[][] = [];
@@ -157,17 +141,25 @@ export function joinParts(positions: readonly ShotPosition[]): ShotPosition[] {
     if (g.length === 1) return g[0];
     const lots = g.reduce((s, p) => s + p.lots!, 0);
     const last = g.reduce((a, b) => (b.closedAt > a.closedAt ? b : a));
-    const profit = g.every((p) => p.profit !== null) ? g.reduce((s, p) => s + p.profit!, 0) : null;
-    return { ...last, lots, exit: g.reduce((s, p) => s + p.exit * p.lots!, 0) / lots, profit, stop: g.find((p) => p.stop !== null)?.stop ?? null };
+    const sum = (pick: (p: ShotPosition) => number | null | undefined) => (g.some((p) => pick(p) == null) ? null : g.reduce((s, p) => s + pick(p)!, 0));
+    return { ...last, lots, exit: g.reduce((s, p) => s + p.exit * p.lots!, 0) / lots, profit: sum((p) => p.profit), swap: sum((p) => p.swap), fees: sum((p) => p.fees), stop: g.find((p) => p.stop !== null)?.stop ?? null };
   });
 }
 
+/** Aynı hesabın görüntüleri: ortak bir pozisyon gösteriyorlarsa hesap birdir. Her görüntünün ait olduğu kümenin numarası */
+function accountsOf(rows: readonly Read[]): (shot: number) => number {
+  const root = new Map<number, number>();
+  const find = (x: number): number => { const up = root.get(x) ?? x; return up === x ? x : find(up); };
+  for (const { shots } of rows) for (const s of shots) root.set(find(s), find(shots[0]));
+  return find;
+}
+
 /** Pozisyonlar → kaydedilmeye hazır işlemler, yeniden eskiye. Parite, tanımlı listedeki adıyla yazılır ("EURUSD.r" → "EURUSD") */
-export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[]): ShotDraft[] {
+export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[], orders: readonly ShotLeg[] = []): ShotDraft[] {
   const names = assets.map((a) => canonicalAsset(a)).filter(Boolean);
-  const drafts = joinParts(positions).flatMap((p) => {
-    const closedAt = p.at?.close ?? toTs(p.closedAt, p.zone);
-    const openedAt = p.at?.open ?? (p.openedAt ? toTs(p.openedAt, p.zone) : null);
+  const times = new Map<string, number>();
+  const rows = joinParts(positions).flatMap((p): Read[] => {
+    const { openedAt, closedAt } = momentsOf(p);
     if (closedAt === null) return [];
     const at = openedAt ?? closedAt;
     const asset = pairOf(p, names);
@@ -176,39 +168,94 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
     const day = trInput(at).slice(0, 10);
     const createdAt = (entryNy && entryTimestamp(day, entryNy)) || nyInputToTs(trInput(at)) || at;
     const exact = resultR(p);
-    // Girişe çekilmiş stop, işlemin stopu değildir: saklanmaz, yeri sonuçtan bulunur (lib/market/read)
     const r = exact === null ? null : roundR(exact);
+    // Numarası yazmayan, her şeyi aynı iki satır da iki işlemdir
+    const base = p.ticket ?? `${p.type}-${closedAt}-${p.entry}-${p.exit}`;
+    const n = (times.get(`${asset}-${base}`) ?? 0) + 1;
+    times.set(`${asset}-${base}`, n);
+    const net = netOf(p);
+    // Girişin ötesine çekilmiş stop, işlemin stopu değildir: saklanmaz, yeri sonuçtan bulunur (lib/market/read)
+    const stop = p.stop !== null && (p.entry - p.stop) * (p.type === 'LONG' ? 1 : -1) > 0 && (r !== null || p.first?.stop) ? p.stop : null;
+    const first = p.first && { ...(p.first.stop ? { stop: p.first.stop } : {}), ...(p.first.target ? { target: p.first.target } : {}) };
     return [{
-      key: p.ticket ?? `${asset}-${p.type}-${p.closedAt}-${p.entry}`,
+      key: `${asset}-${base}${n > 1 ? `-${n}` : ''}`,
       trade: { asset, type: p.type, createdAt, entryNy, session: sessionForEntry(entryNy) || undefined, ...(r === null ? {} : { rr: r, status: statusOfR(r) }) },
-      fill: { entry: p.entry, exit: p.exit, stop: r === null ? undefined : p.stop ?? undefined, target: p.target ?? undefined, openedAt: openedAt ?? undefined, closedAt, ticket: p.ticket ?? undefined },
+      fill: {
+        entry: p.entry, exit: p.exit, stop: stop ?? undefined, target: p.target ?? undefined, ...(first ? { first } : {}), ...(p.by ? { by: p.by } : {}),
+        openedAt: openedAt ?? undefined, closedAt, ticket: p.ticket ?? undefined, ...(p.raw && p.raw !== asset ? { symbol: p.raw } : {}), ...(p.lots ? { lots: Math.round(p.lots * 1000) / 1000 } : {}), ...(net === null ? {} : { net }),
+      },
       r,
-      suspect: p.priced === false ? 'price' : isConsistent(p) ? null : 'read',
-    } satisfies Read];
-  });
-  // Aynı pozisyon iki görüntüde de varsa bir kez; aynı fikrin pozisyonları (iki hesap) tek işlemdir
-  const once = [...new Map(drafts.map((d) => [d.key, d])).values()].sort((a, b) => (b.fill.openedAt ?? b.fill.closedAt) - (a.fill.openedAt ?? a.fill.closedAt));
-  const groups: Read[][] = [];
-  for (const d of once) {
-    const g = groups.find((x) => x.some((m) => m.trade.asset === d.trade.asset && m.trade.type === d.trade.type && sameIdea(m.fill, d.fill)));
-    if (g) g.push(d);
-    else groups.push([d]);
-  }
-  const found = new Map(groups.map((g) => [g, g.map((d) => findExisting(d, trades)).find(Boolean) ?? null] as const));
-  const old = pairUp(groups.filter((g) => !found.get(g)), trades, clockless);
-  const taken = new Set([...found.values(), ...old.values()].map((t) => t?.id));
-  const near = pairUp(groups.filter((g) => !found.get(g) && !old.has(g)), trades.filter((t) => !taken.has(t.id)), looksLike);
-  return groups.map((g) => {
-    const existing = found.get(g) ?? old.get(g) ?? null;
-    // Sayıları tutan, stopu bilinen (kayıtlı işlemde sonucu en yakın olan) pozisyon; yoksa ilk açılan
-    const score = (d: Read) => (d.suspect ? 100 : 0) + (d.r === null ? 50 : existing ? Math.min(20, Math.abs(d.r - existing.rr)) : 0);
-    const lead = [...g].reverse().sort((a, b) => score(a) - score(b))[0];
-    return { ...lead, existing, similar: near.get(g) ?? null, count: g.length };
+      suspect: p.priced === false ? 'price' : !isConsistent(p) ? 'read' : names.includes(asset) || instrumentName(asset) || SYMBOL.test(asset) ? null : 'pair',
+      shots: p.shots?.length ? p.shots : [0],
+    }];
+  }).sort((a, b) => (b.fill.openedAt ?? b.fill.closedAt) - (a.fill.openedAt ?? a.fill.closedAt));
+
+  const found = new Map<Read, Trade>();
+  const free = () => trades.filter((t) => ![...found.values()].some((x) => x.id === t.id));
+  for (const cost of [sameFill, sameClock, clockless]) for (const [d, t] of pairUp(rows.filter((d) => !found.has(d)), free(), cost)) found.set(d, t);
+  const near = pairUp(rows.filter((d) => !found.has(d)), free(), looksLike);
+
+  const account = accountsOf(rows);
+  const homeOf = new Map([...found].map(([d, t]) => [t.id, account(d.shots[0])]));
+  /** Kopyalardan kayıtlı olan, yoksa sonucu bilinen, yoksa önce gelen seçili kalır */
+  const rank = (d: Read) => (found.has(d) ? 0 : d.r !== null ? 1 : 2) * rows.length + rows.indexOf(d);
+  /**
+   * Kendisi değil ama onunla aynı anda açılmış: öteki aynı hesabın görüntüsündeyse iki ayrı pozisyondur, değilse başka hesaptaki kopyası
+   * olabilir. Birleştirilmez, sorulur
+   */
+  const isTwin = (d: Read): boolean => {
+    const home = account(d.shots[0]);
+    return trades.some((t) => t.fill && sameSide(d, t) && together(t.fill, d.fill) && homeOf.get(t.id) !== home)
+      || rows.some((x) => account(x.shots[0]) !== home && x.trade.asset === d.trade.asset && x.trade.type === d.trade.type && together(x.fill, d.fill) && rank(x) < rank(d));
+  };
+  const drafts = rows.map(({ shots: _s, ...d }, i): ShotDraft => ({ ...d, existing: found.get(rows[i]) ?? null, similar: near.get(rows[i]) ?? null, twin: !found.has(rows[i]) && isTwin(rows[i]) }));
+  return [...drafts, ...fromOrders(orders, trades.filter((t) => !drafts.some((d) => d.existing?.id === t.id)))];
+}
+
+/** Pozisyonu görüntüde olmayan giriş emri, fiyatları kayıtlı bir işlemi açtıysa onun ilk stopunu ve hedefini tamamlar */
+function fromOrders(orders: readonly ShotLeg[], trades: readonly Trade[]): ShotDraft[] {
+  return orders.flatMap((o): ShotDraft[] => {
+    const type = o.side === 'buy' ? 'LONG' : 'SHORT';
+    const at = instantOf(o.at, 'mt5');
+    const t = trades.find(({ fill: f, ...x }) => f && x.type === type && instrumentKey(x.asset) === instrumentKey(o.symbol)
+      && (o.id && f.ticket ? o.id === f.ticket : !!f.openedAt && at !== null && sameMoment(f.openedAt, at) && samePrice(f.entry, o.price)));
+    const plan = t && plannedLevels(type, t.fill!.entry, o);
+    if (!t || !plan) return [];
+    const first = { ...(plan.stop ? { stop: plan.stop } : {}), ...(plan.target ? { target: plan.target } : {}) };
+    return [{ key: `emir-${o.id ?? o.at}`, trade: { asset: t.asset, type, createdAt: t.createdAt, entryNy: t.entryNy, session: t.session }, fill: { ...t.fill!, first }, r: null, suspect: o.unsure ? 'read' : null, existing: t, similar: null, twin: false }];
   });
 }
 
-/** Kayıtlı işleme (benzeriyse saati düzeltilerek) ekranın bildikleri: gerçek giriş saati ve fiyatlar. İşlemin geri kalanı olduğu gibi durur */
-export const fillPatch = (d: ShotDraft): Partial<Trade> | null => {
+/** Kayıttaki fiyatlar, ekranın bildikleriyle: yalnızca boş alanlar dolar, yalnızca dakikası bilinen an saniyesini alır */
+function completed(old: TradeFill, read: TradeFill): TradeFill {
+  const finer = (a: number | undefined, b: number | undefined) => (a && b && a % MIN === 0 && b % MIN && sameMoment(a, b) ? b : a ?? b);
+  return { ...read, ...Object.fromEntries(Object.entries(old).filter(([, v]) => v !== undefined)), openedAt: finer(old.openedAt, read.openedAt), closedAt: finer(old.closedAt, read.closedAt)! } as TradeFill;
+}
+/** Lot ve tutar tek başına tamamlama nedeni değildir: hiçbir ekranı ve hesabı değiştirmez */
+const written = ({ lots: _l, net: _n, symbol: _s, ...f }: TradeFill): string => JSON.stringify(Object.entries(f).filter(([, v]) => v !== undefined).sort(([a], [b]) => a.localeCompare(b)));
+
+/**
+ * Kayıtlı işleme (benzeriyse saati düzeltilerek) ekranın bildikleri. Fiyatı hiç olmayana giriş saati ve fiyatlar; olana yalnızca eksikleri
+ * (saniye, numara, stop, hedef, ilk stop). Sonuç, not, etiketler ve elle düzeltilenler olduğu gibi durur. Eklenecek bir şey yoksa null
+ */
+export function fillPatch(d: ShotDraft): Partial<Trade> | null {
   const t = d.existing ?? d.similar;
-  return t && !t.fill && d.fill.openedAt ? { id: t.id, createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session, fill: d.fill } : null;
-};
+  if (!t) return null;
+  if (!t.fill) return d.fill.openedAt ? { id: t.id, createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session, fill: d.fill } : null;
+  const fill = completed(t.fill, d.fill);
+  if (written(fill) === written(t.fill)) return null;
+  const clock = !t.entryNy && fill.openedAt ? { createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session } : {};
+  return { id: t.id, ...clock, fill };
+}
+
+/** Kısa ve değişmeyen özet (FNV-1a) */
+function digest(text: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193);
+  return (h >>> 0).toString(36);
+}
+/**
+ * Görüntüden eklenen işlemin kimliği pozisyonun kendisinden çıkar: aynı görüntü iki kez kaydedilse, bağlantı koptuğu için yeniden denense ya
+ * da ikinci cihazdan da eklense kayıt bir tanedir
+ */
+export const shotId = (d: Pick<ShotDraft, 'key' | 'fill'>): string => `trade-${d.fill.closedAt}-${digest(d.key)}`;

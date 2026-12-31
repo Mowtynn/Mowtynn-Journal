@@ -1,5 +1,5 @@
 /** Kayıtların (işlem, not, haftalık değerlendirme) buluta yazılması ve silinmesi. Red ve yeniden deneme kuralları: cloudWrite */
-import { deleteDoc, doc, setDoc, updateDoc, type WriteBatch, writeBatch } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocsFromServer, limit, query, setDoc, updateDoc, where, type WriteBatch, writeBatch } from 'firebase/firestore';
 import { cleanForFirestore } from './appStorage';
 import { createCloudWriter, retryDenied } from './cloudWrite';
 import { db, refreshSession } from './firebase';
@@ -30,6 +30,44 @@ export async function saveRecord<T extends object>(
     opts,
   );
   if (written) markSynced(col, id);
+}
+
+/** Bağlantı gelince ya da bir süre sonra */
+const online = () => new Promise<void>((done) => {
+  const go = () => { window.removeEventListener('online', go); clearTimeout(timer); done(); };
+  const timer = setTimeout(go, 20_000);
+  window.addEventListener('online', go);
+});
+
+/** Kaydın sunucudaki hali; yoksa ya da bakılamıyorsa null. Bağlantı yokken beklenir */
+async function inCloud(uid: string, col: RecordCollection, id: string): Promise<object | null> {
+  for (;;) {
+    try {
+      const found = await getDocsFromServer(query(collection(db, col), where('userId', '==', uid), where('id', '==', id), limit(1)));
+      return found.empty ? null : found.docs[0].data();
+    } catch (err) {
+      if ((err as { code?: string })?.code !== 'unavailable') return null;
+      await online();
+    }
+  }
+}
+
+/**
+ * Kimliği içeriğinden çıkan yeni kayıt (ekran görüntüsünden eklenen işlem): aynısı başka cihazdan eklenmiş, notu ya da sonucu düzeltilmiş
+ * olabilir. Buluttaki hali varsa ezilmez, o döner
+ */
+export async function createRecord<T extends object>(uid: string, col: RecordCollection, id: string, record: T): Promise<object | null> {
+  let there: object | null = null;
+  const written = await writer.write(
+    id,
+    async () => {
+      there = await inCloud(uid, col, id);
+      if (!there) await setDoc(doc(db, col, id), cleanForFirestore({ ...record, id, userId: uid }));
+    },
+    { isNew: true },
+  );
+  if (written) markSynced(col, id);
+  return there;
 }
 
 export const removeRecord = (col: RecordCollection, id: string): Promise<void> => writer.remove(id, () => deleteDoc(doc(db, col, id)));

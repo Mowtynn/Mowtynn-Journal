@@ -83,14 +83,25 @@ export type TradeFix = Partial<Pick<Trade, 'trend'>>;
 
 /** İşlemin MT5'teki / platformdaki hali: grafiği çizmek ve aynı işlemi iki kez eklememek için kayıtla birlikte saklanır */
 export interface TradeFill {
+  /** Parça parça açılıp kapandıysa lotla ağırlıklı ortalama */
   entry: number;
   exit: number;
+  /** Platform kapanıştaki son hallerini yazar */
   stop?: number;
   target?: number;
-  /** Gerçek an (ms) */
+  /** Emirle verilen ilk stop ve hedef; yalnızca emri de okunduysa */
+  first?: { stop?: number; target?: number };
+  /** Stopta ya da hedefte kapandığı platformda yazıyor */
+  by?: 'sl' | 'tp';
+  /** Gerçek an (ms). Saniyesi ekranda yazmıyorsa tam dakikadır */
   openedAt?: number;
+  /** Son parçanın kapandığı an */
   closedAt: number;
   ticket?: string;
+  /** Platformdaki parite adı, lot ve hesaba geçen tutar (giderler düşülmüş). Hesaplara girmez: okunan satırdan bir şey kaybolmaz */
+  symbol?: string;
+  lots?: number;
+  net?: number;
 }
 
 /** Alınan payout: Prop sekmesinde kaydedilir (hesap takibi yok) */

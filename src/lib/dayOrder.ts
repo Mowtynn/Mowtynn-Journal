@@ -2,7 +2,7 @@ import type { Trade } from '../types';
 import { dayClusterKey, edgeFromR, type EdgeStats } from './edgeStats';
 import { entryInstant } from './market/query';
 import { instrumentKey } from './market/names';
-import { cleanR, rOf, statusOfR } from './tradeModel';
+import { cleanR, rOrNull, statusOfR } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
 /**
@@ -58,7 +58,8 @@ function sameDecision(a: Trade, b: Trade): boolean {
   return f.openedAt % MIN !== 0 || (f.closedAt === g.closedAt && f.exit === g.exit);
 }
 
-const isLoss = (r: number): boolean => statusOfR(r) === 'LOSS';
+/** Sonucu okunamayan kayıt zarar da sayılmaz, zararsız da */
+const isLoss = (r: number | null): boolean | null => (r === null ? null : statusOfR(r) === 'LOSS');
 
 function positionsOf(trades: readonly Trade[]): Position[] {
   let groups: Trade[][] = [];
@@ -68,13 +69,14 @@ function positionsOf(trades: readonly Trade[]): Position[] {
     groups = [...groups.filter((g) => !linked.includes(g)), [...linked.flat(), t]];
   }
   return groups.map((g) => {
-    const rs = g.map((t) => cleanR(rOf(t)));
+    const rs = g.map(rOrNull);
+    const losses = rs.map(isLoss);
     const opens = g.flatMap((t) => { const at = entryInstant(t); return at === null ? [] : [spanOf(at)]; });
     const ends = g.flatMap((t) => (t.fill ? [spanOf(t.fill.closedAt)] : []));
     return {
       trades: g,
       r: rs.every((r) => r === rs[0]) ? rs[0] : null,
-      lost: rs.every(isLoss) ? true : rs.some(isLoss) ? null : false,
+      lost: losses.every((x) => x === losses[0]) ? losses[0] : null,
       opened: opens.length ? around(opens) : null,
       closed: ends.length === g.length ? [Math.max(...ends.map((s) => s[0])), Math.max(...ends.map((s) => s[1]))] : null,
     };
@@ -162,6 +164,8 @@ export interface AfterLoss {
   /** O ikinci işlemlerden ekranda sayılanlar (filtreler uygulanmış) ve kattıkları */
   n: number;
   netR: number;
+  /** Katkının en yüksek tek işlem çıkınca kalanı; ikiden az işlemde null */
+  withoutBest: number | null;
   avgR: number;
   /** Aynı işlemlerin ölçüleri: ortalamanın %95 aralığı buradan */
   edge: EdgeStats;
@@ -224,7 +228,7 @@ export function afterLoss(days: readonly TradeDay[], shown: ReadonlySet<string>,
   }
   const rs = second.map((x) => x.r);
   const edge = edgeFromR(rs);
-  return { days: known, used, unclear, open, n: rs.length, netR: cleanR(rs.reduce((s, r) => s + r, 0)), avgR: edge.expectancy, edge, trades: second.map((x) => x.trade) };
+  return { days: known, used, unclear, open, n: rs.length, netR: edge.netR, withoutBest: rs.length > 1 ? cleanR(edge.netR - Math.max(...rs)) : null, avgR: edge.expectancy, edge, trades: second.map((x) => x.trade) };
 }
 
 const clocks = new WeakMap<readonly Trade[], ReadonlyMap<string, string>>();

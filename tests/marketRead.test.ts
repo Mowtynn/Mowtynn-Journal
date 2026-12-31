@@ -220,7 +220,7 @@ test('Rastgele girişin iki ölçüsü de önceki ve sonraki 10 günden; hedefe 
 test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', async () => {
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 9, 3, 45), out: at(12, 9, 6), entry: 95_975, exit: 95_500, stop: 96_325, r: 1.4 };
   const m = (await readMarket(q, load, at(12, 11, 9)))!;
-  assert.deepEqual(m.plan, { swept: { group: 'AS', side: 'high', at: at(12, 9, 2, 5), open: true }, goal: { group: 'AS', side: 'low', price: 95_000 } });
+  assert.deepEqual(m.plan, { swept: [{ group: 'AS', side: 'high', at: at(12, 9, 2, 5), open: true }, { group: 'PD', side: 'high', at: at(12, 9, 2, 30), open: true }], goal: { group: 'AS', side: 'low', price: 95_000 } });
   assert.equal(m.kind, 'Reversal');
   assert.ok(m.tip! >= 96_300 && m.tip! < 96_330, `${m.tip}`);
   // Aynı düşüş Daily mumlarda da boşluk bırakır: sebep değilen 4H'dir
@@ -241,7 +241,7 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   const near = (await readMarket({ ...q, at: at(12, 9, 4, 20), entry: 95_625 }, load, at(12, 14, 9)))!;
   const lows = new Map(near.levels.filter((l) => l.side === 'low').map((l) => [l.group, (near.entry - l.price) / (near.stop! - near.entry)]));
   assert.ok(lows.get('AS')! < 2 && lows.get('PD')! < 2 && lows.get('PW')! >= 2, JSON.stringify([...lows]));
-  assert.deepEqual([near.plan!.goal!.group, near.plan!.swept!.open], ['PW', true]);
+  assert.deepEqual([near.plan!.goal!.group, near.plan!.swept[0].open], ['PW', true]);
   // Akşam, Asia kurulurken girildi: o gecenin Asia ve CRT uçları girişte yoktu, hedef olamaz
   const evening = (await readMarket({ asset: 'BTCUSD', side: 'SHORT', at: at(12, 8, 21), entry: 95_800, stop: 95_850, r: -1 }, load, at(12, 14, 9)))!;
   const away = (g: string) => { const l = evening.levels.find((x) => x.group === g && x.side === 'low')!; return (evening.entry - l.price) / 50; };

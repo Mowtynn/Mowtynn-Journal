@@ -263,7 +263,7 @@ export const tradeSummaryRows = (trades: Trade[], title?: string, statsStart = '
     { Metrik: 'Ortalama Kazanç (R)', Değer: roundTo(e.avgWin) },
     { Metrik: 'Ortalama Kayıp (R)', Değer: roundTo(e.avgLoss) },
     { Metrik: 'Kazanç / Kayıp (Profit Factor)', Değer: e.profitFactor === null ? '-' : roundTo(e.profitFactor) },
-    { Metrik: 'En Derin Düşüş (R)', Değer: e.maxDrawdownR ? -roundTo(e.maxDrawdownR) : 0 },
+    { Metrik: `En Derin Düşüş${e.dailyDrawdown ? ', Gün Sonu' : ''} (R)`, Değer: e.maxDrawdownR ? -roundTo(e.maxDrawdownR) : 0 },
   ];
 };
 
