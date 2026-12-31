@@ -8,25 +8,27 @@ import type { ShotPosition, ShotResult } from './shotText';
  * Aynı görüntünün okumalarından tek liste. Her okumada başka bir rakam yanlış çıkabilir; satırlar görüntüdeki yerinden eşlenir ve her
  * alan, okumaların çoğunun söylediğidir. Çoğunluk yoksa satır işaretlenir, öteki değerler saklanır (doğrusunu fiyat söyler). Saf fonksiyonlar.
  */
-interface Row<T> { place: Place; reads: T[]; /** Satırı görüp çözemeyen okuma sayısı */ blind: number; /** Rakamlarını kesik gören okumalar */ cut: CutRow[] }
+interface Row<T> { place: Place; reads: T[]; /** Satırı görüp çözemeyen okuma sayısı */ blind: number; /** Rakamlarını kesik gören okumalar */ cut: CutRow[]; /** Bütün ekranın okumalarından satırı tam görenler */ whole: number }
 
-function rowsOf<T extends { place: Place }>(shots: readonly { found: readonly T[]; lost: readonly Place[]; cut?: readonly CutRow[] }[]): Row<T>[] {
-  const seen = shots.flatMap((s): { place: Place; p?: T; half?: CutRow }[] => [
-    ...s.found.map((p) => ({ place: p.place, p })), ...s.lost.map((place) => ({ place })), ...(s.cut ?? []).map((half) => ({ place: half.place, half })),
+function rowsOf<T extends { place: Place }>(shots: readonly { found: readonly T[]; lost: readonly Place[]; cut?: readonly CutRow[]; near?: true }[]): Row<T>[] {
+  const seen = shots.flatMap((s): { place: Place; p?: T; near?: true; half?: CutRow }[] => [
+    ...s.found.map((p) => ({ place: p.place, p, near: s.near })), ...s.lost.map((place) => ({ place })), ...(s.cut ?? []).map((half) => ({ place: half.place, half })),
   ]).sort((a, b) => a.place.y - b.place.y);
   const rows: Row<T>[] = [];
-  for (const { place, p, half } of seen) {
+  for (const { place, p, near, half } of seen) {
     let row = rows[rows.length - 1];
-    if (!row || place.y - row.place.y > 0.8 * Math.max(place.h, row.place.h)) rows.push(row = { place, reads: [], blind: 0, cut: [] });
+    if (!row || place.y - row.place.y > 0.8 * Math.max(place.h, row.place.h)) rows.push(row = { place, reads: [], blind: 0, cut: [], whole: 0 });
     row.place = { y: place.y, h: place.h, top: Math.min(row.place.top, place.top), bottom: Math.max(row.place.bottom, place.bottom) };
-    if (p) row.reads.push(p);
-    else if (half) row.cut.push(half);
+    if (p) { row.reads.push(p); if (!near) row.whole++; } else if (half) row.cut.push(half);
     else row.blind++;
   }
   return rows;
 }
-/** Okumaların en az yarısı rakamları kesik gördü: yakından okununca da eksiktir, yeniden bakılmaz */
-const isCut = (r: Row<unknown>): boolean => r.cut.length > 0 && r.cut.length >= r.reads.length;
+/**
+ * Bütün ekranın okumalarından en az yarısı rakamları kesik gördü: yakından okununca da eksiktir. Komşu satırın yakın okumasına giren kesik satır
+ * orada tam görünür (boyunu kıyaslayacak satır yoktur), o okuma sayılmaz
+ */
+const isCut = (r: Row<unknown>): boolean => r.cut.length > 0 && r.cut.length >= r.whole;
 
 interface Tally<T> { top: T | null; /** Öteki değerler, çok söylenenden aza */ rest: T[]; votes: number; /** En çok söylenen tek */ clear: boolean }
 /** Değerlerin oyu; okunamayan (null) oy sayılmaz, tahminle doldurulmuş okumanın oyu yarımdır */
@@ -100,7 +102,8 @@ function settle({ place, reads: all }: Row<ShotPosition>): Settled {
   const alone = Math.min(count(base), opened.votes, closed.votes) < 2;
   // Stopu hep yazan ekranda (Atlas) stop okunamadıysa da yakından bakılır
   const bare = p.zone === 'utc' && p.stop === null;
-  const costs = p.zone === 'mt5' && !tally(reads, (x) => x.fees).clear;
+  // MT5 kâr / zararı her satırda yazar: hiçbir okumada yoksa okunamamıştır
+  const costs = p.zone === 'mt5' && (p.profit === null || !tally(reads, (x) => x.fees).clear);
   return { p, open: !!unsure || !sound || alone || bare || costs || unnamed(p) || (sound < 2 && deals.votes < 2) };
 }
 
@@ -192,18 +195,20 @@ function settleLeg({ place, reads }: Row<ShotLeg>): { leg: ShotLeg; open: boolea
   const raw = tally(reads.filter((l) => l.symbol === leg.symbol), (l) => l.raw).top;
   if (raw) leg.raw = raw;
   else delete leg.raw;
-  if (split) leg.unsure = true;
+  const guessed = reads.every((l) => l.unsure);
+  delete leg.unsure;
+  if (split || guessed) leg.unsure = true;
   const alone = Math.min(...vital.filter((t) => t.top !== null).map((t) => t.votes)) < 2;
   // Giderde ve seviyede ayrılan okumalar da yakından bakılınca çoğunluk bulur
   const unclear = [of((l) => l.swap), of((l) => l.fees), of((l) => l.stop), of((l) => l.target)].some((t) => !t.clear);
-  return { leg, open: split || alone || unclear || unnamed(leg) || leg.lots === null || (leg.dir === 'out' && leg.profit === null) };
+  return { leg, open: split || guessed || alone || unclear || unnamed(leg) || leg.lots === null || (leg.dir === 'out' && leg.profit === null) };
 }
 
 /** Okumaların ortak sonucu ve yakından yeniden okunacak satırlar. Aynı satırı okuyamayan tek okuma varsa o satır gürültü olabilir, sayılmaz */
 export function voteShots(shots: readonly ShotResult[]): { result: ShotResult; open: Place[] } {
   const view = tally(shots, (s) => s.view).top as Mt5View | null;
   if (view === 'deals' || view === 'orders') return voteLegs(shots, view);
-  const all = rowsOf(shots.map((s) => ({ found: s.positions, lost: s.lost, cut: s.cut })));
+  const all = rowsOf(shots.map((s) => ({ found: s.positions, lost: s.lost, cut: s.cut, near: s.near })));
   const rows = all.filter((r) => !isCut(r));
   const settled = rows.filter((r) => r.reads.length).map(settle);
   // Açılan kutu listenin sırasında durmaz
@@ -224,7 +229,7 @@ const halves = (rows: readonly Row<unknown>[]): Pick<ShotResult, 'cut'> => {
 };
 
 function voteLegs(shots: readonly ShotResult[], view: Mt5View): { result: ShotResult; open: Place[] } {
-  const all = rowsOf(shots.map((s) => ({ found: (s.legs ?? []).filter((l) => l.view === view), lost: s.lost, cut: s.cut })));
+  const all = rowsOf(shots.map((s) => ({ found: (s.legs ?? []).filter((l) => l.view === view), lost: s.lost, cut: s.cut, near: s.near })));
   const rows = all.filter((r) => !isCut(r));
   const settled = rows.filter((r) => r.reads.length).map(settleLeg);
   const blind = rows.filter((r) => !r.reads.length);

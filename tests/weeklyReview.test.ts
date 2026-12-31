@@ -69,11 +69,11 @@ test('haftanın cevabı Kural Kontrolü’nden: adımlar tamsa uydu, belirsiz uy
     return { ...priced, market: packMarket(q, { v: RECORD_VERSION, next: 0, at: q.at, out: null, entry: 1, exit: null, stop: x.type === 'LONG' ? 0.99 : 1.01, bars: { t0: 0, step: 1, data: '' } as never, ema: [1, 1], levels: [], asia: null, gaps: [], smt: null, reason: 'SMT Sweep', plan: plan(price), dir: null, run: null, left: null }) };
   };
   const away = (x: Trade, r: number, first = false) => read(x, x.type === 'LONG' ? 1 + r / 100 : 1 - r / 100, first);
-  const kept = away(t('a', '2026-12-29', 2), 3);
+  const kept = away(t('a', '2026-12-29', 2), 3, true);
   const early = away(t('b', '2026-12-30', -1), 1.2);
   const s = planStats([kept, early]);
   assert.deepEqual([s.on.n, s.off.n, s.open], [1, 0, 1]);
-  assert.deepEqual([openSteps(kept), openSteps(early), openSteps({ ...early, onPlan: false })], [[], ['TP 2R Altında'], []]);
+  assert.deepEqual([openSteps(kept), openSteps(early), openSteps({ ...early, onPlan: false })], [[], ['İlk TP Yazmıyor'], []]);
   assert.equal(planQuestion([kept, early], now), null, 'eksik bilgi yeni soru çıkarmaz');
   assert.deepEqual(planStats([kept, { ...early, onPlan: false }]).off.n, 1, 'elle');
   assert.deepEqual(planStats([kept, away(t('e', '2026-12-30', -1), 1.2, true)]).off.n, 1, 'emirdeki ilk TP 2R altında');

@@ -1,7 +1,7 @@
 import type { FocusKept, JournalEntry, Note, Trade } from '../types';
 import { FOCUS_KEPT_VALUES } from '../types';
 import { titleCase } from '../constants/constants';
-import { openedSecond } from './tradeModel';
+import { normalizeTrade, openedSecond } from './tradeModel';
 import { nyDateKey, toNyInput, trInput } from './tradingTime';
 
 /**
@@ -78,6 +78,16 @@ export function prepareTradeSave(
   const moved = previous && (previous.asset !== merged.asset || previous.type !== merged.type);
   if (merged.fill && (moved || !fillFits(merged))) delete merged.fill;
   return { trade: merged, isNew, previous };
+}
+
+/**
+ * Görüntüden gelen işlemler: yeniler ve eksiği tamamlananlar, kaydedilmeye hazır. Kimlik pozisyonun kendisinden çıkar (shotId): başka
+ * cihazdan da eklense işlem bir tanedir, listede olan yeniden eklenmez. `removed`: buluttan silinmiş kimlikler; o işlem yeni kimlikle eklenir
+ */
+export function prepareShots(list: Trade[], read: readonly Partial<Trade>[], patches: readonly Partial<Trade>[], removed: ReadonlySet<string>, now: number): { fresh: Partial<Trade>[]; list: { trade: Trade; isNew: boolean; previous: Trade | undefined }[] } {
+  const fresh = read.filter((t) => !list.some((x) => x.id === t.id)).map((t) => (t.id && removed.has(t.id) ? { ...t, id: undefined } : t));
+  const saved = [...fresh, ...patches].map((data, i) => prepareTradeSave(list, data, now + i, () => `trade-${now + i}-${Math.random().toString(36).slice(2, 6)}`));
+  return { fresh, list: saved.map((p) => ({ ...p, trade: normalizeTrade(p.trade) })) };
 }
 
 /**

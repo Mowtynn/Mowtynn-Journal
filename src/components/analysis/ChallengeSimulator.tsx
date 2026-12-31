@@ -1,6 +1,6 @@
 import React, { useDeferredValue, useMemo, useState } from 'react';
 import type { Trade } from '../../types';
-import { formatShare, rnum } from '../../lib/format';
+import { formatR, formatShare, rnum } from '../../lib/format';
 import { useStatsStart } from '../../lib/allTradesContext';
 import { statsStartFrom } from '../../lib/statsStart';
 import { daysFromTrades, daysPerWeek, passRange, simulateChallenge, type SimPlan, type SimResult } from '../../lib/challengeSim';
@@ -8,7 +8,7 @@ import { Segmented } from '../ui/Segmented';
 
 /**
  * Challenge simülatörü (Prop sekmesi): kendi R geçmişinden rastgele gün dizileriyle bir planı binlerce kez dener. Az kayıtta tek yüzde
- * yanıltır (aynı trader 20 işlemden sonra %5 de %95 de görebilir), bu yüzden önde aralık durur, kayıtlar aynen sürerse çıkan oran arkasında.
+ * yanıltır (aynı trader 20 işlemden sonra %5 de %95 de görebilir), bu yüzden önde aralık durur, kayıtlı günlerin tekrarından çıkan oran arkasında.
  * Vaat ya da öneri yok. Plan bu cihazda saklanır.
  */
 
@@ -153,11 +153,12 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
             <div>
               <p className="flex flex-wrap items-baseline gap-x-3">
                 <span className="text-4xl font-semibold text-zinc-100 whitespace-nowrap tabular-nums">{low === high ? low : `${low} – ${high}`}</span>
-                <span className="text-sm text-zinc-400">Geçme Aralığı</span>
+                <span className="text-sm text-zinc-400">Geçen Deneme Aralığı</span>
               </p>
-              <p className="mt-1.5 text-sm text-zinc-400">Az işlemde ortalaman şansla oynar. Geçme oranın 10 ihtimalin 8’inde bu iki ucun arasındadır, işlem arttıkça aralık daralır.</p>
+              {/* Aralığın ne olduğu hesaplandığı gibi yazar: ortalamanın güven aralığı, kişinin geçme olasılığı değil */}
+              <p className="mt-1.5 text-sm text-zinc-400">{days.length} işlem gününe göre işlem başı ortalamanın %80 güven aralığı {formatR(range.mean[0])} ile {formatR(range.mean[1])}. İki oran, ortalaman bu uçlardayken geçen denemelerin payıdır; gelecekteki geçme olasılığın değildir. İşlem arttıkça aralık daralır.</p>
               <p className="mt-5 flex flex-wrap items-baseline justify-between gap-x-4 text-sm">
-                <span className="font-medium text-zinc-200 whitespace-nowrap">Kayıtların Aynen Sürerse</span>
+                <span className="font-medium text-zinc-200 whitespace-nowrap">Kayıtlı Günler Tekrarlanınca</span>
                 <span className="text-zinc-500 whitespace-nowrap tabular-nums">{twoPhase && `1. Aşama ${formatShare(res.phase1, res.runs)}, `}Geçen <b className="font-semibold text-zinc-100">{formatShare(res.pass, res.runs)}</b></span>
               </p>
               <div className="mt-2 flex gap-0.5 h-2 rounded-full overflow-hidden" role="img" aria-label={segs.map((s) => `${s.label} ${count(s.v)}`).join(', ')}>
@@ -183,7 +184,7 @@ export function ChallengeSimulator({ trades, scopeName }: { /** İstatistiğe gi
 
           {/* Aynı plan, farklı risk: tıklayınca plan ona geçer */}
           <div>
-            <p className="text-label text-zinc-500 mb-2">Kayıtların Aynen Sürerse, İşlem Başı Riske Göre Geçen Deneme ve Süresi</p>
+            <p className="text-label text-zinc-500 mb-2">Kayıtlı Günler Tekrarlanınca, İşlem Başı Riske Göre Geçen Deneme ve Süresi</p>
             {/* Kutular iki yana 0.75rem taşar: yazıları üstteki yazılarla aynı hizada */}
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-1 -mx-3">
               {sensitivity.map(({ r, res: sample }: { r: number; res: SimResult | null }) => {

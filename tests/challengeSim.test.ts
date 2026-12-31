@@ -99,6 +99,11 @@ test('geçme aralığı: ortalamanın iki ucunda aynı plan; az kayıtta geniş,
   assert.ok(range.lo / 2000 < 0.35 && range.hi / 2000 > 0.85, 'on altı işlem neredeyse hiçbir şey söylemez');
   assert.ok(width(2) > width(8) && width(8) > width(40), JSON.stringify([2, 8, 40].map(width)));
   assert.deepEqual(passRange(times(2), p, 2000), range, 'aynı kayıt, aynı aralık');
+  // Yazılan aralık ortalamanındır: gün kümeli %80 güven aralığı, uçları bu iki ortalamayla oynatılan denemelerden
+  const span = meanError(times(2).flat(), times(2).flatMap((d, i) => d.map(() => `${i}`)));
+  assert.deepEqual(range.mean, [span.mean - tCrit80(span.df) * span.se, span.mean + tCrit80(span.df) * span.se]);
+  const pool = [...times(2), ...times(2).flat().map((r) => [r])];
+  assert.deepEqual([range.lo, range.hi], range.mean.map((m) => simulateChallenge(pool, p, 2000, undefined, tilted(pool, m))!.pass));
   // Günler sıklaşır, sonuçlar değişmez: istenen ortalama birebir tutar
   const days = times(2);
   const { mean, se, df } = meanError(days.flat());
@@ -112,7 +117,7 @@ test('geçme aralığı: ortalamanın iki ucunda aynı plan; az kayıtta geniş,
   // Yalnızca kazanç ya da yalnızca kayıp: aralık yok
   assert.deepEqual([passRange([[2], [3]], p), passRange([[-1]], p), passRange([], p), passRange([[0], [2]], p)], [null, null, null, null]);
   // Bir kazanç bir kayıp: her şey olabilir
-  for (const days of [[[2], [-1]], [[2, -1]]]) assert.deepEqual(passRange(days, p, 1000), { lo: 0, hi: 1000 });
+  for (const days of [[[2], [-1]], [[2, -1]]]) { const { lo, hi } = passRange(days, p, 1000)!; assert.deepEqual([lo, hi], [0, 1000]); }
   // Kayıpla biten gün henüz yokken de alt uç kötü gidebilir
   const lucky = passRange([[2, -1], [2.5], [-1, 3]], p, 1000)!;
   assert.ok(lucky.lo < 700 && lucky.hi === 1000, JSON.stringify(lucky));

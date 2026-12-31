@@ -1,32 +1,20 @@
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createWorker, type Worker } from 'tesseract.js';
 import type { Trade } from '../src/types';
 import { fillPatch, shotId, toDrafts, type ShotDraft } from '../src/lib/shotImport';
 import { gather, halfRows } from '../src/lib/shotLegs';
 import { netOf } from '../src/lib/shotMoney';
-import { readPicture } from '../src/lib/shotFlow';
-import { finish, inkMap, quarterTurn } from '../src/lib/shotImage';
-import type { ReadBlock } from '../src/lib/shotLines';
+import { quarterTurn } from '../src/lib/shotImage';
 import type { ShotResult } from '../src/lib/shotText';
-import { decodePng } from './png';
+import { closeReader, crop, readPixels, shot, type Shot } from './pixels';
 
 /**
  * Görüntünün kendisinden başlayan okuma testleri: tests/gorsel içindeki PNG'ler uygulamanın okuyucusuyla okunur. Hepsi sentetiktir (uydurma
  * hesap, MT5 ekranlarının ve bir prop panelinin düzeninde çizildi): gerçek ekranlardaki başarıyı göstermezler, okumanın bozulmasını yakalarlar.
  * Okunan yazıdan sonrası shotLegs, shot ve shotTable testlerindedir.
  */
-let worker: Promise<Worker> | null = null;
-const reader = () => (worker ??= createWorker('eng', 1, { langPath: 'public/okuyucu', gzip: true, cacheMethod: 'none' }).then(async (w) => { await w.setParameters({ tessedit_pageseg_mode: '6' as never }); return w; }));
-after(async () => { await (await worker)?.terminate(); });
+after(closeReader);
 
-interface Shot { w: number; h: number; px: Uint8Array }
-const shot = (name: string): Shot => decodePng(readFileSync(new URL(`./gorsel/${name}.png`, import.meta.url)));
-async function readPixels({ w, h, px }: Shot): Promise<ShotResult> {
-  const recognize = async (bytes: Uint8Array) => (await (await reader()).recognize(Buffer.from(bytes) as never, {}, { text: false, blocks: true })).data.blocks as ReadBlock[] | null;
-  return readPicture({ px, map: finish(inkMap(px, w, h)) }, 1, recognize, () => {}, async (steps) => finish(steps));
-}
 const cache = new Map<string, Promise<ShotResult>>();
 const read = (name: string) => { if (!cache.has(name)) cache.set(name, readPixels(shot(name))); return cache.get(name)!; };
 
@@ -99,8 +87,6 @@ test('Grafik görseli işlem değildir', async () => {
   assert.deepEqual([r.positions.length, r.legs?.length ?? 0, r.tables?.length ?? 0], [0, 0, 0]);
 });
 
-/** Ekranın bir parçası */
-const crop = ({ w, px }: Shot, top: number, bottom: number): Shot => ({ w, h: bottom - top, px: px.slice(top * w * 4, bottom * w * 4) });
 /** Yarı boya küçültülmüş (dörder pikselin ortalaması): rakamlar okunaksızlaşır */
 const halve = ({ w, h, px }: Shot): Shot => {
   const [W, H] = [w >> 1, h >> 1];

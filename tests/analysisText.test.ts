@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createElement, type ComponentProps, type ComponentType } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { Trade } from '../src/types';
+import { ChallengeSimulator } from '../src/components/analysis/ChallengeSimulator';
 import { CoverageNote } from '../src/components/deepAnalysis/CoverageNote';
 import { DayCard } from '../src/components/deepAnalysis/DayCard';
 import { DirectionCard } from '../src/components/deepAnalysis/DirectionCard';
@@ -10,6 +11,8 @@ import { DrawdownMetric } from '../src/components/deepAnalysis/DrawdownMetric';
 import { RecentPanel } from '../src/components/deepAnalysis/RecentPanel';
 import { inCloseOrder } from '../src/lib/closeOrder';
 import type { AfterStop } from '../src/lib/market/afterStop';
+import { daysFromTrades, passRange } from '../src/lib/challengeSim';
+import { formatR } from '../src/lib/format';
 import type { Recovery } from '../src/lib/recovery';
 import { ExitCard } from '../src/components/deepAnalysis/ExitCard';
 import { LeftCard } from '../src/components/deepAnalysis/LeftCard';
@@ -39,7 +42,7 @@ test('Masada Kalan R kartı: stopla kapananlar ve hedefi geçenler için hedefe 
   assert.deepEqual(past.slice(3, 5), ['Bu grupta ölçülebilen erken çıkış yok.', '1 işlem hedefte ya da ötesinde, 1 işlem hedefin hemen önünde kapandı.']);
   // Ölçülemeyen örneklem nötr sonuç değildir: neden sayılmadığı yazar, toplam yazmaz
   const blank = left([bare(cut(103.62, 'target', 0.38))]);
-  assert.deepEqual(blank.slice(1, 2).concat(blank.slice(3)), ['0/1 İşlem', 'Bu grupta ölçülebilen işlem yok.', 'Sayılmayan: 1 işlemin stopu platformda yazmıyor.']);
+  assert.deepEqual(blank.slice(1, 2).concat(blank.slice(3)), ['0/1 İşlem', '— Masada Kaldı', '— Korudun', 'Bu grupta ölçülebilen işlem yok.', 'Sayılmayan: 1 işlemin stopu platformda yazmıyor.']);
 });
 
 test('Kapsam satırı: kayıtlı R, fiyattan R ve kapsam dışı adıyla yazar; stopu yazmayan işlem fiyattan toplama girmez', () => {
@@ -95,6 +98,10 @@ test('Son 20 İşlem: 20’ye kadar tek satır, 40’a kadar kıyassız, sonra i
   assert.match(full, /Son 20 · İşlem Başı \+0\.4R Önceki 20 İşleme Göre -0\.1R Öncekiler \+0\.5R/);
   assert.match(full, /Kazanma Oranı %40\.0 %50\.0 Ortalama Kazanç \+2R \+2R Ortalama Kayıp -1R -1R Profit Factor 2\.00 2\.00/);
   assert.equal(full.match(/\+0\.4R/g)?.length, 1);
+  // İlk 20: 10 kez +2R, 10 kez -1R; sonraki 20: 8 kez +2R, 10 kez -1R, 2 breakeven
+  const [two, one] = [2, -1].map((r) => (n: number) => Array<number>(n).fill(r));
+  const given = [...two(10), ...one(10), ...two(8), ...one(10), 0, 0].map((rr, i) => ({ ...trade(null, { rr, status: rr > 0 ? 'WIN' : rr < 0 ? 'LOSS' : 'BREAKEVEN' }), id: `g${i + 100}`, createdAt: at(4) + i * 86_400_000, entryNy: undefined }));
+  assert.match(lines(RecentPanel, { list: inCloseOrder(given), byResult: false }).join(' '), /Son 20 · İşlem Başı \+0\.3R Önceki 20 İşleme Göre -0\.2R Öncekiler \+0\.5R/);
   assert.doesNotMatch(full, /filtreli|kapanış saati/);
   assert.match(show(40, true), /Sonuç filtreli: yalnızca seçilen sonuçlar kıyaslanıyor, beklenti değil\./);
   assert.match(show(40, false, { fill: undefined }), /40 işlemin kapanış saati yazmıyor, yalnızca günüyle sıralandı\./);
@@ -111,10 +118,22 @@ test('En Derin Düşüş’ün altı: en uzun toparlanma ve bugünkü durum; gü
 test('Stop sonrası hedef kendi TP’si ve referansı ayrı yazar; ölçülemeyen nedeniyle; gövde ve fitil tek satır', () => {
   const list = [ran([101.4, 100, 104], 104, 4, { dir: { ok: true, rand: 0.5 } })];
   const card = (after: AfterStop | null) => lines(DirectionCard, { data: directionReading(list), all: 1, adverse: null, after }).join(' ');
-  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, skipped: { late: 1, wait: 1, unsure: 0 } });
+  const lacks = { far: 0, near: 0, none: 0 };
+  const text = card({ tp: { hit: 2, total: 5 }, ref: { hit: 0, total: 3 }, stops: 7, lacks, skipped: { late: 1, wait: 1, unsure: 0 } });
   assert.match(text, /Stop Sonrası Hedef 7 Stop Kendi TP'ne Varan %40 2\/5 Referans Hedefe Varan %0 0\/3/);
   assert.match(text, /Girişten sonraki ilk 12 saatte, stop sonrası\. 2 stop ölçülemedi: süreden sonra gelmiş, fiyatı eksik ya da süresi dolmamış\./);
-  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
+  assert.match(card({ tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 1, lacks, skipped: { late: 0, wait: 1, unsure: 0 } }), /Kendi TP'ne Varan — Referans Hedefe Varan —/);
   assert.doesNotMatch(card(null), /Stop Sonrası/);
   assert.match(lines(ExitCard, { trades: list }).join(' '), /Gövde ve Fitil Stopu Tynn Referansı Doğrulanamadı$/);
+});
+
+test('Challenge Simülatörü: aralık hesaplandığı gibi anlatılır, gelecekteki geçme olasılığı gibi sunulmaz', () => {
+  const DAY = 86_400_000;
+  const list = [2, -1, 3, -1, 2.5, -1, 2, 2].map((rr, i) => trade(null, { rr, status: rr > 0 ? 'WIN' : 'LOSS', createdAt: at(4) + i * DAY }));
+  const text = lines(ChallengeSimulator, { trades: list, scopeName: 'Prop' }).join(' ');
+  const { mean } = passRange(daysFromTrades(list), { riskPct: 1.25, target1: 8, target2: 5, maxDd: 10, dailyDd: 5, trailing: false, maxDays: 365 })!;
+  assert.match(text, /Geçen Deneme Aralığı/);
+  assert.ok(text.includes(`8 işlem gününe göre işlem başı ortalamanın %80 güven aralığı ${formatR(mean[0])} ile ${formatR(mean[1])}. İki oran, ortalaman bu uçlardayken geçen denemelerin payıdır; gelecekteki geçme olasılığın değildir.`), text);
+  assert.match(text, /4\.000 deneme, 8 işlem günündeki 8 kayıttan türetildi/);
+  assert.doesNotMatch(text, /ihtimal|Aynen Sürerse|Geçme oranın/);
 });

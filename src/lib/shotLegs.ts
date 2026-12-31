@@ -44,20 +44,22 @@ export const inOrder = <T>(images: readonly T[]): [T, number][] => {
 
 /**
  * Görüntülerin satırları, her biri bir kez. Bir görüntüdeki iki satır iki ayrı satırdır, birbirinin aynı olsa da; yalnızca açılmış kutu
- * (iPhone) listedeki satırın kendisidir. Her görüntü birikenlerle bire bir eşlenir
+ * (iPhone) listedeki satırın kendisidir. Her görüntü birikenlerle bire bir eşlenir: önce tıpatıp olanlar, sonra kalanlar içinde aynı satırın
+ * yanlış okunmuş hali (`loose`)
  */
-function onceEach<T extends { symbol: string; raw?: string; box?: true; shots?: number[] }>(images: readonly (readonly [readonly T[], number])[], same: (a: T, b: T) => boolean, join: (a: T, b: T) => T): T[] {
+function onceEach<T extends { symbol: string; raw?: string; box?: true; shots?: number[] }>(images: readonly (readonly [readonly T[], number])[], same: (a: T, b: T) => boolean, join: (a: T, b: T) => T, loose: (a: T, b: T) => boolean = () => false): T[] {
   const out: T[] = [];
   images.forEach(([rows, shot]) => {
     const taken = new Set<number>();
-    for (const row of [...rows].sort((a, b) => +!!a.box - +!!b.box)) {
-      const i = out.findIndex((x, k) => (row.box || !taken.has(k)) && same(...namedBy(x, row)));
-      if (i < 0) taken.add(out.push({ ...row, shots: [shot] }) - 1);
-      else {
-        out[i] = { ...join(...namedBy(out[i], row)), shots: [...new Set([...out[i].shots!, shot])] };
-        taken.add(i);
-      }
-    }
+    const match = (row: T, alike: (a: T, b: T) => boolean): boolean => {
+      const i = out.findIndex((x, k) => (row.box || !taken.has(k)) && alike(...namedBy(x, row)));
+      if (i < 0) return false;
+      out[i] = { ...join(...namedBy(out[i], row)), shots: [...new Set([...out[i].shots!, shot])] };
+      taken.add(i);
+      return true;
+    };
+    const left = [...rows].sort((a, b) => +!!a.box - +!!b.box).filter((row) => row.box || !match(row, same));
+    for (const row of left) if (!match(row, same) && !match(row, loose)) taken.add(out.push({ ...row, shots: [shot] }) - 1);
   });
   return out;
 }
@@ -70,11 +72,18 @@ const factsOf = (p: ShotPosition): PositionFacts | null => {
   const { openedAt, closedAt } = momentsOf(p);
   return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots };
 };
-/** Aynı satırın bir görüntüde yanlış okunmuş hali: anları aynı, fiyatlarının biri tutuyor, sağlaması yalnızca birinde tutuyor */
-const misread = (a: ShotPosition, b: ShotPosition): boolean =>
-  a.zone === b.zone && samePair(a.symbol, b.symbol) && a.type === b.type && a.closedAt === b.closedAt && (!a.openedAt || !b.openedAt || a.openedAt === b.openedAt)
-  && (!a.ticket || !b.ticket || a.ticket === b.ticket) && (samePrice(a.entry, b.entry) || samePrice(a.exit, b.exit)) && Math.min(soundness(a), soundness(b)) === 0 && Math.max(soundness(a), soundness(b)) >= 2;
-const sameRead = (a: ShotPosition, b: ShotPosition): boolean => { const [x, y] = [factsOf(a), factsOf(b)]; return (!!x && !!y && samePosition(x, y)) || misread(a, b); };
+/**
+ * Aynı satırın bir görüntüde yanlış okunmuş hali: anları aynı, sağlaması yalnızca birinde tutuyor ve ötekinde ya fiyatlardan biri başka ya da iki
+ * fiyat da aynıyken lotu başka, kâr / zararı okunamamış
+ */
+const misread = (a: ShotPosition, b: ShotPosition): boolean => {
+  const [entry, exit] = [samePrice(a.entry, b.entry), samePrice(a.exit, b.exit)];
+  const [low, high] = [soundness(a), soundness(b)].sort((x, y) => x - y);
+  return a.zone === b.zone && samePair(a.symbol, b.symbol) && a.type === b.type && a.closedAt === b.closedAt && (!a.openedAt || !b.openedAt || a.openedAt === b.openedAt)
+    && (!a.ticket || !b.ticket || a.ticket === b.ticket) && high >= 2 && ((low === 0 && (entry || exit)) || (entry && exit && (a.profit === null) !== (b.profit === null)));
+};
+const alike = (a: ShotPosition, b: ShotPosition): boolean => { const [x, y] = [factsOf(a), factsOf(b)]; return !!x && !!y && samePosition(x, y); };
+const sameRead = (a: ShotPosition, b: ShotPosition): boolean => alike(a, b) || misread(a, b);
 /** Sağlaması tutan, eşitse ayrıntısı çok olan hali geçerlidir; boş alanları öteki tamamlar */
 function joinPositions(a: ShotPosition, b: ShotPosition): ShotPosition {
   const known = (p: ShotPosition) => [p.openedAt, p.stop, p.target, p.ticket, p.lots, p.profit].filter((v) => v !== null).length;
@@ -87,7 +96,7 @@ function joinPositions(a: ShotPosition, b: ShotPosition): ShotPosition {
 /** Başka platformların ekranlarında da görünen pozisyonlar bir kez; saatler gerçek anlarıyla karşılaştırılır */
 export const acrossZones = (lists: readonly (readonly ShotPosition[])[]): ShotPosition[] => {
   const shots = new Map(lists.flat().map((p) => [p, p.shots ?? []]));
-  return onceEach(lists.map((l, i) => [l, i]), sameRead, joinPositions).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p)).flatMap((x) => shots.get(x)!))] }));
+  return onceEach(lists.map((l, i) => [l, i]), alike, joinPositions, misread).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p)).flatMap((x) => shots.get(x)!))] }));
 };
 
 interface Book { symbol: string; raw?: string; type: Trade['type']; ins: ShotLeg[]; outs: ShotLeg[]; /** Kapanmamış lot */ left: number; doubt?: true }
@@ -174,7 +183,7 @@ export function gather(reads: readonly ShotResult[]): Gathered {
   const legs = (view: ShotLeg['view']) => onceEach(images.map(([r, i]) => [(r.legs ?? []).filter((l) => l.view === view), i]), sameLeg, joinLegs);
   const built = fromDeals(legs('deals'));
   const orders = legs('orders');
-  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), sameRead, joinPositions);
+  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, misread);
   // İşlemlerden kurulan, Pozisyonlar sekmesinde de görünüyorsa aynı pozisyondur
   const spare = [...built.positions];
   const merged = seen.map((p) => {

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { levelsAt, weekClose } from '../src/lib/market/history';
-import { directionReading, exitTest, pathOf } from '../src/lib/market/insights';
+import { directionReading, exitTest, pathOf, type ExitGroup, type ExitTest } from '../src/lib/market/insights';
 import { HOUR, MIN, type Candle, type ChartLevel } from '../src/lib/market/levels';
 import { entryInstant, lacksPrices, queryOf, readMarketQuery, RECORD_VERSION } from '../src/lib/market/query';
 import { contractsFor, readMarket, type LoadCandles, type MarketQuery, type MarketRecord } from '../src/lib/market/read';
@@ -160,8 +160,8 @@ test('İşlemin kaydı: grafik, seviyeler, devamı yaşandıkça tamamlanır', a
 test('Rastgele girişlerin hedeflerdeki ortalaması ve en çok ters gidiş, gerçek fiyattan ayrıca sayılınca da aynı', async () => {
   const q = { ...query, stop: query.entry! + 0.0012 };
   const run = (await readMarket(q, load, at(12, 24, 9)))!.run!;
-  // Beş sabit hedef ve işlemin kendi hedefi, her çıkış kuralında
-  assert.deepEqual([run.rand!.length, run.managed!.be.length, run.managed!.half.length], [6, 6, 6]);
+  // Beş sabit hedef, her çıkış kuralında; altıncısı yalnızca geçerli referansı olan işlemde: bu işlemin tek seviyesi PML, yani aday
+  assert.deepEqual([run.rand!.length, run.managed!.be.length, run.managed!.half.length], [5, 5, 5]);
   const bars: Candle[] = [];
   for (let t = Math.ceil((q.at - 10 * DAY) / M5) * M5; t < q.at + 11 * DAY; t += M5) if (open(t)) bars.push(candle(t, M5, euro));
   // Haftası biten girişler, hedefe ya da stopa kadar, en geç cuma 16:00'ya kadar tutulur; cuma öğleden sonra girilmez
@@ -226,7 +226,7 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   // Aynı düşüş Daily mumlarda da boşluk bırakır: sebep değilen 4H'dir
   assert.deepEqual([m.gaps.map((g) => g.tf), m.gaps[0].touchedAt, m.reason], [['4H'], at(12, 9, 3, 10), '4H FVG']);
   // 1.36R’de kapattı, fiyat 2.79R’deki Asia Low’a indi: 1.43R masada
-  assert.deepEqual([m.left!.exit!.r, m.left!.exit!.by, m.left!.later], [1.43, 'target', undefined]);
+  assert.deepEqual([m.left!.exit!.r, m.left!.exit!.by, m.left!.later, m.run!.rand!.length], [1.43, 'target', undefined, 6]);
   assert.ok(m.left!.exit!.at! > at(12, 9, 8) && m.left!.exit!.at! < at(12, 9, 9));
   const bars = unpackCandles(m.bars);
   assert.ok(bars[bars.length - 1].l <= 95_000, 'grafik hedefe varışı da gösterir');
@@ -242,6 +242,8 @@ test('Uçtan uca: süpürülen seviye, işlem tipi, hedef ve masada kalan R', as
   const lows = new Map(near.levels.filter((l) => l.side === 'low').map((l) => [l.group, (near.entry - l.price) / (near.stop! - near.entry)]));
   assert.ok(lows.get('AS')! < 2 && lows.get('PD')! < 2 && lows.get('PW')! >= 2, JSON.stringify([...lows]));
   assert.deepEqual([near.plan!.goal!.group, near.plan!.swept[0].open], ['PW', true]);
+  // O likidite yalnızca adaydır: erken çıkış ona göre ölçülmez, kapanıştan sonrası yazar; rastgele kıyası da yoktur
+  assert.deepEqual([near.left!.exit, near.left!.later!.best > 0, near.run!.rand!.length], [null, true, 5]);
   // Akşam, Asia kurulurken girildi: o gecenin Asia ve CRT uçları girişte yoktu, hedef olamaz
   const evening = (await readMarket({ asset: 'BTCUSD', side: 'SHORT', at: at(12, 8, 21), entry: 95_800, stop: 95_850, r: -1 }, load, at(12, 14, 9)))!;
   const away = (g: string) => { const l = evening.levels.find((x) => x.group === g && x.side === 'low')!; return (evening.entry - l.price) / 50; };
@@ -399,7 +401,8 @@ test('Yön okuması ve hedef testi', () => {
   assert.deepEqual([d.long.right, d.long.total, d.stops], [0, 1, { ahead: 0, behind: 0, all: 3, random: null }]);
   // Eski kayıtlarda yol sunucunun ölçtüğüdür
   const old = list.map((t) => (t.market ? { ...t, market: t.market.replace(`"v":${RECORD_VERSION}`, '"v":3') } : t));
-  const t = exitTest(old)!;
+  const { fixed: t, ref, lacks } = exitTest(old)! as { fixed: ExitGroup } & ExitTest;
+  assert.deepEqual([ref, lacks.none], [null, 3], 'hedefi bilinmeyen işlem sabit hedeflerde durur');
   assert.deepEqual(t.rows.map((r) => [r.target, r.wins, Math.round(r.netR * 10) / 10]), [[1, 2, 2.1], [1.5, 1, 0.6], [2, 1, 1.1], [2.5, 0, -1.9], [3, 0, -1.9]], 'haftayı 0.1R’de bitiren kazanç sayılmaz');
   assert.deepEqual([t.n, t.own.wins, Math.round(t.own.netR * 10) / 10], [3, 1, 0.4]);
   assert.equal(exitTest([trade({})]), null);

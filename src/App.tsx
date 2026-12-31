@@ -23,7 +23,7 @@ import { closeUndo, isUndoOpen, offerUndo } from "./lib/undo";
 import { takeSharedShots, watchLaunch } from "./lib/launch";
 import { useMarketRecords, type MarketUpdate } from "./hooks/useMarketRecords";
 import { DropVeil, useShotInput } from "./components/shotImport/useShotInput";
-import { prepareTradeSave, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, missingInCloud, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
+import { prepareTradeSave, prepareShots, prepareNoteSave, upsertById, removeById, rollbackUpsert, restoreDeleted, mergeImported, mergeCloudSnapshot, missingInCloud, reconcileList, byCreatedDesc, byUpdatedDesc, byJournalDateDesc, normalizeNote, normalizeJournal, normalizeNotes, normalizeJournals } from "./lib/recordStore";
 import { inScope, scopeKey, scopeLabel, scopeTrades } from "./lib/accountScope";
 import { cleanForFirestore, readStoredArray, sanitizeImportedSettings, DATA_OWNER_KEY, TRADES_KEY, NOTES_KEY, JOURNALS_KEY, RECORD_KEYS } from "./lib/appStorage";
 import { writeSettings } from "./lib/cloudSettings";
@@ -760,12 +760,7 @@ export default function App() {
     savedShots.current = shots;
     setShots(null);
     const now = Date.now();
-    // Kimlik pozisyonun kendisinden çıkar (shotId): başka cihazdan da eklense işlem bir tanedir. Silinmişse yeni kimlikle eklenir
-    const removed = loadSyncedIds("trades");
-    const fresh = read.filter((t) => !tradesRef.current.some((x) => x.id === t.id)).map((t) => (t.id && removed.has(t.id) ? { ...t, id: undefined } : t));
-    const list = [...fresh, ...patches]
-      .map((data, i) => prepareTradeSave(tradesRef.current, data, now + i, () => `trade-${now + i}-${Math.random().toString(36).slice(2, 6)}`))
-      .map((p) => ({ ...p, trade: normalizeTrade(p.trade) }));
+    const { fresh, list } = prepareShots(tradesRef.current, read, patches, loadSyncedIds("trades"), now);
     if (!list.length) return;
     tradesRef.current = list.reduce((acc, p) => upsertById(acc, p.trade, byCreatedDesc), tradesRef.current);
     setTrades((prev) => list.reduce((acc, p) => upsertById(acc, p.trade, byCreatedDesc), prev));

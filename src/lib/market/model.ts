@@ -7,12 +7,19 @@ import type { Side } from './reason';
 import { M5 } from './series';
 
 export interface LevelRef { group: LevelGroup; side: ChartLevel['side'] }
-/** Referans hedef: işlem yönünde, girişte duran seviyelerden strateji sırasıyla yeterince uzaktaki ilki (`goalOf`) */
+/** Fiyattan bulunan hedef: işlem yönünde, girişte duran seviyelerden strateji sırasıyla yeterince uzaktaki ilki (`goalOf`) */
 export interface Goal extends LevelRef { price: number }
 
 /** Hedef girişten en az bu kadar uzakta olmalı (R). Eşik yuvarlanmamış sayıya uygulanır: 1.999R yetmez, tam 2R yeter (pay yalnızca kayan nokta hatasıdır) */
 const MIN_GOAL_R = 2;
 export const farEnough = (r: number): boolean => r >= MIN_GOAL_R - 1e-6;
+/**
+ * Asia'nın ya da CRT 01'in karşı ucu standart hedeftir. Önceki günün, haftanın ve ayın ucu uzatmadır: ancak uzun vadeli yön uyuyorsa hedef olur
+ * ve o yön ne platformda ne kayıtta yazar. İşlemin yönünden ya da sonraki fiyattan çıkarılmaz, bu seviyeler yalnızca adaydır
+ */
+export const isStandard = (l: LevelRef): boolean => l.group === 'AS' || l.group === 'CRT';
+/** Bulunan seviye 3M referansı sayılır mı: standart hedef ve en az 2R uzakta. Girişte durduğu `goalOf`'tan bellidir; gerçek TP aranmaz */
+export const isReference = (goal: Goal, r: number): boolean => isStandard(goal) && farEnough(r);
 /** Çıkış Testi'nin sabit hedefleri (R) */
 export const TARGETS = [1, 1.5, 2, 2.5, 3] as const;
 /** Bir işlem günü, 5M mum sayısıyla */
@@ -154,9 +161,9 @@ export function sweptLevels(q: GoalQuery, past: (l: ChartLevel) => number, blur:
 }
 
 /**
- * Referans hedef: sırayla (Asia, CRT, önceki gün, hafta, ay) en az 2R uzaktaki ilk seviye. Hiçbiri o kadar uzak değilse süpürülen
+ * Fiyattan bulunan hedef: sırayla (Asia, CRT, önceki gün, hafta, ay) en az 2R uzaktaki ilk seviye. Hiçbiri o kadar uzak değilse süpürülen
  * seviyelerin duran karşı uçlarından en uzaktaki, o da yoksa null. Stop bilinmiyorsa sıradaki ilk seviye. Yalnızca giriş anında bilinenlere
- * bakar; planlanan hedefin yerine geçmez
+ * bakar; planlanan hedefin yerine geçmez. Referans mı, yalnızca aday mı olduğunu `isReference` söyler
  */
 export function goalOf(q: GoalQuery): Goal | null {
   const away = awayFrom(q);

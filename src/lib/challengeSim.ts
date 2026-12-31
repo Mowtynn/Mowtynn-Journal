@@ -180,11 +180,13 @@ export function tilted(days: readonly (readonly number[])[], mean: number): numb
 }
 
 /**
- * Geçen denemelerin payı kayıtların kendisi kadar kesindir: az işlemde ortalama şansla çok oynar. İşlem başı ortalamanın %80 aralığının iki
- * ucunda plan yeniden oynanır; gerçek pay on ihtimalin sekizinde ikisinin arasındadır. Uçlarda günlerin yanında işlemler tek tek de
- * seçilir: kayıpla biten günü henüz olmayan kayıt da kötü gidebilir. Hem kazanç hem kayıp yoksa yayılım bilinmez: null
+ * Geçen denemelerin payı kayıtların kendisi kadar kesindir: az işlemde ortalama şansla çok oynar. Kayıtlardan işlem başı ortalamanın %80 güven
+ * aralığı bulunur (gün kümeli standart hata, t dağılımı: `mean`), plan ortalama o iki uçtayken yeniden oynanır; `lo` ve `hi` geçen deneme
+ * sayılarıdır. Kişinin gelecekteki geçme olasılığı değildir. Uçlarda günlerin yanında işlemler tek tek de seçilir: kayıpla biten günü henüz
+ * olmayan kayıt da kötü gidebilir. Hem kazanç hem kayıp yoksa yayılım bilinmez: null
  */
-export function passRange(days: number[][], plan: SimPlan, runs = 4000): { lo: number; hi: number } | null {
+export interface PassRange { lo: number; hi: number; mean: [low: number, high: number] }
+export function passRange(days: number[][], plan: SimPlan, runs = 4000): PassRange | null {
   const usable = days.filter((d) => d.length > 0);
   const rs = usable.flat();
   const middle = simulateChallenge(usable, plan, runs);
@@ -193,8 +195,9 @@ export function passRange(days: number[][], plan: SimPlan, runs = 4000): { lo: n
   const { mean, se, df } = meanError(rs, usable.flatMap((d, i) => d.map(() => String(i))));
   const half = tCrit80(df) * se;
   const pool = [...usable, ...rs.map((r) => [r])];
-  const [lo, hi] = [mean - half, mean + half].map((m) => simulateChallenge(pool, plan, runs, undefined, tilted(pool, m))!.pass);
-  return { lo: Math.min(lo, middle.pass), hi: Math.max(hi, middle.pass) };
+  const ends: PassRange['mean'] = [mean - half, mean + half];
+  const [lo, hi] = ends.map((m) => simulateChallenge(pool, plan, runs, undefined, tilted(pool, m))!.pass);
+  return { lo: Math.min(lo, middle.pass), hi: Math.max(hi, middle.pass), mean: ends };
 }
 
 /** Haftada kaç işlem günü: ilk kayıttan son kayda; bir haftadan kısaysa bir hafta sayılır */

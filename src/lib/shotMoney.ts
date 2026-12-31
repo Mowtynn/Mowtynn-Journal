@@ -63,8 +63,9 @@ export function soundness(p: ShotPosition): 0 | 1 | 2 | 3 {
   const gross = grossPerLot(p.symbol, entry, p.exit);
   if (gross === null) {
     if (web || !p.lots || !isIndex(p.symbol)) return 1;
-    const value = Math.abs(profit) / (Math.abs(move) * p.lots);
-    return !Number.isFinite(value) ? 1 : POINT_VALUES.some((v) => Math.abs(value / v - 1) < 0.02) ? 2 : 0;
+    // Çok az giden ya da parça parça kapanan işlemde yuvarlanmış çıkışın yarım basamağı (0.05 puan) oranı bozar: tutarın kendisiyle de bakılır
+    const [far, paid, lots] = [Math.abs(move), Math.abs(profit), p.lots];
+    return !far ? 1 : POINT_VALUES.some((v) => Math.abs(paid / (far * lots * v) - 1) < 0.02 || Math.abs(paid - far * lots * v) <= 0.06 + 0.055 * lots * v) ? 2 : 0;
   }
   const paid = Math.abs(profit);
   if (!web) {
@@ -93,8 +94,8 @@ export function soundness(p: ShotPosition): 0 | 1 | 2 | 3 {
  */
 export function isConsistent(p: ShotPosition): boolean {
   if (p.unsure || p.priced === false) return false;
-  // MT5 lotu ve kâr / zararı her satırda yazar: ikisi de okunamadıysa satırın üstü kesiktir, yönü de kesin değildir
-  if (p.zone === 'mt5' && !p.lots && p.profit === null) return false;
+  // MT5 kâr / zararı her satırda yazar (iPhone yalnızca sıfırı yazmaz): okunamadıysa lotu da yönü de sınanamaz
+  if (p.zone === 'mt5' && p.profit === null) return false;
   const sound = soundness(p);
   // Kâr / zarar yanlış okunmuş olabilir: fiyatları hem okumalar hem gerçek mumlar doğruluyorsa satır sağlamdır
   if (!sound && p.priced && p.agreed) return true;

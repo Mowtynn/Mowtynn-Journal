@@ -12,9 +12,10 @@ const DAY = 86_400_000;
  * 6: süpürme de bölge de yoksa erken ve geç giriş ölçülmez. 7: 5M onayı uçtan sonraki son küçük dibin kırılımı; masada kalan R gerçek
  * sonuca göre ve hedefe ya da stopa kadar. 8: 4H ve Daily mumlar, işlem tipi, hedefte kapanan işlemin sonrası; onay aranmaz. 9: referans
  * hedef her işlemde aynı sırayla, yalnızca girişte duran seviyelerden. 10: süpürülen seviyelerin hepsi, tam 2R şartı; referans hedef
- * sonuçtan bulunan stopa bakmaz
+ * sonuçtan bulunan stopa bakmaz. 11: girişten sonrası yalnızca geçerli referansa (Asia ya da CRT ucu, en az 2R) göre ölçülür; yalnızca adayı
+ * olan işlemde kapanıştan sonrası yazar
  */
-export const RECORD_VERSION = 10;
+export const RECORD_VERSION = 11;
 /** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */

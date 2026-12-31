@@ -7,8 +7,9 @@ import { edgeOfTrades } from '../lib/edgeStats';
 import { saveBlob } from '../lib/download';
 import { roundTo } from '../lib/format';
 import { countedIn } from '../lib/statsStart';
+import { leftOf } from '../lib/market/left';
 import { leftRows, planOf, stepsOf, type Step } from '../lib/market/steps';
-import { marketRecord, measuredR, trendOf } from '../lib/market/stored';
+import { measuredR, trendOf } from '../lib/market/stored';
 import { weekLabel, type WeekRow } from '../lib/weeklyReview';
 import { buildWorkbook, type Sheet } from '../lib/workbook';
 
@@ -180,7 +181,7 @@ const PRICE_FIELDS: { label: string; value: (t: Trade) => string | number }[] = 
   { label: 'Çıkış Fiyatı', value: (t) => t.fill?.exit ?? '-' },
   { label: 'Stop', value: (t) => t.fill?.stop ?? '-' },
   { label: 'Masada Kalan (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftRows(t)?.[0]; return x && x.r !== null ? roundTo(x.r, 1) : '-'; } },
-  { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = measuredR(t) === null ? undefined : marketRecord(t)?.left?.later; return x ? roundTo(x.best, 1) : '-'; } },
+  { label: 'Kapattıktan Sonra En Çok (R)', value: (t) => { const x = measuredR(t) === null ? undefined : leftOf(t)?.later; return x ? roundTo(x.best, 1) : '-'; } },
 ];
 const stepText = (t: Trade, key: Step['key']): string => stepsOf(t)?.find((s) => s.key === key)?.value ?? '-';
 

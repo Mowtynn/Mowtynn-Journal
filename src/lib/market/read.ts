@@ -4,7 +4,7 @@ import { HOUR, type Candle, type ChartLevel, type GapBox, type GapFrame, type Ra
 import { RECORD_VERSION } from './query';
 import { emaAt } from './ema';
 import { framesOf, type Frames } from './frames';
-import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, kindOf, leftOn, playOut, stepPath, STOPPED_R, sweptLevels, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type Path, type SweptLevel } from './model';
+import { AFTER_BARS, DAY_BARS, endOf, EXIT_RULES, FAR, goalOf, isReference, kindOf, leftOn, playOut, stepPath, STOPPED_R, sweptLevels, TARGETS, walk, type ExitRule, type Goal, type GoalQuery, type Kind, type Left, type Path, type SweptLevel } from './model';
 import { entryReason, findGaps, freshGap, smtLevel, TOUCH_WINDOW, touchedGap, type Approach, type Reason, type Side, type Swept } from './reason';
 import { M5, continuous, fillShift, fitted, flat, packCandles, rollsIn, shifted, type Contracts, type KnownPrice, type PackedCandles } from './series';
 import { MARKETS, marketOf, type MarketSource } from './sources';
@@ -74,7 +74,7 @@ export interface Run {
   end: number | null;
   /** Çıkışa kadar en çok ne kadar ters gidildi (R) */
   worst?: number;
-  /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması: `TARGETS` sırasıyla, sonda işlemin kendi hedefi */
+  /** Çevresindeki günlerde aynı yöne, aynı uzaklıkta stopla rastgele girişlerin her hedefteki ortalaması: `TARGETS` sırasıyla, sonda geçerli referansı olan işlemin kendi hedefi */
   rand?: number[];
   /** Aynısı, stopu girişe çekerek ve 1R'de yarısını kapatarak. Ekranda gösterilmez; fiyat silinince hesaplanamayacağı için durur */
   managed?: Record<Exclude<ExitRule, 'hold'>, number[]>;
@@ -83,7 +83,7 @@ export interface Run {
 export interface Plan {
   /** Girişten önce, işlem gününde süpürülen seviyelerin hepsi, sırayla: hangisinin işlemin sebebi olduğu fiyattan bilinmez */
   swept: SweptLevel[];
-  /** Referans hedef (model: goalOf) */
+  /** Fiyattan bulunan hedef (model · goalOf); referans mı, yalnızca aday mı olduğunu isReference söyler */
   goal: Goal | null;
 }
 
@@ -208,6 +208,9 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   // Giriş anında bilinenler: hedefin 2R şartı yalnızca platformda yazan stopla ölçülür
   const aim: GoalQuery = { swept: taken, levels, entry, risk: q.stop === undefined ? null : risk, at: q.at, candle: m5[i].t, today, side: q.side };
   const goal = goalOf(aim);
+  // Girişten sonrası yalnızca geçerli referansa göre ölçülür, aday hedef yerine geçmez. Uzaklık saklanan (yuvarlanmış) fiyatlardan: karar ekrandakiyle aynıdır
+  const away = goal && stop !== null ? Math.abs(px(goal.price) - px(entry)) / Math.abs(px(entry) - px(stop)) : 0;
+  const mark = goal && isReference(goal, away) ? goal.price : null;
   const past = (l: ChartLevel): number => Math.max(0, ...m5.slice(0, i).filter((b) => b.t >= l.takenAt!).map((b) => (short ? b.h - l.price : l.price - b.l)));
 
   // Girişten 12 saat sonrası ve önceki / sonraki 10 günde rastgele girişin oranı
@@ -220,11 +223,11 @@ export async function readMarket(q: MarketQuery, load: LoadCandles, now: number)
   const close = weekClose(q.at);
   // Erken kapanan cumada son mum kapanıştan önce biter
   const bars = now >= close && m5[m5.length - 1].t < close ? [...m5, flat(m5[m5.length - 1], close)] : m5;
-  const far = Math.max(FAR, goal && risk ? Math.abs(goal.price - entry) / risk : 0);
+  const far = Math.max(FAR, mark !== null ? Math.abs(mark - entry) / risk! : 0);
   const path = stop === null ? null : walk({ bars, entered: i, entry, stop, short, out: prices.est ? null : out, stopped: q.r <= STOPPED_R, until: close }, far);
-  const run = path && { best: cents(path.best), end: path.end === null ? null : cents(path.end), worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, goal && Math.abs(goal.price - entry) / risk!) };
+  const run = path && { best: cents(path.best), end: path.end === null ? null : cents(path.end), worst: worstOf(m5, i, closed, entry, risk!, sign), ...randomRuns(m5, q.at, risk!, sign, mark === null ? null : Math.abs(mark - entry) / risk!) };
   const left = stop !== null && exit !== null && out !== null && closed >= i
-    ? leftOn({ bars, closed, out, entry, exit, stop, goal: goal && goal.price, short, close: weekClose(out) })
+    ? leftOn({ bars, closed, out, entry, exit, stop, goal: mark, short, close: weekClose(out) })
     : null;
   /** Çıkış kurallarının işlem penceresinde ve analizde yeniden oynatılabildiği son an */
   const played = stop === null ? null : playOut(bars, i + 1, entry, stop, entry + sign * far * risk!, short, close);

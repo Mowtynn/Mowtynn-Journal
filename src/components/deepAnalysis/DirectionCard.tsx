@@ -1,5 +1,6 @@
 import { formatPct, formatShare, rnum } from '../../lib/format';
 import type { AfterStop, Reached } from '../../lib/market/afterStop';
+import { lackText } from '../../lib/market/left';
 import type { Adverse, DirectionReading, DirectionStat } from '../../lib/market/insights';
 import { MIN_SAMPLE } from '../../lib/sampleSize';
 
@@ -53,6 +54,7 @@ export function DirectionCard({ data, all, adverse, after }: { data: DirectionRe
   const n = stops.ahead + stops.behind;
   const { late = 0, wait = 0, unsure = 0 } = after?.skipped ?? {};
   const left = late + wait + unsure;
+  const lacks = after ? lackText(after.lacks, 'stopun') : [];
   const why = [late && 'süreden sonra gelmiş', wait && 'fiyatı eksik ya da süresi dolmamış', unsure && 'hedef aynı mumda görülmüş'].filter(Boolean).join(', ');
   return (
     <section className="card overflow-hidden" aria-label="Yön ve Stop">
@@ -93,7 +95,7 @@ export function DirectionCard({ data, all, adverse, after }: { data: DirectionRe
             <Reach name="Kendi TP'ne Varan" s={after.tp} />
             <Reach name="Referans Hedefe Varan" s={after.ref} />
           </dl>
-          <p className="mt-2 text-label text-zinc-500">Girişten sonraki ilk 12 saatte, stop sonrası.{left > 0 && ` ${left} stop ölçülemedi: ${why}.`}</p>
+          <p className="mt-2 text-label text-zinc-500">Girişten sonraki ilk 12 saatte, stop sonrası.{lacks.length > 0 && ` Referansta sayılmayan: ${lacks.join(', ')}.`}{left > 0 && ` ${left} stop ölçülemedi: ${why}.`}</p>
         </div>
       )}
       {adverse && adverse.worst.length >= MIN_SAMPLE && (

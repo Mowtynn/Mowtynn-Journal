@@ -1,4 +1,5 @@
 import type { Trade } from '../../types';
+import { lackOf, NO_LACK, referenceAim, tpOf, type Lacks } from './left';
 import type { Candle } from './levels';
 import { AFTER_BARS } from './model';
 import { M5, unpackCandles } from './series';
@@ -15,6 +16,8 @@ export interface AfterStop {
   ref: Reached;
   /** Stopta kapandığı doğrulanan işlemler */
   stops: number;
+  /** Ölçülebilen ama geçerli referansı olmayan stoplar: `ref`'in paydasında yoktur, stop sayısını değiştirmez */
+  lacks: Lacks;
   /** Ölçülemeyenler: 12 saatten sonra stop olan, süresi dolmamış ya da mumu eksik, hedefi stopun mumunda da görülen */
   skipped: { late: number; wait: number; unsure: number };
 }
@@ -46,7 +49,7 @@ function chase(bars: readonly Candle[], closed: number, mark: number, goal: numb
 
 /** Stopta kapandığı doğrulanan işlem yoksa null */
 export function afterStop(trades: readonly Trade[]): AfterStop | null {
-  const out: AfterStop = { tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 0, skipped: { late: 0, wait: 0, unsure: 0 } };
+  const out: AfterStop = { tp: { hit: 0, total: 0 }, ref: { hit: 0, total: 0 }, stops: 0, lacks: { ...NO_LACK }, skipped: { late: 0, wait: 0, unsure: 0 } };
   for (const t of trades) {
     if (!stoppedOut(t)) continue;
     out.stops++;
@@ -59,7 +62,9 @@ export function afterStop(trades: readonly Trade[]): AfterStop | null {
     if (entered >= 0 && closed < 0 ? bars.length > mark && end > bars[mark].t : closed > mark) { out.skipped.late++; continue; }
     if (!m || entered < 0 || closed < 0 || bars.length <= mark) { out.skipped.wait++; continue; }
     const sign = short ? -1 : 1;
-    const goals = [['tp', t.fill!.first?.target ?? t.fill!.target], ['ref', m.plan?.goal?.price]] as const;
+    const ref = referenceAim(m);
+    if (!ref) out.lacks[lackOf(m)]++;
+    const goals = [['tp', tpOf(t)], ['ref', ref?.price]] as const;
     let unsure = false;
     for (const [key, goal] of goals) {
       if (!goal || (goal - t.fill!.entry) * sign <= 0) continue;

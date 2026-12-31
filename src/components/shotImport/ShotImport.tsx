@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
-import { fillPatch, guessR, recordedHalf, shotId, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { fillPatch, guessR, recordedHalf, recordOf, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
 import type { ShotResult } from '../../lib/shotText';
-import { roundR, statusOfR } from '../../lib/tradeModel';
+import { roundR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
 import { nyWallDate } from '../../lib/tradingTime';
 import { resultTone, rText } from '../../lib/tone';
@@ -125,17 +125,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     picked.some((d) => rOf(d) === null) && 'Sonuç',
   ].filter(Boolean) as string[];
 
-  const record = (d: ShotDraft): Partial<Trade> => {
-    const r = rOf(d);
-    return {
-      id: shotId(d),
-      ...d.trade,
-      ...(r === null ? {} : { rr: r, status: statusOfR(r) }),
-      prop: kind === 'PROP' ? true : undefined,
-      accountCategory: kind === 'DEMO' ? 'DEMO' : undefined,
-      fill: d.fill,
-    } as Partial<Trade>;
-  };
+  const record = (d: ShotDraft): Partial<Trade> => recordOf(d, rOf(d), kind);
 
   const toggle = (key: string) => setFlipped((s) => {
     const next = new Set(s);

@@ -73,6 +73,8 @@ export interface ShotResult {
   cut?: CutRow[];
   /** Tanınmayan platformun tablosu: her okumanın satırları, fiyatla eşlenmeyi bekler */
   tables?: TableRow[][];
+  /** Yalnızca bir satırın çevresi yakından okundu; oylamadan sonra kalmaz */
+  near?: true;
 }
 
 const found = ({ view, positions, legs, open, lost, cut }: Mt5Read): ShotResult => ({ positions, lost, view: view!, ...(legs.length ? { legs } : {}), ...(open.length ? { open } : {}), ...(cut.length ? { cut } : {}) });

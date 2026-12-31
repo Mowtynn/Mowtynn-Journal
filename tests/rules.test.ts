@@ -98,7 +98,7 @@ test('Asia’nın içinden devam işlemi: kapanmamış aralığın uçları ne s
   const q: MarketQuery = { asset: 'BTCUSD', side: 'SHORT', at: at(12, 8, 21), entry: 95_800, stop: 95_850, r: -1 };
   const m = (await readMarket(q, load, NOW))!;
   assert.ok(m.plan!.swept.every((s) => !['AS', 'CRT'].includes(s.group)) && !['AS', 'CRT'].includes(m.plan!.goal?.group ?? ''), JSON.stringify(m.plan));
-  const t = { id: 'c', asset: 'BTCUSD', type: 'SHORT', rr: 2.2, status: 'WIN', notes: '', screenshot: null, trend: 'Continuation', createdAt: at(12, 9, 0), entryNy: '21:00', fill: { entry: 95_800, exit: 95_690, stop: 95_850, target: 95_690, openedAt: q.at, closedAt: at(12, 9, 1) } } as Trade;
+  const t = { id: 'c', asset: 'BTCUSD', type: 'SHORT', rr: 2.2, status: 'WIN', notes: '', screenshot: null, trend: 'Continuation', createdAt: at(12, 9, 0), entryNy: '21:00', fill: { entry: 95_800, exit: 95_690, stop: 95_850, target: 95_690, first: { stop: 95_850, target: 95_690 }, openedAt: q.at, closedAt: at(12, 9, 1) } } as Trade;
   const steps = stepsOf({ ...t, market: packMarket(queryOf(t)!, m) })!;
   assert.deepEqual([steps.map((s) => s.verdict), stepsSummary(steps)], [['none', 'ok'], '1 Uyumlu']);
 });
@@ -114,11 +114,13 @@ test('Beş örneğin sayıları uydurma hali: döngüsel doğrulama yok, referan
   assert.deepEqual([stopSource(circular), goal(circular), planOf(circular)], ['result', ['open', 'Referans Asia Low'], undefined]);
   // Eski Target etiketi ve 2R'den uzak referans: ikisi de plan değildir
   assert.deepEqual(goal(await make({ stop: 96_325 }, { target: 'Asia H/L' })), ['open', 'Referans Asia Low, 2.8R']);
-  // Kapanıştaki TP 1.3R, journal +2.2R: iki değer de durur, hüküm yok
+  // Kapanıştaki TP 1.3R, journal +2.2R: iki değer de durur, ilk emir bilinmediği için hüküm yok
   const moved = await make({ stop: 96_325, exit: 95_520, target: 95_520 }, { rr: 2.2, target: 'CRT H/L' });
-  assert.deepEqual([goal(moved), moved.rr], [['open', 'TP 1.3R'], 2.2]);
-  // İlk TP 5R, işlem stop oldu: planın 2R şartı kapanıştan etkilenmez
-  assert.deepEqual(goal(await make({ stop: 96_325, exit: 96_325, target: 94_225 }, { rr: -1, status: 'LOSS' })), ['ok', 'TP 5R']);
+  assert.deepEqual([goal(moved), moved.rr], [['open', 'İlk TP Yazmıyor, Kapanışta 1.3R'], 2.2]);
+  // İlk TP 5R, işlem stop oldu: planın 2R şartı kapanıştan etkilenmez. Yalnızca kapanışta yazan 5R ilk emir sayılmaz
+  const lost = { stop: 96_325, exit: 96_325, target: 94_225 };
+  assert.deepEqual(goal(await make({ ...lost, first: { stop: 96_325, target: 94_225 } }, { rr: -1, status: 'LOSS' })), ['ok', 'İlk TP 5R']);
+  assert.deepEqual(goal(await make(lost, { rr: -1, status: 'LOSS' })), ['open', 'İlk TP Yazmıyor, Kapanışta 5R']);
   // Asia ve CRT 2R vermiyorsa daha uzak seviye bulunur ama yalnızca aday olarak
   const wide = goal(await make({ entry: 95_625, stop: 96_325, exit: 95_300, openedAt: at(12, 9, 4, 20) }, { entryNy: '04:20', createdAt: entryTimestamp('2026-12-09', '04:20')! }));
   assert.equal(wide[0], 'open');

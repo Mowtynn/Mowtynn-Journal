@@ -47,8 +47,11 @@ export function linesFrom(blocks: readonly ReadBlock[] | null | undefined, scale
     const boxes = (digits.length ? digits : words).map((w) => w.bbox);
     const h = middle(boxes.map((k) => k.y1 - k.y0));
     const y = middle(boxes.map((k) => (k.y0 + k.y1) / 2));
-    // Sayıların boyu satırın başındaki ikisinden: sondaki kâr / zarar daha büyük yazılabilir. Kesik rakam harf sanılabilir ("1.9U"), sayıyla başlaması yeter
-    const numbers = words.filter((w) => /^[+\-−–—]?\d/.test(w.text)).slice(0, 2).map(({ bbox: k }) => k.y1 - k.y0);
+    // Sayıların boyu satırın başındaki ikisinden: sondaki kâr / zarar daha büyük yazılabilir. Kesik rakam harf sanılabilir ("1.9U"), sayıyla başlaması yeter.
+    // Tek başına duran rakamın kutusu güvenilmez ("4 190.10" fiyatında binlik "4" yarı boy uzun ölçülebilir), başka sayı varsa kullanılmaz
+    const counted = words.filter((w) => /^[+\-−–—]?\d/.test(w.text));
+    const steady = counted.filter((w) => /\d.*\d/.test(w.text));
+    const numbers = (steady.length ? steady : counted).slice(0, 2).map(({ bbox: k }) => k.y1 - k.y0);
     return [{ text: signed(words, toneAt), y, h, top: y - h / 2, bottom: y + h / 2, ...(numbers.length ? { digits: middle(numbers) } : {}) }];
   });
 }

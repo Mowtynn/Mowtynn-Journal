@@ -1,9 +1,9 @@
 import type { Trade } from '../../types';
 import { formatR, rnum } from '../format';
 import { nyDateKey } from '../tradingTime';
-import { leftOf, plannedAim, referenceAim, type LeftView } from './left';
+import { foundAim, leftOf, plannedAim, type LeftView } from './left';
 import { levelName, nyClock } from './levels';
-import { farEnough, type Later } from './model';
+import { farEnough, isStandard, type Later } from './model';
 import { dueMarket, marketRecord, stopSource, trendOf, type StoredMarket } from './stored';
 
 /**
@@ -42,21 +42,22 @@ function sweepStep(t: Trade, m: StoredMarket | null): Step {
 }
 
 /**
- * Planlanan hedef en az 2R mı: girişte emirle verilen ilk TP ve ilk stoptan. Emir okunmadıysa platformun kapanışta yazdığı TP ve stop; o zaman
- * 2R'nin altı ihlal sayılmaz, TP yolda yaklaştırılmış olabilir. İkisi de yoksa fiyattan bulunan referans yazılır, hüküm verilmez
+ * Planlanan hedef en az 2R mı: yalnızca girişte emirle verilen ilk TP ve ilk stoptan. Kapanışta yazan TP yolda taşınmış olabilir, ilk emir
+ * yerine geçmez: uzaklığı yazar, hüküm verilmez. TP hiç yazmıyorsa fiyattan bulunan referans ya da aday yazılır, o da plan sayılmaz
  */
 function goalStep(t: Trade, m: StoredMarket | null): Step {
   const plan = plannedAim(t);
   if (plan) {
-    const value = `${plan.first ? 'İlk TP' : 'TP'} ${far(plan.r)}`;
-    if (farEnough(plan.r)) return step('goal', 'ok', value);
-    return step('goal', plan.first ? 'bad' : 'open', value, plan.first ? 'İlk TP 2R Altında' : 'TP 2R Altında');
+    const { stop, target } = plan.first;
+    if (stop && target) return farEnough(plan.r) ? step('goal', 'ok', `İlk TP ${far(plan.r)}`) : step('goal', 'bad', `İlk TP ${far(plan.r)}`, 'İlk TP 2R Altında');
+    const why = target ? 'İlk Stop Yazmıyor' : 'İlk TP Yazmıyor';
+    return step('goal', 'open', `${why}, ${target ? 'İlk TP' : 'Kapanışta'} ${far(plan.r)}`, why);
   }
   const goal = m?.plan?.goal;
   if (!m || !goal) return { ...unclear('goal', 'Hedef Bilinmiyor'), blind: true };
-  const ref = stopSource(t) === 'platform' ? referenceAim(m) : null;
-  // Önceki günün, haftanın ve ayın seviyesi ancak uzun vadeli yön uyuyorsa hedeftir: burada adaydır
-  return step('goal', 'open', `Referans${/^P/.test(goal.group) ? ' Adayı' : ''} ${levelName(goal)}${ref ? `, ${far(ref.r)}` : ''}`, 'TP Yazmıyor');
+  // Stop tahminse uzaklık da tahmindir: seviyenin adı yazar, 2R şartı sınanmaz
+  const found = stopSource(t) === 'platform' ? foundAim(m) : null;
+  return step('goal', 'open', `Referans${(found ? found.lack : !isStandard(goal)) ? ' Adayı' : ''} ${levelName(goal)}${found ? `, ${far(found.r)}` : ''}`, 'TP Yazmıyor');
 }
 
 /** Modelin iki adımı, giriş anındaki haliyle; ne fiyatı ne planı bilinen işlemde null */

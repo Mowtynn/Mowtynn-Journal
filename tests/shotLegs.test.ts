@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
 import { fillPatch, recordedHalf, shotId, toDrafts, type ShotDraft } from '../src/lib/shotImport';
 import { fromDeals, gather, halfRows } from '../src/lib/shotLegs';
+import { linesFrom } from '../src/lib/shotLines';
 import { netOf, resultR } from '../src/lib/shotMoney';
 import { parseDesk, parsePhone } from '../src/lib/shotMt5';
 import type { ShotLine } from '../src/lib/shotBasics';
-import { parseShot } from '../src/lib/shotText';
+import { parseShot, type ShotResult } from '../src/lib/shotText';
 import { voteShots } from '../src/lib/shotVote';
 
 /** Görüntülerden okunan yazılardan journal kaydına: sayılar, saatler ve numaralar uydurmadır. Görüntünün kendisinden başlayanlar: gorsel.test.ts */
@@ -337,4 +338,90 @@ EURUSD, buy 1.00 2027.03.01 16:01:09
   const [half] = halfRows([low])[0];
   const kept = toDrafts(whole.positions, [], NAMES).map((d) => saved(d));
   assert.deepEqual([recordedHalf(half, kept), recordedHalf({ ...half, prices: [1.102, 1.10504] }, kept), recordedHalf({ ...half, prices: [] }, kept)], [false, true, false]);
+});
+
+test('Satır başındaki tek rakamın kutusu boy ölçüsüne girmez: altın listesinde en üstteki sağlam satır kesik sayılmaz', () => {
+  // "4 190.10" fiyatında binlik "4" ayrı kelimedir, okuyucu kutusunu olduğundan uzun verebilir
+  const word = (text: string, top: number, h: number) => ({ text, bbox: { x0: 0, y0: top, x1: 10, y1: top + h } });
+  const row = (y: number, words: [string, number][]) => ({ words: words.map(([t, h]) => word(t, y, h)) });
+  const deal = (y: number, name: string, side: string, clock: string, price: [string, number][]) => [
+    row(y, [[`${name},`, 18], [`${side},`, 18], ['out', 18], ['2027.03.10', 18], [clock, 18]]), row(y + 34, [['0.10', 20], ['at', 20], ...price, ['140.20', 18]]),
+  ];
+  const lines = [
+    ...deal(100, 'EURUSD', 'buy', '13:44:02', [['1.09500', 20]]),
+    ...[1, 2, 3].flatMap((k) => deal(100 + k * 90, 'XAUUSD', 'buy', `11:15:4${k}`, [['4', 30], ['190.10', 20]])),
+  ];
+  const text = linesFrom([{ paragraphs: [{ lines }] }], 1, 0, () => null);
+  assert.deepEqual(text.map((l) => l.digits), lines.map((_, i) => (i % 2 ? 20 : 18)));
+  const found = parsePhone(text);
+  assert.deepEqual([found.legs.length, found.cut.length, found.legs[0].symbol], [4, 0, 'EURUSD']);
+  // Gerçekten kısalan rakam yine kesiktir
+  const cut = parsePhone(text.map((l, i) => (i === 1 ? { ...l, digits: 15 } : l)));
+  assert.deepEqual([cut.legs.length, cut.cut.length], [3, 1]);
+});
+
+test('Sayının içinde okunamamış rakam: "-§22.00" eksi 22 değildir, "1.10§50" 1.10 değildir; satır yakından okunur, çoğunluk söyler', () => {
+  const deals = (amount: string, price = '24 769.7') => `NAS100, sell, out 2027.03.11 22:10:20
+2.00 at ${price} ${amount}
+NAS100, buy, in 2027.03.11 21:02:11
+2.00 at 24 795.8`;
+  const vote = (texts: string[]) => voteShots(texts.map((t) => parseShot(t, NOW)));
+  const out = (texts: string[]) => { const { result, open } = vote(texts); const [leg] = result.legs!; return [leg.profit, !!leg.unsure, open.length]; };
+  for (const bad of ['-§22.00', '-$22.00', '-S22.00', '§22.00', '-52§.00']) assert.deepEqual(out([deals(bad), deals(bad)]), [null, true, 1], bad);
+  assert.deepEqual(out([deals('-§22.00'), deals('-§22.00'), deals('-522.00'), deals('-522.00')]), [-522, false, 0]);
+  assert.deepEqual(out([deals('-522.00'), deals('- 522.00')]), [-522, false, 0]);
+  // Fiyatın içindeyse satır okunmuş sayılmaz
+  for (const price of ['§4 769.7', '24 7§9.7']) assert.equal(parsePhone(deals('-522.00', price)).legs.length, 1, price);
+  // Pozisyonun stopunda: yanlış stop yazılmaz, satır yakından okunur; hiç okunamadıysa işaretli kalır
+  const torn = SUMMARY.replace('S/L: 1.10050', 'S/L: 1.10§50');
+  const seen = (texts: string[]) => { const { result, open } = vote(texts); const [p] = result.positions; return [p.stop, p.unsure ?? null, open.length]; };
+  assert.deepEqual([seen([torn, torn]), seen([torn, torn, SUMMARY, SUMMARY]), seen([SUMMARY, SUMMARY])], [[null, 'price', 1], [1.1005, null, 0], [1.1005, null, 0]]);
+  assert.equal(drafts([torn])[0].suspect, 'read');
+  // "S/L:" yerine okunan "S1L:" sayı değil etikettir
+  assert.deepEqual(seen([SUMMARY, SUMMARY].map((t) => t.replace('S/L:', 'S1L:'))), [1.1005, null, 0]);
+  // Tutarı hiç yazmayan MT5 satırı da yakından okunur
+  assert.equal(vote([SUMMARY, SUMMARY].map((t) => t.replace(' 304.00', ''))).open.length, 1);
+});
+
+test('Masaüstü satırında okunamamış rakam: yandaki sütun kâr / zarar sanılmaz, yarım fiyat ve stop yazılmaz', () => {
+  const row = (amount: string, entry = '1.10200', stop = '1.10050', exit = '1.10504') => `2027.03.02 10:05:12 EURUSD 70000101 buy 1.00 ${entry} ${stop} 1.10560 2027.03.02 14:22:31 ${exit} -5.00 0.00 ${amount}
+2027.03.03 10:05:12 EURUSD 70000201 sell 1.00 1.10200 1.10350 1.09800 2027.03.03 14:22:31 1.10000 -5.00 0.00 200.00`;
+  const first = (text: string) => { const { positions, lost } = parseDesk(text); const p = positions.find((x) => x.ticket === '70000101'); return p ? [p.entry, p.exit, p.stop, p.profit, p.fees, p.unsure ?? null] : lost.length; };
+  assert.deepEqual(first(row('304.00')), [1.102, 1.10504, 1.1005, 304, -5, null]);
+  for (const bad of ['§04.00', '-§04.00', '3§4.00']) assert.deepEqual(first(row(bad)), [1.102, 1.10504, 1.1005, null, null, 'look'], bad);
+  assert.deepEqual([first(row('304.00', '§.10200')), first(row('304.00', '1.10200', '1.10050', '1.§0504'))], [1, 1]);
+  assert.deepEqual(first(row('304.00', '1.10200', '1.1§050')), [1.102, 1.10504, null, 304, -5, 'look']);
+});
+
+test('Açılan kutunun altında başlığı kesik satır: komşusunun yakın okuması onu tam göstermez, ikinci kayda dönüşmez', () => {
+  const text = (title: string) => `EURUSD sell 0.50 -586.00\n1.25015 → 1.26187 2027.03.10 10:55:56\nXAUUSD ${title}\n4 115.37 → 4 102.05 2027.03.11 08:13:06`;
+  const [whole, half] = [parseShot(text('sell 1.50 1 998.00'), NOW), parseShot(text('sell 1.9'), NOW)];
+  const [gold] = half.positions.filter((x) => x.symbol === 'XAUUSD');
+  // İki tam okuma satırı kesik görür; yalnızca komşu satırın çevresine bakan üç yakın okuma göremez
+  const seen: ShotResult = { ...half, positions: half.positions.filter((x) => x !== gold), cut: [{ place: gold.place, view: 'positions', symbol: 'XAUUSD', buy: false, at: [gold.closedAt], prices: [gold.entry, gold.exit] }] };
+  const near: ShotResult = { ...half, positions: [gold], near: true };
+  const { result } = voteShots([seen, seen, near, near, near]);
+  assert.deepEqual([result.positions.map((x) => x.symbol), result.cut?.length, 'near' in result], [['EURUSD'], 1, false]);
+  // Tam okumaların çoğu satırı tam görüyorsa satır durur
+  assert.equal(voteShots([half, half, near]).result.positions.length, 2);
+  assert.equal(gather([whole, result]).positions.length, 2);
+});
+
+test('Aynı satırın kâr / zararı okunamamış, lotu yanlış hali ikinci pozisyon değildir; gerçekten iki pozisyon iki kalır', () => {
+  const row = (lots: string, amount: string) => `XAUUSD, sell ${lots} 2027.03.11 08:13:06\n4 115.37 → 4 102.05 ${amount}`;
+  const lotsOf = (...texts: string[]) => read(...texts).positions.map((x) => [x.lots, x.profit]).sort((a, b) => a[0]! - b[0]!);
+  for (const order of [[row('1.50', '1 998.00'), row('1.90', '')], [row('1.90', ''), row('1.50', '1 998.00')]]) assert.deepEqual(lotsOf(...order), [[1.5, 1998]]);
+  // Aynı saniyede aynı fiyattan kapanan 1.50 ve 1.90 lot iki pozisyondur; birinin tutarı bir görüntüde okunamasa da
+  const both = `${row('1.50', '1 998.00')}\n${row('1.90', '2 530.80')}`;
+  const worn = `${row('1.90', '')}\n${row('1.50', '1 998.00')}`;
+  for (const order of [[both, both], [both, worn], [worn, both]]) assert.deepEqual(lotsOf(...order), [[1.5, 1998], [1.9, 2530.8]]);
+  // Tutarı hiç okunamamış satır güvenilir sayılmaz: lotu da yönü de sınanamaz
+  assert.deepEqual([drafts([row('1.90', '')])[0].suspect, drafts([row('1.50', '1 998.00')])[0].suspect], ['read', null]);
+});
+
+test('Endekste birkaç puan giden, parça parça kapanmış işlem: yuvarlanmış çıkış tutarı bozmaz, yanlış tutar yine fark edilir', () => {
+  const row = (exit: string, amount: string) => drafts([`NAS100, buy 1.00 2027.03.11 17:20:05\n24 289.0 → ${exit} ${amount}`])[0].suspect;
+  // Puanı 10 dolar: ortalama çıkış 24 289.43, ekranda 24 289.4
+  assert.deepEqual([row('24 289.4', '4.30'), row('24 289.4', '4.00'), row('24 315.1', '261.00')], [null, null, null]);
+  assert.deepEqual([row('24 315.1', '31.00'), row('24 315.1', '-261.00'), row('24 289.4', '6.00')], ['read', 'read', 'read']);
 });

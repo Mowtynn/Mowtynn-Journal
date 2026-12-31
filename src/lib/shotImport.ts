@@ -1,4 +1,4 @@
-import type { Trade, TradeFill } from '../types';
+import type { AccountCategory, Trade, TradeFill } from '../types';
 import { instrumentKey, instrumentName, pairName } from './market/names';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
 import { sameMoment, samePosition, samePrice, type PositionFacts } from './samePosition';
@@ -259,3 +259,13 @@ function digest(text: string): string {
  * da ikinci cihazdan da eklense kayıt bir tanedir
  */
 export const shotId = (d: Pick<ShotDraft, 'key' | 'fill'>): string => `trade-${d.fill.closedAt}-${digest(d.key)}`;
+
+/** Listede onaylanan satır → kayıt. `r`: hesaplanan ya da elle yazılan sonuç */
+export const recordOf = (d: ShotDraft, r: number | null, kind: AccountCategory | ''): Partial<Trade> => ({
+  id: shotId(d),
+  ...d.trade,
+  ...(r === null ? {} : { rr: r, status: statusOfR(r) }),
+  prop: kind === 'PROP' ? true : undefined,
+  accountCategory: kind === 'DEMO' ? 'DEMO' : undefined,
+  fill: d.fill,
+});

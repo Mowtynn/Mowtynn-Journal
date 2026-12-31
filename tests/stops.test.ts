@@ -85,9 +85,15 @@ test('Gövde ve fitil stopu: aynı giriş ve hedef, her stop kendi riskiyle; kur
   }
   // Aynı seviyedeki gövde ve fitil kurtarılan işlem üretemez
   assert.deepEqual((({ cut, saved }) => [cut, saved])(stopTest([make([98.6, 101, 104.1], 104, { body: 99, wick: 99 })])), [0, 0]);
-  // Hedef ile stop aynı mumda: sonucu belli değildir
-  const wild = make([99.8, 98.6, 101], 104);
-  assert.deepEqual((({ n, unsure }) => [n, unsure])(stopTest([{ ...wild, bars: wild.bars.map((b, i) => (i === 2 ? { ...b, h: 104.5 } : b)) }])), [0, 1]);
+  // Hedef ile stop aynı mumda: sonucu belli değildir, iki yönde de
+  const reach = (c: StopCase, k: number, to: number): StopCase => ({ ...c, bars: c.bars.map((b, i) => (i !== k ? b : c.short ? { ...b, l: 200 - to } : { ...b, h: to })) });
+  for (const short of [false, true]) {
+    const wild = reach(make([99.8, 98.6, 101], 104, undefined, short), 2, 104.5);
+    assert.deepEqual((({ n, unsure }) => [n, unsure])(stopTest([wild])), [0, 1]);
+    // Gövde stopu daha önce değmiş, fitil stopu ile hedef aynı mumda: gövdenin sonucu belli, fitilinki değil. Kıyasa da kurtarılana da girmez
+    const late = stopTest([reach(make([98.6, 98.4, 97.8, 101], 104, undefined, short), 3, 104.5)]);
+    assert.deepEqual([late.n, late.unsure, late.cut, late.saved], [0, 1, 0, 0]);
+  }
   // Hafta kapanırken ikisine de varılmadıysa o anki yeri, her stopun kendi riskiyle
   const time = stopTest([make([100.5, 101], 104)]);
   assert.deepEqual([time.body!.perTrade, time.wick!.perTrade], [1, 0.5]);

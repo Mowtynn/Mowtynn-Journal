@@ -28,6 +28,7 @@ import { expectancyWithout } from "../lib/tradeInsight";
 import { useAllTrades, useStatsStart } from "../lib/allTradesContext";
 import { sinceStart } from "../lib/statsStart";
 import { dayContextOf } from "../lib/dayContext";
+import { tpOf } from "../lib/market/left";
 import { dueMarket, marketRecord, trendOf } from "../lib/market/stored";
 import { KINDS } from "../lib/market/model";
 import { retryMarket, useOpenedMarket } from "../hooks/useMarketRecords";
@@ -540,7 +541,7 @@ const TradeDetailModal = React.memo(function TradeDetailModal({
                   record={record!}
                   asset={currentTrade.asset}
                   type={currentTrade.type}
-                  target={currentTrade.fill?.target}
+                  target={tpOf(currentTrade)}
                   minutes={chartView === 'shot' ? null : chartView}
                   onView={showView}
                   shot={hasShot}

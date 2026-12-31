@@ -1,6 +1,7 @@
 import type { Trade } from '../../types';
 import { cleanR, statusOfR } from '../tradeModel';
 import { weekClose } from './history';
+import { tpOf } from './left';
 import type { Candle } from './levels';
 import { endOf, farEnough, unsure, walk } from './model';
 import { M5 } from './series';
@@ -90,7 +91,7 @@ export function stopTest(cases: readonly StopCase[]): StopTest {
 export function stopCases(trades: readonly Trade[]): StopCase[] {
   return trades.flatMap((t): StopCase[] => {
     const m = marketRecord(t);
-    const goal = t.fill?.first?.target ?? t.fill?.target;
+    const goal = tpOf(t);
     if (!m?.tynn || !goal) return [];
     const bars = barsOf(m);
     const entered = bars.findIndex((b) => b.t <= m.at && m.at < b.t + M5);

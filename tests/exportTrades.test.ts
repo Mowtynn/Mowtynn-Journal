@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import type { Trade } from '../src/types';
 import { prepareTradeExportRows, fitCell, csvCell, rowsToCsv, tradeSummaryRows, prepareWeeklyExportRows, fileSlug, excelDay, tableSheet } from '../src/utils/exportTrades';
 import { weekRows } from '../src/lib/weeklyReview';
 import { nyInputToTs } from '../src/lib/tradingTime';
@@ -152,18 +153,23 @@ test('özet sayfası: ortalama kazanç / kayıp, breakeven oranı ve en derin d�
 test('dışa aktarım: fiyattan bulunanların sütunu yalnızca kaydı olan işlem varsa yazılır', () => {
   const at = nyInputToTs('2026-12-29T05:20')!;
   const market = JSON.stringify({ v: 8, key: '', next: 0, at, out: at + 3_600_000, entry: 1.0851, exit: 1.0824, stop: 1.086, bars: { t: at, tick: 1e-5, base: 0, data: '' }, ema: [1, 1], levels: [], asia: null, gaps: [{ tf: '4H', from: 0, high: 1.09, low: 1.085, touchedAt: at }], smt: null, reason: '4H FVG', plan: { swept: { group: 'AS', side: 'high', at: nyInputToTs('2026-12-29T02:05') }, goal: { group: 'AS', side: 'low', price: 1.08 } }, dir: null, run: null, left: { exit: { r: 2.04, by: 'target' } }, kind: 'Reversal' });
-  const priced = trade({ id: 'p', status: 'WIN', rr: 3, type: 'SHORT', createdAt: at, entryNy: '05:20', market, fill: { entry: 1.0851, exit: 1.0824, stop: 1.086, target: 1.08, openedAt: at, closedAt: at + 3_600_000 } });
+  const priced = trade({ id: 'p', status: 'WIN', rr: 3, type: 'SHORT', createdAt: at, entryNy: '05:20', market, fill: { entry: 1.0851, exit: 1.0824, stop: 1.086, target: 1.08, first: { stop: 1.086, target: 1.08 }, openedAt: at, closedAt: at + 3_600_000 } });
   const bare = trade({ id: 'b', status: 'LOSS', rr: -1 });
   const rows = prepareTradeExportRows([priced, bare]) as Record<string, unknown>[];
   const names = ['İşlem Tipi', 'Sweep', 'Hedef', 'Plana Uygun', 'Giriş Fiyatı', 'Çıkış Fiyatı', 'Stop', 'Masada Kalan (R)'];
-  assert.deepEqual(names.map((k) => rows[0][k]), ['Reversal', 'Asia High 02:05', 'TP 5.7R', 'Evet', 1.0851, 1.0824, 1.086, 2.7]);
+  assert.deepEqual(names.map((k) => rows[0][k]), ['Reversal', 'Asia High 02:05', 'İlk TP 5.7R', 'Evet', 1.0851, 1.0824, 1.086, 2.7]);
   assert.deepEqual(names.map((k) => rows[1][k]), names.map(() => '-'));
   const LATER = 'Kapattıktan Sonra En Çok (R)';
   assert.equal(LATER in rows[0], false);
   const held = { ...priced, market: market.replace('"exit":{"r":2.04,"by":"target"}', '"exit":null,"later":{"best":5.24,"at":1,"end":null}') };
   assert.equal((prepareTradeExportRows([held])[0] as Record<string, unknown>)[LATER], 5.2);
+  // İlk emir okunmadıysa kapanıştaki TP planı doğrulamaz; tek seviyesi aday olan işlemde masada kalan yazmaz
+  const { first: _f, target: _t, ...closing } = priced.fill!;
+  const row = (x: Trade) => { const r = prepareTradeExportRows([x, priced])[0] as Record<string, unknown>; return ['Hedef', 'Plana Uygun', 'Masada Kalan (R)'].map((k) => r[k]); };
+  assert.deepEqual(row({ ...priced, fill: { ...closing, target: 1.08 } }), ['İlk TP Yazmıyor, Kapanışta 5.7R', '-', 2.7]);
+  assert.deepEqual(row({ ...priced, market: market.replace('"goal":{"group":"AS"', '"goal":{"group":"PD"'), fill: closing }), ['Referans Adayı PDL, 5.7R', '-', '-']);
   // Stopu platformda yazmayan işlemde bu R'ler tahmindir: tabloya sayı diye girmez
-  const { stop: _, ...unknown } = priced.fill!;
+  const { stop: _, first: _g, target: _h, ...unknown } = priced.fill!;
   const guess = prepareTradeExportRows([{ ...priced, fill: unknown }, { ...held, id: 'h', fill: unknown }, held, { ...priced, id: 'q' }]) as Record<string, unknown>[];
   assert.deepEqual([guess[0]['Stop'], guess[0]['Masada Kalan (R)'], guess[1][LATER], guess[0]['Hedef']], ['-', '-', '-', 'Referans Asia Low']);
   assert.deepEqual(names.filter((k) => k in (prepareTradeExportRows([bare])[0] as Record<string, unknown>)), ['İşlem Tipi']);

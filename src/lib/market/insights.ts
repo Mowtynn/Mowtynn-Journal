@@ -2,7 +2,7 @@ import type { Trade } from '../../types';
 import { rnum, roundTo } from '../format';
 import { cleanR, netROf, rOf, statusOfR } from '../tradeModel';
 import { weekClose } from './history';
-import { leftOf } from './left';
+import { lackOf, leftOf, NO_LACK, referenceAim, type Lacks } from './left';
 import type { Candle } from './levels';
 import { AFTER_BARS, endOf, FAR, STOPPED_R, TARGETS, unsure, walk, type Path } from './model';
 import { M5, unpackCandles } from './series';
@@ -97,8 +97,8 @@ export function directionReading(trades: readonly Trade[]): DirectionReading {
 const paths = new WeakMap<StoredMarket, Path | null>();
 /** Mumların sonuç belli olana ya da hafta kapanana kadar taşındığı ilk sürüm */
 const WHOLE_PATH = 7;
-/** Hedefin girişe uzaklığı (R) */
-const goalR = (m: StoredMarket): number | null => (m.plan?.goal && m.stop !== null ? Math.abs(m.plan.goal.price - m.entry) / Math.abs(m.entry - m.stop) : null);
+/** Referans hedefin girişe uzaklığı (R); yalnızca adayı olan işlemde null (left · referenceAim) */
+const goalR = (m: StoredMarket): number | null => referenceAim(m)?.r ?? null;
 
 /** İşlemin saklanan mumlardaki yolu; stopu platformda yazmıyorsa, sonu henüz yaşanmadıysa ya da kayıt eskiyse null */
 export function pathOf(t: Trade): Path | null {
@@ -118,14 +118,15 @@ export function pathOf(t: Trade): Path | null {
 }
 
 export interface ExitRow {
-  /** Sabit hedef (R); null: işlemin kendi referans hedefi (model · goalOf), her işlemde başka uzaklıkta */
+  /** Sabit hedef (R); null: işlemin kendi referans hedefi, her işlemde başka uzaklıkta */
   target: number | null;
   wins: number;
   netR: number;
   /** Aynı yöne rastgele girilip (girişler EdgeSources · drift'tekiler) aynı hedefle çıkılsaydı işlem başına kalacak R; bilinmiyorsa null */
   random: number | null;
 }
-export interface ExitTest {
+/** Aynı işlemlerden çıkan satırlar ve onların gerçek çıkışı */
+export interface ExitGroup {
   n: number;
   /** Hedefi ve stopu aynı mumda görüldüğü için sayılmayan işlemler */
   unsure: number;
@@ -133,36 +134,47 @@ export interface ExitTest {
   /** Aynı işlemlerin gerçek çıkışı, fiyattan */
   own: { wins: number; netR: number };
 }
+export interface ExitTest {
+  /** Sabit hedefler: hedefi bilinmeyen ve yalnızca adayı olan işlem de girer */
+  fixed: ExitGroup | null;
+  /** Referans hedef, yalnızca geçerli referansı olan işlemlerden; öyle ölçülebilen işlem yoksa null */
+  ref: ExitGroup | null;
+  /** İki örneklem aynı işlemlerdir: gerçek çıkışları da aynıdır */
+  same: boolean;
+  /** Ölçülebilen ama geçerli referansı olmayan işlemler ve nedenleri */
+  lacks: Lacks;
+}
 
 /**
- * Çıkış testi: aynı girişler, aynı stop; her işlem, hedefi geçmiş ya da stop olmuş olsa da aynı hedefle yeniden kapatılsaydı. Bütün
- * satırlar, gerçek çıkış ve rastgele giriş aynı işlemlerdir: referans hedefi ya da rastgele kıyası bilinmeyen ve sırası belirsiz olan
- * hiçbirine girmez. Mumları kısa saklanmış eski kayıtta sunucunun ölçtüğü yol kullanılır.
+ * Çıkış testi: aynı girişler, aynı stop; her işlem, hedefi geçmiş ya da stop olmuş olsa da aynı hedefle yeniden kapatılsaydı. Sabit hedefler
+ * ile referans hedef ayrı örneklemlerdir, her birinin gerçek çıkışı ve rastgele girişi kendi işlemlerindendir: rastgele kıyası bilinmeyen ya da
+ * sırası belirsiz olan o örneklemin hiçbir yanına girmez. Mumları kısa saklanmış eski kayıtta sunucunun ölçtüğü yol kullanılır.
  */
 export function exitTest(trades: readonly Trade[]): ExitTest | null {
+  const lacks = { ...NO_LACK };
   const known = trades.flatMap((t) => {
     const m = marketRecord(t);
     const took = measuredR(t);
     if (!m?.run || took === null) return [];
-    return [{ path: pathOf(t) ?? { ...m.run, back: null }, goal: goalR(m), took, rand: m.run.rand ?? [] }];
+    const goal = goalR(m);
+    if (goal === null) lacks[lackOf(m)]++;
+    return [{ path: pathOf(t) ?? { ...m.run, back: null }, goal, took, rand: m.run.rand ?? [] }];
   });
-  const aimed = known.filter((x) => x.goal !== null);
-  const targets: (number | null)[] = aimed.length ? [...TARGETS, null] : [...TARGETS];
-  const pool = aimed.length ? aimed : known;
-  const compared = pool.filter((x) => x.rand.length >= targets.length);
-  const base = compared.length ? compared : pool;
-  const list = base.filter((x) => !targets.some((target) => unsure(x.path, target ?? x.goal!)));
-  if (!list.length) return null;
-  const rows = targets.map((target, k): ExitRow => {
-    const results = list.map((x) => endOf(x.path, target ?? x.goal!));
-    return { target, wins: results.filter(won).length, netR: results.reduce((s, r) => s + r, 0), random: compared.length ? mean(list.map((x) => x.rand[k])) : null };
-  });
-  return {
-    n: list.length,
-    unsure: base.length - list.length,
-    rows,
-    own: { wins: list.filter((x) => won(x.took)).length, netR: list.reduce((s, x) => s + x.took, 0) },
+  const play = (pool: typeof known, targets: readonly (number | null)[]) => {
+    const place = (target: number | null, k: number) => (target === null ? TARGETS.length : k);
+    const compared = pool.filter((x) => targets.every((target, k) => x.rand[place(target, k)] !== undefined));
+    const base = compared.length ? compared : pool;
+    const list = base.filter((x) => !targets.some((target) => unsure(x.path, target ?? x.goal!)));
+    const rows = targets.map((target, k): ExitRow => {
+      const results = list.map((x) => endOf(x.path, target ?? x.goal!));
+      return { target, wins: results.filter(won).length, netR: results.reduce((s, r) => s + r, 0), random: compared.length ? mean(list.map((x) => x.rand[place(target, k)])) : null };
+    });
+    const own = { wins: list.filter((x) => won(x.took)).length, netR: list.reduce((s, x) => s + x.took, 0) };
+    return { list, group: list.length ? { n: list.length, unsure: base.length - list.length, rows, own } : null };
   };
+  const [fixed, ref] = [play(known, TARGETS), play(known.filter((x) => x.goal !== null), [null])];
+  if (!fixed.group && !ref.group) return null;
+  return { fixed: fixed.group, ref: ref.group, same: ref.list.length === fixed.list.length && ref.list.every((x) => fixed.list.includes(x)), lacks };
 }
 
 /** Kaynak ayrımının dayandığı hedef (R): stratejinin en küçük hedefi */
@@ -200,8 +212,11 @@ export function edgeSources(trades: readonly Trade[]): EdgeSources | null {
 }
 
 export interface EarlyGroup { r: number; trades: Trade[] }
+/** Erken çıkışların iki yanı: hedefe gidenlerde masada kalan, stopa dönenlerde korunan */
+export type LeftSide = 'lost' | 'won';
+export const LEFT_SIDES: Record<LeftSide, string> = { lost: 'Masada Kaldı', won: 'Korudun' };
 export interface LeftSummary {
-  /** Ölçülenler: stopu platformda yazan, hedefi ve sonu bilinen işlemler */
+  /** Ölçülenler: stopu platformda yazan, hedefi (TP'si ya da geçerli referansı) ve sonu bilinen işlemler */
   n: number;
   /** Bunlardan hedeften önce kapananlar; `broker` kadarı varmadığı TP'siyle, kalanı (kendi TP'sinde kapanmış olabilir) referans hedefle kıyaslanır */
   early: number;
@@ -213,8 +228,8 @@ export interface LeftSummary {
   stopped: number;
   reached: number;
   near: number;
-  /** Fiyatı bilindiği halde ölçülemeyenler: stopu yazmayan, hedefi bilinmeyen, sonu yaşanmamış, hedefi ve stopu aynı mumda görülen */
-  skipped: { stop: number; goal: number; wait: number; unsure: number };
+  /** Fiyatı bilindiği halde ölçülemeyenler: stopu yazmayan, TP'si ve geçerli referansı olmayan, sonu yaşanmamış, hedefi ve stopu aynı mumda görülen */
+  skipped: { stop: number; goal: Lacks; wait: number; unsure: number };
   /** Erken kapamanın masada bıraktığı ve koruduğu (ikisi de artı sayı) */
   lost: EarlyGroup;
   won: EarlyGroup;
@@ -232,12 +247,12 @@ const TOUCH = 0.005;
 export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
   const priced = trades.filter((t) => marketRecord(t));
   if (!priced.length) return null;
-  const skipped = { stop: 0, goal: 0, wait: 0, unsure: 0 };
+  const skipped = { stop: 0, goal: { ...NO_LACK }, wait: 0, unsure: 0 };
   const list = priced.flatMap((t) => {
     if (measuredR(t) === null) { skipped.stop++; return []; }
     const v = leftOf(t);
     if (v?.wait) { skipped.wait++; return []; }
-    if (!v?.aim) { skipped.goal++; return []; }
+    if (!v?.aim) { skipped.goal[lackOf(marketRecord(t)!)]++; return []; }
     if (v.kept && v.kept.r === null) { skipped.unsure++; return []; }
     const end = v.kept ? 'early' : v.took <= STOPPED_R ? 'stopped' : v.took >= v.aim.r - TOUCH ? 'reached' : 'near';
     return [{ t, took: v.took, held: v.kept ? v.kept.r! : v.took, end, tp: v.aim.source === 'tp' }];
@@ -254,6 +269,9 @@ export function leftSummary(trades: readonly Trade[]): LeftSummary | null {
     skipped, lost: group(1), won: group(-1), own: cleanR(own), held: cleanR(held), diff: held - own,
   };
 }
+
+/** O yandan açılan listenin başlığı: karttaki sayının kendisi. Satırlarda yazan kayıtlı sonuç başka bir büyüklüktür, toplamı adıyla ayrı durur */
+export const leftTotal = (trades: readonly Trade[], side: LeftSide): string => `${rnum(leftSummary(trades)?.[side].r ?? 0, 1)}R ${LEFT_SIDES[side]}`;
 
 /**
  * Masada kalan R'nin sonucu, bir cümleyle. İşaret de tutar da aynı yuvarlamadan gelir (yazıdaki tek ondalık). Üç durum ayrıdır: ölçülebilen

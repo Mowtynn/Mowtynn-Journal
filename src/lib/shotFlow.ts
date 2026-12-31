@@ -94,7 +94,7 @@ async function readUpright({ px, map }: Picture, lanes: number, recognize: Recog
   for (let k = 0; k < close.length && open.length && (result.positions.length || result.tables || result.legs?.length); k++) {
     const read = await spread(open.slice(0, MOST_CLOSE), (row, lane) => readBand(around(row, h), close[k], lane, () => {}));
     // Tek satırdan hangi sekme olduğu anlaşılmaz
-    for (const lines of read) shots.push(parseShot(lines, undefined, result.view));
+    for (const lines of read) shots.push({ ...parseShot(lines, undefined, result.view), near: true });
     progress(FULL_SHARE + ((1 - FULL_SHARE) * (k + 1)) / close.length);
     ({ result, open } = voteShots(shots));
   }

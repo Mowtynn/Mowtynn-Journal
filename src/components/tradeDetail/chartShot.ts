@@ -1,4 +1,5 @@
 import type { Trade } from '../../types';
+import { tpOf } from '../../lib/market/left';
 import type { MarketRecord } from '../../lib/market/read';
 import { marketOf } from '../../lib/market/sources';
 import { CHART_FONT } from './chartDrawing';
@@ -16,7 +17,7 @@ export async function chartShot(trade: Trade, record: MarketRecord, width: numbe
   host.setAttribute('aria-hidden', 'true');
   host.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px;pointer-events:none`;
   document.body.append(host);
-  const drawn = drawChart(lw, host, { record, asset: trade.asset, type: trade.type, target: trade.fill?.target, minutes: 15 });
+  const drawn = drawChart(lw, host, { record, asset: trade.asset, type: trade.type, target: tpOf(trade), minutes: 15 });
   try {
     if (!drawn) return null;
     await frame();

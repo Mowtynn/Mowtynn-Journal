@@ -15,7 +15,7 @@ import { rTone } from '../lib/tone';
 import { useAllTrades, useStatsStart } from '../lib/allTradesContext';
 import { sinceStart, statsStartTitle } from '../lib/statsStart';
 import { afterStop } from '../lib/market/afterStop';
-import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage } from '../lib/market/insights';
+import { adverseMoves, directionReading, edgeSources, exitTest, leftSummary, priceCoverage, type LeftSide } from '../lib/market/insights';
 import { lacksPrices } from '../lib/market/query';
 import { usePaneMotion } from '../hooks/usePaneMotion';
 import { SinceNote } from './common/SinceNote';
@@ -91,8 +91,8 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
     }
   };
 
-  const [list, setList] = useState<{ title: string; trades: Trade[]; left?: boolean } | null>(null);
-  const openList = useCallback((title: string, items: Trade[], left?: boolean) => setList({ title, trades: items, left }), []);
+  const [list, setList] = useState<{ title: string; trades: Trade[]; left?: LeftSide } | null>(null);
+  const openList = useCallback((title: string, items: Trade[], left?: LeftSide) => setList({ title, trades: items, left }), []);
 
   // Performans başlangıç gününden bu yana sayar; takvim bütün işlemleri gösterir
   const sorted = useMemo(() => [...sinceStart(trades, statsStart)].sort(byEntryTime), [trades, statsStart]);

@@ -83,6 +83,13 @@ const PENDING = /^(?:stop\s?limit|limit|stop)(?![A-Za-z])/i;
 const STATE = /\b(?:fil+ed|cance+l+ed|rejected|expired|placed|partial\w*|gercekles\w*|iptal|redded\w*|suresi)\b/i;
 const LOTS = new RegExp(String.raw`^(${LOT})(?:\s*[/|]\s*(${LOT}))?`);
 const TICKET = /#\s?(\d{5,19})/;
+/**
+ * MT5 para işareti yazmaz: sayının içindeki "§", "$" ve başındaki "S" okunamamış bir rakamdır ("-522.00" → "-§22.00", "1.10550" → "1.10§50").
+ * Böyle sayının rakamlarının hepsi örtülür: kalanı başka bir sayı gibi okunmaz, satır yakından okunur. "S1L:" bir etikettir, örtülmez
+ */
+const TORN = '¤';
+const veiled = (text: string): string => text.replace(/(?<!\S)(?:\S*[§$]\S*|[+\-–—]?S\d[\d.,]*(?!\S))/g, (w) => (/\d/.test(w) ? w.replace(/[§$\d]/g, TORN) : w));
+const torn = (text: string): boolean => text.includes(TORN);
 /** Parite adındaki "@" okunamamış bir harf ya da rakamdır: "US10@cash", "EUR@SD.r"; "NAS10@buy" iki kelimedir. "1.00@1.20560" lot ve fiyattır */
 const whole = (text: string): string => text.replace(/(?<=\b[A-Za-z][\w.]*)@(?=\s?(?:buy|sell)\b)/gi, '0 ').replace(/(?<=\b[A-Za-z][\w.]*)@(?=[\w.])/g, '0');
 const LABEL = /S\s?[/|\\lI1f(]?\s?L[il1|]?\s*[:;.]|T\s?[/|\\lI1f(]?\s?P\s*[:;.]|\bSwap\b|Komisyon|Commission|Charges/i;
@@ -114,6 +121,11 @@ const pairIn = (line: string, strict: boolean) => {
 };
 const FILLED = new RegExp(String.raw`(?:^|[^\d.,])(${LOT})\s*[/|]\s*(${LOT})\D{1,7}?(${NUM})`);
 const DEALT = new RegExp(String.raw`(?:^|[^\d.,])(${LOT})\D{1,7}?(${NUM})(.*)$`);
+/** Fiyatın sonuna kadar okunamamış rakam varsa lot ya da fiyat eksiktir: "§4 769.7" 769.7 değildir */
+const legible = (re: RegExp, line: string): RegExpExecArray | null => {
+  const m = re.exec(line);
+  return m && torn(line.slice(0, line.indexOf(m[re === DEALT ? 2 : 3], m.index))) ? null : m;
+};
 
 /** "S/L: 1.20560 Swap: 0.00": etiketin hemen ardındaki sayı. Stop yoksa ("S/L: Swap: 0.00") yandaki sayı alınmaz */
 const labelled = (line: string, label: RegExp): number | null => positive(new RegExp(`${label.source}\\s*[:;.]?\\s*(${NUM})`, 'i').exec(line)?.[1]);
@@ -223,7 +235,7 @@ const fontOf = ({ head }: Block, view: Mt5View): string => (view === 'deals' ? d
 
 /** Telefon ekranının satırları. `view`: hangi sekme olduğu önceki okumalardan biliniyorsa (tek satır yakından okunurken) */
 export function parsePhone(text: ShotText, view: Mt5View | null = null): Mt5Read {
-  const lines = linesOf(text).map((l) => ({ ...l, text: whole(l.text) }));
+  const lines = linesOf(text).map((l) => ({ ...l, text: veiled(whole(l.text)) }));
   // İki tarihli ve yönlü satır masaüstü tablosudur
   const blocks = blocksOf(lines).filter(({ line, head }) => stampsOf(line.text).length < 2 && !stampsOf(line.text.slice(0, line.text.indexOf(head[1]))).length);
   const seen = view ?? viewOf(blocks);
@@ -249,6 +261,8 @@ export function parsePhone(text: ShotText, view: Mt5View | null = null): Mt5Read
     const side = /^b/i.test(head[2]) ? 'buy' : 'sell';
     const stampLine = [line.text, ...own.slice(0, 2)].map(stampsOf);
     const priceAt = priceLine(b, seen);
+    /** Başlığında, fiyatlarının yanında ya da etiketli sayılarında okunamamış rakam var */
+    const worn = torn(line.text) || own.some((l, i) => torn(l) && (i === priceAt || LABEL.test(l)));
     /** Rakamı kesik satır okunmuş görünse de güvenilmez */
     const put = <T extends ShotPosition | ShotLeg>(row: T, to: T[]) => void (half(b, k) ? out.cut.push(cutRow(row)) : to.push(row));
     const fail = () => { if (!hidden && (!last || own.some((l) => TICKET.test(l) || LABEL.test(l)))) out.lost.push(place); };
@@ -277,20 +291,21 @@ export function parsePhone(text: ShotText, view: Mt5View | null = null): Mt5Read
         ticket: [line.text, ...details].map((l) => TICKET.exec(l)?.[1]).find(Boolean) ?? null,
         place,
         ...(b.box ? { box: true as const } : {}),
+        ...(worn ? { unsure: 'look' as const } : {}),
       }, out.positions);
     }
 
     const at = [...stampLine, ...own.slice(2).map(stampsOf)].flat()[0];
-    const base = { side, place, stop: null, target: null, profit: null, swap: null, fees: null, order: null, ...reasonIn(own), ...(b.box ? { box: true as const } : {}) } as const;
+    const base = { side, place, stop: null, target: null, profit: null, swap: null, fees: null, order: null, ...reasonIn(own), ...(b.box ? { box: true as const } : {}), ...(worn ? { unsure: true as const } : {}) } as const;
     if (seen === 'deals') {
       const dir = DIR.exec(rest)?.[1];
-      const m = DEALT.exec(timeless(own[priceAt] ?? ''));
+      const m = legible(DEALT, timeless(own[priceAt] ?? ''));
       const [lots, price] = dealt(head[1], m);
       if (!dir || !m || !price || !at) return fail();
       const tail = amounts(m[3])[0] ?? amounts(rest.slice(dir.length))[0];
       return put<ShotLeg>({ ...base, view: 'deals', ...nameOf(head[1], price), dir: dirOf(dir), lots, price, at, profit: tail?.signed ?? null, swap: money(own, /Swap/), fees: feesIn(own), id: numbered(own, /(?:\bDeal|[iıl1I]slem)/) ?? TICKET.exec(line.text)?.[1] ?? null, order: numbered(own, /(?:\bOrder|\bEmir)/) }, out.legs);
     }
-    const m = FILLED.exec(timeless(own[priceAt] ?? ''));
+    const m = legible(FILLED, timeless(own[priceAt] ?? ''));
     const price = quote(m?.[3]);
     if (!m || !price || !at) return fail();
     put<ShotLeg>({
@@ -339,7 +354,7 @@ function priced(text: string, symbol: string): number {
 
 /** Masaüstü tablosunun satırları */
 export function parseDesk(text: ShotText): Mt5Read {
-  const lines = linesOf(text).filter((l) => DESK_SIDE.test(l.text) && stampsOf(l.text).length);
+  const lines = linesOf(text).map((l) => ({ ...l, text: veiled(l.text) })).filter((l) => DESK_SIDE.test(l.text) && stampsOf(l.text).length);
   const out: Mt5Read = { view: null, positions: [], legs: [], open: [], lost: [], cut: [] };
   const votes = { positions: 0, deals: 0, orders: 0 };
   /** Satırın para sütunları (komisyon, ücret, swap, kâr / zarar) */
@@ -371,22 +386,26 @@ export function parseDesk(text: ShotText): Mt5Read {
     const figures = (s: string) => [...s.matchAll(FIGURE)].filter((m) => !m[3]);
     // Para hep iki ondalıkla yazılır: noktasız tutarın noktası kaybolmuştur ("434" 4.34)
     const cash = (list: readonly RegExpMatchArray[]) => list.map((m) => ((m[1] ? -1 : 1) * num(m[2])) / (/[.,]/.test(m[2]) || m[2].length < 3 ? 1 : 100));
+    /** Yazının, o sayının sonuna kadarı ve sonrası */
+    const split = (s: string, m: RegExpMatchArray | undefined): [string, string] => { const end = m ? m.index! + m[0].length : 0; return [s.slice(0, end + 1), s.slice(end)]; };
     const [start, ...left] = figures(first);
     const likely = start ? symbolFrom(raw, num(start[2])) : '';
-    const price = start ? priced(start[2], likely) : 0;
+    const [upToPrice, tail] = split(first, start);
+    const price = start && !torn(upToPrice) ? priced(start[2], likely) : 0;
     if (!(price > 0)) { lose(); continue; }
     // Stop ve hedef fiyatın basamağıyla yazılır; işaretli ya da kısa sayı komisyondur ("-1.25", GBPUSD 1.29146)
     const isLevel = (m: RegExpMatchArray) => !m[1] && (!/[.,]/.test(m[2]) || decimals(m[2]) >= decimals(start[2]) - 1);
-    const levels = left.slice(0, 2).filter(isLevel).map((m) => priced(m[2], likely)).filter((v) => v > 0 && near(v, price));
+    const levels = torn(tail) ? [] : left.slice(0, 2).filter(isLevel).map((m) => priced(m[2], likely)).filter((v) => v > 0 && near(v, price));
     const sign = side === 'buy' ? 1 : -1;
     const [stop = null, target = null] = levels.length === 2 ? levels : levels.length && (price - levels[0]) * sign < 0 ? [null, levels[0]] : levels;
     const name = nameOf(raw, price);
     const [lots, filled] = [volume(vol[1]), vol[2] === undefined ? null : volume(vol[2])];
-    const leg = { ...name, side, price, at: when[0], place, stop, target, profit: null, swap: null, fees: null, ...reasonIn([line]) };
+    const worn = torn(tail) || torn(second);
+    const leg = { ...name, side, price, at: when[0], place, stop, target, profit: null, swap: null, fees: null, ...reasonIn([line]), ...(worn ? { unsure: true as const } : {}) };
     if (dir) {
       votes.deals++;
       const kind = dirOf(dir);
-      const amounts = cash(left.slice(levels.length));
+      const amounts = torn(tail) ? [] : cash(left.slice(levels.length));
       const deal: ShotLeg = { ...leg, view: 'deals', dir: kind, lots, id: ids[0], order: ids[1] ?? null, ...(kind === 'in' ? {} : { profit: amounts[amounts.length - 1] ?? null, stop: null, target: null }) };
       if (half) out.cut.push(cutRow(deal)); else out.legs.push(deal);
       paid.push({ row: deal, amounts });
@@ -397,11 +416,12 @@ export function parseDesk(text: ShotText): Mt5Read {
     } else {
       votes.positions++;
       const [last, ...rest] = figures(second);
-      const exit = last ? priced(last[2], likely) : 0;
+      const [upToExit, money] = split(second, last);
+      const exit = last && !torn(upToExit) ? priced(last[2], likely) : 0;
       if (when.length < 2 || !(exit > 0) || !near(exit, price)) { lose(); continue; }
-      const amounts = cash(rest);
+      const amounts = torn(money) ? [] : cash(rest);
       const position: ShotPosition = {
-        zone: 'mt5', ...name, type: side === 'buy' ? 'LONG' : 'SHORT', lots, entry: price, exit, stop, target, profit: amounts[amounts.length - 1] ?? null, swap: null, fees: null, openedAt: when[0], closedAt: when[1], ticket: ids[0], place,
+        zone: 'mt5', ...name, type: side === 'buy' ? 'LONG' : 'SHORT', lots, entry: price, exit, stop, target, profit: amounts[amounts.length - 1] ?? null, swap: null, fees: null, openedAt: when[0], closedAt: when[1], ticket: ids[0], place, ...(worn ? { unsure: 'look' as const } : {}),
       };
       if (half) out.cut.push(cutRow(position)); else out.positions.push(position);
       paid.push({ row: position, amounts });

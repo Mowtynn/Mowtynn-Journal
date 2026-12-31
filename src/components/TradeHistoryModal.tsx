@@ -10,6 +10,7 @@ import TradeDetailModal from "./TradeDetailModal";
 import { summarizeDays } from "../lib/dayContext";
 import { formatPct, formatR } from "../lib/format";
 import { useAllTrades } from "../lib/allTradesContext";
+import { leftTotal, type LeftSide } from "../lib/market/insights";
 import { byCreatedDesc } from "../lib/recordStore";
 import { rTone } from "../lib/tone";
 import { netROf } from "../lib/tradeModel";
@@ -21,8 +22,8 @@ interface TradeHistoryModalProps {
   onClose: () => void;
   title: string;
   trades: Trade[];
-  /** Masada kalan R'den açıldı: her işlemde ne kadar kaldığı da yazar */
-  left?: boolean;
+  /** Masada kalan R'nin bir yanından açıldı: her işlemde ne kadar kaldığı da yazar, başlıkta karttaki toplam durur */
+  left?: LeftSide;
   onEdit?: (trade: Trade) => void;
   onDelete?: (id: string) => void;
   definitionTitles?: DefinitionTitles;
@@ -44,6 +45,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
   if (isOpen) shown.current = { title, trades, left };
   const heading = shown.current.title;
   const base = shown.current.trades;
+  const side = shown.current.left;
   const live = useAllTrades();
   const sorted = useMemo(() => {
     const byId = live ? new Map(live.map((t) => [t.id, t])) : null;
@@ -97,7 +99,8 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
               {total} İşlem
               {total > 0 && (
                 <>
-                  , {formatPct((wins / total) * 100)} Kazanma, <b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b>
+                  , {side ? <b className="font-semibold text-zinc-200">{leftTotal(sorted, side)}</b> : `${formatPct((wins / total) * 100)} Kazanma`},{' '}
+                  <span className="whitespace-nowrap">{side && 'Kayıtlı Net '}<b className={`font-semibold ${rTone(netR)}`}>{formatR(netR)}</b></span>
                 </>
               )}
             </>
@@ -110,7 +113,7 @@ export const TradeHistoryModal = React.memo(function TradeHistoryModal({ isOpen,
           {total === 0 ? (
             <p className="py-12 text-center text-sm text-zinc-500">Bu Dönemde İşlem Yok</p>
           ) : (
-            <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} left={shown.current.left} titles={definitionTitles} />
+            <TradeTable trades={sorted.slice(0, visibleCount)} onOpen={setSelectedTrade} days={days} left={!!side} titles={definitionTitles} />
           )}
           {total > visibleCount && (
             <div className="p-4 text-center">
