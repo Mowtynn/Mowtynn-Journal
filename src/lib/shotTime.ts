@@ -1,3 +1,4 @@
+import type { PositionFacts } from './samePosition';
 import { nyInputToTs } from './tradingTime';
 import type { ShotPosition, ShotZone } from './shotText';
 
@@ -18,3 +19,8 @@ export function instantOf(stamp: string, zone: ShotZone): number | null {
 /** Pozisyonun gerçek anları: saat dilimi fiyattan bulunduysa oradan */
 export const momentsOf = (p: Pick<ShotPosition, 'openedAt' | 'closedAt' | 'zone' | 'at'>): { openedAt: number | null; closedAt: number | null } =>
   p.at ? { openedAt: p.at.open, closedAt: p.at.close } : { openedAt: p.openedAt ? instantOf(p.openedAt, p.zone) : null, closedAt: instantOf(p.closedAt, p.zone) };
+/** Okunan satırın karşılaştırılan bilgileri; kapanış anı çözülemiyorsa null */
+export const factsOf = (p: ShotPosition): PositionFacts | null => {
+  const { openedAt, closedAt } = momentsOf(p);
+  return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots };
+};

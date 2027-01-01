@@ -28,8 +28,10 @@ export interface ShotPosition {
   target: number | null;
   /** Emirle verilen ilk stop ve hedef; yalnızca emri de görünüyorsa bilinir (shotLegs) */
   first?: { stop: number | null; target: number | null };
-  /** Numarası bu pozisyonunkiyle aynı ama anı, fiyatı ya da lotu çelişen emir: ilk stop ondan alınmadı (shotLegs) */
+  /** Numarası bu pozisyonunkiyle aynı ama anı, fiyatı ya da lotu çelişen emir: ilk stop ondan alınmadı (shotOpeners) */
   odd?: ShotLeg;
+  /** Açılış emri ve satırın ondan önceki hali: emrin kayıtlı başka bir işlemi açtığı anlaşılırsa geri alınır (shotOpeners) */
+  opener?: { order: ShotLeg; before: Pick<ShotPosition, 'first' | 'openedAt' | 'ticket'> };
   /** Stopta ya da hedefte kapandığı platformda yazıyor */
   by?: 'sl' | 'tp';
   /** Ekrandaki kâr / zarar: MT5'te fiyat farkının karşılığı, Atlas ve The5ers'ta giderler düşülmüş hali */

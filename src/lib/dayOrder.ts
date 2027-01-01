@@ -2,6 +2,7 @@ import type { Trade } from '../types';
 import { dayClusterKey, edgeFromR, type EdgeStats } from './edgeStats';
 import { entryInstant } from './market/query';
 import { instrumentKey } from './market/names';
+import { likeness, recordFacts, sameMoment, type PositionFacts } from './samePosition';
 import { cleanR, rOrNull, statusOfR } from './tradeModel';
 import { nyDateKey } from './tradingTime';
 
@@ -46,14 +47,21 @@ export interface TradeDay {
   bySecond: boolean;
 }
 
+/** Karşılaştırılan bilgileri; açılışı ekranda yazmayan kaydın anı elle yazılan giriş saatindendir */
+const openingOf = (t: Trade): PositionFacts => ({ ...recordFacts(t)!, openedAt: entryInstant(t) });
+/** Numarası aynı iki kayıt tek pozisyon mu: aynı anda açılmıştır ya da saati başka okunmuş aynı pozisyondur */
+function onePosition(a: PositionFacts, b: PositionFacts): boolean {
+  return (!!a.openedAt && !!b.openedAt && sameMoment(a.openedAt, b.openedAt)) || ['same', 'part'].includes(likeness(a, b));
+}
 /**
- * İki kayıt aynı karar mı. Saatin, paritenin ve yönün benzemesi yetmez: ya işlem numarası aynıdır (yeniden aktarma, parçalı kapanış) ya da
- * emir birebir aynıdır, açılış saniyesi, giriş fiyatı ve stopuyla (başka hesaptaki kopya). Yalnızca dakikası bilinende kapanış da aynı olmalıdır.
+ * İki kayıt aynı karar mı. Saatin, paritenin ve yönün benzemesi de numaranın aynı olması da yetmez, iki hesapta aynı numara çıkabilir: ya
+ * numarasıyla birlikte açılışı da aynıdır (yeniden aktarma, parçalı kapanış) ya da emir birebir aynıdır, açılış saniyesi, giriş fiyatı ve
+ * stopuyla (başka hesaptaki kopya). Yalnızca dakikası bilinende kapanış da aynı olmalıdır.
  */
 function sameDecision(a: Trade, b: Trade): boolean {
   const [f, g] = [a.fill, b.fill];
   if (!f || !g || a.type !== b.type || instrumentKey(a.asset) !== instrumentKey(b.asset)) return false;
-  if (f.ticket && f.ticket === g.ticket) return true;
+  if (f.ticket && f.ticket === g.ticket && onePosition(openingOf(a), openingOf(b))) return true;
   if (!f.openedAt || f.openedAt !== g.openedAt || f.entry !== g.entry || (f.stop && g.stop && f.stop !== g.stop)) return false;
   return f.openedAt % MIN !== 0 || (f.closedAt === g.closedAt && f.exit === g.exit);
 }

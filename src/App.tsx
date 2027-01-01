@@ -1647,6 +1647,7 @@ export default function App() {
               trades={trades}
               assets={assets}
               defaultAccountKind={shotsComplete ? activeAccountCategory : defaultAccountKind}
+              scope={activeAccountCategory}
               onSave={handleImportShots}
               onEdit={editShot}
             />

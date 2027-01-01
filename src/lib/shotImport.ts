@@ -4,16 +4,16 @@ import { accountsIn } from './ideas';
 import { instrumentKey, instrumentName, pairName } from './market/names';
 import { riskStop } from './market/query';
 import { canonicalAsset, entryTimestamp, entryRank, nyDateKey, nyInputToTs, toNyInput, trInput } from './tradingTime';
-import { likeness, sameFacts, sameMoment, samePrice, type Likeness, type PositionFacts } from './samePosition';
+import { likeness, recordFacts, sameFacts, sameMoment, samePrice, type Likeness, type PositionFacts } from './samePosition';
 import { sessionForEntry } from './sessions';
 import { statusOfR } from './tradeModel';
 import { assetByPrice, priceFits, SYMBOL } from './shotBasics';
-import { factsOf as rowFacts, openerOf, plannedLevels } from './shotLegs';
 import { agreed, recordedR, riskKnown } from './stake';
 import { FLAT, grossOf, isConsistent, netOf, riskOf } from './shotMoney';
 import type { CutRow, ShotLeg } from './shotMt5';
+import { plannedLevels, withOpeners, type Opened, type Opener } from './shotOpeners';
 import type { ShotPosition } from './shotText';
-import { instantOf, momentsOf } from './shotTime';
+import { factsOf, instantOf, momentsOf } from './shotTime';
 
 /** Ekran görüntüsünden okunan pozisyonların journal kaydına çevrilmesi ve kayıtlı işlemlerle eşlenmesi. Saf fonksiyonlar. */
 
@@ -52,8 +52,9 @@ export interface ShotDraft {
   twin: boolean;
   /**
    * Bir kayda benziyor ama o işlem sayılamıyor. Numarası aynı: `part` aynı pozisyonun başka bir kapanışı, `unsure` saati ya da fiyatı çelişiyor.
-   * `pool`: öteki hesap türünde, numarası yazmayan aynı işlem var. Kayıtlı işlemi tamamlayan satırda `order`: numarası aynı emrin anı, fiyatı ya
-   * da lotu çelişiyor; `first`: emirdeki ilk stop kayıttakinden başka. Kayıtlı olan değişmez, satır seçili gelmez
+   * `pool`: öteki hesap türünde, numarası yazmayan aynı işlem var. Kayıtlı işlemi tamamlayan satırda `pool`: kayıt seçili hesap türünün dışında;
+   * `order`: numarası aynı emrin anı, fiyatı ya da lotu çelişiyor ya da hangi kaydı açtığı belli değil; `first`: emirdeki ilk stop kayıttakinden
+   * başka. Kayıtlı olan değişmez, satır seçili gelmez
    */
   clash: { why: 'part' | 'unsure' | 'pool' | 'order' | 'first'; with: Seen } | null;
   /** Pozisyonla birlikte görünen, numarası aynı ama gerisi çelişen emir: ilk stop ondan alınmadı. Satırın kendisi sağlamdır, yalnızca söylenir */
@@ -65,7 +66,7 @@ function clockOf(at: number, entered = true): { createdAt: number; entryNy?: str
   const entryNy = entered ? toNyInput(at).slice(11) : undefined;
   return { entryNy, createdAt: (entryNy && entryTimestamp(trInput(at).slice(0, 10), entryNy)) || nyInputToTs(trInput(at)) || at };
 }
-const seenOrder = (o: ShotLeg): Seen => ({ ...clockOf(instantOf(o.at, 'mt5') ?? 0), entry: o.price, lots: o.lots ?? undefined, stop: o.stop ?? undefined });
+const seenOrder = (o: ShotLeg): Seen => ({ ...clockOf(instantOf(o.at, 'mt5') ?? 0), entry: o.price ?? undefined, lots: o.lots ?? undefined, stop: o.stop ?? undefined });
 
 /** Kaydetmeden önce bakılmalı: kendiliğinden seçilmez */
 export const needsLook = (d: ShotDraft): boolean => !!d.suspect || !!d.similar || d.twin || !!d.clash || (!d.existing && !d.trade.entryNy);
@@ -95,7 +96,6 @@ export const guessR = (d: Pick<ShotDraft, 'trade' | 'fill' | 'r'>): number | nul
 
 /* ---------- kayıtlı işlemle eşleme: ekleme de tamamlama da aynı eşlemeyi kullanır ---------- */
 
-const factsOf = (asset: string, type: Trade['type'], f: TradeFill): PositionFacts => ({ asset, type, entry: f.entry, exit: f.exit, openedAt: f.openedAt, closedAt: f.closedAt, ticket: f.ticket, lots: f.lots });
 const sameSide = (d: Read, t: Trade): boolean => t.type === d.trade.type && instrumentKey(t.asset) === instrumentKey(d.trade.asset);
 
 /** Satırla kaydın uzaklığı; null ise ikisi aynı işlem olamaz */
@@ -117,9 +117,9 @@ function pairUp(rows: readonly Read[], trades: readonly Trade[], cost: Cost): Ma
 const resultGap = (d: Read, t: Trade): number => (d.r === null ? SAME_RESULT_R / 2 : Math.abs(d.r - t.rr));
 const wonBy = (d: Read): number => (d.r === null ? outcome(d) : Math.sign(d.r));
 
-const rowOf = (d: Pick<ShotDraft, 'trade' | 'fill'>): PositionFacts => factsOf(d.trade.asset, d.trade.type, d.fill);
+const rowOf = ({ trade, fill }: Pick<ShotDraft, 'trade' | 'fill'>): PositionFacts => recordFacts({ ...trade, fill })!;
 /** Fiyatı kayıtlı işleme yakınlığı (samePosition) */
-const likeFill = (d: Pick<ShotDraft, 'trade' | 'fill'>, t: Trade): Likeness => (t.fill ? likeness(factsOf(t.asset, t.type, t.fill), rowOf(d)) : 'other');
+const likeFill = (d: Pick<ShotDraft, 'trade' | 'fill'>, t: Trade): Likeness => (t.fill ? likeness(recordFacts(t)!, rowOf(d)) : 'other');
 const sameFill: Cost = (d, t) => {
   const like = likeFill(d, t);
   if (like === 'same') return 0;
@@ -215,12 +215,15 @@ const accountKeys = (list: readonly (string | undefined)[]): string => [...new S
 export function toDrafts(positions: readonly ShotPosition[], trades: readonly Trade[], assets: readonly string[], orders: readonly ShotLeg[] = [], kind: AccountCategory | '' = ''): ShotDraft[] {
   const names = assets.map((a) => canonicalAsset(a)).filter(Boolean);
   const recorded = (p: ShotPosition): boolean => {
-    const f = rowFacts(p);
+    const f = factsOf(p);
     const key = instrumentKey(pairOf(p, names));
-    return !!f && trades.some((t) => !!t.fill && t.type === p.type && instrumentKey(t.asset) === key && t.fill.ticket === f.ticket && sameFacts(factsOf(t.asset, t.type, t.fill), f));
+    return !!f && trades.some((t) => !!t.fill && t.type === p.type && instrumentKey(t.asset) === key && t.fill.ticket === f.ticket && sameFacts(recordFacts(t)!, f));
   };
+  // Emir kayıtlı işlemlerden birini de açmış olabilir: satırlara ve kayıtlara birlikte bakılır
+  const kept = new Map(trades.flatMap((t): [string, Opened][] => (t.fill ? [[t.id, { ...recordFacts(t)!, first: t.fill.first, kept: true }]] : [])));
+  const { positions: read, openers } = withOpeners(positions, orders, [...kept.values()]);
   const [times, keys] = [new Map<string, number>(), new Set<string>()];
-  const rows = joinParts(positions, recorded).flatMap((p): Read[] => {
+  const rows = joinParts(read, recorded).flatMap((p): Read[] => {
     const { openedAt, closedAt } = momentsOf(p);
     if (closedAt === null) return [];
     const asset = pairOf(p, names);
@@ -258,7 +261,8 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
   }).sort((a, b) => (b.fill.openedAt ?? b.fill.closedAt) - (a.fill.openedAt ?? a.fill.closedAt));
 
   const own = (t: Trade) => !kind || getTradeAccountKind(t) === kind;
-  const within = (cost: Cost): Cost => (d, t) => (own(t) || (!!t.fill?.ticket && t.fill.ticket === d.fill.ticket) ? cost(d, t) : null);
+  // Aynı işlem iki türde de kayıtlıysa seçili türdeki öncedir
+  const within = (cost: Cost): Cost => (d, t) => { const c = own(t) || (!!t.fill?.ticket && t.fill.ticket === d.fill.ticket) ? cost(d, t) : null; return c === null || own(t) ? c : c + 0.5; };
   // Bu görüntüden eklenmiş, sonra günü ya da saati elle değiştirilmiş işlem fiyatlarını yitirir (recordStore); yine de odur
   const found = new Map<Read, Trade>(rows.flatMap((d) => { const t = trades.find((x) => !x.fill && x.id === shotId(d)); return t ? [[d, t] as const] : []; }));
   const free = () => trades.filter((t) => ![...found.values()].some((x) => x.id === t.id));
@@ -312,31 +316,25 @@ export function toDrafts(positions: readonly ShotPosition[], trades: readonly Tr
     // Aynı numarayla aynı anda kapanmış başka bir işlem kayıtlıysa onun yerine geçmez: açılışı da kimliğindedir
     const id = !existing && trades.some((t) => t.id === shotId(d)) ? shotId({ fill: d.fill, key: [plainKey(d.key), d.trade.type, d.fill.openedAt, d.fill.entry, d.fill.lots].join('|') }) : shotId(d);
     // Hesabı bilinen kayda yalnızca yeni bir bağ kuruluyorsa anahtar eklenir
-    return checked({ ...d, id, fill: { ...d.fill, account: (!links && existing?.fill?.account) || keys }, existing, similar: near.get(row) ?? null, twin: !existing && !clash && isTwin(row), clash, odd: existing?.fill?.first?.stop ? null : d.odd });
+    return checked({ ...d, id, fill: { ...d.fill, account: (!links && existing?.fill?.account) || keys }, existing, similar: near.get(row) ?? null, twin: !existing && !clash && isTwin(row), clash, odd: existing?.fill?.first?.stop ? null : d.odd }, !!existing && !own(existing));
   });
-  return [...drafts, ...fromOrders(orders, trades.filter((t) => !drafts.some((d) => d.existing?.id === t.id)), own)];
+  const shown = new Set(drafts.flatMap((d) => d.existing?.id ?? []));
+  return [...drafts, ...trades.flatMap((t) => { const x = shown.has(t.id) ? undefined : openers.get(kept.get(t.id)!); return x ? fromOrder(t, x, own(t)) : []; })];
 }
 
 /**
- * Pozisyonu görüntüde olmayan giriş emirleri, fiyatları kayıtlı işlemlerin ilk stopunu ve hedefini tamamlar. Her kayda en uygun emir: numarası
- * tutup gerisi çelişen sorulur. Öteki hesap türünde (`own` değil) numarası da gerisi de tutmalıdır
+ * Pozisyonu görüntüde olmayan kayıtlı işlem, açılış emriyle: ilk stopu ve hedefi tamamlanır. Numarası tutup gerisi çelişen emir sorulur; ilk
+ * stopu bilinen kayda diyeceği yoktur. Öteki hesap türünde (`own` değil) numarası da gerisi de tutmalıdır
  */
-function fromOrders(orders: readonly ShotLeg[], trades: readonly Trade[], own: (t: Trade) => boolean): ShotDraft[] {
-  const openers = trades.flatMap((t) => { const x = t.fill ? openerOf(orders, factsOf(t.asset, t.type, t.fill)) : null; return x && (own(t) || (x.numbered && x.fit === 'same')) ? [{ t, ...x }] : []; });
-  return openers.flatMap(({ t, order: o, fit, numbered }): ShotDraft[] => {
-    const f = t.fill!;
-    const plan = plannedLevels(t.type, f.entry, o);
-    const others = openers.filter((x) => x.order === o && x.t !== t);
-    // Numarası okunamayan emir iki kayda da uyuyorsa hangisinin olduğu bilinmez
-    if (!plan || (!numbered && others.length)) return [];
-    // Çelişen emrin, ilk stopu bilinen kayda diyeceği yoktur; başka bir kaydı açtığı belliyse çelişki de yoktur
-    if (fit === 'unsure' && (f.first?.stop || others.some((x) => x.fit === 'same'))) return [];
-    const fill = { ...f, first: { ...(plan.stop ? { stop: plan.stop } : {}), ...(plan.target ? { target: plan.target } : {}) } };
-    return [checked({
-      key: `emir-${t.id}`, id: t.id, trade: { asset: t.asset, type: t.type, createdAt: t.createdAt, entryNy: t.entryNy, session: t.session }, fill, r: recordedR({ ...t, fill }),
-      suspect: o.unsure ? 'read' : null, existing: t, similar: null, twin: false, clash: fit === 'unsure' ? { why: 'order', with: seenOrder(o) } : null, odd: null,
-    })];
-  });
+function fromOrder(t: Trade, { order: o, fit, numbered }: Opener, own: boolean): ShotDraft[] {
+  const f = t.fill!;
+  const plan = plannedLevels(t.type, f.entry, o);
+  if (!plan || (fit === 'unsure' && f.first?.stop) || (!own && (fit === 'unsure' || !numbered))) return [];
+  const fill = { ...f, first: { ...(plan.stop ? { stop: plan.stop } : {}), ...(plan.target ? { target: plan.target } : {}) } };
+  return [checked({
+    key: `emir-${t.id}`, id: t.id, trade: { asset: t.asset, type: t.type, createdAt: t.createdAt, entryNy: t.entryNy, session: t.session }, fill, r: recordedR({ ...t, fill }),
+    suspect: o.unsure ? 'read' : null, existing: t, similar: null, twin: false, clash: fit === 'unsure' ? { why: 'order', with: seenOrder(o) } : null, odd: null,
+  }, !own)];
 }
 
 /** Kayıttaki fiyatlar, ekranın bildikleriyle: yalnızca boş alanlar dolar (ilk emrin stopu ve hedefi ayrı ayrı), yalnızca dakikası bilinen an saniyesini alır */
@@ -372,13 +370,17 @@ function settled(t: Trade, fill: TradeFill): number | null {
   if (!news || old.auto !== t.rr || !riskKnown({ type: t.type, fill })) return t.rr;
   return agreed({ ...t, fill }) ? recordedR({ ...t, fill }) : null;
 }
-/** Kayıtlı işlemi tamamlayan satır kendiliğinden seçilmeden önce: ilk stop kayıttakinden başkaysa ya da yeni bilgiyle sonuç söylenemiyorsa sorulur */
-function checked(d: ShotDraft): ShotDraft {
+/**
+ * Kayıtlı işlemi tamamlayan satır kendiliğinden seçilmeden önce: ilk stop kayıttakinden başkaysa ya da yeni bilgiyle sonuç söylenemiyorsa
+ * sorulur. Kayıt seçili hesap türünün dışındaysa (`away`) her değişiklik sorulur
+ */
+function checked(d: ShotDraft, away: boolean): ShotDraft {
   const t = d.existing;
-  if (!t?.fill) return d;
-  const [old, first] = [t.fill.first?.stop, d.fill.first?.stop];
+  if (!t) return d;
+  const [old, first] = [t.fill?.first?.stop, d.fill.first?.stop];
   const x: ShotDraft = !d.clash && old && first && !samePrice(old, first) ? { ...d, clash: { why: 'first', with: seenIn(t) } } : d;
-  return x.suspect || settled(t, filledBy(x, t)) !== null ? x : { ...x, suspect: 'net' };
+  const out: ShotDraft = !t.fill || x.suspect || settled(t, filledBy(x, t)) !== null ? x : { ...x, suspect: 'net' };
+  return away && !out.clash && fillPatch(out) ? { ...out, clash: { why: 'pool', with: seenIn(t) } } : out;
 }
 
 /**
@@ -397,6 +399,19 @@ export function fillPatch(d: ShotDraft): Partial<Trade> | null {
   if (rr === t.rr && written(fill) === written(t.fill)) return null;
   const clock = !t.entryNy && fill.openedAt ? { createdAt: d.trade.createdAt, entryNy: d.trade.entryNy, session: d.trade.session ?? t.session } : {};
   return { id: t.id, ...clock, ...(rr === t.rr ? { fill } : { rr, status: statusOfR(rr), fill: { ...fill, auto: rr } }) };
+}
+
+/** Yeni eklenecek satır: kayıtlı işlem değildir, birini tamamlamaz da */
+export const isAdded = (d: ShotDraft): boolean => !d.existing && !fillPatch(d);
+/**
+ * Pencerenin satırları ve hangi hesap türüne göre oldukları. Yeni işlem varsa pencerede seçili tür (`kind`); yoksa orada seçim görünmez, üst
+ * çubukta seçili olandır (`scope`). Satır o türde yeni görünüyorsa kaydı ötekindedir: bulunur ama yalnızca istenirse değişir
+ */
+export function scopedDrafts(read: (kind: AccountCategory | '') => ShotDraft[], kind: AccountCategory | '', scope: AccountCategory | null): { drafts: ShotDraft[]; within: AccountCategory | '' } {
+  const drafts = read(kind);
+  if (!scope || scope === kind || drafts.some(isAdded)) return { drafts, within: kind };
+  const own = read(scope);
+  return { drafts: own.some(isAdded) ? drafts.map((d) => checked(d, !!d.existing && getTradeAccountKind(d.existing) !== scope)) : own, within: scope };
 }
 
 /**

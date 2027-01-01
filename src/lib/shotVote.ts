@@ -186,13 +186,13 @@ function splitRows(tables: readonly (readonly TableRow[])[]): Place[] {
 /** MT5 işlem ya da emir satırının okumalarından tek satır: her alanda çoğunluk. Yönü, lotu, fiyatı, saati ya da kârı ayrı okunan satır işaretlenir */
 function settleLeg({ place, reads }: Row<ShotLeg>): { leg: ShotLeg; open: boolean } {
   const of = <T extends string | number>(pick: (l: ShotLeg) => T | null | undefined) => tally(reads, pick);
-  const [side, dir, lots, price, at] = [of((l) => l.side), of((l) => l.dir), lotsOf(reads), of((l) => l.price), of((l) => l.at)];
+  const [side, dir, lots, price, at] = [of((l) => l.side), of((l) => l.dir), lotsOf(reads), of((l) => l.price ?? 0), of((l) => l.at)];
   const vital = [side, dir, lots, price, at];
   const profit = of((l) => l.profit);
   const split = [...vital, profit].some((t) => !t.clear);
   const leg: ShotLeg = {
-    ...reads[0], place, side: side.top!, dir: dir.top, lots: lots.top, price: price.top!, at: at.top!, symbol: nameIn(reads), profit: profit.top, swap: swapOf(reads), fees: feesOf(reads),
-    stop: of((l) => l.stop).top, target: of((l) => l.target).top, id: of((l) => l.id).top, order: of((l) => l.order).top, by: of((l) => l.by).top, level: of((l) => l.level).top,
+    ...reads[0], place, side: side.top!, dir: dir.top, lots: lots.top, price: price.top || null, at: at.top!, symbol: nameIn(reads), profit: profit.top, swap: swapOf(reads), fees: feesOf(reads),
+    stop: of((l) => l.stop).top, target: of((l) => l.target).top, id: of((l) => l.id).top, order: of((l) => l.order).top, position: of((l) => l.position).top, by: of((l) => l.by).top, level: of((l) => l.level).top,
   };
   if (boxed(reads)) leg.box = true;
   const raw = tally(reads.filter((l) => l.symbol === leg.symbol), (l) => l.raw).top;

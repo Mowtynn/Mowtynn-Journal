@@ -17,6 +17,10 @@ export interface PositionFacts {
   lots?: number | null;
 }
 
+/** Kayıtlı işlemin karşılaştırılan bilgileri; fiyatı yoksa null */
+export const recordFacts = ({ asset, type, fill: f }: Pick<Trade, 'asset' | 'type' | 'fill'>): PositionFacts | null =>
+  (f ? { asset, type, entry: f.entry, exit: f.exit, openedAt: f.openedAt, closedAt: f.closedAt, ticket: f.ticket, lots: f.lots } : null);
+
 const MIN = 60_000;
 /** Yuvarlanmış ortalamanın son basamağı oynayabilir: EURUSD'de 0.2 pip, altında 6 sent */
 const SAME_PRICE = 1.5e-5;
@@ -67,29 +71,34 @@ export function likeness(a: PositionFacts, b: PositionFacts): Likeness {
   if (entry) return !against ? 'same' : against > 1 ? 'other' : 'unsure';
   return against ? 'other' : 'unsure';
 }
-export const samePosition = (a: PositionFacts, b: PositionFacts): boolean => likeness(a, b) === 'same';
 
 /** Emrin gerçekleştiği fiyat, yazılandan bu kadar (oran) kayabilir: altında 1.8 dolar, EURUSD'de 6 pip */
 const SLIP = 5e-4;
 export const slipped = (a: number, b: number, most = SLIP): boolean => Math.abs(a / b - 1) <= most;
 const DAY = 48 * HALF_HOUR;
-export interface OrderFacts { asset: string; type: Trade['type']; at: number | null; price: number; lots?: number | null; ticket?: string | null }
+export interface OrderFacts { asset: string; type: Trade['type']; at: number | null; /** Piyasa emrinde yazmaz */ price: number | null; lots?: number | null; ticket?: string | null }
 /** `same`: pozisyonu açan emir; `unsure`: numarası aynı ama anı, fiyatı ya da lotu çelişiyor; `other`: başka emir */
 export type OrderFit = 'same' | 'unsure' | 'other';
 /**
  * Emir bu pozisyonu açmış mı. Pozisyonun numarası onu açan emrinkidir ama tek başına, saniyesiyle birlikte bile, kanıt değildir: fiyatı ve lotu
- * da tutmalıdır. Emrin anı gerçekleştiği andır; o okunamadıysa bekleyen emrin verildiği an görünür, en çok bir gün önceyse kabul edilir, daha
- * eskisi sorulur. Bir kısmı gerçekleşen emir açtığı pozisyondan büyük olabilir, küçük olamaz. Numara yazmıyorsa anı, fiyatı ve lotu birlikte
- * tutmalıdır. Anlar aynı saatin anlarıdır (ms)
+ * da tutmalıdır. Emrin anı gerçekleştiği andır; o okunamadıysa bekleyen emrin verildiği an görünür: en çok bir gün önceyse ve fiyatı birebir
+ * tutuyorsa kabul edilir, başka saatin yakın fiyatı sorulur. Bir kısmı gerçekleşen emir açtığı pozisyondan büyük olabilir, küçük olamaz. Numara
+ * yazmıyorsa anı, fiyatı ve lotu birlikte tutmalıdır. Piyasa emri fiyatını yazmaz ama beklemez de: anı pozisyonun açılışı, lotu onunki olmalıdır.
+ * Anlar aynı saatin anlarıdır (ms)
  */
 export function orderFit(o: OrderFacts, p: PositionFacts): OrderFit {
   const waited = o.at !== null && p.openedAt ? p.openedAt - o.at : null;
   const together = waited !== null && sameMoment(p.openedAt!, o.at!);
   const number = sameNumber(o.ticket, p.ticket, together);
-  const exact = samePrice(o.price, p.entry);
-  // Adı yanlış okunmuş parite: numarası, anı ve fiyatı tutan emrinki
+  const lots = sameLots(o.lots, p.lots);
+  const exact = o.price === null ? lots : samePrice(o.price, p.entry);
+  // Adı yanlış okunmuş parite: numarası, anı ve fiyatı (yazmıyorsa lotu) tutan emrinki
   if (o.type !== p.type || number === false || (instrumentKey(o.asset) !== instrumentKey(p.asset) && !(number && together && exact))) return 'other';
-  const [price, lots] = [slipped(o.price, p.entry), sameLots(o.lots, p.lots)];
+  if (o.price === null) {
+    const exactly = together && !!p.lots && o.at! % MIN !== 0 && p.openedAt! % MIN !== 0;
+    return lots && together && (number || exactly) ? 'same' : number && (lots || together) ? 'unsure' : 'other';
+  }
+  const price = slipped(o.price, p.entry);
   if (waited === null) {
     // Açılışı ekranda yazmayan pozisyonu, kapanışından en çok bir hafta önce gerçekleşmiş emir açmıştır
     const held = o.at === null ? -1 : p.closedAt - o.at;
@@ -98,7 +107,7 @@ export function orderFit(o: OrderFacts, p: PositionFacts): OrderFit {
   if (together) return price && (lots || (!!number && o.lots! > p.lots!)) ? 'same' : number ? 'unsure' : 'other';
   if (!number) return 'other';
   const waiting = clockShift(waited) || (waited > 0 && waited <= DAY);
-  return price && lots ? (waiting ? 'same' : 'unsure') : waiting && (price || lots) ? 'unsure' : 'other';
+  return price && lots ? (waiting && exact ? 'same' : 'unsure') : waiting && (price || lots) ? 'unsure' : 'other';
 }
 /** Numarasına bakmadan: iki satırın yazan her şeyi aynı mı */
 export function sameFacts(a: PositionFacts, b: PositionFacts): boolean {

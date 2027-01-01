@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS } from '../../constants/constants';
-import { fillPatch, guessR, needsLook, recordedHalf, recordOf, signOf, toDrafts, unknownPairs, type Seen, type ShotDraft } from '../../lib/shotImport';
+import { fillPatch, guessR, isAdded, needsLook, recordedHalf, recordOf, scopedDrafts, signOf, toDrafts, unknownPairs, type Seen, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
 import { sameLots, samePrice, slipped } from '../../lib/samePosition';
@@ -33,7 +33,10 @@ interface ShotImportProps {
   onPick: () => void;
   trades: Trade[];
   assets: string[];
+  /** Yeni işlemlerin hesap türü; pencerede değiştirilebilir */
   defaultAccountKind?: AccountCategory | null;
+  /** Üst çubukta seçili hesap türü: yalnızca kayıtlı işlemler tamamlanırken geçerlidir */
+  scope?: AccountCategory | null;
   /** Yeni işlemler, kayıtlı işlemlere eklenecekler ve dokunulmayanların sayısı */
   onSave: (trades: Partial<Trade>[], patches: Partial<Trade>[], left: { known: number; review: number }) => void;
   /** Tek işlemi formda aç: yanlış okunan alan orada düzeltilir */
@@ -50,7 +53,7 @@ const dayText = (ts: number) => {
   return `${get('day')} ${get('month')} ${get('weekday')}`;
 };
 
-export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, defaultAccountKind = null, onSave, onEdit }: ShotImportProps) {
+export default function ShotImport({ open, onClose, files, complete = false, onPick, trades, assets, defaultAccountKind = null, scope = null, onSave, onEdit }: ShotImportProps) {
   const [result, setResult] = useState<ShotsRead | null>(null);
   const [failed, setFailed] = useState(false);
   const [progress, setProgress] = useState<{ p: number; step: Step }>({ p: 0, step: 'read' });
@@ -102,11 +105,11 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     };
   }, [open, files, round]);
 
-  const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets, result.orders, kind) : []), [result, trades, assets, kind]);
+  const { drafts, within } = useMemo(() => scopedDrafts((k) => (result ? toDrafts(result.positions, trades, assets, result.orders, k) : []), kind, scope), [result, trades, assets, kind, scope]);
   const due = drafts.filter((d) => fillPatch(d));
   const [ready, asked] = [due.filter((d) => !needsLook(d)), due.filter(needsLook)];
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
-  const added = drafts.filter((d) => !d.existing && !fillPatch(d));
+  const added = drafts.filter(isAdded);
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
   const [fresh, review] = [added.filter((d) => !needsLook(d)), added.filter(needsLook)];
   // Kayıtlı işlemleri tamamlarken eşleşmeyen satır yeni işlem olarak eklenmez, istenirse seçilir
@@ -143,7 +146,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         <Row
           key={d.key}
           d={d}
-          kind={kind}
+          kind={within}
           on={isOn(d)}
           r={rOf(d)}
           typed={typedOf(d)}
@@ -308,8 +311,9 @@ function orderText(x: Seen, d: ShotDraft): string {
 /** Hangi kayıtla, satırla ya da emirle, nesi çelişiyor; ne zaman seçilir */
 function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
   const { why, with: x } = d.clash!;
+  const other = ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO'];
   if (why === 'part') return `Bu Pozisyonun ${x.lots ? `${x.lots} Lotu` : 'Başka Kapanışı'} Kayıtlı, Ayrı Kapanışsa Seç`;
-  if (why === 'pool') return `${ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO']} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
+  if (why === 'pool') return d.existing ? `${other} Kaydı, Seçersen Tamamlanır` : `${other} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
   if (why === 'first') return `Kayıttaki İlk Stop ${priceText(d.trade.asset, x.stop!)}, Emirde ${priceText(d.trade.asset, d.fill.first!.stop!)}`;
   if (why === 'order') return orderText(x, d);
   return `Aynı Numaralı ${x.id ? 'Kayıtta' : 'Satırda'} ${differing(x, d) || 'Kapanış Saati Başka'}`;
