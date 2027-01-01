@@ -113,17 +113,27 @@ export const ENTRY_CLOCK_SINCE = '2026-12-23';
 export const asksEntryClock = (t: { createdAt?: number }): boolean =>
   typeof t.createdAt === 'number' && Number.isFinite(t.createdAt) ? nyDateKey(t.createdAt) >= ENTRY_CLOCK_SINCE : true;
 
+/** Sonucu elle yazılan işlemin fiyatları: sonradan okunan bilgi o sonucu artık değiştirmez */
+export function handTyped(fill: TradeFill): TradeFill;
+export function handTyped(fill: TradeFill | undefined): TradeFill | undefined;
+export function handTyped(fill: TradeFill | undefined): TradeFill | undefined {
+  if (!fill) return undefined;
+  const { auto: _a, ...rest } = fill;
+  return rest;
+}
+
 /** Platformdaki fiyatlar: giriş, çıkış ve kapanış anı yoksa kayıt işe yaramaz, düşer */
 function cleanFill(v: unknown): TradeFill | undefined {
   if (!v || typeof v !== 'object') return undefined;
   const f = v as Record<string, unknown>;
-  const num = (k: string) => (typeof f[k] === 'number' && Number.isFinite(f[k]) && (f[k] as number) > 0 ? { [k]: f[k] as number } : {});
+  const signed = (k: string) => (typeof f[k] === 'number' && Number.isFinite(f[k]) ? { [k]: f[k] as number } : {});
+  const num = (k: string) => ((f[k] as number) > 0 ? signed(k) : {});
   const word = (k: string, max: number) => (typeof f[k] === 'string' && f[k] ? { [k]: (f[k] as string).slice(0, max) } : {});
   const plan = f.first && typeof f.first === 'object' ? (f.first as Record<string, unknown>) : {};
   const first = Object.fromEntries(['stop', 'target'].filter((k) => typeof plan[k] === 'number' && Number.isFinite(plan[k]) && (plan[k] as number) > 0).map((k) => [k, plan[k]]));
   const out = {
     ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...(Object.keys(first).length ? { first } : {}), ...(f.by === 'sl' || f.by === 'tp' ? { by: f.by } : {}),
-    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...(typeof f.net === 'number' && Number.isFinite(f.net) ? { net: f.net } : {}),
+    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...signed('net'), ...signed('auto'),
   } as TradeFill;
   return out.entry && out.exit && out.closedAt ? out : undefined;
 }

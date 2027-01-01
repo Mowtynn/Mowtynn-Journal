@@ -1646,7 +1646,7 @@ export default function App() {
               onPick={shotsComplete ? pickMissingShots : pickNewShots}
               trades={trades}
               assets={assets}
-              defaultAccountKind={defaultAccountKind}
+              defaultAccountKind={shotsComplete ? activeAccountCategory : defaultAccountKind}
               onSave={handleImportShots}
               onEdit={editShot}
             />

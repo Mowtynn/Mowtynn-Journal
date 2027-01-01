@@ -184,7 +184,7 @@ const DeepAnalysis = React.memo(function DeepAnalysis({ trades, pool, byResult =
             <div className="card card-x py-4 flex items-center justify-between gap-5 max-sm:flex-col max-sm:items-stretch">
               <div>
                 <p className="text-sm font-medium text-zinc-200">{bare} İşlemin Grafiği Eksik</p>
-                <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. Platformundaki işlem geçmişinin ekran görüntülerini seç, saatler ve fiyatlar kendiliğinden tamamlanır. Fiyatlar en çok 60 gün geriye alınabiliyor.</p>
+                <p className="mt-0.5 text-sm text-zinc-400">Giriş saati yazılmamış. Platformundaki işlem geçmişinin ekran görüntülerini seç, saatler ve fiyatlar kendiliğinden tamamlanır. Fiyat, girişin üstünden 59 gün geçene kadar alınabiliyor.</p>
               </div>
               <button type="button" onClick={onPickShot} className="btn-secondary shrink-0"><ImageUp size={16} /> İşlem Geçmişi</button>
             </div>

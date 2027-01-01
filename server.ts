@@ -380,7 +380,7 @@ async function startServer() {
   // ---------------------------------------------------------------------------
   const DAY_MS = 86_400_000;
   const PRICE_CHUNK = { "5m": 10 * DAY_MS, "1h": 60 * DAY_MS } as const;
-  /** Kaynak 5M mumları 60 gün, 1 saatlikleri iki yıl tutar */
+  /** Kaynak 5M mumlarını 60 gün (60 × 24 saat), 1 saatlikleri iki yıl tutar; sınırın kendisi sorulmaz */
   const FIVE_MIN_KEPT = 59.9 * DAY_MS;
   const HOURLY_KEPT = 729 * DAY_MS;
   const PRICE_HOSTS = ["https://query1.finance.yahoo.com", "https://query2.finance.yahoo.com"];

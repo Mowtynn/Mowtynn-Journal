@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
 import toast from "react-hot-toast";
 import { Trade, DefinitionTitles, AccountCategory } from "../types";
 import {
@@ -7,8 +7,8 @@ import {
   getTradeAccountKind } from "../constants/constants";
 import { missingRequired, loadRequiredFields, REQUIRED_FIELDS_EVENT } from "../lib/requiredFields";
 import { ArrowDownRight, ArrowUpRight, Check, Copy, ImageUp, Zap } from "lucide-react";
-import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected } from './tradeForm/shared';
-import { roundR } from '../lib/tradeModel';
+import { Num, Direction, buildInitial, useTitles, statusOfR, withSelected, type SetState } from './tradeForm/shared';
+import { handTyped, roundR } from '../lib/tradeModel';
 import { resultTone, rText } from '../lib/tone';
 import { SESSIONS, sessionForEntry } from '../lib/sessions';
 import { entryTimestamp, nyInputToTs, trInput } from '../lib/tradingTime';
@@ -114,6 +114,9 @@ const AddTradeForm = React.memo(function AddTradeForm({
   };
 
   const [rrValue, setRrValue] = useState<Num>(init.rrValue);
+  /** Sonuca dokunuldu: aynı sayı bırakılsa da artık elle yazılmıştır, sonradan okunan stop onu değiştirmez */
+  const typedR = useRef(false);
+  const changeR = useCallback<SetState<Num>>((v) => { typedR.current = true; setRrValue(v); }, []);
 
   const [notes, setNotes] = useState(init.notes);
   const [screenshot, setScreenshot] = useState<string | null>(init.screenshot);
@@ -199,6 +202,10 @@ const AddTradeForm = React.memo(function AddTradeForm({
     const typed = asset.trim();
     const listed = assets.find((a) => a.toLowerCase() === typed.toLowerCase()) ?? assets.find((a) => instrumentName(a) && instrumentName(a) === instrumentName(typed));
     const finalAsset = listed ?? typed.toUpperCase();
+    // Ekran görüntüsünden gelen fiyatlar, parite ve yön değiştirilmediyse kayda geçer. Düzenlemede kayıttakiler durur (prepareTradeSave), yalnızca
+    // sonuç elle yazıldıysa kaynağı silinir
+    const read = prefill?.asset === finalAsset && prefill.type === type ? prefill.fill : undefined;
+    const fill = typedR.current ? handTyped(read ?? editingTrade?.fill) : read;
 
     // İşlem her yerde seçilen günde görünür. Damganın saat kısmı yalnızca aynı günün işlemlerini dizer: giriş saati,
     // girilmediyse kaydın girildiği an.
@@ -226,8 +233,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
       accountCategory: accountKind === "DEMO" ? "DEMO" : undefined,
       // Hızlı kayıt işareti ("sonra tamamla"): yalnızca kurulumda boş alan kaldıysa; tam formla kaydedilince kalkar
       quickEntry: isQuick && setupMissing.length > 0 ? true : undefined,
-      // Ekran görüntüsünden gelen fiyatlar, parite ve yön değiştirilmediyse kayda geçer
-      ...(prefill?.fill && prefill.asset === finalAsset && prefill.type === type ? { fill: prefill.fill } : {}),
+      ...(fill ? { fill } : {}),
     };
     submitLockRef.current = true;
     // Kayıt başarısız olup form açık kalırsa kilit kendiliğinden kalkar
@@ -381,7 +387,7 @@ const AddTradeForm = React.memo(function AddTradeForm({
 
           <div className="tf-part">
             <Field name="rr" label={titles.T("rr")} error={failed("rr")}>
-              <ResultField value={rrValue} onChange={setRrValue} label={titles.T("rr")} error={failed("rr")} />
+              <ResultField value={rrValue} onChange={changeR} label={titles.T("rr")} error={failed("rr")} />
             </Field>
           </div>
 

@@ -356,6 +356,9 @@ test('Kayıt bir kez hesaplanır; işlem düzenlenince ya da devamı yaşanınca
   assert.ok(dueMarket({ ...t, market: '{bozuk' }, now));
   assert.equal(dueMarket(trade({ entryNy: '07:24' }), now + 70 * DAY), null, 'fiyat artık alınamaz');
   assert.equal(marketRecord({ market: '{"v":9}' }), null);
+  // Sınır girişten 59 × 24 saat sonradır: aynı takvim gününde girilmiş iki işlemden önceki alınmaz, sonraki alınır
+  const later = (days: number, ...clocks: string[]) => clocks.map((entryNy) => !!dueMarket(trade({ entryNy }), at(12, 9, 7, 24) + days * DAY));
+  assert.deepEqual([later(59, '07:23', '07:24', '09:00'), later(59.5, '07:24', '15:00'), later(60, '07:24', '09:00')], [[false, true, true], [false, false], [false, false]]);
 });
 
 test('İlk sürümle yazılmış kayıt okunur, fiyatı alınabiliyorsa yeniden hesaplanır', () => {

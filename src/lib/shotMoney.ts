@@ -23,11 +23,14 @@ export const SMALL_MONEY = 5;
 /** Endekste bir puanın lot başına dolar karşılığı kurumdan kuruma değişir ama hep yuvarlak bir sayıdır */
 const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
 const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
-/** O karşılık, hesaba geçen tutara en yakın olanı: aradaki fark giderlerdir. `move` işlemin yönündedir. Endeks değilse ya da hiçbiri yakın değilse null */
+/**
+ * O karşılık, hesaba geçen tutardan: aradaki fark giderlerdir. Gider kazancı azaltır, kaybı büyütür (az giden ama birkaç gece taşınan işlemde
+ * çok); ters yöndeki fark, kazandıran swap, küçüktür. `move` işlemin yönündedir. Endeks değilse ya da hiçbiri tutmuyorsa null
+ */
 export function pointValue(symbol: string, move: number, lots: number, net: number): number | null {
-  const off = (v: number) => Math.abs(Math.log(net / (move * lots * v)));
-  const near = POINT_VALUES.reduce((a, b) => (off(b) < off(a) ? b : a));
-  return isIndex(symbol) && off(near) < 0.25 ? near : null;
+  const costs = (v: number) => Math.log((move * lots * v) / net) * Math.sign(move);
+  const [near] = POINT_VALUES.filter((v) => costs(v) > -0.1).sort((a, b) => Math.abs(costs(a)) - Math.abs(costs(b)));
+  return isIndex(symbol) && near ? near : null;
 }
 
 /** Tek bir kapanışın kâr / zararı bu girişten çıkar mı: 1 çıkıyor, -1 çıkmıyor, 0 paritenin karşılığı ya da tutar bilinmiyor */
@@ -131,23 +134,33 @@ export const FLAT = 1.5e-4;
 /** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */
 const MAX_R = 12;
 
+interface Planned { type: ShotPosition['type']; entry: number; exit: number; stop?: number | null; first?: { stop?: number | null } }
+/**
+ * Başlangıç riski ve fiyatın işlem yönünde gittiği yer, fiyat olarak. Stop, biliniyorsa emirle verilen ilk stoptur. Bilinmiyorsa kapanıştaki; o
+ * da yoksa, girişe çekilmişse (birkaç puan gerisi de olsa) ya da girişin ötesine taşınmışsa ilk risk bilinmez: null
+ */
+export function riskOf({ type, entry, exit, stop: last, first }: Planned): { stop: number; risk: number; move: number } | null {
+  const stop = first?.stop ?? last;
+  if (!stop) return null;
+  const dir = type === 'LONG' ? 1 : -1;
+  const [risk, move] = [dir * (entry - stop), dir * (exit - entry)];
+  return risk > (first?.stop ? 0 : FLAT * entry) && Math.abs(move / risk) <= MAX_R ? { stop, risk, move } : null;
+}
+/** Fiyat, riskin bu kadarından az gittiyse kâr / zararla orantı güvenilmez: neredeyse yerinde kapanmıştır */
+export const LEAST_MOVE = 0.1;
+
 /**
  * Sonuç R: hesaba geçen tutarın ilk riske oranı. İlk risk, girişle stop arasının lot başına karşılığıdır; paritenin karşılığı bilinmiyorsa
  * ekrandaki kâr / zarardan orantıyla bulunur. Giderler okunamadıysa ya da sayılar birbirini tutmuyorsa yalnızca fiyat farkının orana bakılır.
- * Stop, biliniyorsa emirle verilen ilk stoptur. Bilinmiyorsa kapanıştaki; o da yoksa, girişe çekilmişse (birkaç puan gerisi de olsa) ya da
- * girişin ötesine taşınmışsa ilk risk bilinmez: null, tutardan R üretilmez
+ * İlk risk bilinmiyorsa null: tutardan R üretilmez
  */
 export function resultR(p: ShotPosition): number | null {
-  const stop = p.first?.stop ?? p.stop;
-  if (stop === null) return null;
-  const dir = p.type === 'LONG' ? 1 : -1;
-  const risk = dir * (p.entry - stop);
-  const move = dir * (p.exit - p.entry);
-  if (!(risk > (p.first?.stop ? 0 : FLAT * p.entry)) || Math.abs(move / risk) > MAX_R) return null;
+  const x = riskOf(p);
+  if (!x) return null;
+  const { stop, risk, move } = x;
   const net = netOf(p);
   if (net === null || soundness(p) < 2 || !p.lots) return move / risk;
   const perLot = grossPerLot(p.symbol, p.entry, stop);
-  // Neredeyse yerinde kapanan işlemde orantı güvenilmez
-  const money = perLot !== null ? perLot * p.lots : Math.abs(move) >= 0.1 * risk ? (Math.abs(p.profit!) * risk) / Math.abs(move) : null;
+  const money = perLot !== null ? perLot * p.lots : Math.abs(move) >= LEAST_MOVE * risk ? (Math.abs(p.profit!) * risk) / Math.abs(move) : null;
   return money ? net / money : move / risk;
 }

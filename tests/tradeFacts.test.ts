@@ -54,6 +54,12 @@ test('İlk stop biliniyorsa pencerede ve fiyata göre sonuçta kapanıştaki sto
   assert.deepEqual([stops({ stop: 1.202, first: { stop: 1.202 } }), stops({ first: { stop: 1.202 } }), stops({ stop: 1.202 })], [[['Stop', '1.20200']], [['Stop', '1.20200']], [['Stop', '1.20200']]]);
 });
 
+test('stopu bilinmeyen işlemin önerilen 0R’si kesin sonuç gibi durmaz: tahmini yazar; elle yazıldıysa ya da ilk stop bilindiyse yazmaz', () => {
+  const at = Date.UTC(2027, 2, 4, 10, 20);
+  const seen = (fill: object, rr = 0) => tradeFacts(trade({ status: rr ? 'LOSS' : 'BREAKEVEN', rr, type: 'LONG', asset: 'XAUUSD', createdAt: at, entryNy: '05:20', fill: { entry: 3600, exit: 3599.6, openedAt: at, closedAt: at + 900_000, ...fill } })).filter((f) => f.key === 'guess').map((f) => `${f.label}: ${f.value}`);
+  assert.deepEqual([seen({ auto: 0 }), seen({}), seen({ auto: 0 }, -1), seen({ auto: -1, first: { stop: 3599.6 } }, -1)], [['Sonuç: Tahmini, Stopu Bilinmiyor'], [], [], []]);
+});
+
 test('riski bölünmüş işlemin girişinde işlemin sonucu da yazar; tek girişte satırı yoktur', () => {
   const list = [entryOf({ open: '02-09T07:10:21', close: '02-09T11:30:05', r: 3 }), entryOf({ open: '02-09T07:40:33', close: '02-09T12:15:40', r: -1 })];
   const split = (t: Trade, all: Trade[]) => tradeFacts(t, undefined, undefined, ideaWith(t, all)).filter((f) => f.key === 'split').map((f) => [f.label, f.value]);

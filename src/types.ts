@@ -102,6 +102,12 @@ export interface TradeFill {
   symbol?: string;
   lots?: number;
   net?: number;
+  /**
+   * Uygulamanın bu fiyatlardan yazdığı sonuç (R): hesaplanan ya da, stop bilinmiyor ve işlem girişine yakın kapandıysa, önerilen 0. Kayıttaki
+   * sonuç hâlâ buysa sonradan okunan stop, lot ve tutarla düzelir. Sonuca elle dokunulunca silinir. Yoksa sonuç elle yazılmıştır ya da kaynağı
+   * bilinmez (Ocak 2027 öncesi) ve hiç değişmez
+   */
+  auto?: number;
   /** Aynı hesabın ekranında birlikte görülen pozisyonların ortak anahtarı; hesap numarası değildir. Birden çoksa (boşlukla) hepsi aynı hesaptır */
   account?: string;
 }

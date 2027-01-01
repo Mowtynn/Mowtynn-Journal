@@ -1,11 +1,11 @@
 import type { Trade } from '../types';
 import { instrumentKey } from './market/names';
 import { isPair, near } from './shotBasics';
-import { sameNumber, samePosition, samePrice, type PositionFacts } from './samePosition';
+import { likeness, openedBy, sameLots, sameNumber, samePrice, type Likeness, type PositionFacts } from './samePosition';
 import { paysFrom, soundness } from './shotMoney';
 import { cutRow, type CutRow, type ShotLeg } from './shotMt5';
 import type { ShotPosition, ShotResult } from './shotText';
-import { momentsOf } from './shotTime';
+import { instantOf, momentsOf } from './shotTime';
 
 /**
  * Görüntülerin okumaları → tek liste. Üst üste binen görüntülerde aynı satır bir kez sayılır, kesik satır ötekindeki tam haliyle
@@ -25,7 +25,6 @@ interface Built { positions: ShotPosition[]; /** Kapanışı görünmeyenler */ 
 
 /** Lotlar yüzde birin katıdır: bundan küçük fark yuvarlamadır */
 const TINY = 0.005;
-const sameLots = (a: number | null, b: number | null): boolean => a === null || b === null || Math.abs(a - b) < TINY;
 /** "EURUSD.x" bir görüntüde "EURUSD" okunabilir: aynı araçtır */
 const samePair = (a: string, b: string): boolean => a === b || instrumentKey(a) === instrumentKey(b);
 /** Açılan kutu listedeki bir satırın kendisidir: adı okunamadıysa saati ve fiyatı tutan satırınkidir */
@@ -71,7 +70,8 @@ const sameLeg = (a: ShotLeg, b: ShotLeg): boolean => alikeLegs(a, b) && sameNumb
 const doubled = (legs: ShotLeg[]): ShotLeg[] => legs.map((a) => (legs.some((b) => b !== a && alikeLegs(a, b) && !a.shots!.some((s) => b.shots!.includes(s))) ? { ...a, unsure: true } : a));
 const joinLegs = (a: ShotLeg, b: ShotLeg): ShotLeg => { const { box: _box, unsure: _u, ...leg } = filled(a, b); return a.unsure && b.unsure ? { ...leg, unsure: true } : leg; };
 
-const factsOf = (p: ShotPosition): PositionFacts | null => {
+/** Okunan satırın karşılaştırılan bilgileri; kapanış anı çözülemiyorsa null */
+export const factsOf = (p: ShotPosition): PositionFacts | null => {
   const { openedAt, closedAt } = momentsOf(p);
   return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots };
 };
@@ -85,8 +85,15 @@ const misread = (a: ShotPosition, b: ShotPosition): boolean => {
   return a.zone === b.zone && samePair(a.symbol, b.symbol) && a.type === b.type && a.closedAt === b.closedAt && (!a.openedAt || !b.openedAt || a.openedAt === b.openedAt)
     && sameNumber(a.ticket, b.ticket, !!a.openedAt && a.openedAt === b.openedAt) !== false && high >= 2 && ((low === 0 && (entry || exit)) || (entry && exit && (a.profit === null) !== (b.profit === null)));
 };
-const alike = (a: ShotPosition, b: ShotPosition): boolean => { const [x, y] = [factsOf(a), factsOf(b)]; return !!x && !!y && samePosition(x, y); };
-const sameRead = (a: ShotPosition, b: ShotPosition): boolean => alike(a, b) || misread(a, b);
+const nearTo = (a: ShotPosition, b: ShotPosition): Likeness => { const [x, y] = [factsOf(a), factsOf(b)]; return x && y ? likeness(x, y) : 'other'; };
+const alike = (a: ShotPosition, b: ShotPosition): boolean => nearTo(a, b) === 'same';
+/**
+ * MT5 pozisyonu tamamı kapanınca tek satırda yazar: numarası ve açılışı aynı iki satır, kapanışları başka okunsa da bir pozisyondur. Giriş
+ * fiyatları da başkaysa biri kuşkulu olmalıdır (İşlemler'de karışmış girişler)
+ */
+const sameOpening = (a: ShotPosition, b: ShotPosition): boolean =>
+  a.zone === 'mt5' && b.zone === 'mt5' && (nearTo(a, b) === 'part' || ((!!a.unsure || !!b.unsure) && !!a.ticket && a.ticket === b.ticket && !!a.openedAt && a.openedAt === b.openedAt && a.type === b.type && samePair(a.symbol, b.symbol)));
+const sameRead = (a: ShotPosition, b: ShotPosition): boolean => alike(a, b) || misread(a, b) || sameOpening(a, b);
 /** Sağlaması tutan, eşitse ayrıntısı çok olan hali geçerlidir; boş alanları öteki tamamlar. `built`: ikincisi İşlemler'den kurulmuştur, eşitlikte platformun yazdığı ilki kalır */
 function joinPositions(a: ShotPosition, b: ShotPosition, built = false): ShotPosition {
   const known = (p: ShotPosition) => [p.openedAt, p.stop, p.target, p.ticket, p.lots, p.profit].filter((v) => v !== null).length;
@@ -99,7 +106,10 @@ function joinPositions(a: ShotPosition, b: ShotPosition, built = false): ShotPos
 /** Başka platformların ekranlarında da görünen pozisyonlar bir kez; saatler gerçek anlarıyla karşılaştırılır */
 export const acrossZones = (lists: readonly (readonly ShotPosition[])[]): ShotPosition[] => {
   const shots = new Map(lists.flat().map((p) => [p, p.shots ?? []]));
-  return onceEach(lists.map((l, i) => [l, i]), alike, joinPositions, misread).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p)).flatMap((x) => shots.get(x)!))] }));
+  // Parça parça kapananı satır satır yazan panelin satırları, MT5'teki bütününün içindedir: ayrıca sayılmaz
+  const within = (part: ShotPosition, whole: ShotPosition) => whole.zone === 'mt5' && nearTo(whole, part) === 'part';
+  const alone = lists.map((l) => l.filter((p) => p.zone === 'mt5' || !lists.flat().some((w) => within(p, w))));
+  return onceEach(alone.map((l, i) => [l, i]), alike, joinPositions, misread).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p) || within(x, p)).flatMap((x) => shots.get(x)!))] }));
 };
 
 interface Book { symbol: string; raw?: string; type: Trade['type']; ins: ShotLeg[]; outs: ShotLeg[]; /** Kapanmamış lot */ left: number; doubt?: true }
@@ -170,10 +180,17 @@ export function fromDeals(deals: readonly ShotLeg[]): Built {
   };
 }
 
-/** Emir bu pozisyonu açan emir mi: MT5'te pozisyonun numarası onu açan emrinkidir. Açılış saati ekranda kesikse fiyatı ve lotu aynı olan emir */
-const opens = (o: ShotLeg, p: ShotPosition): boolean =>
-  !!o.lots && (p.type === 'LONG') === (o.side === 'buy') && (sameNumber(o.id, p.ticket, o.at === p.openedAt)
-    ?? (samePair(o.symbol, p.symbol) && sameLots(o.lots, p.lots) && (p.openedAt ? o.at === p.openedAt && near(o.price, p.entry) : !!p.lots && o.at <= p.closedAt && samePrice(o.price, p.entry))));
+/**
+ * Emir bu pozisyonu açan emir mi: MT5'te pozisyonun numarası onu açan emrinkidir, saati ya da fiyatı da tutmalıdır (iki hesapta aynı numara
+ * çıkabilir). Numara yazmıyorsa lotu ve açılış saati, saat ekranda kesikse lotu ve fiyatı aynı olan emir
+ */
+const opens = (o: ShotLeg, p: ShotPosition): boolean => {
+  if (!o.lots || (p.type === 'LONG') !== (o.side === 'buy')) return false;
+  const [pair, together] = [samePair(o.symbol, p.symbol), o.at === p.openedAt];
+  const number = sameNumber(o.id, p.ticket, together);
+  if (number === null) return pair && sameLots(o.lots, p.lots) && (p.openedAt ? together && near(o.price, p.entry) : !!p.lots && o.at <= p.closedAt && samePrice(o.price, p.entry));
+  return number && (pair || (together && samePrice(o.price, p.entry))) && openedBy({ at: instantOf(o.at, 'mt5'), price: o.price, lots: o.lots }, { openedAt: p.openedAt ? instantOf(p.openedAt, 'mt5') : null, entry: p.entry, lots: p.lots });
+};
 const closes = (o: ShotLeg, p: ShotPosition): boolean => !!o.lots && !!o.by && samePair(o.symbol, p.symbol) && (p.type === 'LONG') === (o.side === 'sell') && o.at === p.closedAt;
 /** Zarar tarafındaki stop, kâr tarafındaki hedef: tersinde duran seviye emrin planı değildir */
 export const plannedLevels = (type: Trade['type'], entry: number, { stop, target }: Pick<ShotLeg, 'stop' | 'target'>): { stop: number | null; target: number | null } | null => {
@@ -187,7 +204,7 @@ export function gather(reads: readonly ShotResult[]): Gathered {
   const legs = (view: ShotLeg['view']) => onceEach(images.map(([r, i]) => [(r.legs ?? []).filter((l) => l.view === view), i]), sameLeg, joinLegs);
   const built = fromDeals(doubled(legs('deals')));
   const orders = legs('orders');
-  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, misread);
+  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, sameRead);
   // İşlemlerden kurulan, Pozisyonlar sekmesinde de görünüyorsa aynı pozisyondur
   const spare = [...built.positions];
   const merged = seen.map((p) => {

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
-import { fillPatch, guessR, recordedHalf, recordOf, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { ACCOUNT_KIND_LABELS } from '../../constants/constants';
+import { fillPatch, guessR, needsLook, recordedHalf, recordOf, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
+import { sameLots, samePrice } from '../../lib/samePosition';
 import type { ShotResult } from '../../lib/shotText';
 import { roundR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
@@ -55,8 +57,8 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const [url, setUrl] = useState<string | null>(null);
   /** Okunan görüntünün sırası */
   const [at, setAt] = useState(0);
-  /** Varsayılan seçimi değiştirilen satırlar */
-  const [flipped, setFlipped] = useState<Set<string>>(new Set());
+  /** Kullanıcının seçtiği ya da seçimini kaldırdığı satırlar; hesap türü değişip satır yeniden eşlense de durur */
+  const [chosen, setChosen] = useState<Record<string, boolean>>({});
   const [kind, setKind] = useState<AccountCategory | ''>(defaultAccountKind ?? '');
   /** Elle yazılan sonuç (işaretsiz): işaret işlemin kâr / zararından gelir */
   const [typed, setTyped] = useState<Record<string, string>>({});
@@ -70,7 +72,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     setResult(null);
     setFailed(false);
     setProgress({ p: 0, step: 'read' });
-    setFlipped(new Set());
+    setChosen({});
     setTyped({});
     setTried(false);
     (async () => {
@@ -99,16 +101,15 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     };
   }, [open, files, round]);
 
-  const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets, result.orders) : []), [result, trades, assets]);
+  const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets, result.orders, kind) : []), [result, trades, assets, kind]);
   const due = drafts.filter((d) => fillPatch(d));
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
   const added = drafts.filter((d) => !d.existing && !fillPatch(d));
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
-  const doubtful = (d: ShotDraft) => !!d.suspect || !!d.similar || d.twin || (!d.existing && !d.trade.entryNy);
-  const [fresh, review] = [added.filter((d) => !doubtful(d)), added.filter(doubtful)];
+  const [fresh, review] = [added.filter((d) => !needsLook(d)), added.filter(needsLook)];
   // Kayıtlı işlemleri tamamlarken eşleşmeyen satır yeni işlem olarak eklenmez, istenirse seçilir
-  const preset = (d: ShotDraft) => !doubtful(d) && (!!d.existing || !complete);
-  const isOn = (d: ShotDraft) => preset(d) !== flipped.has(d.key);
+  const preset = (d: ShotDraft) => !needsLook(d) && (!!d.existing || !complete);
+  const isOn = (d: ShotDraft) => chosen[d.key] ?? preset(d);
   const picked = added.filter(isOn);
   const patches = due.filter(isOn).flatMap((d) => fillPatch(d) ?? []);
   /** Satırdaki sonuç yazısı (işaretsiz): elle yazılan, yoksa öneri */
@@ -126,18 +127,9 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     picked.some((d) => rOf(d) === null) && 'Sonuç',
   ].filter(Boolean) as string[];
 
-  const record = (d: ShotDraft): Partial<Trade> => recordOf(d, rOf(d), kind);
+  const record = (d: ShotDraft): Partial<Trade> => recordOf(d, rOf(d), kind, d.r === null && typed[d.key] !== undefined);
 
-  const toggle = (key: string) => setFlipped((s) => {
-    const next = new Set(s);
-    if (!next.delete(key)) next.add(key);
-    return next;
-  });
-  const pickAll = (on: boolean) => setFlipped((s) => {
-    const next = new Set(s);
-    for (const d of fresh) if (preset(d) === on) next.delete(d.key); else next.add(d.key);
-    return next;
-  });
+  const choose = (rows: readonly ShotDraft[], on: boolean) => setChosen((old) => ({ ...old, ...Object.fromEntries(rows.map((d) => [d.key, on])) }));
   const save = () => {
     if (picked.length && missing.length) return setTried(true);
     onSave(picked.map(record), patches, { known: known.length, review: review.filter((d) => !isOn(d)).length });
@@ -149,13 +141,14 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
         <Row
           key={d.key}
           d={d}
+          kind={kind}
           on={isOn(d)}
           r={rOf(d)}
           typed={typedOf(d)}
           guessed={!d.existing && !fillPatch(d) && typed[d.key] === undefined && guessR(d) !== null}
           wanted={tried && isOn(d) && rOf(d) === null}
           onR={(v) => setTyped((o) => ({ ...o, [d.key]: v }))}
-          onToggle={() => toggle(d.key)}
+          onToggle={() => choose([d], !isOn(d))}
           onOpen={() => { const { id: _id, ...draft } = record({ ...d, similar: null }); onEdit(draft); }}
         />
       ))}
@@ -165,7 +158,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const completing = due.length > 0 && (
     <section className="not-first:mt-7">
       <h3 className="text-lg font-semibold text-zinc-50">{due.length} Kayıtlı İşlem Tamamlanacak</h3>
-      <p className="mt-0.5 text-sm text-zinc-400">Giriş saatleri ve fiyatları eklenir, grafikleri kendiliğinden çizilir.</p>
+      <p className="mt-0.5 text-sm text-zinc-400">Eksik bilgileri eklenir, elle yazdıkların değişmez.</p>
       {list(due)}
     </section>
   );
@@ -173,7 +166,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     <section className="not-first:mt-7">
       <div className="flex items-baseline justify-between gap-4">
         <h3 className="text-lg font-semibold text-zinc-50">{fresh.length ? `${fresh.length} Yeni İşlem` : `${review.length} İşlem İncelenecek`}</h3>
-        {fresh.length > 1 && <button type="button" onClick={() => pickAll(!picked.length)} className="relative text-sm font-medium text-blue-300 hover:text-blue-200 transition-ui cursor-pointer after:absolute after:-inset-3">{picked.length ? 'Seçimi Kaldır' : 'Hepsini Seç'}</button>}
+        {fresh.length > 1 && <button type="button" onClick={() => choose(fresh, !picked.length)} className="relative text-sm font-medium text-blue-300 hover:text-blue-200 transition-ui cursor-pointer after:absolute after:-inset-3">{picked.length ? 'Seçimi Kaldır' : 'Hepsini Seç'}</button>}
       </div>
       {(complete || !fresh.length) && <p className="mt-0.5 text-sm text-zinc-400">{fresh.length ? 'Kayıtlı işlemlerinle eşleşmedi. Eklemek istediklerini seç.' : CHECK_FIRST}</p>}
       {missed}
@@ -297,8 +290,23 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
   );
 }
 
+/** Hangi kayıtla ya da satırla, nesi çelişiyor; ne zaman seçilir */
+function clashText({ clash, trade, fill }: ShotDraft, kind: AccountCategory | ''): string {
+  const { why, with: t } = clash!;
+  if (why === 'part') return `Bu Pozisyonun ${t.fill?.lots ? `${t.fill.lots} Lotu` : 'Başka Kapanışı'} Kayıtlı, Ayrı Kapanışsa Seç`;
+  if (why === 'pool') return `${ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO']} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
+  const f = t.fill!;
+  const other = [
+    ...(t.entryNy !== trade.entryNy || dayText(t.createdAt) !== dayText(trade.createdAt) ? [`${dayText(t.createdAt)} ${t.entryNy ?? ''}`.trim()] : []),
+    ...(samePrice(f.entry, fill.entry) ? [] : [`Giriş ${priceText(trade.asset, f.entry)}`]),
+    ...(samePrice(f.exit, fill.exit) ? [] : [`Çıkış ${priceText(trade.asset, f.exit)}`]),
+    ...(sameLots(f.lots, fill.lots) ? [] : [`${f.lots} Lot`]),
+  ];
+  return `Aynı Numaralı ${t.id ? 'Kayıtta' : 'Satırda'} ${other.join(', ') || 'Kapanış Saati Başka'}`;
+}
 /** Kaydetmeden önce bakılacaklar */
-const warnings = (d: ShotDraft): string[] => [
+const warnings = (d: ShotDraft, kind: AccountCategory | ''): string[] => [
+  ...(d.clash ? [clashText(d, kind)] : []),
   ...(d.similar ? [fillPatch(d) ? `Kayıttaki Saat ${d.similar.entryNy}, Seçersen Düzeltilir` : `Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
   ...(d.twin ? ['Aynı Anda Açılmış Başka Pozisyon Var, Öteki Hesaptaki Kopyasıysa Ekleme'] : []),
   ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
@@ -310,6 +318,7 @@ const signOf = (d: ShotDraft) => ((d.trade.type === 'LONG' ? 1 : -1) * (d.fill.e
 
 interface RowProps {
   d: ShotDraft;
+  kind: AccountCategory | '';
   on: boolean;
   r: number | null;
   typed: string;
@@ -322,7 +331,7 @@ interface RowProps {
   onOpen: () => void;
 }
 
-function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowProps) {
+function Row({ d, kind, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowProps) {
   const t = d.trade;
   const patch = fillPatch(d);
   const known = !!d.existing && !patch;
@@ -333,7 +342,7 @@ function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowPro
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
   const note = patch?.rr !== undefined ? `Kayıtta ${rText(d.existing?.rr ?? null)}` : differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : d.r === null && !d.existing && !patch ? 'Stop Bilinmiyor' : '';
   return (
-    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : d.suspect || d.similar || d.twin ? 'opacity-75' : 'opacity-45'}`}>
+    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : needsLook(d) ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (
         <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} ${patch ? 'Tamamlansın' : 'Kaydedilsin'}`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
           <span className={`grid place-items-center w-[1.35rem] h-[1.35rem] rounded-md border transition-ui ${on ? 'border-blue-400/70 bg-blue-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={14} strokeWidth={3} /></span>
@@ -355,7 +364,7 @@ function Row({ d, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: RowPro
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}</span>
         <span className="text-label text-zinc-400 text-right tabular-nums">{note}</span>
-        {(known ? [] : warnings(d)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
+        {(known ? [] : warnings(d, kind)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>
     </li>
   );

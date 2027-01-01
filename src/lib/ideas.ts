@@ -5,6 +5,7 @@ import { tpOf } from './market/left';
 import { instrumentKey } from './market/names';
 import { riskStop } from './market/query';
 import { trendOf } from './market/stored';
+import { samePrice } from './samePosition';
 import { stakeOf } from './stake';
 import { isAnalyzable } from './tradeFilters';
 import { roundR, statusOfR } from './tradeModel';
@@ -34,8 +35,8 @@ export type SplitDoubt = (typeof DOUBTS)[number];
 
 /** Hesabın bilinenleri: birlikte göründükleri ekranların anahtarları (shotImport), eski kayıtta seçilmiş hesap */
 const keysOf = (t: Trade): string[] => [...(t.fill?.account?.split(' ') ?? []), ...(t.accountId ? [`#${t.accountId}`] : [])];
-/** Bir kayıtta birlikte geçen anahtarlar aynı hesaptır. Hesabı bilinmeyende null */
-function accountsIn(all: readonly Trade[]): (t: Trade) => string | null {
+/** Bir kayıtta birlikte geçen anahtarlar aynı hesaptır: kaydın hesabı, bilinmiyorsa null */
+export function accountsIn(all: readonly Trade[]): (t: Trade) => string | null {
   const up = new Map<string, string>();
   const root = (k: string): string => { const next = up.get(k); return next === undefined ? k : root(next); };
   for (const t of all) {
@@ -57,8 +58,8 @@ const riskOf = (t: Trade): number | null => {
 /** Bu giriş, açık duran işlemin parçası değilse neden; parçasıysa null */
 function apart(first: Trade, t: Trade, account: (t: Trade) => string | null): SplitDoubt | null {
   const [f, g] = [first.fill!, t.fill!];
-  // Aynı numara, aynı açılış: parça parça kapanmış tek pozisyon
-  const one = !!f.ticket && f.ticket === g.ticket && f.openedAt === g.openedAt;
+  // Aynı numara, aynı an, aynı giriş fiyatı: parça parça kapanmış tek pozisyon. Numara tek başına yetmez, iki hesapta aynısı çıkabilir
+  const one = !!f.ticket && f.ticket === g.ticket && f.openedAt === g.openedAt && samePrice(f.entry, g.entry);
   if (!one && (account(first) === null || account(first) !== account(t))) return 'account';
   const [a, b] = [riskOf(first), riskOf(t)];
   if (a === null || b === null) return 'stop';

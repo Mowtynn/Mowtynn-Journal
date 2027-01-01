@@ -5,6 +5,7 @@ import { partsOf } from './ideas';
 import { riskStop } from './market/query';
 import { priceText } from './market/sources';
 import { marketRecord, stopSource, trendOf } from './market/stored';
+import { isGuess } from './stake';
 import { asksEntryClock, tradeConfirmations } from './tradeModel';
 
 /** Yazılan sonuç fiyatlarınkinden bu kadar (R) ayrılıyorsa ikisi de görünür */
@@ -55,6 +56,7 @@ export function tradeFacts(t: Trade, titles: DefinitionTitles = DEFAULT_DEFINITI
     ...(f ? [{ key: 'entry', label: 'Giriş', value: priceText(t.asset, f.entry) }, { key: 'exit', label: 'Çıkış', value: priceText(t.asset, f.exit) }] : []),
     ...(stop ? [{ key: 'stop', label: last ? 'İlk Stop' : 'Stop', value: priceText(t.asset, stop) }] : guessed ? [{ key: 'stop', label: 'Tahmini Stop', value: priceText(t.asset, guessed) }] : []),
     ...(last ? [{ key: 'lastStop', label: 'Kapanıştaki Stop', value: priceText(t.asset, last) }] : []),
+    ...(isGuess(t) ? [{ key: 'guess', label: 'Sonuç', value: 'Tahmini, Stopu Bilinmiyor' }] : []),
     ...(byPrice !== null && Math.abs(byPrice - t.rr) >= APART ? [{ key: 'priceR', label: 'Fiyata Göre', value: formatR(byPrice, 1) }] : []),
     ...(partsOf(idea).length > 1 ? [{ key: 'split', label: 'Bölünmüş Risk', value: `${partsOf(idea).length} Giriş, İşlemin Sonucu ${formatR(idea.rr, 1)}` }] : []),
     ...old.filter((x) => x.value),

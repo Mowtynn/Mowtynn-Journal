@@ -18,7 +18,10 @@ const DAY = 86_400_000;
 export const RECORD_VERSION = 12;
 /** Kaydı bundan eski olan işlem yeniden hesaplanır: 12. sürüm yalnızca NAS100'ün fiyatını değiştirdi, ötekilerin kaydı geçerlidir */
 export const leastVersion = (asset: string): number => (asset === 'NAS100' ? 12 : 11);
-/** Kaynak 5M mumları 60 gün tutar; daha eski işlemin fiyatı alınamaz */
+/**
+ * İşlemin fiyatı, girişinin üstünden 59 gün geçene kadar alınır ve yenilenir. Kaynak 5M mumlarını 60 gün tutar; son gün, grafiğin girişten önceki
+ * saatleri içindir. İkisi de takvim günü değil 24 saattir: 59. günün işleminin fiyatı giriş saatine kadar alınır, ondan sonra alınmaz
+ */
 export const PRICES_KEPT = 59 * DAY;
 /** İşlem geçmişinden bir istekte sınanan en çok satır: on beş dolu görüntü */
 export const MAX_CHECKS = 240;

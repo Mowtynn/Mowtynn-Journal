@@ -21,6 +21,8 @@ const MIN = 60_000;
 /** Yuvarlanmış ortalamanın son basamağı oynayabilir: EURUSD'de 0.2 pip, altında 6 sent */
 const SAME_PRICE = 1.5e-5;
 export const samePrice = (a: number, b: number): boolean => Math.abs(a / b - 1) <= SAME_PRICE;
+/** Lotlar yüzde birin katıdır, küçük fark yuvarlamadır. Biri bilinmiyorsa çelişki yoktur */
+export const sameLots = (a: number | null | undefined, b: number | null | undefined): boolean => a == null || b == null || Math.abs(a - b) < 0.005;
 /** Yalnızca dakikası bilinen an ":00" biter; öteki o dakikanın içindeyse aynı andır. İkisinin de saniyesi biliniyorsa bir saniye oynar */
 export const sameMoment = (a: number, b: number): boolean => (a % MIN && b % MIN ? Math.abs(a - b) <= 1000 : Math.floor(a / MIN) === Math.floor(b / MIN));
 
@@ -33,18 +35,54 @@ const NUMBERS_APART = 10_000;
 export const sameNumber = (a: string | null | undefined, b: string | null | undefined, together: boolean): boolean | null =>
   !a || !b || (together && Math.abs(Number(a) - Number(b)) >= NUMBERS_APART) ? null : a === b;
 
+const HALF_HOUR = 30 * MIN;
+/** Platformun saat farkı kadar kayık: aynı görüntünün saati bir aktarımda fiyattan, ötekinde sabit farkla bulunmuş olabilir */
+const clockShift = (d: number): boolean => Math.abs(d) <= 24 * HALF_HOUR && Math.abs(d - Math.round(d / HALF_HOUR) * HALF_HOUR) < MIN;
+
 /**
- * Numarası ikisinde de yazıyorsa o söyler: farklı numaralı iki pozisyon, saati, lotu ve fiyatı aynı olsa da iki işlemdir. Yazmıyorsa (ya da
- * yanlış okunduğu belliyse) parite, yön, kapanış anı, giriş ve çıkış fiyatı, biliniyorsa açılış anı ve lot birlikte tutmalıdır; dakikanın,
- * paritenin ya da sonucun benzemesi yetmez.
+ * İki kaydın yakınlığı. `same`: aynı pozisyon (bir hanesi yanlış okunmuş olabilir); `part`: aynı pozisyonun başka bir kapanışı; `unsure`:
+ * numaraları aynı ama bilgilerinin bir kısmı çelişiyor; `other`: başka işlem
  */
-export function samePosition(a: PositionFacts, b: PositionFacts): boolean {
-  if (a.type !== b.type || instrumentKey(a.asset) !== instrumentKey(b.asset)) return false;
+export type Likeness = 'same' | 'part' | 'unsure' | 'other';
+/**
+ * Farklı numaralı iki pozisyon, saati, lotu ve fiyatı aynı olsa da iki işlemdir. Aynı numara ise tek başına kanıt değildir: her sunucu kendi
+ * sırasından verir, iki hesapta aynısı çıkabilir. Açılışı (an, giriş fiyatı) ve kapanışı (an, çıkış fiyatı, lot) ile birlikte tutmalıdır.
+ * Numara yazmıyorsa (ya da yanlış okunduğu belliyse) parite, yön, kapanış anı, giriş ve çıkış fiyatı, biliniyorsa açılış anı ve lot birlikte
+ * tutmalıdır; dakikanın, paritenin ya da sonucun benzemesi yetmez.
+ */
+export function likeness(a: PositionFacts, b: PositionFacts): Likeness {
+  if (a.type !== b.type || instrumentKey(a.asset) !== instrumentKey(b.asset)) return 'other';
   const together = !!a.lots && !!b.lots && !!a.openedAt && !!b.openedAt && a.openedAt % MIN !== 0 && sameMoment(a.openedAt, b.openedAt);
-  return sameNumber(a.ticket, b.ticket, together) ?? sameFacts(a, b);
+  const number = sameNumber(a.ticket, b.ticket, together);
+  if (number === null) return sameFacts(a, b) ? 'same' : 'other';
+  if (!number) return 'other';
+  const [entry, exit] = [samePrice(a.entry, b.entry), samePrice(a.exit, b.exit)];
+  const opened = a.openedAt && b.openedAt ? a.openedAt - b.openedAt : null;
+  const shifted = entry && exit && opened !== null && clockShift(opened) && Math.abs(opened - (a.closedAt - b.closedAt)) < MIN;
+  const sameOpen = shifted || opened === null || sameMoment(a.openedAt!, b.openedAt!);
+  const against = [shifted || sameMoment(a.closedAt, b.closedAt), exit, sameLots(a.lots, b.lots)].filter((ok) => !ok).length;
+  if (sameOpen && entry) return against < 2 ? 'same' : opened === null ? 'unsure' : 'part';
+  // Aynı saniyede açılmış aynı numara başka hesabın olamaz; giriş fiyatı yine de tutmuyorsa hangisinin doğru olduğu bilinmez
+  if (sameOpen) return opened === null && against > 1 ? 'other' : 'unsure';
+  if (entry) return !against ? 'same' : against > 1 ? 'other' : 'unsure';
+  return against ? 'other' : 'unsure';
+}
+export const samePosition = (a: PositionFacts, b: PositionFacts): boolean => likeness(a, b) === 'same';
+
+/** Bekleyen emrin gerçekleştiği fiyat, yazılandan bu kadar (oran) kayabilir: altında 1.8 dolar, EURUSD'de 6 pip */
+const SLIP = 5e-4;
+/**
+ * Numarası pozisyonunkiyle aynı olan emir onu açmış mı: aynı anda verilmiştir ya da daha önce verilmiş bekleyen emirdir, fiyatı ve lotu tutar.
+ * İkisi de değilse numara başka hesabındır. Anlar aynı saatin anlarıdır (ms)
+ */
+export function openedBy(order: { at: number | null; price: number; lots: number | null }, position: { openedAt?: number | null; entry: number; lots?: number | null }): boolean {
+  const near = Math.abs(order.price / position.entry - 1) <= SLIP && sameLots(order.lots, position.lots);
+  if (order.at === null || !position.openedAt) return near;
+  const waited = position.openedAt - order.at;
+  return sameMoment(position.openedAt, order.at) || (near && (clockShift(waited) || (waited > 0 && (waited <= 48 * HALF_HOUR || samePrice(order.price, position.entry)))));
 }
 /** Numarasına bakmadan: iki satırın yazan her şeyi aynı mı */
 export function sameFacts(a: PositionFacts, b: PositionFacts): boolean {
   return sameMoment(a.closedAt, b.closedAt) && samePrice(a.entry, b.entry) && samePrice(a.exit, b.exit)
-    && (!a.openedAt || !b.openedAt || sameMoment(a.openedAt, b.openedAt)) && (!a.lots || !b.lots || Math.abs(a.lots - b.lots) < 0.005);
+    && (!a.openedAt || !b.openedAt || sameMoment(a.openedAt, b.openedAt)) && sameLots(a.lots, b.lots);
 }

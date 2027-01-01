@@ -128,12 +128,11 @@ test('Endekste gece maliyeti olan işlem: ilk stop sonradan gelince sonuç yine 
   assert.equal(importShots([{ ...list[0], rr: 0.7 }], [{ ...p, first: { stop: 25100, target: null } }]).list[0].rr, 0.7, 'elle yazılmış');
 });
 
-test('Hesap anahtarı tek başına tamamlama nedeni değildir; başka bir eksik tamamlanırken eklenir, eskisi silinmez', () => {
+test('Hesap anahtarı eski kayda sonradan da eklenir, bilinen silinmez; bir kez eklenince yeniden yüklemek kaydı değiştirmez', () => {
   const { list } = importShots([], [first]);
-  const { account, ticket: _t, ...old } = list[0].fill!;
-  assert.deepEqual(importShots([{ ...list[0], fill: { ...old, ticket: '5001' } }], [first]).patched, 0);
+  const { account, ...old } = list[0].fill!;
   const filled = importShots([{ ...list[0], fill: old }], [first]);
-  assert.deepEqual([filled.patched, filled.list[0].fill!.account], [1, account]);
-  const linked = importShots([{ ...list[0], fill: { ...old, account: 'eskisi' } }], [first]).list[0].fill!.account;
-  assert.equal(linked, 'eskisi');
+  assert.deepEqual([filled.patched, filled.list[0].fill!.account, importShots(filled.list, [first]).patched], [1, account, 0]);
+  const kept = importShots([{ ...list[0], fill: { ...old, account: 'eskisi' } }], [first]);
+  assert.deepEqual([kept.patched, kept.list[0].fill!.account], [0, 'eskisi']);
 });
