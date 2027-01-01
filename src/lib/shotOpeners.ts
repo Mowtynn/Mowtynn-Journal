@@ -1,7 +1,8 @@
 import type { Trade } from '../types';
-import { likeness, orderFit, sameMoment, samePrice, type OrderFacts, type PositionFacts } from './samePosition';
+import { likeness, orderFit, sameFacts, sameLots, sameMoment, samePrice, type OrderFacts, type PositionFacts } from './samePosition';
 import { priceFits } from './shotBasics';
 import { FAR_LEVEL, type ShotLeg } from './shotMt5';
+import { mayContain } from './shotParts';
 import type { ShotPosition } from './shotText';
 import { factsOf, instantOf } from './shotTime';
 import { serverStamp } from './tradingTime';
@@ -39,11 +40,16 @@ function asOrder(o: ShotLeg, drift: number): OrderFacts {
   return { asset: o.symbol, misnamed: !!level && !priceFits(o.symbol, level), type: o.side === 'buy' ? 'LONG' : 'SHORT', at: at === null ? null : at + drift, price: o.price, lots: o.lots, ticket: o.id };
 }
 
-/** Emrin lotu bütününündür, parça parça kapananın her satırı ise yalnızca kendi lotunu yazar: numarası emrinki olan satırın öteki kapanışlarıyla toplamı */
+/**
+ * Emrin lotu bütününündür, parça parça kapananın satırı ise yalnızca kendi kapanışınınkini yazabilir: numarası emrinki olan satırların toplamı, bir
+ * kez. Başkasının içinde olabilen satır sayılmaz; hepsinin toplamı emrin lotuysa onlar da ayrı kapanışlardır
+ */
 function lotsOf(o: OrderFacts, p: Opened, positions: readonly Opened[]): PositionFacts['lots'] {
   if (!p.lots || !p.ticket || o.ticket !== p.ticket) return p.lots;
-  const parts = positions.filter((x) => x.ticket === p.ticket && !x.kept === !p.kept && !sameMoment(x.closedAt, p.closedAt) && ['same', 'part'].includes(likeness(x, p)));
-  return parts.reduce((s, x) => s + (x.lots ?? 0), p.lots);
+  const rows = positions.filter((x) => x.ticket === p.ticket && !x.kept === !p.kept && !!x.lots && ['same', 'part'].includes(likeness(x, p))).filter((x, i, all) => !all.slice(0, i).some((y) => sameFacts(x, y)));
+  const sum = (list: readonly Opened[]) => list.reduce((s, x) => s + x.lots!, 0);
+  const outer = sum(rows.filter((x) => !rows.some((y) => mayContain(y, x))));
+  return sameLots(sum(rows), o.lots) ? sum(rows) : outer;
 }
 function pairOf(order: ShotLeg, o: OrderFacts, p: Opened, positions: readonly Opened[]): Pair[] {
   const size = lotsOf(o, p, positions);

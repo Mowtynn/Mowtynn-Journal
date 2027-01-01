@@ -81,6 +81,8 @@ function explained(x: Paid): boolean | null {
   const slack = 0.06 + lots * (grossPerLot(symbol, entry, entry + 0.55 * stepAt(entry)) ?? 0);
   return perLot === null ? pointValues(move, lots, gross).length > 0 : Math.abs(perLot * lots - Math.abs(gross)) <= slack;
 }
+/** Brüt tutar kendi çıkışından ve lotundan çıkıyor, ötekininkilerden çıkmıyor: farkları yanlış okumadan değildir */
+export const ownsMoney = (x: Paid, { exit, lots }: Pick<Paid, 'exit' | 'lots'>): boolean => explained(x) === true && explained({ ...x, exit, lots }) === false;
 /**
  * Girişten stopa, bir lotun dolar karşılığı. Yalnızca brüt tutarı fiyatlardan ve lottan çıkan pozisyonda söylenir; endekste bir puanın karşılığı
  * o tutardandır. Bilinmiyorsa ya da tek bir karşılık çıkmıyorsa null

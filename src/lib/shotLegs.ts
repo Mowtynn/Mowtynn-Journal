@@ -5,6 +5,7 @@ import { likeness, oneOff, sameDigits, sameLots, sameNumber, samePrice, slipped,
 import { paysFrom, soundness } from './shotMoney';
 import { cutRow, type CutRow, type ShotLeg } from './shotMt5';
 import { withOpeners } from './shotOpeners';
+import { cutOf, piecesOf } from './shotParts';
 import type { ShotPosition, ShotResult } from './shotText';
 import { factsOf } from './shotTime';
 
@@ -22,7 +23,7 @@ export interface Gathered {
   /** Girişi görünmeyen kapanış sayısı */
   orphans: number;
 }
-interface Built { positions: ShotPosition[]; /** Pozisyonun kapanışları, tek tek */ outs: ReadonlyMap<ShotPosition, readonly ShotLeg[]>; /** Kapanışı görünmeyenler */ open: Pick<Book, 'symbol' | 'type' | 'ins'>[]; orphans: ShotLeg[] }
+interface Built { positions: ShotPosition[]; /** Kapanışı görünmeyenler */ open: Pick<Book, 'symbol' | 'type' | 'ins'>[]; orphans: ShotLeg[] }
 
 /** Lotlar yüzde birin katıdır: bundan küçük fark yuvarlamadır */
 const TINY = 0.005;
@@ -200,10 +201,8 @@ export function fromDeals(deals: readonly ShotLeg[]): Built {
   const closings = (b: Book) => JSON.stringify(b.outs.map((o) => [o.at, o.price, o.lots]));
   for (const t of ties) if (t.some((b) => closings(b) !== closings(t[0]))) for (const b of t) b.doubt = true;
   const done = books.filter((b) => b.left <= TINY && b.outs.length);
-  const outs = new Map<ShotPosition, readonly ShotLeg[]>();
   return {
     orphans,
-    outs,
     open: books.filter((b) => !done.includes(b)),
     positions: done.map((b): ShotPosition => {
       const [first, last] = [b.ins[0], b.outs[b.outs.length - 1]];
@@ -217,8 +216,12 @@ export function fromDeals(deals: readonly ShotLeg[]): Built {
         openedAt: first.at, closedAt: last.at, ticket: ticketOf(b), place: last.place, shots: [...new Set(legs.flatMap((l) => l.shots ?? []))],
         ...(b.doubt || legs.some((l) => l.unsure) ? { unsure: 'look' as const } : {}),
       };
-      outs.set(p, b.outs);
-      return p;
+      if (b.outs.length < 2) return p;
+      // Giriş işleminin gideri ilk kapanışa yazılır: kapanışların toplamı pozisyonun kendisidir
+      const costs = (o: ShotLeg, i: number) => (i ? [o] : [...b.ins, o]);
+      return { ...p, complete: true, parts: b.outs.map((o, i): ShotPosition => ({
+        ...p, lots: o.lots, exit: o.price!, by: o.by ?? undefined, profit: o.profit, swap: sum(costs(o, i), (l) => l.swap), fees: sum(costs(o, i), (l) => l.fees), closedAt: o.at, place: o.place,
+      })) };
     }),
   };
 }
@@ -234,9 +237,9 @@ export function gather(reads: readonly ShotResult[]): Gathered {
   const built = fromDeals(doubled(legs('deals')));
   const orders = legs('orders');
   const rows = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, sameRead);
-  // Kapanışlarından yalnızca birini yazan satır, İşlemler'in bütününü söylediği pozisyonun içindedir: ayrıca sayılmaz, stopu ondan alınır
+  // Kapanışlarından yalnızca bir kısmını yazan satır, İşlemler'in bütününü söylediği pozisyonun içindedir: ayrıca sayılmaz, stopu ondan alınır
   const inside = (p: ShotPosition, b: ShotPosition) => p.zone === 'mt5' && !b.unsure && p.type === b.type && samePair(p.symbol, b.symbol) && !!p.openedAt && p.openedAt === b.openedAt && samePrice(p.entry, b.entry)
-    && sameNumber(p.ticket, b.ticket, true) !== false && !!p.lots && p.lots < b.lots! - TINY && built.outs.get(b)!.some((o) => o.at === p.closedAt && samePrice(o.price!, p.exit) && sameLots(o.lots, p.lots));
+    && sameNumber(p.ticket, b.ticket, true) !== false && !!p.lots && p.lots < b.lots! - TINY && !!piecesOf(cutOf(p), (b.parts ?? []).map(cutOf));
   const seen = rows.filter((p) => !built.positions.some((b) => inside(p, b)));
   // İşlemlerden kurulan, Pozisyonlar sekmesinde de görünüyorsa aynı pozisyondur
   const spare = built.positions.map((b) => {

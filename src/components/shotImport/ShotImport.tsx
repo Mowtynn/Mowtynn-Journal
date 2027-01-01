@@ -108,8 +108,9 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
 
   const { drafts, within } = useMemo(() => scopedDrafts((k) => (result ? toDrafts(result.positions, trades, assets, result.orders, k) : []), kind, scope), [result, trades, assets, kind, scope]);
   const due = drafts.filter((d) => fillPatch(d));
-  const [ready, asked] = [due.filter((d) => !needsLook(d)), due.filter(needsLook)];
-  const known = drafts.filter((d) => d.existing && !fillPatch(d));
+  // İki kez sayılan ama kendiliğinden düzeltilemeyen kayıt da incelenir
+  const [ready, asked] = [due.filter((d) => !needsLook(d)), drafts.filter((d) => needsLook(d) && (fillPatch(d) || d.clash?.why === 'twice'))];
+  const known = drafts.filter((d) => d.existing && !fillPatch(d) && !asked.includes(d));
   const added = drafts.filter(isAdded);
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
   const [fresh, review] = [added.filter((d) => !needsLook(d)), added.filter(needsLook)];
@@ -123,7 +124,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const rOf = (d: ShotDraft): number | null => {
     const patch = fillPatch(d);
     const saved = d.existing ?? (patch ? d.similar : null);
-    if (saved) return patch?.rr ?? saved.rr;
+    if (saved) return patch?.rr ?? (d.inParts ? d.r : null) ?? saved.rr;
     if (d.r !== null) return d.r;
     const v = parseFloat(typedOf(d).replace(',', '.'));
     return Number.isFinite(v) ? roundR(signOf(d) * v) : null;
@@ -310,6 +311,9 @@ function orderText(x: Seen, d: ShotDraft): string {
   if (d.odd) return `${off ? `Aynı Numaralı Emirde ${off}` : 'Aynı Numaralı Emrin Stopu Kesin Değil'}, İlk Stop Alınmadı`;
   return off ? `Aynı Numaralı Emirde ${off}${stop && `, Stop ${stop}`}` : `Aynı Numaralı Emrin Stopu Kesin Değil, Seçersen ${stop} Yazılır`;
 }
+/** Kaydın kapanışları başka kayıtta da duruyor: seçilince yalnızca kalanı yazar; sonucu elle yazılmışsa ya da kalanı yoksa silinecek kayıt söylenir */
+const twiceText = (d: ShotDraft, other: Seen): string => `İki Kez Sayılıyor: ${
+  fillPatch(d) ? `${Number((d.existing!.fill!.lots! - d.fill.lots!).toFixed(2))} Lotu Ayrı Kayıtta, Seçersen Düzelir` : d.clash!.whole ? 'Kapanışları Ayrı Ayrı Kayıtlı, Bu Kaydı Sil' : `${other.lots} Lotluk Öteki Kaydı Sil`}`;
 /** Hangi kayıtla, satırla ya da emirle, nesi çelişiyor; ne zaman seçilir */
 function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
   const { why, with: x } = d.clash!;
@@ -318,6 +322,7 @@ function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
   if (why === 'pool') return d.existing ? `${other} Kaydı, Seçersen Tamamlanır` : `${other} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
   if (why === 'first') return `Kayıttaki İlk Stop ${priceText(d.trade.asset, x.stop!)}, Emirde ${priceText(d.trade.asset, d.fill.first!.stop!)}`;
   if (why === 'order') return orderText(x, d);
+  if (why === 'twice') return twiceText(d, x);
   return `Aynı Numaralı ${x.id ? 'Kayıtta' : 'Satırda'} ${differing(x, d) || 'Kapanış Saati Başka'}`;
 }
 /**
@@ -371,6 +376,7 @@ function Row({ d, kind, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: 
   const t = d.trade;
   const patch = fillPatch(d);
   const known = !!d.existing && !patch;
+  const told = !known || d.clash?.why === 'twice';
   const name = `${t.asset} ${t.type === 'LONG' ? 'Long' : 'Short'}`;
   const lost = signOf(d) < 0;
   const flat = !Number(typed.replace(',', '.'));
@@ -378,7 +384,7 @@ function Row({ d, kind, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: 
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
   const note = patch?.rr !== undefined ? `Kayıtta ${rText(d.existing?.rr ?? null)}` : differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : d.r === null && !d.existing && !patch && !riskKnown({ type: t.type, fill: d.fill }) ? 'Stop Bilinmiyor' : '';
   return (
-    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : needsLook(d) ? 'opacity-75' : 'opacity-45'}`}>
+    <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${told ? '' : 'opacity-55'} ${known ? 'pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : needsLook(d) ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (
         <button type="button" role="checkbox" aria-checked={on} aria-label={`${name} ${patch ? 'Tamamlansın' : 'Kaydedilsin'}`} onClick={onToggle} className="grid place-items-center w-11 h-14 shrink-0 cursor-pointer">
           <span className={`grid place-items-center w-[1.35rem] h-[1.35rem] rounded-md border transition-ui ${on ? 'border-blue-400/70 bg-blue-500 text-white' : 'border-zinc-600 text-transparent'}`}><Check size={14} strokeWidth={3} /></span>
@@ -400,7 +406,7 @@ function Row({ d, kind, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: 
         )}
         <span className="text-label text-zinc-400 tabular-nums">{dayText(t.createdAt)} {t.entryNy}</span>
         <span className="text-label text-zinc-400 text-right tabular-nums">{note}</span>
-        {(known ? [] : warnings(d, kind)).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
+        {(told ? warnings(d, kind) : []).map((text) => <span key={text} className="col-span-2 text-label text-amber-300 tabular-nums">{text}</span>)}
       </div>
     </li>
   );

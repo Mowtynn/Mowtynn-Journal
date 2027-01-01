@@ -166,11 +166,19 @@ test('Gerçekleşmeyen emir ilk stopu değiştirmez; bir kısmı gerçekleşen d
   const cases: [string, string, boolean][] = [
     ['0.00 / 0.04', 'Rejected', false], ['0.04 / 0.04', 'Rejected', false], ['0.10 / 0.04', 'Rejected', false], ['0.04 / 0.00', 'Canceled', false], ['0.04 / 0.04', 'Canceled', false], ['0.04 / 0.00', 'Expired', false], ['0.04 / 0.04', 'Placed', false], ['0.00 / 0.04', '', false],
     ['0.04 / 0.04', 'Filled', true], ['0.10 / 0.04', 'Partial', true], ['0.10 / 0.04', 'Canceled', true],
+    // Türkçe harfler, büyük küçük harf ve okuyucunun benzeriyle yazdıkları aynı durumdur
+    ...['İptal edildi', 'iptal edildi', 'İPTAL EDİLDİ', 'IPTAL EDILDI', 'lptal edildi', 'Süresi doldu', 'süresi doldu', 'SÜRESİ DOLDU', 'Suresi doldu', 'Siiresi doldu', 'SURES/ DOLDU', 'Reddedildi', 'REDDEDİLDİ', 'EXPİRED', 'CANCELED', 'Cancelled', 'REJECTED', 'PLACED'].map((x): [string, string, boolean] => ['0.04 / 0.04', x, false]),
+    ...['İptal edildi', 'Süresi doldu'].map((x): [string, string, boolean] => ['0.04 / 0.00', x, false]),
+    ...['İptal edildi', 'SÜRESİ DOLDU', 'EXPİRED', 'PARTİAL', 'Kısmen gerçekleşti'].map((x): [string, string, boolean] => ['0.10 / 0.04', x, true]),
+    ...['FİLLED', 'Gerçekleşti', 'GERÇEKLEŞTİ', 'Doldu'].map((x): [string, string, boolean] => ['0.04 / 0.04', x, true]),
   ];
   for (const [lots, state, filled] of cases) for (const list of [upload(stored, [sheetOf(lots, state)]).list, from([[A], sheetOf(lots, state)])]) assert.deepEqual([list[0].rr, list[0].fill!.first?.stop], filled ? [1.5, 3580] : [3, undefined], `${lots} ${state}`);
   // Masaüstü listesi
   const desk = (lots: string, state: string) => read(`2027.03.02 15:10:00 EURUSD 10000001 sell ${lots} 1.20500 1.20560 1.20320 2027.03.02 15:10:00 ${state}`).legs!.map((l) => l.lots);
   assert.deepEqual([desk('1 / 1', 'filled'), desk('1 / 1', 'rejected'), desk('1 / 0', 'canceled'), desk('1 / 0.4', 'canceled')], [[1], [0], [0], [0.4]]);
+  assert.deepEqual(['İptal edildi', 'SÜRESİ DOLDU', 'Siiresi doldu', 'EXPİRED', 'Gerçekleşti'].map((x) => desk('1 / 1', x)), [[0], [0], [0], [0], [1]]);
+  // Tek lot yazan listede gerçekleştiğini durumu söyler
+  assert.deepEqual(['filled', 'FİLLED', 'Gerçekleşti', 'Kısmen gerçekleşti', 'Süresi doldu', 'İptal edildi', 'rejected'].map((x) => desk('1', x)), [[1], [1], [1], [0], [0], [0], [0]]);
 });
 
 const both = (list: readonly Trade[]) => [A, B].map((p) => { const t = list.find((x) => x.fill!.exit === p.exit); return t && [t.rr, t.fill!.first?.stop]; });

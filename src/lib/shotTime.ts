@@ -32,5 +32,5 @@ export function momentsOf(p: Pick<ShotPosition, 'openedAt' | 'closedAt' | 'zone'
 /** Okunan satırın karşılaştırılan bilgileri; kapanış anı çözülemiyorsa null */
 export const factsOf = (p: ShotPosition): PositionFacts | null => {
   const { openedAt, closedAt } = momentsOf(p);
-  return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots };
+  return closedAt === null ? null : { asset: p.symbol, type: p.type, entry: p.entry, exit: p.exit, openedAt, closedAt, ticket: p.ticket, lots: p.lots, gross: p.zone === 'mt5' ? p.profit : null };
 };

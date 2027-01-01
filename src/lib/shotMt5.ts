@@ -85,15 +85,23 @@ const STAMP = /(20\d\d)[.,\s-]{0,2}(\d\d)[.,\s-]{0,2}(\d\d)\s*(\d\d)\s?[:.;°'"*
 const HEAD = /(?:^|[^A-Za-z0-9.])([A-Za-z][A-Za-z0-9#._]{2,14})[,.;:]?\s+(b[uv][yv]|se[l1I|!]{2})(?![A-Za-z0-9])[,.;:]?\s*(.*)$/i;
 const DIR = /^(in\s?[/|\\]\s?out|out\s?by|in|out|giri[sş]\s?[/|\\]\s?[cç][iı]k[iı][sş]|giri[sş]|[cç][iı]k[iı][sş])(?![A-Za-z])/i;
 const PENDING = /^(?:stop\s?limit|limit|stop)(?![A-Za-z])/i;
-const STATE = /\b(?:fil+ed|cance+l+ed|rejected|expired|placed|partial\w*|gercekles\w*|iptal|redded\w*|suresi)\b/i;
-/** Emrin durumu: reddedildi; iptal edildi, süresi doldu ya da hâlâ bekliyor. Kelimenin içinde bir iki harf yanlış okunabilir */
-const REFUSED = /\b(?:reje\w*|redded\w*)/i;
-const UNDONE = /\b(?:reje\w*|redded\w*|canc\w*d|iptal\w*|exp\w*d|suresi\w*|placed)\b/i;
+/** Durum yazısının yalın hali: küçük harf, Türkçe harfler işaretsiz ("İPTAL EDİLDİ" → "iptal edildi", "Süresi" → "suresi") */
+const plain = (text: string): string => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ı/g, 'i');
+/**
+ * Emrin durumu, yalın yazıda; ilk tutan geçerlidir. `undone`: iptal edildi, süresi doldu ya da hâlâ bekliyor. Okuyucu Türkçe harfleri benzerleriyle
+ * yazar ("lptal", "Siiresi", "GERGEKLESTI"), kelimenin içinde bir iki harf de yanlış okunabilir. "Doldu" tek başına gerçekleşti de demektir
+ */
+const STATES = [['refused', /\b(?:reje|redded)/], ['undone', /\b(?:canc\w*d\b|\w?ptal|exp\w*d\b|s\w{1,4}res|placed\b)/], ['part', /\b(?:partial|kism)/], ['filled', /\b(?:fil+ed\b|ger[cg]ekles)/]] as const;
+const stateOf = (text: string): (typeof STATES)[number][0] | null => { const t = plain(text); return STATES.find(([, re]) => re.test(t))?.[0] ?? null; };
 /**
  * Emrin gerçekleşen lotu: istenen ile gerçekleşen yan yana yazar ("1.00 / 0.40"). Gerçekleşmediği yazan emrin lotları eşitse ya da istenen
- * görünmüyorsa gerçekleştiğinin kanıtı yoktur, 0'dır; iptalden önce bir kısmı gerçekleşmiş olabilir
+ * görünmüyorsa gerçekleştiğinin kanıtı yoktur, 0'dır; iptalden önce bir kısmı gerçekleşmiş olabilir. Tek lot yazıyorsa (`done` null) onu durumu söyler
  */
-const doneLots = (asked: number, done: number, state: string): number => (REFUSED.test(state) || !asked || (UNDONE.test(state) && done >= asked) ? 0 : done);
+function doneLots(asked: number, done: number | null, text: string): number {
+  const state = stateOf(text);
+  if (done === null) return state === 'filled' ? asked : 0;
+  return state === 'refused' || !asked || (state === 'undone' && done >= asked) ? 0 : done;
+}
 const LOTS = new RegExp(String.raw`^(${LOT})(?:\s*[/|]\s*(${LOT}))?`);
 const TICKET = /#\s?(\d{5,19})/;
 /** Sonuna kadar okunmuş numara: ortasındaki hanesi okunamamış olan ("10000/01", "1000000 1") eksiktir, alınmaz */
@@ -245,7 +253,7 @@ function viewOf(blocks: readonly Block[]): Mt5View | null {
   for (const { head, body } of blocks) {
     const [rest, next] = [timeless(head[3]).trim(), timeless(body[0]?.text ?? '')];
     if (DIR.test(rest)) votes.deals++;
-    else if (PENDING.test(rest) || ordered(next) || STATE.test(rest) || STATE.test(next)) votes.orders++;
+    else if (PENDING.test(rest) || ordered(next) || !!stateOf(rest) || !!stateOf(next)) votes.orders++;
     // Lotu başlıkta yalnızca pozisyon yazar
     else if (LOTS.test(rest) || body.slice(0, 3).some((l) => pairIn(timeless(l.text), true))) votes.positions++;
   }
@@ -446,9 +454,9 @@ export function parseDesk(text: ShotText): Mt5Read {
       const deal: ShotLeg = { ...leg, view: 'deals', dir: kind, lots, id: ids[0], order: ids[1] ?? null, ...(kind === 'in' ? {} : { profit: amounts[amounts.length - 1] ?? null, stop: null, target: null }) };
       if (half) out.cut.push(cutRow(deal)); else out.legs.push(deal);
       paid.push({ row: deal, amounts });
-    } else if (pending || market || filled !== null || STATE.test(after)) {
+    } else if (pending || market || filled !== null || stateOf(after)) {
       votes.orders++;
-      const order: ShotLeg = { ...leg, view: 'orders', dir: null, at: when[1] ?? when[0], lots: filled === null ? (/\bfil+ed\b/i.test(after) ? lots : 0) : doneLots(lots, filled, after), id: ids[0], order: null };
+      const order: ShotLeg = { ...leg, view: 'orders', dir: null, at: when[1] ?? when[0], lots: doneLots(lots, filled, after), id: ids[0], order: null };
       if (half) out.cut.push(cutRow(order)); else out.legs.push(order);
     } else {
       votes.positions++;

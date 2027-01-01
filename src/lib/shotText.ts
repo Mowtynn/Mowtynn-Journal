@@ -51,6 +51,10 @@ export interface ShotPosition {
   box?: true;
   /** Göründüğü görüntülerin sırası */
   shots?: number[];
+  /** Birden çok kapanışı görünüyorsa tek tek kapanışları, her biri kendi satırı gibi (shotParts) */
+  parts?: readonly ShotPosition[];
+  /** `parts` kapanışlarının hepsidir: İşlemler'den kuruldu (shotLegs) ya da bütünü de görünüyor */
+  complete?: true;
   /** Gerçek anlar, fiyattan: saat dilimi bilinmeyen tabloda ya da platformun saati beklenenden farklıysa */
   at?: { open: number; close: number };
   /** Okunamayan bir yer tahminle dolduruldu ya da okumalar ayrı söyledi. `price`: doğrusunu fiyat söyleyebilir, `look`: yalnızca göz (yön, stop) */

@@ -1,5 +1,6 @@
 import type { Trade } from '../types';
 import { instrumentKey, instrumentName } from './market/names';
+import { ownsMoney } from './shotMoney';
 import { serverStamp } from './tradingTime';
 
 /**
@@ -16,11 +17,13 @@ export interface PositionFacts {
   closedAt: number;
   ticket?: string | null;
   lots?: number | null;
+  /** Fiyat farkının karşılığı (MT5): çıkışın ve lotun doğru okunduğunu söyler */
+  gross?: number | null;
 }
 
 /** Kayıtlı işlemin karşılaştırılan bilgileri; fiyatı yoksa null */
 export const recordFacts = ({ asset, type, fill: f }: Pick<Trade, 'asset' | 'type' | 'fill'>): PositionFacts | null =>
-  (f ? { asset, type, entry: f.entry, exit: f.exit, openedAt: f.openedAt, closedAt: f.closedAt, ticket: f.ticket, lots: f.lots } : null);
+  (f ? { asset, type, entry: f.entry, exit: f.exit, openedAt: f.openedAt, closedAt: f.closedAt, ticket: f.ticket, lots: f.lots, gross: f.gross } : null);
 
 const MIN = 60_000;
 /** Yuvarlanmış ortalamanın son basamağı oynayabilir: EURUSD'de 0.2 pip, altında 6 sent */
@@ -63,6 +66,9 @@ const HALF_HOUR = 30 * MIN;
 /** Platformun saat farkı kadar kayık: aynı görüntünün saati bir aktarımda fiyattan, ötekinde sabit farkla bulunmuş olabilir */
 const clockShift = (d: number): boolean => Math.abs(d) <= 24 * HALF_HOUR && Math.abs(d - Math.round(d / HALF_HOUR) * HALF_HOUR) < MIN;
 
+/** Çıkışları ya da lotları başka, ikisinin tutarı da kendininkileri söylüyor: biri ötekinin yanlış okunmuş hali değildir */
+export const bothSound = (a: PositionFacts, b: PositionFacts): boolean => ownsMoney({ symbol: a.asset, ...a }, b) && ownsMoney({ symbol: b.asset, ...b }, a);
+
 /**
  * İki kaydın yakınlığı. `same`: aynı pozisyon (bir hanesi yanlış okunmuş olabilir); `part`: aynı pozisyonun başka bir kapanışı; `unsure`:
  * numaraları aynı ama bilgilerinin bir kısmı çelişiyor; `other`: başka işlem
@@ -86,8 +92,8 @@ export function likeness(a: PositionFacts, b: PositionFacts): Likeness {
   const sameOpen = shifted || opened === null || sameMoment(a.openedAt!, b.openedAt!);
   const sameClose = shifted || sameMoment(a.closedAt, b.closedAt);
   const against = [sameClose, exit, sameLots(a.lots, b.lots)].filter((ok) => !ok).length;
-  // Tek çelişki yanlış okunmuş bir sayı olabilir; birden çok hanesi başka kapanış saati ise aynı fiyattan ikinci bir kapanıştır
-  if (sameOpen && entry) return against < 2 && (sameClose || oneDigit(a.closedAt, b.closedAt)) ? 'same' : opened === null ? 'unsure' : 'part';
+  // Tek çelişki yanlış okunmuş bir sayı olabilir; tutarları da ayrıysa değildir. Birden çok hanesi başka kapanış saati aynı fiyattan ikinci bir kapanıştır
+  if (sameOpen && entry) return against < 2 && !(against && bothSound(a, b)) && (sameClose || oneDigit(a.closedAt, b.closedAt)) ? 'same' : opened === null ? 'unsure' : 'part';
   // Aynı saniyede açılmış aynı numara başka hesabın olamaz; giriş fiyatı yine de tutmuyorsa hangisinin doğru olduğu bilinmez
   if (sameOpen) return opened === null && against > 1 ? 'other' : 'unsure';
   if (entry) return !against ? 'same' : against > 1 ? 'other' : 'unsure';

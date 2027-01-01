@@ -6,7 +6,8 @@ import { parseAtlas, parseHub, parseShot, type ShotPosition, type ShotResult } f
 import { isConsistent, soundness } from '../src/lib/shotMoney';
 import { voteShots } from '../src/lib/shotVote';
 import { linesFrom, type Tone, type Word } from '../src/lib/shotLines';
-import { fillPatch, guessR, joinParts, toDrafts, unknownPairs } from '../src/lib/shotImport';
+import { fillPatch, guessR, toDrafts, unknownPairs } from '../src/lib/shotImport';
+import { joinParts } from '../src/lib/shotParts';
 import { nyDateKey } from '../src/lib/tradingTime';
 import { resultR } from './mt5';
 

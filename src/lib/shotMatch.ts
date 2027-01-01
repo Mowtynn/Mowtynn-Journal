@@ -6,6 +6,7 @@ import { acrossZones, gather, halfRows, inOrder } from './shotLegs';
 import type { CutRow, ShotLeg } from './shotMt5';
 import { tablePositions, type TableRow } from './shotTable';
 import type { ShotPosition, ShotResult } from './shotText';
+import { instantOf } from './shotTime';
 import { voteShots } from './shotVote';
 
 /**
@@ -35,8 +36,9 @@ async function matchTables(passes: readonly TableRow[][]): Promise<Pick<ShotResu
 }
 
 const some = <T>(first: T | null, rest: readonly T[] | undefined): T[] => (first === null ? [] : [first, ...(rest ?? [])]).slice(0, 6);
+/** Parça parça kapanan pozisyonun çıkışı ortalamadır, o dakikada böyle bir fiyat olmayabilir: son kapanışınki sınanır */
 export const checkRow = (p: ShotPosition): CheckRow => ({
-  asset: p.symbol && priceFits(p.symbol, p.entry) ? p.symbol : assetByPrice(p.entry), opens: some(p.openedAt, p.rivals?.openedAt), closes: some(p.closedAt, p.rivals?.closedAt), entries: some(p.entry, p.rivals?.entry), exits: some(p.exit, p.rivals?.exit),
+  asset: p.symbol && priceFits(p.symbol, p.entry) ? p.symbol : assetByPrice(p.entry), opens: some(p.openedAt, p.rivals?.openedAt), closes: some(p.closedAt, p.rivals?.closedAt), entries: some(p.entry, p.rivals?.entry), exits: some(p.parts?.[p.parts.length - 1].exit ?? p.exit, p.rivals?.exit),
 });
 
 /** Sınamanın sonucu satıra işlenir: okumaların ayrı söylediği saat ve fiyatın doğrusu alınır, tutmayan satır işaretlenir */
@@ -48,10 +50,12 @@ export function priced(positions: readonly ShotPosition[], { rows, moved }: Chec
     const ok = !!seen.close && (!opens.length || !!seen.open);
     if (!ok) return { ...p, priced: false };
     const out: ShotPosition = seen.half ? { ...p } : { ...p, priced: true };
-    [out.closedAt, out.exit] = [closes[seen.close![0]], exits[seen.close![1]]];
+    [out.closedAt, out.exit] = [closes[seen.close![0]], p.parts ? p.exit : exits[seen.close![1]]];
     if (seen.open) [out.openedAt, out.entry] = [opens[seen.open[0]], entries[seen.open[1]]];
     if (out.unsure === 'price' && !seen.half) delete out.unsure;
     if (moved && seen.at.close !== null) out.at = { open: seen.at.open ?? seen.at.close, close: seen.at.close };
+    const wall = (x: ShotPosition) => instantOf(x.closedAt, x.zone) ?? 0;
+    if (p.parts) out.parts = p.parts.map((x) => ({ ...x, priced: out.priced, ...(out.at ? { at: { open: out.at.open, close: out.at.close + wall(x) - wall(p) } } : {}) }));
     return out;
   });
 }
