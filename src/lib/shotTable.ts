@@ -1,6 +1,6 @@
 import type { Trade } from '../types';
 import type { MatchResult, MatchRow } from './market/match';
-import { assetByPrice, linesOf, near, p2, placeOf, stampAt, symbolIn, tokens, type Place, type ShotText } from './shotBasics';
+import { assetByPrice, isDay, linesOf, near, p2, placeOf, stampAt, symbolIn, tokens, type Place, type ShotText } from './shotBasics';
 import type { ShotPosition, ShotResult } from './shotText';
 
 /**
@@ -93,10 +93,11 @@ export function parseTable(text: ShotText, now: number = Date.now()): { rows: Ta
     const [d, m] = day.sure || dayFirst ? [day.a, day.b] : [day.b, day.a];
     return day.year ? `${day.year}-${p2(m)}-${p2(d)}T${clock}` : stampAt(m, d, clock, now);
   };
-  const rows = found.map(({ stamps, ...r }) => ({
-    ...r,
-    stamps: (orders.length ? orders : [true]).map((dayFirst) => stamps.map((s) => write(s, dayFirst)).sort() as [string, string]),
-  }));
+  const rows = found.flatMap(({ stamps, ...r }) => {
+    const read = (orders.length ? orders : [true]).map((dayFirst) => stamps.map((s) => write(s, dayFirst)).sort() as [string, string]).filter((pair) => pair.every(isDay));
+    if (!read.length) lost.push(r.place);
+    return read.length ? [{ ...r, stamps: read }] : [];
+  });
   return { rows, lost };
 }
 

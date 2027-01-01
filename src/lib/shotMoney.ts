@@ -66,8 +66,9 @@ export function lengthened(p: ShotPosition): ShotPosition | null {
   return fits.length === 1 ? fits[0] : null;
 }
 
-/** Pozisyonun para tarafı. Tutarlar dolardır: `gross` fiyat farkının karşılığı, `net` giderler düşülünce hesaba geçen */
-export interface Paid { symbol: string; type: ShotPosition['type']; entry: number; exit: number; lots?: number | null; gross?: number | null; net?: number | null }
+/** Pozisyonun para tarafı. Tutarlar dolardır: `gross` fiyat farkının karşılığı, `net` giderler düşülünce hesaba geçen; o bilinmiyorsa görünen gider */
+export interface Paid extends Costs { symbol: string; type: ShotPosition['type']; entry: number; exit: number; lots?: number | null }
+interface Costs { gross?: number | null; net?: number | null; swap?: number | null; fees?: number | null }
 const moveOf = ({ type, entry, exit }: Pick<Paid, 'type' | 'entry' | 'exit'>): number => (type === 'LONG' ? 1 : -1) * (exit - entry);
 /** Brüt tutar bu fiyatlardan ve lottan çıkıyor mu: tek bir rakam yanlış okunsa çıkmazdı. Lot, tutar ya da paritenin karşılığı bilinmiyorsa null */
 function explained(x: Paid): boolean | null {
@@ -138,13 +139,22 @@ export function isConsistent(p: ShotPosition): boolean {
   return sound > 0 && (sound >= 2 || p.priced === true || p.zone === 'mt5' || p.zone === 'table' || (p.profit !== null && grossPerLot(p.symbol, p.entry, p.exit) !== null));
 }
 
-/** Hesaba geçen tutar, giderler düşülmüş: MT5'te kâr / zarar, komisyon ve swap'ın toplamı. Giderleri okunamadıysa null */
+/** Brüt tutar ile giderlerin toplamı, kuruşu kuruşuna */
+export const paidOut = (gross: number, swap: number, fees: number): number => Math.round((gross + swap + fees) * 100) / 100;
+/** Hesaba geçen tutar, giderler düşülmüş: MT5'te kâr / zarar, komisyon ve swap'ın toplamı. Giderlerinden biri okunamadıysa null */
 export function netOf(p: ShotPosition): number | null {
   if (p.profit === null || p.zone === 'table') return null;
   if (p.zone !== 'mt5') return p.profit;
-  const costs = costsOf(p);
-  return costs === null ? null : Math.round((p.profit + costs) * 100) / 100;
+  return p.swap == null || p.fees == null ? null : paidOut(p.profit, p.swap, p.fees);
 }
+/**
+ * Brüt tutarı yazan (MT5) pozisyonda okunamayan gider. Okunamayan sıfır değildir: net tutar bilinmez, gideri hiç yazmayan tabloda ve giderleri
+ * düşülmüş yazan panelde null
+ */
+export const unseenCost = ({ gross, net, swap, fees }: Costs): 'swap' | 'fees' | 'both' | null =>
+  (net != null || gross == null ? null : swap != null ? 'fees' : fees != null ? 'swap' : 'both');
+/** Hesaba geçen tutar; bir gideri okunamadıysa yalnızca görünen düşülmüş hali. Hiçbiri görünmüyorsa null */
+export const knownNet = (x: Costs): number | null => x.net ?? (x.gross == null || (x.swap == null && x.fees == null) ? null : paidOut(x.gross, x.swap ?? 0, x.fees ?? 0));
 
 /**
  * Fiyat farkının karşılığı, giderler hariç: MT5 yazar. Paneller yalnızca giderler düşülmüşünü yazar; sağlaması tutan satırda fiyatlardan ve
@@ -158,6 +168,16 @@ export function grossOf(p: ShotPosition): number | null {
 
 /** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) yerindedir: çıkış da girişin bu kadar yakınındaki stop da girişte sayılır */
 export const FLAT = 1.5e-4;
+/**
+ * Okunamayan gider sonucu belirsiz bırakıyor mu. Yanında bir gider yazıyorsa hep: o hesapta gider vardır, ne kadarı görünmüyor bilinmez. İkisi de
+ * yazmıyorsa (satırın ayrıntısı kapalı) sonuç fiyat farkındandır; yalnızca `won` ise ve fiyat giderlerin geri alabileceği kadar az gittiyse
+ * belirsizdir: `FLAT`, taşındığı her gece için iki katı daha
+ */
+export function costDoubt(x: Paid, won: boolean, nights: number): boolean {
+  const unseen = unseenCost(x);
+  return !!unseen && (unseen !== 'both' || (won && moveOf(x) <= FLAT * (1 + 2 * nights) * x.entry));
+}
+
 /** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */
 const MAX_R = 12;
 
@@ -177,17 +197,18 @@ export function riskOf(x: Planned): { stop: number; risk: number; move: number }
  * Sonuç R: hesaba geçen net tutarın ilk riske oranı. İlk aktarım da kaydı sonradan tamamlayan görüntü de bu hesabı, kayıttaki aynı bilgilerle
  * yapar: bilgiler hangi sırayla gelirse gelsin sonuç aynıdır. İlk riskin dolar karşılığı, brüt tutarı fiyatlardan ve lottan çıkan pozisyonda
  * bilinir. Net tutar ya da o karşılık bilinmiyorsa fiyat farkının orana bakılır; paritenin karşılığı ya da lot bilinmiyorsa giderler oranı brütteki
- * payları kadar değiştirir. Sonucu giderler belirlemişse (net tutar fiyatın ters yönünde ya da brütün iki katından çok) oran geçersizdir. Sonuç
- * söylenemiyorsa null
+ * payları kadar değiştirir. Giderlerden biri okunamadıysa görünen yine düşülür (kesin değildir: costDoubt). Sonucu giderler belirlemişse (net tutar
+ * fiyatın ters yönünde ya da brütün iki katından çok) oran geçersizdir. Sonuç söylenemiyorsa null
  */
 export function paidR(x: Paid & Planned): number | null {
   const plan = riskOf(x);
   if (!plan) return null;
   const { stop, risk, move } = plan;
-  if (x.net == null) return move / risk;
+  const net = knownNet(x);
+  if (net === null) return move / risk;
   const perLot = riskPerLot(x, stop);
-  const byPrice = Math.sign(x.net) === Math.sign(move) && (x.gross == null || Math.abs(x.net) <= 2 * Math.abs(x.gross));
-  const kept = x.gross && explained(x) === null ? x.net / x.gross : 1;
-  const r = perLot ? x.net / (perLot * x.lots!) : byPrice ? (move / risk) * kept : !x.net && explained(x) ? 0 : null;
+  const byPrice = Math.sign(net) === Math.sign(move) && (x.gross == null || Math.abs(net) <= 2 * Math.abs(x.gross));
+  const kept = x.gross && explained(x) === null ? net / x.gross : 1;
+  const r = perLot ? net / (perLot * x.lots!) : byPrice ? (move / risk) * kept : !net && explained(x) ? 0 : null;
   return r !== null && Math.abs(r) <= MAX_R ? r : null;
 }

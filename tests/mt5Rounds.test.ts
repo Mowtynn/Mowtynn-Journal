@@ -58,7 +58,7 @@ test('Aynı numaralı başka işlemin emri kayıtlı işlemin stopuna ve sonucun
   assert.deepEqual(together.map((t) => [t.fill!.entry, t.rr, t.fill!.first]), [[3600, 3, { stop: 3590 }], [3550, 2, { stop: 3540 }]]);
   // Kendi emri tamamlar; açılış saatinden önce verilmiş bekleyen emir de (fiyatı ve lotu tutar)
   const waiting = { ...order(A, 3590), at: '2026-12-30T08:15:00' };
-  assert.deepEqual(upload(stored, [{ legs: [waiting] }]).list[0].fill!.first, { stop: 3590 });
+  assert.equal(upload(stored, [{ legs: [waiting] }]).list[0].fill!.first!.stop, 3590);
   assert.equal(upload(stored, [{ legs: [{ ...waiting, lots: 0.5 }] }]).patched, 0);
   // Numarası okunamayan emir: anı, fiyatı, lotu ve hesap türü birlikte tutmalı
   const bare = { ...order(A, 3590), id: null };

@@ -123,6 +123,11 @@ export function toNyInput(ts: number): string {
   return `${p.date}T${pad(p.hour)}:${pad(p.minute)}`;
 }
 
+/** MT5 sunucusu New York'tan 7 saat ileridedir (günlük mum New York 17:00'de kapanır) */
+export const SERVER_AHEAD_H = 7;
+/** Gerçek an → MT5 sunucusunun ekranda yazdığı saat, "YYYY-MM-DDTHH:mm:ss" */
+export const serverStamp = (at: number): string => new Date(Date.parse(`${toNyInput(at)}Z`) + SERVER_AHEAD_H * 3_600_000 + (at % 60_000)).toISOString().slice(0, 19);
+
 /* ==========================================================================
    TÜRKİYE SAATİ (Europe/Istanbul): işlem günü, "bugün", not, yedek ve dosya damgaları
    ========================================================================== */

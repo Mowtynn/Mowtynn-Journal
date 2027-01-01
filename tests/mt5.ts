@@ -2,7 +2,7 @@ import type { AccountCategory, Trade } from '../src/types';
 import { ideasOf } from '../src/lib/ideas';
 import { byCreatedDesc, prepareShots } from '../src/lib/recordStore';
 import { fillPatch, guessR, needsLook, recordOf, toDrafts, type ShotDraft } from '../src/lib/shotImport';
-import { gather } from '../src/lib/shotLegs';
+import { acrossZones, gather } from '../src/lib/shotLegs';
 import { grossOf, netOf, paidR } from '../src/lib/shotMoney';
 import type { ShotLeg } from '../src/lib/shotMt5';
 import type { ShotPosition } from '../src/lib/shotText';
@@ -27,7 +27,8 @@ let saves = 0;
 /** İçe aktarma penceresinin yaptığı: görüntüler birleşir, satırlar kayıtlarla eşlenir, seçili gelenler kaydedilir */
 export function upload(list: Trade[], images: Image[], { kind = 'PROP', typed = {}, all = false }: Choice = {}) {
   const g = gather(images.map((x) => ({ positions: Array.isArray(x) ? x : [], lost: [], ...(Array.isArray(x) ? {} : { legs: x.legs, view: x.legs[0].view }) })));
-  const drafts = toDrafts(g.positions, list, ['XAUUSD', 'EURUSD'], g.orders, kind);
+  const zones = [...new Set(g.positions.map((p) => p.zone))].map((zone) => g.positions.filter((p) => p.zone === zone));
+  const drafts = toDrafts(acrossZones(zones), list, ['XAUUSD', 'EURUSD'], g.orders, kind);
   const on = (d: ShotDraft) => all || !needsLook(d);
   const fresh = drafts.filter((d) => !d.existing && !fillPatch(d));
   const patches = drafts.filter(on).flatMap((d) => fillPatch(d) ?? []);

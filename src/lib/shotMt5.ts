@@ -1,4 +1,4 @@
-import { linesOf, near, placeOf, priceFits, symbolFrom, symbolIn, type Place, type ShotLine, type ShotText } from './shotBasics';
+import { isDay, linesOf, near, placeOf, priceFits, symbolFrom, symbolIn, type Place, type ShotLine, type ShotText } from './shotBasics';
 import { grossPerLot } from './shotMoney';
 import type { ShotPosition } from './shotText';
 
@@ -86,6 +86,14 @@ const HEAD = /(?:^|[^A-Za-z0-9.])([A-Za-z][A-Za-z0-9#._]{2,14})[,.;:]?\s+(b[uv][
 const DIR = /^(in\s?[/|\\]\s?out|out\s?by|in|out|giri[sş]\s?[/|\\]\s?[cç][iı]k[iı][sş]|giri[sş]|[cç][iı]k[iı][sş])(?![A-Za-z])/i;
 const PENDING = /^(?:stop\s?limit|limit|stop)(?![A-Za-z])/i;
 const STATE = /\b(?:fil+ed|cance+l+ed|rejected|expired|placed|partial\w*|gercekles\w*|iptal|redded\w*|suresi)\b/i;
+/** Emrin durumu: reddedildi; iptal edildi, süresi doldu ya da hâlâ bekliyor. Kelimenin içinde bir iki harf yanlış okunabilir */
+const REFUSED = /\b(?:reje\w*|redded\w*)/i;
+const UNDONE = /\b(?:reje\w*|redded\w*|canc\w*d|iptal\w*|exp\w*d|suresi\w*|placed)\b/i;
+/**
+ * Emrin gerçekleşen lotu: istenen ile gerçekleşen yan yana yazar ("1.00 / 0.40"). Gerçekleşmediği yazan emrin lotları eşitse ya da istenen
+ * görünmüyorsa gerçekleştiğinin kanıtı yoktur, 0'dır; iptalden önce bir kısmı gerçekleşmiş olabilir
+ */
+const doneLots = (asked: number, done: number, state: string): number => (REFUSED.test(state) || !asked || (UNDONE.test(state) && done >= asked) ? 0 : done);
 const LOTS = new RegExp(String.raw`^(${LOT})(?:\s*[/|]\s*(${LOT}))?`);
 const TICKET = /#\s?(\d{5,19})/;
 /** Sonuna kadar okunmuş numara: ortasındaki hanesi okunamamış olan ("10000/01", "1000000 1") eksiktir, alınmaz */
@@ -115,9 +123,11 @@ const quote = (s: string | undefined): number | null => (s && decimals(s) > 5 ? 
 export function stampsOf(line: string): string[] {
   return [...line.matchAll(STAMP)].flatMap(([, y, mo, d, h, mi, a, b]) => {
     const s = a ?? b ?? '00';
-    return +mo < 1 || +mo > 12 || +d < 1 || +d > 31 || +h > 23 || +mi > 59 || +s > 59 ? [] : [`${y}-${mo}-${d}T${h}:${mi}:${s}`];
+    return !isDay(`${y}-${mo}-${d}`) || +h > 23 || +mi > 59 || +s > 59 ? [] : [`${y}-${mo}-${d}T${h}:${mi}:${s}`];
   });
 }
+/** Tarihe benzeyen ama takvimde olmayan yazı var mı: saati okunamamıştır, yok değildir */
+const misdated = (lines: readonly string[]): boolean => lines.some((l) => [...l.matchAll(STAMP)].length > stampsOf(l).length);
 const timeless = (line: string): string => line.replace(STAMP, ' ').replace(/#\s?\d{5,19}/g, ' ');
 
 /** Satırdaki ondalıklı sayılar, varsa önündeki eksiyle. Ok yazı olarak farklı okunabilir (→, —, =), yalnızca sayılara bakılır */
@@ -296,7 +306,7 @@ export function parsePhone(text: ShotText, view: Mt5View | null = null): Mt5Read
       const closedAt = both?.[1] ?? stampLine[0][0] ?? stampsOf(own[priceAt])[0];
       // Bir kısmı hâlâ açık olan pozisyon tamamlanmamıştır
       if (of && num(of) > num(lots)) return void out.open.push(place);
-      if (!closedAt) return void (hidden || running.push(place));
+      if (!closedAt) return misdated([line.text, ...own]) ? fail() : void (hidden || running.push(place));
       const details = own.slice(priceAt + 1).map(uncommented);
       const one = pair.rest.length ? null : glued(rest, head[1], pair);
       // Kâr / zarar Android'de fiyatların yanında, iPhone'da başlıktadır; sıfırsa iPhone hiç yazmaz
@@ -333,7 +343,7 @@ export function parsePhone(text: ShotText, view: Mt5View | null = null): Mt5Read
     if (!m || !at || (!market && !price)) return fail();
     const levels = levelsIn(own, price);
     put<ShotLeg>({
-      ...base, view: 'orders', ...nameOf(head[1], price ?? levels.stop ?? levels.target ?? 0), dir: null, lots: num(m[2]), price, at, id: numbered([line.text, ...own], /#/), ...levels,
+      ...base, view: 'orders', ...nameOf(head[1], price ?? levels.stop ?? levels.target ?? 0), dir: null, lots: doneLots(num(m[1]), num(m[2]), `${rest} ${text}`), price, at, id: numbered([line.text, ...own], /#/), ...levels,
     }, out.legs);
   });
   (view || out.positions.length ? out.lost : out.open).push(...running);
@@ -438,7 +448,7 @@ export function parseDesk(text: ShotText): Mt5Read {
       paid.push({ row: deal, amounts });
     } else if (pending || market || filled !== null || STATE.test(after)) {
       votes.orders++;
-      const order: ShotLeg = { ...leg, view: 'orders', dir: null, at: when[1] ?? when[0], lots: filled ?? (/\bfil+ed\b/i.test(after) ? lots : 0), id: ids[0], order: null };
+      const order: ShotLeg = { ...leg, view: 'orders', dir: null, at: when[1] ?? when[0], lots: filled === null ? (/\bfil+ed\b/i.test(after) ? lots : 0) : doneLots(lots, filled, after), id: ids[0], order: null };
       if (half) out.cut.push(cutRow(order)); else out.legs.push(order);
     } else {
       votes.positions++;

@@ -130,10 +130,10 @@ function cleanFill(v: unknown): TradeFill | undefined {
   const num = (k: string) => ((f[k] as number) > 0 ? signed(k) : {});
   const word = (k: string, max: number) => (typeof f[k] === 'string' && f[k] ? { [k]: (f[k] as string).slice(0, max) } : {});
   const plan = f.first && typeof f.first === 'object' ? (f.first as Record<string, unknown>) : {};
-  const first = Object.fromEntries(['stop', 'target'].filter((k) => typeof plan[k] === 'number' && Number.isFinite(plan[k]) && (plan[k] as number) > 0).map((k) => [k, plan[k]]));
+  const first = Object.fromEntries(['stop', 'target', 'at'].filter((k) => typeof plan[k] === 'number' && Number.isFinite(plan[k]) && (plan[k] as number) > 0).map((k) => [k, plan[k]]));
   const out = {
-    ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...(Object.keys(first).length ? { first } : {}), ...(f.by === 'sl' || f.by === 'tp' ? { by: f.by } : {}),
-    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...signed('net'), ...signed('gross'), ...signed('auto'),
+    ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...(first.stop || first.target ? { first } : {}), ...(f.by === 'sl' || f.by === 'tp' ? { by: f.by } : {}),
+    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...signed('net'), ...signed('gross'), ...signed('swap'), ...signed('fees'), ...signed('auto'),
   } as TradeFill;
   return out.entry && out.exit && out.closedAt ? out : undefined;
 }

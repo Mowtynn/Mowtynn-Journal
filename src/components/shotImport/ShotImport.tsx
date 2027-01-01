@@ -5,6 +5,7 @@ import { ACCOUNT_KIND_LABELS } from '../../constants/constants';
 import { fillPatch, guessR, isAdded, needsLook, recordedHalf, recordOf, scopedDrafts, signOf, toDrafts, unknownPairs, type Seen, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
+import { knownNet, unseenCost } from '../../lib/shotMoney';
 import { sameLots, samePrice, slipped } from '../../lib/samePosition';
 import type { ShotResult } from '../../lib/shotText';
 import { riskKnown } from '../../lib/stake';
@@ -305,6 +306,7 @@ const differing = (x: Seen, { trade, fill }: ShotDraft, near = samePrice): strin
 /** Aynı numaralı emrin nesi çelişiyor, seçilirse ne olacağı ya da ne olduğu. Yalnızca stopu çelişiyorsa iki görüntü başka söylüyordur */
 function orderText(x: Seen, d: ShotDraft): string {
   const [off, stop] = [differing(x, d, slipped), x.stop ? priceText(d.trade.asset, x.stop) : ''];
+  if (x.ticket) return `Aynı Saniyede #${x.ticket} Numaralı Emir Var${d.odd ? ', İlk Stop Alınmadı' : stop && `, Seçersen Stop ${stop} Yazılır`}`;
   if (d.odd) return `${off ? `Aynı Numaralı Emirde ${off}` : 'Aynı Numaralı Emrin Stopu Kesin Değil'}, İlk Stop Alınmadı`;
   return off ? `Aynı Numaralı Emirde ${off}${stop && `, Stop ${stop}`}` : `Aynı Numaralı Emrin Stopu Kesin Değil, Seçersen ${stop} Yazılır`;
 }
@@ -312,7 +314,7 @@ function orderText(x: Seen, d: ShotDraft): string {
 function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
   const { why, with: x } = d.clash!;
   const other = ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO'];
-  if (why === 'part') return `Bu Pozisyonun ${x.lots ? `${x.lots} Lotu` : 'Başka Kapanışı'} Kayıtlı, Ayrı Kapanışsa Seç`;
+  if (why === 'part') return `Bu Pozisyonun ${x.lots ? `${x.lots} Lotu` : 'Başka Kapanışı'} ${x.id ? 'Kayıtlı' : 'Listede'}, Ayrı Kapanışsa Seç`;
   if (why === 'pool') return d.existing ? `${other} Kaydı, Seçersen Tamamlanır` : `${other} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
   if (why === 'first') return `Kayıttaki İlk Stop ${priceText(d.trade.asset, x.stop!)}, Emirde ${priceText(d.trade.asset, d.fill.first!.stop!)}`;
   if (why === 'order') return orderText(x, d);
@@ -323,20 +325,31 @@ function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
  * eksik değilse seçilen satır yalnızca ilk stopu ekler
  */
 const netText = ({ trade, fill, existing }: ShotDraft): string => {
-  const net = `Net ${fill.net!.toFixed(2)} Dolar`;
+  if (unseenCost(fill)) return unseenText(fill);
+  const net = `Net ${knownNet(fill)!.toFixed(2)} Dolar`;
   if (existing && fill.gross === undefined) return `${net} Fiyatla Tutmuyor, Pozisyonlar Görüntüsünü de Seç`;
   const move = (trade.type === 'LONG' ? 1 : -1) * (fill.exit - fill.entry);
   return `${net}, Fiyat ${move > 0 ? 'Kârda' : move < 0 ? 'Zararda' : 'Girişte'}: ${existing ? 'Sonucu Değişmez, İlk Stopu Eklenir' : 'Sonucunu Yaz'}`;
 };
+/** Hangi gider görünmüyor, ne yapmalı: biri yazıyorsa satır kesiktir, ikisi de yoksa ayrıntısı kapalıdır */
+const UNSEEN = { swap: "Swap'ı Görünmüyor, Tamamını Gösteren Görüntüyü de Seç", fees: 'Komisyonu Görünmüyor, Tamamını Gösteren Görüntüyü de Seç', both: 'Giderleri Görünmüyor, Ayrıntısını Açıp Yeniden Al' };
+const unseenText = (f: ShotDraft['fill']): string => UNSEEN[unseenCost(f) ?? 'both'];
+/** Sonuç neden kesin değil: gider okunamadı, görüntülerde ya da kayıttakinden başka */
+function costText({ fill, costs, existing, disputed }: ShotDraft): string {
+  const off = (['swap', 'fees'] as const).filter((k) => existing?.fill?.[k] !== undefined && costs?.[k] !== undefined && existing.fill[k] !== costs[k]);
+  if (off.length) return off.map((k) => `${k === 'swap' ? 'Swap' : 'Komisyon'} Kayıtta ${existing!.fill![k]!.toFixed(2)}, Görüntüde ${costs![k]!.toFixed(2)}`).join(', ');
+  return disputed ? 'Giderini İki Görüntü Başka Yazıyor, Kontrol Et' : unseenText(fill);
+}
 /** Kaydetmeden önce bakılacaklar */
 const warnings = (d: ShotDraft, kind: AccountCategory | ''): string[] => [
   ...(d.clash ? [clashText(d, kind)] : []),
   ...(d.odd ? [orderText(d.odd, d)] : []),
-  ...(d.suspect === 'net' ? [netText(d)] : []),
+  ...(d.unlent && d.fill.first?.stop !== d.existing?.fill?.first?.stop ? [d.fill.first?.stop ? 'İlk Stopu Kendi Emrinden Yazılır' : 'İlk Stopu Aynı Numaralı Öteki İşlemin Emrindendi, Kaldırılır'] : []),
+  ...(d.suspect === 'net' ? [netText(d)] : d.suspect === 'cost' ? [costText(d)] : d.suspect === 'time' ? ['Kapanışından Sonra Açılmış Görünüyor, Görüntüyü Yeniden Al'] : []),
   ...(d.similar ? [fillPatch(d) ? `Kayıttaki Saat ${d.similar.entryNy}, Seçersen Düzeltilir` : `Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
   ...(d.twin ? ['Aynı Anda Açılmış Başka Pozisyon Var, Öteki Hesaptaki Kopyasıysa Ekleme'] : []),
-  ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect && d.suspect !== 'net' ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
-  ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
+  ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect === 'price' || d.suspect === 'read' ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
+  ...(!d.trade.entryNy && d.suspect !== 'time' ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
 ];
 
 interface RowProps {

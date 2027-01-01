@@ -1,7 +1,7 @@
 import type { Trade } from '../types';
 import { instrumentKey } from './market/names';
 import { isPair } from './shotBasics';
-import { likeness, sameLots, sameNumber, samePrice, slipped, type Likeness } from './samePosition';
+import { likeness, oneOff, sameDigits, sameLots, sameNumber, samePrice, slipped, type Likeness } from './samePosition';
 import { paysFrom, soundness } from './shotMoney';
 import { cutRow, type CutRow, type ShotLeg } from './shotMt5';
 import { withOpeners } from './shotOpeners';
@@ -22,7 +22,7 @@ export interface Gathered {
   /** Girişi görünmeyen kapanış sayısı */
   orphans: number;
 }
-interface Built { positions: ShotPosition[]; /** Kapanışı görünmeyenler */ open: Pick<Book, 'symbol' | 'type' | 'ins'>[]; orphans: ShotLeg[] }
+interface Built { positions: ShotPosition[]; /** Pozisyonun kapanışları, tek tek */ outs: ReadonlyMap<ShotPosition, readonly ShotLeg[]>; /** Kapanışı görünmeyenler */ open: Pick<Book, 'symbol' | 'type' | 'ins'>[]; orphans: ShotLeg[] }
 
 /** Lotlar yüzde birin katıdır: bundan küçük fark yuvarlamadır */
 const TINY = 0.005;
@@ -88,28 +88,39 @@ const misread = (a: ShotPosition, b: ShotPosition): boolean => {
 };
 const nearTo = (a: ShotPosition, b: ShotPosition): Likeness => { const [x, y] = [factsOf(a), factsOf(b)]; return x && y ? likeness(x, y) : 'other'; };
 const alike = (a: ShotPosition, b: ShotPosition): boolean => nearTo(a, b) === 'same';
+/** Kâr / zararı fiyatlarından ve lotundan çıkıyor: tek rakamı yanlış okunsa çıkmazdı */
+const proven = (p: ShotPosition): boolean => soundness(p) >= 2;
 /**
- * MT5 pozisyonu tamamı kapanınca tek satırda yazar: numarası ve açılışı aynı iki satır, kapanışları başka okunsa da bir pozisyondur. Giriş
- * fiyatları da başkaysa biri kuşkulu olmalıdır (İşlemler'de karışmış girişler)
+ * MT5 pozisyonu tamamı kapanınca tek satırda yazar: numarası ve açılışı aynı, kapanışları başka okunmuş iki satır bir pozisyondur, biri yanlış
+ * okunmuştur. İkisinin de sayıları tutuyorsa yanlış okuma değil, iki ayrı kapanıştır. Giriş fiyatları da başkaysa biri kuşkulu olmalıdır
+ * (İşlemler'de karışmış girişler)
  */
 const sameOpening = (a: ShotPosition, b: ShotPosition): boolean =>
-  a.zone === 'mt5' && b.zone === 'mt5' && (nearTo(a, b) === 'part' || ((!!a.unsure || !!b.unsure) && !!a.ticket && a.ticket === b.ticket && !!a.openedAt && a.openedAt === b.openedAt && a.type === b.type && samePair(a.symbol, b.symbol)));
+  a.zone === 'mt5' && b.zone === 'mt5' && ((nearTo(a, b) === 'part' && !(proven(a) && proven(b))) || ((!!a.unsure || !!b.unsure) && !!a.ticket && a.ticket === b.ticket && !!a.openedAt && a.openedAt === b.openedAt && a.type === b.type && samePair(a.symbol, b.symbol)));
 const sameRead = (a: ShotPosition, b: ShotPosition): boolean => alike(a, b) || misread(a, b) || sameOpening(a, b);
-/** Sağlaması tutan, eşitse ayrıntısı çok olan hali geçerlidir; boş alanları öteki tamamlar. `built`: ikincisi İşlemler'den kurulmuştur, eşitlikte platformun yazdığı ilki kalır */
+/**
+ * Sağlaması tutan, eşitse ayrıntısı çok olan hali geçerlidir; boş alanları öteki tamamlar. `built`: ikincisi İşlemler'den kurulmuştur, eşitlikte
+ * platformun yazdığı ilki kalır. Giderlerin sağlaması yoktur: iki hali başka yazıyorsa çok olanı yazılır, işaretlenir. Kapanışları ayrı,
+ * hangisinin yanlış okunduğu da sayılarından belli olmayan iki satırdan biri de sessizce atılmaz
+ */
 function joinPositions(a: ShotPosition, b: ShotPosition, built = false): ShotPosition {
   const known = (p: ShotPosition) => [p.openedAt, p.stop, p.target, p.ticket, p.lots, p.profit].filter((v) => v !== null).length;
   const [main, other] = soundness(b) > soundness(a) || (!built && soundness(b) === soundness(a) && known(b) > known(a)) ? [b, a] : [a, b];
   const { box: _box, unsure, ...p } = filled(main, other);
   // MT5 kâr / zararı giderler hariç, paneller giderler düşülmüş yazar: tutarlar bir ekrandan alınır
-  const money = main.zone === other.zone ? {} : { profit: main.profit, swap: main.swap, fees: main.fees };
-  return { ...p, ...money, ...(main.unsure && other.unsure ? { unsure } : {}) };
+  const money = main.zone === other.zone ? {} : { profit: main.profit, swap: main.swap, fees: main.fees, disputed: main.disputed };
+  const own = a.zone === 'mt5' && b.zone === 'mt5' && !a.unsure && !b.unsure;
+  // İşlemler'in her satırı kuruşa yuvarlıdır, toplamı birkaç kuruş kayabilir
+  const split = (['swap', 'fees'] as const).filter((k) => own && a[k] != null && b[k] != null && Math.abs(a[k] - b[k]) > (built ? 0.031 : 0.011));
+  const torn = own && nearTo(a, b) === 'part' && Math.min(soundness(a), soundness(b)) === 1;
+  return { ...p, ...money, ...Object.fromEntries(split.map((k) => [k, Math.min(a[k]!, b[k]!)])), ...(split.length ? { disputed: true } : {}), ...(main.unsure && other.unsure ? { unsure } : torn ? { unsure: 'look' } : {}) };
 }
 /** Başka platformların ekranlarında da görünen pozisyonlar bir kez; saatler gerçek anlarıyla karşılaştırılır */
 export const acrossZones = (lists: readonly (readonly ShotPosition[])[]): ShotPosition[] => {
   const shots = new Map(lists.flat().map((p) => [p, p.shots ?? []]));
   // Parça parça kapananı satır satır yazan panelin satırları, MT5'teki bütününün içindedir: ayrıca sayılmaz
-  const within = (part: ShotPosition, whole: ShotPosition) => whole.zone === 'mt5' && nearTo(whole, part) === 'part';
-  const alone = lists.map((l) => l.filter((p) => p.zone === 'mt5' || !lists.flat().some((w) => within(p, w))));
+  const within = (part: ShotPosition, whole: ShotPosition) => part.zone !== 'mt5' && whole.zone === 'mt5' && nearTo(whole, part) === 'part';
+  const alone = lists.map((l) => l.filter((p) => !lists.flat().some((w) => within(p, w))));
   return onceEach(alone.map((l, i) => [l, i]), alike, joinPositions, misread).map((p) => ({ ...p, shots: [...new Set(lists.flat().filter((x) => x === p || sameRead(x, p) || within(x, p)).flatMap((x) => shots.get(x)!))] }));
 };
 
@@ -122,18 +133,6 @@ const average = (legs: readonly ShotLeg[]): number => (legs.length === 1 ? legs[
 const pays = (b: Book, out: ShotLeg, lots: number): -1 | 0 | 1 => paysFrom(b.symbol, b.type, average(b.ins), out.price!, lots, out.profit);
 /** Girişlerin altında yazan pozisyon numarası; açan emrinki de odur */
 const numbersOf = (b: Pick<Book, 'ins'>): string[] => b.ins.flatMap((l) => [l.order, l.position]).filter((x): x is string => !!x);
-/** İki numaranın ortak başı ve sonu çıkınca kalan haneleri */
-const leftover = (a: string, b: string): [number, number] => {
-  const most = Math.min(a.length, b.length);
-  let [head, tail] = [0, 0];
-  while (head < most && a[head] === b[head]) head++;
-  while (tail < most - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
-  return [a.length - head - tail, b.length - head - tail];
-};
-/** Bir sunucunun numaraları aynı uzunluktadır: biri ötekinin eksik ya da fazla haneli haliyse yanlış okunmuş aynı numaradır */
-const sameDigits = (a: string, b: string): boolean => a === b || (a.length !== b.length && Math.min(...leftover(a, b)) === 0);
-/** Tek hanesi başka: yanlış okunmuş aynı numara da olabilir, hemen ardından açılmış pozisyonunki de */
-const oneOff = (a: string, b: string): boolean => a.length === b.length && Math.max(...leftover(a, b)) === 1;
 /** Çıkışın altında yazan numara bu pozisyonun mu: 1 evet, 0 ikisinden biri yazmıyor, -1 başkasının */
 const owns = (b: Book, out: ShotLeg): -1 | 0 | 1 => { const own = numbersOf(b); return !out.position || !own.length ? 0 : own.some((x) => sameDigits(x, out.position!)) ? 1 : -1; };
 /** Pozisyonun numarası girişinde iki, her çıkışında bir kez yazar: iki yerde aynı okunan doğrudur */
@@ -201,21 +200,25 @@ export function fromDeals(deals: readonly ShotLeg[]): Built {
   const closings = (b: Book) => JSON.stringify(b.outs.map((o) => [o.at, o.price, o.lots]));
   for (const t of ties) if (t.some((b) => closings(b) !== closings(t[0]))) for (const b of t) b.doubt = true;
   const done = books.filter((b) => b.left <= TINY && b.outs.length);
+  const outs = new Map<ShotPosition, readonly ShotLeg[]>();
   return {
     orphans,
+    outs,
     open: books.filter((b) => !done.includes(b)),
     positions: done.map((b): ShotPosition => {
       const [first, last] = [b.ins[0], b.outs[b.outs.length - 1]];
       const legs = [...b.ins, ...b.outs];
       const sum = (list: readonly ShotLeg[], pick: (l: ShotLeg) => number | null) => (list.some((l) => pick(l) === null) ? null : Math.round(list.reduce((s, l) => s + pick(l)!, 0) * 100) / 100);
       const levels = { stop: first.stop, target: first.target };
-      return {
+      const p: ShotPosition = {
         zone: 'mt5', symbol: b.symbol, ...(b.raw ? { raw: b.raw } : {}), type: b.type, lots: Math.round(total(b.ins) * 100) / 100, entry: average(b.ins), exit: average(b.outs),
         stop: last.by === 'sl' ? last.level : null, target: last.by === 'tp' ? last.level : null, ...(levels.stop || levels.target ? { first: levels } : {}), ...(last.by ? { by: last.by } : {}),
         profit: sum(b.outs, (l) => l.profit), swap: sum(legs, (l) => l.swap), fees: sum(legs, (l) => l.fees),
         openedAt: first.at, closedAt: last.at, ticket: ticketOf(b), place: last.place, shots: [...new Set(legs.flatMap((l) => l.shots ?? []))],
         ...(b.doubt || legs.some((l) => l.unsure) ? { unsure: 'look' as const } : {}),
       };
+      outs.set(p, b.outs);
+      return p;
     }),
   };
 }
@@ -230,15 +233,23 @@ export function gather(reads: readonly ShotResult[]): Gathered {
   const legs = (view: ShotLeg['view']) => onceEach(images.map(([r, i]) => [(r.legs ?? []).filter((l) => l.view === view), i]), sameLeg, joinLegs);
   const built = fromDeals(doubled(legs('deals')));
   const orders = legs('orders');
-  const seen = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, sameRead);
+  const rows = onceEach(images.map(([r, i]) => [r.positions, i]), alike, joinPositions, sameRead);
+  // Kapanışlarından yalnızca birini yazan satır, İşlemler'in bütününü söylediği pozisyonun içindedir: ayrıca sayılmaz, stopu ondan alınır
+  const inside = (p: ShotPosition, b: ShotPosition) => p.zone === 'mt5' && !b.unsure && p.type === b.type && samePair(p.symbol, b.symbol) && !!p.openedAt && p.openedAt === b.openedAt && samePrice(p.entry, b.entry)
+    && sameNumber(p.ticket, b.ticket, true) !== false && !!p.lots && p.lots < b.lots! - TINY && built.outs.get(b)!.some((o) => o.at === p.closedAt && samePrice(o.price!, p.exit) && sameLots(o.lots, p.lots));
+  const seen = rows.filter((p) => !built.positions.some((b) => inside(p, b)));
   // İşlemlerden kurulan, Pozisyonlar sekmesinde de görünüyorsa aynı pozisyondur
-  const spare = [...built.positions];
+  const spare = built.positions.map((b) => {
+    const parts = rows.filter((p) => inside(p, b)).sort((x, y) => x.closedAt.localeCompare(y.closedAt));
+    // Her parça kendi kapanışındaki stopu yazar: başlangıçtakine en yakını ilk kapananınki
+    return parts.length ? { ...b, stop: parts.find((p) => p.stop !== null)?.stop ?? b.stop, target: b.target ?? parts.find((p) => p.target !== null)?.target ?? null, shots: [...new Set([...b.shots!, ...parts.flatMap((p) => p.shots!)])] } : b;
+  });
   const merged = seen.map((p) => {
-    const k = spare.findIndex((b) => sameRead(p, b));
+    const k = spare.findIndex((b) => sameRead(p, b) || nearTo(p, b) === 'part');
     if (k < 0) return p;
     const [b] = spare.splice(k, 1);
     // Kapanışı karışmış olabilecek kurulum yalnızca açılışı tamamlar
-    const whole = b.unsure && !p.unsure ? { ...p, openedAt: p.openedAt ?? b.openedAt, ticket: p.ticket ?? b.ticket } : joinPositions(p, b, true);
+    const whole = b.unsure && !p.unsure ? { ...p, openedAt: p.openedAt ?? b.openedAt, ticket: p.ticket ?? b.ticket } : sameRead(p, b) ? joinPositions(p, b, true) : { ...p, unsure: 'look' as const };
     return { ...whole, shots: [...new Set([...p.shots!, ...b.shots!])] };
   });
   const shut = [...merged, ...spare].map((p) => {

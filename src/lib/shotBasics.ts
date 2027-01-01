@@ -83,6 +83,11 @@ function valuesOf(token: string): number[] {
 export interface Token { values: number[]; digits: number; whole: boolean }
 export const tokens = (s: string): Token[] => [...s.matchAll(/\d[\d.,]*\d|\d/g)].map((m) => ({ values: valuesOf(m[0]), digits: m[0].replace(/\D/g, '').length, whole: !/\D/.test(m[0]) }));
 
+/** Takvimde olan bir gün mü ("YYYY-MM-DD…"): 30 Şubat rakamı yanlış okunmuş tarihtir, mart sayılmaz */
+export function isDay(stamp: string): boolean {
+  const [y, m, d] = stamp.slice(0, 10).split('-').map(Number);
+  return m >= 1 && m <= 12 && d >= 1 && d <= new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
 /** Yılı yazmayan tarih: bugünden ileri düşmeyen en yakın yıl */
 export function stampAt(month: number, day: number, time: string, now: number): string {
   const year = new Date(now).getUTCFullYear();

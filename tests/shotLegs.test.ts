@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { Trade } from '../src/types';
-import { fillPatch, recordedHalf, shotId, toDrafts, type ShotDraft } from '../src/lib/shotImport';
+import { fillPatch, needsLook, recordedHalf, shotId, toDrafts, type ShotDraft } from '../src/lib/shotImport';
 import { fromDeals, gather, halfRows } from '../src/lib/shotLegs';
 import { linesFrom } from '../src/lib/shotLines';
 import { netOf } from '../src/lib/shotMoney';
@@ -141,7 +141,9 @@ T / P: 1.10560 #70000101`;
     const again = drafts([summary], kept);
     assert.deepEqual([again.length, again.every((d) => d.existing)], [2, true]);
     assert.equal(drafts([order], kept)[0]?.existing?.fill?.ticket, no);
-    assert.deepEqual(euro(drafts([misread(no), order]))[0].fill.first, { stop: 1.1, target: 1.1056 });
+    // Hanesi eksik numara okunamamıştır, emir bağlanır. Bir hanesi başkaysa iki ayrı emir de olabilir: saniyesi, fiyatı ve lotu tutsa da sorulur
+    const [d] = euro(drafts([misread(no), order]));
+    assert.deepEqual([d.fill.first, d.odd?.ticket, needsLook(drafts([order], kept)[0])], no.length < 8 ? [{ stop: 1.1, target: 1.1056 }, undefined, false] : [undefined, '70000101', true]);
   }
   // Son hanelerdeki fark gerçekten iki emir olabilir: birleştirilmez, ikincisi seçili gelmez
   const close = euro(drafts([misread('70000107'), summary]));

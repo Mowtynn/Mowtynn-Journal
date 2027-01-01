@@ -118,7 +118,8 @@ const LONGEST = 40 * DAY;
 
 /**
  * Tablolar tarihe göre dizilidir (The5ers açılışa, ötekiler kapanışa göre): komşularının arasına düşmeyen gün yanlış okunmuştur. Komşu günler
- * aday olarak eklenir, doğrusunu fiyat söyler; söyleyemezse satır işaretli kalır. Açılış da kapanıştan haftalarca önce olamaz.
+ * aday olarak eklenir, doğrusunu fiyat söyler; söyleyemezse satır işaretli kalır. Açılış da kapanıştan haftalarca önce olamaz, sonra da:
+ * günü küçük yazan tablolarda önceki gün aranır, MT5'te satır olduğu gibi kalır ve sorulur (shotTime · momentsOf).
  */
 function datedByNeighbours(rows: Settled[]): void {
   const list = [...rows].sort((a, b) => a.p.place.y - b.p.place.y).map((s) => s.p);
@@ -149,7 +150,7 @@ function datedByNeighbours(rows: Settled[]): void {
       p[key] = options[0];
       doubt(p, key, [...options, own]);
     }
-    if (p.openedAt && (time(p.closedAt) - time(p.openedAt) > LONGEST || p.openedAt > p.closedAt)) {
+    if (p.openedAt && (time(p.closedAt) - time(p.openedAt) > LONGEST || (p.openedAt > p.closedAt && p.zone !== 'mt5'))) {
       const same = onDay(p.openedAt, p.closedAt.slice(0, 10));
       const options = [...(p.rivals?.openedAt ?? []), same, onDay(p.openedAt, new Date(time(p.closedAt) - DAY).toISOString().slice(0, 10))].filter((v) => v <= p.closedAt && time(p.closedAt) - time(v) < LONGEST);
       const old = p.openedAt;

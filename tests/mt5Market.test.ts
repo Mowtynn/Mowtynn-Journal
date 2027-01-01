@@ -99,9 +99,12 @@ test('Piyasa emrinin fiyatı yoktur: anı pozisyonun açılışı, lotu onunki o
     // Numarası görünmüyorsa saniyesi ve lotu birlikte tutmalıdır
     [{ ticket: null }, 'same'], [{ ticket: null, lots: 0.02 }, 'other'], [{ ticket: null, at: at - 2000 }, 'other'],
     [{ ticket: null }, 'other', { lots: null }], [{ ticket: null }, 'other', { openedAt: at - 1000 }], [{ ticket: null }, 'other', { openedAt: null }],
-    [{ ticket: '1313102' }, 'other'], [{ type: 'SHORT' }, 'other'],
-    // Paritenin adı yanlış okunmuşsa numarası, anı ve lotu birlikte söyler
-    [{ asset: 'XAGUSD' }, 'same'], [{ asset: 'XAGUSD', lots: 0.1 }, 'other'], [{ asset: 'XAGUSD', ticket: null }, 'other'],
+    // Numarası başkaysa, yakın da olsa uzak da, başka emirdir; öteki her şeyi tutuyorsa biri yanlış okunmuş olabilir, sorulur
+    [{ ticket: '1313102' }, 'unsure'], [{ ticket: '2413101' }, 'unsure'], [{ ticket: '2413101', lots: 0.02 }, 'other'], [{ ticket: '2413101', at: at - 1000 }, 'other'], [{ type: 'SHORT' }, 'other'],
+    // Hanesi eksik numara okunamamıştır: saniyesi ve lotu söyler
+    [{ ticket: '131311' }, 'same'], [{ ticket: '131301', lots: 0.02 }, 'other'], [{ ticket: '131401' }, 'unsure'],
+    // Bilinen başka parite hiç eşlenmez. Adı okunamamışsa numarası, anı ve lotu tutan sorulur: fiyatı da yazmıyor
+    [{ asset: 'XAGUSD' }, 'other'], [{ asset: 'XAGUSD', misnamed: true }, 'unsure'], [{ asset: 'XAUUS0' }, 'unsure'], [{ asset: 'XAUUS0', lots: 0.1 }, 'other'], [{ asset: 'XAUUS0', ticket: null }, 'other'], [{ asset: 'XAUUSD.r' }, 'same'],
   ];
   for (const [o, want, other] of cases) assert.equal(fit(o, other), want, JSON.stringify([o, other]));
 });

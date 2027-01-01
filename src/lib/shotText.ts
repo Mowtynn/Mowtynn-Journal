@@ -1,5 +1,5 @@
 import type { Trade } from '../types';
-import { assetByPrice, linesOf, near, placeOf, priceFits, stampAt, symbolIn, tokens, type Place, type ShotText, type Token } from './shotBasics';
+import { assetByPrice, isDay, linesOf, near, placeOf, priceFits, stampAt, symbolIn, tokens, type Place, type ShotText, type Token } from './shotBasics';
 import { grossPerLot, lengthened, SMALL_MONEY, soundness } from './shotMoney';
 import { parseDesk, parsePhone, type CutRow, type Mt5Read, type Mt5View, type ShotLeg } from './shotMt5';
 import { parseTable, type TableRow } from './shotTable';
@@ -26,8 +26,8 @@ export interface ShotPosition {
   /** Kapanıştaki stop ve hedef: platform son hallerini yazar */
   stop: number | null;
   target: number | null;
-  /** Emirle verilen ilk stop ve hedef; yalnızca emri de görünüyorsa bilinir (shotLegs) */
-  first?: { stop: number | null; target: number | null };
+  /** Emirle verilen ilk stop ve hedef; yalnızca emri de görünüyorsa bilinir (shotLegs). `at`: pozisyondan önce verilmiş emrin anı (types · TradeFill) */
+  first?: { stop: number | null; target: number | null; at?: number };
   /** Numarası bu pozisyonunkiyle aynı ama anı, fiyatı ya da lotu çelişen emir: ilk stop ondan alınmadı (shotOpeners) */
   odd?: ShotLeg;
   /** Açılış emri ve satırın ondan önceki hali: emrin kayıtlı başka bir işlemi açtığı anlaşılırsa geri alınır (shotOpeners) */
@@ -39,6 +39,8 @@ export interface ShotPosition {
   /** Swap ile komisyon ve ücret; ekranda yazmıyorsa ya da okunamadıysa null */
   swap?: number | null;
   fees?: number | null;
+  /** Swap'ı ya da komisyonu iki görüntüde başka okundu: hangisinin doğru olduğunu söyleyecek bir şey yoktur, çok olanı yazılıdır */
+  disputed?: true;
   /** Ekrandaki saat, "YYYY-MM-DDTHH:mm:ss" */
   openedAt: string | null;
   closedAt: string;
@@ -237,9 +239,10 @@ export function parseAtlas(text: ShotText, now: number = Date.now()): ShotResult
   let last = Infinity;
   const closed = rows.map((r, k) => {
     if (!r.cDate?.day) return { at: null, sure: false };
-    const after = rows.slice(k + 1).find((n) => n.cDate?.day);
-    const floor = after ? Date.parse(`${stampAt(after.cDate!.month, after.cDate!.day!, after.cTime, now)}Z`) : -Infinity;
-    const options = daysLike(r.cDate.day).filter((d) => d <= 31).map((d) => stampAt(r.cDate!.month, d, r.cTime, now));
+    const after = rows.slice(k + 1).flatMap((n) => (n.cDate?.day ? stampAt(n.cDate.month, n.cDate.day, n.cTime, now) : [])).find(isDay);
+    const floor = after ? Date.parse(`${after}Z`) : -Infinity;
+    const options = daysLike(r.cDate.day).map((d) => stampAt(r.cDate!.month, d, r.cTime, now)).filter(isDay);
+    if (!options.length) return { at: null, sure: false };
     const fits = options.find((s) => { const t = Date.parse(`${s}Z`); return t <= last && t >= floor; });
     const at = fits ?? options[0];
     last = Math.min(last, Date.parse(`${at}Z`));
@@ -258,7 +261,7 @@ export function parseAtlas(text: ShotText, now: number = Date.now()): ShotResult
     if (!deal || !side || !closedAt) return void lost.push(place);
     const { type } = side;
     // Açılış kapanıştan sonra olamaz: gün okunamadıysa ya da sonraya düşüyorsa kapanışın günü alınır
-    const opens = r.oDate?.day ? daysLike(r.oDate.day).filter((d) => d <= 31).map((d) => stampAt(r.oDate!.month, d, r.oTime, now)).filter((s) => s <= closedAt).sort() : [];
+    const opens = r.oDate?.day ? daysLike(r.oDate.day).map((d) => stampAt(r.oDate!.month, d, r.oTime, now)).filter((s) => isDay(s) && s <= closedAt).sort() : [];
     const exact = opens.length > 0 && (r.oDate!.day! >= 10 || opens.length === 1 || Number(opens[opens.length - 1].slice(8, 10)) === r.oDate!.day);
     let openedAt: string | null = opens.length ? opens[opens.length - 1] : `${closedAt.slice(0, 10)}T${r.oTime}`;
     if (openedAt > closedAt) openedAt = null;
@@ -284,7 +287,7 @@ export function parseHub(text: ShotText, now: number = Date.now()): ShotResult {
   const positions: ShotPosition[] = [];
   const lost: Place[] = [];
   for (const { text: line, ...at } of linesOf(text)) {
-    const d = [...line.matchAll(DATE)].filter((m) => +m[1] >= 1 && +m[1] <= 31 && +m[2] >= 1 && +m[2] <= 12 && +m[4] < 24 && +m[5] < 60 && recent(m));
+    const d = [...line.matchAll(DATE)].filter((m) => isDay(`20${m[3]}-${m[2]}-${m[1]}`) && +m[4] < 24 && +m[5] < 60 && recent(m));
     if (!d.length) continue;
     const stamp = (m: RegExpMatchArray) => `20${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}:00`;
     const lastDate = d[d.length - 1];

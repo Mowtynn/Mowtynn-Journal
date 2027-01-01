@@ -162,14 +162,15 @@ test('Net tutarı fiyatın ters yönünde olan ve kaç R ettiği bilinmeyen yeni
     const { added, asked, drafts } = upload([], [[p]]);
     assert.deepEqual([added, asked.length, drafts[0].r, guessR(drafts[0]), signOf(drafts[0]), drafts[0].fill.stop], [0, 1, null, null, -1, p.stop], name);
   }
-  // Aynı yöndeyse fiyatın oranı geçerlidir, giderler brütteki payları kadar düşülür; gideri olmayan, yerinde kapanan işlem 0R’dir
+  // Aynı yöndeyse fiyatın oranı geçerlidir, giderler brütteki payları kadar düşülür; biri okunamadıysa kesin değildir. Gideri olmayan, yerinde
+  // kapanan işlem 0R’dir
   const read = (p: ShotPosition) => upload([], [[p]]).drafts.map((d) => [d.r, d.suspect])[0];
   // Aynı numaranın başka bir kapanışı da olabilir: kayıtlının yanlış okunmuş hali sayılıp kaybolmaz
   const index = gold({ symbol: 'NAS100', entry: 24500, exit: 24540, lots: 1, stop: 24480, profit: 40 });
   const flat = upload(from([[index]]), [[{ ...index, exit: 24500, profit: 0, swap: -10, closedAt: '2026-12-31T09:20:22' }]]);
   assert.deepEqual([flat.patched, flat.added, flat.asked.map((d) => [d.suspect, d.clash?.why])], [0, 0, [['net', 'unsure']]]);
   const dax = { ...A, symbol: 'GER40', entry: 24000, exit: 24030, stop: 23990, swap: -12 };
-  assert.deepEqual([read(dax), read({ ...dax, swap: null }), read({ ...A, lots: null, swap: -12 })], [[2.7, null], [3, null], [2.7, null]]);
+  assert.deepEqual([read(dax), read({ ...dax, swap: null }), read({ ...A, lots: null, swap: -12 })], [[2.7, null], [3, 'cost'], [2.7, null]]);
   assert.deepEqual(state(from([[dax]], [{ legs: [order(dax, 23980)] }])), state(from([[dax], { legs: [order(dax, 23980)] }])));
   for (const exit of [24500, 24500.04, 24499.96]) assert.deepEqual(read(gold({ symbol: 'NAS100', entry: 24500, exit, lots: 0.1, stop: 24480, profit: 0 })), [0, null]);
 });
@@ -360,7 +361,8 @@ test('Bekleyen emir, dakikası bilinen saat, kayan fiyat, kısmen gerçekleşen 
     ['kısmen gerçekleşen', A, { ...right, lots: 0.1 }],
   ];
   for (const [name, p, leg] of cases) {
-    const first = { stop: 3580 };
+    // Pozisyondan önce verilmiş emrin anı da saklanır: aynı numarayla o anda açılmış başka pozisyon çıkarsa stop onundur
+    const first = { stop: 3580, ...(name === 'bekleyen' ? { at: Date.UTC(2026, 11, 30, 5, 40, 12) } : {}) };
     assert.deepEqual([upload(from([[p]]), alone(leg)).list[0].fill!.first, from([[p], ...alone(leg)])[0].fill!.first], [first, first], name);
   }
 });

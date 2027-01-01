@@ -89,8 +89,11 @@ export interface TradeFill {
   /** Platform kapanıştaki son hallerini yazar */
   stop?: number;
   target?: number;
-  /** Emirle verilen ilk stop ve hedef; yalnızca emri de okunduysa */
-  first?: { stop?: number; target?: number };
+  /**
+   * Emirle verilen ilk stop ve hedef; yalnızca emri de okunduysa. `at`: pozisyondan önce verilmiş (bekleyen) emirden alındıysa o emrin anı; aynı
+   * numarayla o anda açılmış başka bir pozisyon çıkarsa emir onundur, buradan kalkar
+   */
+  first?: { stop?: number; target?: number; at?: number };
   /** Stopta ya da hedefte kapandığı platformda yazıyor */
   by?: 'sl' | 'tp';
   /** Gerçek an (ms). Saniyesi ekranda yazmıyorsa tam dakikadır */
@@ -104,6 +107,9 @@ export interface TradeFill {
   net?: number;
   /** Giderler hariç kâr / zarar; `net` ile farkı giderlerdir. Lotun ve tutarın sağlamasıdır, endekste puanın dolar karşılığı da ondan çıkar */
   gross?: number;
+  /** Ekranda yazan gider, yalnızca öteki okunamadığı için `net` bilinmiyorken (eksi; 0 yazıyorsa 0). Öteki de öğrenilince `net` yazılır, bunlar kalkar */
+  swap?: number;
+  fees?: number;
   /**
    * Uygulamanın bu fiyatlardan yazdığı sonuç (R): hesaplanan ya da, stop bilinmiyor ve işlem girişine yakın kapandıysa, önerilen 0. Kayıttaki
    * sonuç hâlâ buysa sonradan okunan stop, lot ve tutarla düzelir. Sonuca elle dokunulunca silinir. Yoksa sonuç elle yazılmıştır ya da kaynağı
