@@ -4,11 +4,12 @@ import type { Trade } from '../src/types';
 import { fillPatch, recordedHalf, shotId, toDrafts, type ShotDraft } from '../src/lib/shotImport';
 import { fromDeals, gather, halfRows } from '../src/lib/shotLegs';
 import { linesFrom } from '../src/lib/shotLines';
-import { netOf, resultR } from '../src/lib/shotMoney';
+import { netOf } from '../src/lib/shotMoney';
 import { parseDesk, parsePhone } from '../src/lib/shotMt5';
 import type { ShotLine } from '../src/lib/shotBasics';
 import { parseShot, type ShotResult } from '../src/lib/shotText';
 import { voteShots } from '../src/lib/shotVote';
+import { resultR } from './mt5';
 
 /** Görüntülerden okunan yazılardan journal kaydına: sayılar, saatler ve numaralar uydurmadır. Görüntünün kendisinden başlayanlar: gorsel.test.ts */
 const NOW = Date.UTC(2027, 2, 20);

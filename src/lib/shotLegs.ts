@@ -1,7 +1,7 @@
 import type { Trade } from '../types';
 import { instrumentKey } from './market/names';
-import { isPair, near } from './shotBasics';
-import { likeness, openedBy, sameLots, sameNumber, samePrice, type Likeness, type PositionFacts } from './samePosition';
+import { isPair } from './shotBasics';
+import { likeness, orderFit, sameLots, sameMoment, sameNumber, samePrice, slipped, type Likeness, type OrderFacts, type PositionFacts } from './samePosition';
 import { paysFrom, soundness } from './shotMoney';
 import { cutRow, type CutRow, type ShotLeg } from './shotMt5';
 import type { ShotPosition, ShotResult } from './shotText';
@@ -65,10 +65,13 @@ function onceEach<T extends { symbol: string; raw?: string; box?: true; shots?: 
 
 const alikeLegs = (a: ShotLeg, b: ShotLeg): boolean =>
   a.view === b.view && samePair(a.symbol, b.symbol) && a.side === b.side && a.dir === b.dir && a.at === b.at && samePrice(a.price, b.price) && sameLots(a.lots, b.lots);
-const sameLeg = (a: ShotLeg, b: ShotLeg): boolean => alikeLegs(a, b) && sameNumber(a.id, b.id, true) !== false;
+const disagree = (x: number | null, y: number | null): boolean => x !== null && y !== null && !samePrice(x, y);
+/** İki görüntüde stopu başka okunan emrin hangisinin doğru olduğu bilinmez: biri kuşkulu değilse ikisi de durur, openerOf sorar */
+const sameLeg = (a: ShotLeg, b: ShotLeg): boolean => alikeLegs(a, b) && sameNumber(a.id, b.id, true) !== false && !(a.view === 'orders' && disagree(a.stop, b.stop) && !a.unsure === !b.unsure);
 /** Yalnızca numarası başka ve hiçbir görüntüde yan yana görünmeyen iki satır: aynı anda kapanmış iki işlem de olabilir, numarası yanlış okunmuş bir tane de. İşaretlenir */
 const doubled = (legs: ShotLeg[]): ShotLeg[] => legs.map((a) => (legs.some((b) => b !== a && alikeLegs(a, b) && !a.shots!.some((s) => b.shots!.includes(s))) ? { ...a, unsure: true } : a));
-const joinLegs = (a: ShotLeg, b: ShotLeg): ShotLeg => { const { box: _box, unsure: _u, ...leg } = filled(a, b); return a.unsure && b.unsure ? { ...leg, unsure: true } : leg; };
+/** Kuşkulu okunmamış olan geçerlidir, boşlarını öteki tamamlar */
+const joinLegs = (a: ShotLeg, b: ShotLeg): ShotLeg => { const { box: _box, unsure: _u, ...leg } = a.unsure && !b.unsure ? filled(b, a) : filled(a, b); return a.unsure && b.unsure ? { ...leg, unsure: true } : leg; };
 
 /** Okunan satırın karşılaştırılan bilgileri; kapanış anı çözülemiyorsa null */
 export const factsOf = (p: ShotPosition): PositionFacts | null => {
@@ -180,18 +183,41 @@ export function fromDeals(deals: readonly ShotLeg[]): Built {
   };
 }
 
+const solved = new WeakMap<ShotLeg, OrderFacts>();
+/** Emrin karşılaştırılan bilgileri; her kayıtla karşılaştırıldığından bir kez çözülür */
+function asOrder(o: ShotLeg): OrderFacts {
+  const x = solved.get(o) ?? { asset: o.symbol, type: o.side === 'buy' ? 'LONG' : 'SHORT', at: instantOf(o.at, 'mt5'), price: o.price, lots: o.lots, ticket: o.id };
+  solved.set(o, x);
+  return x;
+}
+/** Pozisyonun açılış emri. `numbered`: numarası da tutuyor */
+export interface Opener { order: ShotLeg; fit: 'same' | 'unsure'; numbered: boolean }
 /**
- * Emir bu pozisyonu açan emir mi: MT5'te pozisyonun numarası onu açan emrinkidir, saati ya da fiyatı da tutmalıdır (iki hesapta aynı numara
- * çıkabilir). Numara yazmıyorsa lotu ve açılış saati, saat ekranda kesikse lotu ve fiyatı aynı olan emir
+ * Pozisyonu açan emir, adayların en uygunu: çelişmeyen, numarası tutan, anı, fiyatı ve lotu en yakın olan. Her bakımdan en yakın olan yoksa
+ * (biri fiyatıyla, öteki lotuyla daha yakın ya da ikisi eşit) ve adayların söylediği başkaysa (stop, hedef; açılışı ekranda yazmayan pozisyonda
+ * emrin anı) hangisinin doğru olduğu bilinmez, çelişen sayılır. Emirlerin sırası sonucu değiştirmez
  */
-const opens = (o: ShotLeg, p: ShotPosition): boolean => {
-  if (!o.lots || (p.type === 'LONG') !== (o.side === 'buy')) return false;
-  const [pair, together] = [samePair(o.symbol, p.symbol), o.at === p.openedAt];
-  const number = sameNumber(o.id, p.ticket, together);
-  if (number === null) return pair && sameLots(o.lots, p.lots) && (p.openedAt ? together && near(o.price, p.entry) : !!p.lots && o.at <= p.closedAt && samePrice(o.price, p.entry));
-  return number && (pair || (together && samePrice(o.price, p.entry))) && openedBy({ at: instantOf(o.at, 'mt5'), price: o.price, lots: o.lots }, { openedAt: p.openedAt ? instantOf(p.openedAt, 'mt5') : null, entry: p.entry, lots: p.lots });
-};
-const closes = (o: ShotLeg, p: ShotPosition): boolean => !!o.lots && !!o.by && samePair(o.symbol, p.symbol) && (p.type === 'LONG') === (o.side === 'sell') && o.at === p.closedAt;
+export function openerOf(orders: readonly ShotLeg[], p: PositionFacts): Opener | null {
+  const planKey = ({ stop, target, at }: ShotLeg): string => [stop, target, ...(p.openedAt ? [] : [at])].join('|');
+  const list = orders.flatMap((order) => {
+    const o = asOrder(order);
+    const fit = order.lots ? orderFit(o, p) : 'other';
+    if (fit === 'other') return [];
+    const together = !p.openedAt || o.at === null || sameMoment(p.openedAt, o.at);
+    const numbered = sameNumber(o.ticket, p.ticket, together) === true;
+    return [{ order, fit, numbered, gap: [+(fit !== 'same'), +!numbered, together ? 0 : Math.abs(p.openedAt! - o.at!), Math.abs(o.price / p.entry - 1), p.lots ? Math.abs(order.lots! - p.lots) : 0] }];
+  }).sort((a, b) => a.gap.reduce((d, v, i) => d || v - b.gap[i], 0) || (planKey(a.order) < planKey(b.order) ? -1 : 1));
+  const [best, ...rest] = list;
+  if (!best) return null;
+  const beaten = (x: (typeof list)[number]) => best.gap.every((v, i) => v <= x.gap[i]) && best.gap.some((v, i) => v < x.gap[i]);
+  const tie = rest.some((x) => x.fit === best.fit && !beaten(x) && planKey(x.order) !== planKey(best.order));
+  return { order: best.order, fit: tie ? 'unsure' : best.fit, numbered: best.numbered };
+}
+/** Stopta kapanış, haberde ya da hafta açılışında emrin yazdığından bu kadar (oran) uzakta olabilir */
+const GAP = 5e-3;
+/** Pozisyonu kapatan emir: aynı anda, ters yönde, aynı lotta ve fiyatta. Parça parça kapananın son emri ondan küçüktür, fiyatı ortalamayı tutmaz */
+const closes = (o: ShotLeg, p: ShotPosition): boolean =>
+  !!o.lots && !!o.by && samePair(o.symbol, p.symbol) && (p.type === 'LONG') === (o.side === 'sell') && o.at === p.closedAt && (sameLots(o.lots, p.lots) ? slipped(o.price, p.exit, GAP) : o.lots < p.lots!);
 /** Zarar tarafındaki stop, kâr tarafındaki hedef: tersinde duran seviye emrin planı değildir */
 export const plannedLevels = (type: Trade['type'], entry: number, { stop, target }: Pick<ShotLeg, 'stop' | 'target'>): { stop: number | null; target: number | null } | null => {
   const sign = type === 'LONG' ? 1 : -1;
@@ -216,15 +242,22 @@ export function gather(reads: readonly ShotResult[]): Gathered {
     return { ...whole, shots: [...new Set([...p.shots!, ...b.shots!])] };
   });
   const used = new Set<ShotLeg>();
-  const positions = [...merged, ...spare].map((p) => {
+  const openers = new Map([...merged, ...spare].map((p) => { const x = p.zone === 'mt5' ? factsOf(p) : null; return [p, x && openerOf(orders, x)] as const; }));
+  const positions = [...openers].map(([p, opener]) => {
     if (p.zone !== 'mt5') return p;
-    const [entries, exit] = [orders.filter((o) => opens(o, p)), orders.find((o) => closes(o, p))];
-    // Saati kesik satırın fiyatına ve lotuna iki emir uyuyorsa hangisi olduğu bilinmez
-    const entry = entries.length === 1 || p.openedAt ? entries[0] : undefined;
+    // Numarası okunamayan emir iki pozisyona da uyuyorsa hangisinin olduğu bilinmez
+    const claimed = !!opener && !opener.numbered && [...openers.values()].filter((x) => x?.order === opener.order).length > 1;
+    const entry = opener?.fit === 'same' && !claimed ? opener.order : undefined;
+    const exit = orders.filter((o) => closes(o, p)).sort((a, b) => Math.abs(a.price - p.exit) - Math.abs(b.price - p.exit))[0];
     for (const o of [entry, exit]) if (o) used.add(o);
-    const first = entry && plannedLevels(p.type, p.entry, entry);
+    const plan = entry && plannedLevels(p.type, p.entry, entry);
     const opening = entry && !p.openedAt ? { openedAt: entry.at, ticket: p.ticket ?? entry.id } : {};
-    return { ...p, ...opening, ...(first ? { first } : {}), ...(exit?.by && !p.by ? { by: exit.by } : {}), ...(exit?.by === 'sl' && p.stop === null ? { stop: exit.level } : {}) };
+    // İlk stopu İşlemler sekmesinin yazdığından başka çıkan emir de çelişir
+    const torn = !!plan && disagree(plan.stop, p.first?.stop ?? null);
+    const first = torn ? { first: undefined } : plan ? { first: plan } : {};
+    // Numarası tutup gerisi çelişen emir bağlanmaz, satırda söylenir; başka bir pozisyonu açtığı belliyse çelişki yoktur
+    const odd = torn || (opener?.fit === 'unsure' && opener.numbered && ![...openers.values()].some((x) => x?.order === opener.order && x.fit === 'same')) ? { odd: opener!.order } : {};
+    return { ...p, ...opening, ...first, ...odd, ...(exit?.by && !p.by ? { by: exit.by } : {}), ...(exit?.by === 'sl' && p.stop === null ? { stop: exit.level } : {}) };
   });
   // Pozisyonlar sekmesinde de görünen işlemin eksik parçası eksik değildir
   const known = (symbol: string, type: Trade['type'], at: string) => positions.some((p) => samePair(p.symbol, symbol) && p.type === type && (p.openedAt === at || p.closedAt === at || (!!p.openedAt && p.openedAt < at && at < p.closedAt)));

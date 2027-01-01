@@ -3,11 +3,12 @@ import { test } from 'node:test';
 import type { Trade } from '../src/types';
 import { closeUps, cutBand, finish, inkMap, inkRender, readPlan, splitBands, toneIn } from '../src/lib/shotImage';
 import { parseAtlas, parseHub, parseShot, type ShotPosition, type ShotResult } from '../src/lib/shotText';
-import { isConsistent, resultR, soundness } from '../src/lib/shotMoney';
+import { isConsistent, soundness } from '../src/lib/shotMoney';
 import { voteShots } from '../src/lib/shotVote';
 import { linesFrom, type Tone, type Word } from '../src/lib/shotLines';
 import { fillPatch, guessR, joinParts, toDrafts, unknownPairs } from '../src/lib/shotImport';
 import { nyDateKey } from '../src/lib/tradingTime';
+import { resultR } from './mt5';
 
 /** Telefondan okunan yazının biçimi (sayılar uydurma): üstte özet, ok yerine farklı işaretler, son pozisyon yarım */
 const TEXT = `9:41 & G Zr

@@ -28,6 +28,8 @@ export interface ShotPosition {
   target: number | null;
   /** Emirle verilen ilk stop ve hedef; yalnızca emri de görünüyorsa bilinir (shotLegs) */
   first?: { stop: number | null; target: number | null };
+  /** Numarası bu pozisyonunkiyle aynı ama anı, fiyatı ya da lotu çelişen emir: ilk stop ondan alınmadı (shotLegs) */
+  odd?: ShotLeg;
   /** Stopta ya da hedefte kapandığı platformda yazıyor */
   by?: 'sl' | 'tp';
   /** Ekrandaki kâr / zarar: MT5'te fiyat farkının karşılığı, Atlas ve The5ers'ta giderler düşülmüş hali */

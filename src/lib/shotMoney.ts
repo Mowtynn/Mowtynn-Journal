@@ -22,15 +22,14 @@ export function grossPerLot(symbol: string, entry: number, exit: number): number
 export const SMALL_MONEY = 5;
 /** Endekste bir puanın lot başına dolar karşılığı kurumdan kuruma değişir ama hep yuvarlak bir sayıdır */
 const POINT_VALUES = [0.1, 1, 2, 5, 10, 20, 25, 50, 100];
-const isIndex = (symbol: string) => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
+export const isIndex = (symbol: string): boolean => /^(NAS100|SPX500|US30)$/.test(instrumentName(symbol) ?? '');
 /**
- * O karşılık, hesaba geçen tutardan: aradaki fark giderlerdir. Gider kazancı azaltır, kaybı büyütür (az giden ama birkaç gece taşınan işlemde
- * çok); ters yöndeki fark, kazandıran swap, küçüktür. `move` işlemin yönündedir. Endeks değilse ya da hiçbiri tutmuyorsa null
+ * Brüt kâr / zararı açıklayan karşılıklar. Çok az giden ya da parça parça kapanan işlemde yuvarlanmış çıkışın yarım basamağı (0.05 puan) oranı
+ * bozar: tutarın kendisiyle de bakılır. Birkaç sentlik tutara birden çok karşılık uyar
  */
-export function pointValue(symbol: string, move: number, lots: number, net: number): number | null {
-  const costs = (v: number) => Math.log((move * lots * v) / net) * Math.sign(move);
-  const [near] = POINT_VALUES.filter((v) => costs(v) > -0.1).sort((a, b) => Math.abs(costs(a)) - Math.abs(costs(b)));
-  return isIndex(symbol) && near ? near : null;
+function pointValues(move: number, lots: number, gross: number): number[] {
+  const [far, paid] = [Math.abs(move) * lots, Math.abs(gross)];
+  return POINT_VALUES.filter((v) => Math.abs(paid / (far * v) - 1) < 0.02 || Math.abs(paid - far * v) <= 0.06 + 0.055 * lots * v);
 }
 
 /** Tek bir kapanışın kâr / zararı bu girişten çıkar mı: 1 çıkıyor, -1 çıkmıyor, 0 paritenin karşılığı ya da tutar bilinmiyor */
@@ -67,6 +66,31 @@ export function lengthened(p: ShotPosition): ShotPosition | null {
   return fits.length === 1 ? fits[0] : null;
 }
 
+/** Pozisyonun para tarafı. Tutarlar dolardır: `gross` fiyat farkının karşılığı, `net` giderler düşülünce hesaba geçen */
+export interface Paid { symbol: string; type: ShotPosition['type']; entry: number; exit: number; lots?: number | null; gross?: number | null; net?: number | null }
+const moveOf = ({ type, entry, exit }: Pick<Paid, 'type' | 'entry' | 'exit'>): number => (type === 'LONG' ? 1 : -1) * (exit - entry);
+/** Brüt tutar bu fiyatlardan ve lottan çıkıyor mu: tek bir rakam yanlış okunsa çıkmazdı. Lot, tutar ya da paritenin karşılığı bilinmiyorsa null */
+function explained(x: Paid): boolean | null {
+  const { symbol, entry, exit, lots, gross } = x;
+  const move = moveOf(x);
+  const perLot = grossPerLot(symbol, entry, exit);
+  if (!lots || gross == null || (perLot === null && (!isIndex(symbol) || !move))) return null;
+  if (Math.sign(move) * Math.sign(gross) < 0) return false;
+  // Parça parça kapanan pozisyonun ortalama fiyatı yuvarlanmıştır: lot başına yarım basamak oynar
+  const slack = 0.06 + lots * (grossPerLot(symbol, entry, entry + 0.55 * stepAt(entry)) ?? 0);
+  return perLot === null ? pointValues(move, lots, gross).length > 0 : Math.abs(perLot * lots - Math.abs(gross)) <= slack;
+}
+/**
+ * Girişten stopa, bir lotun dolar karşılığı. Yalnızca brüt tutarı fiyatlardan ve lottan çıkan pozisyonda söylenir; endekste bir puanın karşılığı
+ * o tutardandır. Bilinmiyorsa ya da tek bir karşılık çıkmıyorsa null
+ */
+export function riskPerLot(x: Paid, stop: number): number | null {
+  if (!explained(x)) return null;
+  const known = grossPerLot(x.symbol, x.entry, stop);
+  const points = known === null ? pointValues(moveOf(x), x.lots!, x.gross!) : [];
+  return known ?? (points.length === 1 ? points[0] * Math.abs(x.entry - stop) : null);
+}
+
 /**
  * Okunan sayıların sağlaması: giriş, çıkış ve lottan hesaplanan kâr / zarar ekrandakiyle aynı mı? 3 giderleriyle birlikte kuruşu kuruşuna
  * tutuyor; 2 tutuyor, tek bir rakam yanlış okunsa tutmazdı; 1 akla yatkın ama kanıtlanamıyor (lot görünmüyor, paritenin karşılığı
@@ -77,23 +101,16 @@ export function soundness(p: ShotPosition): 0 | 1 | 2 | 3 {
   const web = zone !== 'mt5';
   // Fiyatları ve saatleri gerçek mumlarla eşlendi
   if (zone === 'table' || profit === null) return 1;
-  const move = (p.type === 'LONG' ? 1 : -1) * (p.exit - entry);
+  // Giderleri de yazan panelde sayıların hepsi birbirini tutuyorsa sonucun işareti fiyatınkinden başka olabilir
+  if (web && exact(p)) return 3;
+  const move = moveOf(p);
   if (Math.sign(move) !== Math.sign(profit) && Math.abs(profit) >= SMALL_MONEY) return 0;
+  // MT5 kâr / zararı giderler hariç yazar: doğrudan sınanır
+  const sure = web ? null : explained({ ...p, gross: profit });
+  if (sure !== null) return sure ? 2 : 0;
   const gross = grossPerLot(p.symbol, entry, p.exit);
-  if (gross === null) {
-    if (web || !p.lots || !isIndex(p.symbol)) return 1;
-    // Çok az giden ya da parça parça kapanan işlemde yuvarlanmış çıkışın yarım basamağı (0.05 puan) oranı bozar: tutarın kendisiyle de bakılır
-    const [far, paid, lots] = [Math.abs(move), Math.abs(profit), p.lots];
-    return !far ? 1 : POINT_VALUES.some((v) => Math.abs(paid / (far * lots * v) - 1) < 0.02 || Math.abs(paid - far * lots * v) <= 0.06 + 0.055 * lots * v) ? 2 : 0;
-  }
+  if (gross === null) return 1;
   const paid = Math.abs(profit);
-  if (!web) {
-    // Parça parça kapanan pozisyonun ortalama fiyatı yuvarlanmıştır: lot başına yarım basamak oynar
-    const slack = 0.06 + (p.lots ?? 1) * (grossPerLot(p.symbol, entry, entry + 0.55 * stepAt(entry)) ?? 0);
-    if (p.lots) return Math.abs(gross * p.lots - paid) <= slack ? 2 : 0;
-  } else {
-    if (exact(p)) return 3;
-  }
   // Giderler okunamadıysa: Atlas ve The5ers'ta lot başına komisyonu, gece taşınan işlemin swap'ı kâr / zararın içindedir
   const metal = entry > 1500 ? 100 : entry >= 20 && entry < 95 ? 5_000 : 0;
   const fee = !web ? 0 : zone === 'utc' ? 5 : metal ? entry * metal * 0.00002 : 4;
@@ -129,38 +146,48 @@ export function netOf(p: ShotPosition): number | null {
   return costs === null ? null : Math.round((p.profit + costs) * 100) / 100;
 }
 
+/**
+ * Fiyat farkının karşılığı, giderler hariç: MT5 yazar. Paneller yalnızca giderler düşülmüşünü yazar; sağlaması tutan satırda fiyatlardan ve
+ * lottan bulunur, tutmayanda null
+ */
+export function grossOf(p: ShotPosition): number | null {
+  if (p.zone === 'mt5') return p.profit;
+  const perLot = p.lots && soundness(p) >= 2 ? grossPerLot(p.symbol, p.entry, p.exit) : null;
+  return perLot === null ? null : (Math.sign(moveOf(p)) * Math.round(perLot * p.lots! * 100)) / 100 || 0;
+}
+
 /** Fiyat bu orandan az gittiyse (EURUSD'de 1.6 pip) yerindedir: çıkış da girişin bu kadar yakınındaki stop da girişte sayılır */
 export const FLAT = 1.5e-4;
 /** Bundan büyük R, stopun sonradan girişe yaklaştırıldığını gösterir: ekranda stopun son yeri yazar */
 const MAX_R = 12;
 
-interface Planned { type: ShotPosition['type']; entry: number; exit: number; stop?: number | null; first?: { stop?: number | null } }
+type Planned = Pick<Paid, 'type' | 'entry' | 'exit'> & { stop?: number | null; first?: { stop?: number | null } };
 /**
  * Başlangıç riski ve fiyatın işlem yönünde gittiği yer, fiyat olarak. Stop, biliniyorsa emirle verilen ilk stoptur. Bilinmiyorsa kapanıştaki; o
  * da yoksa, girişe çekilmişse (birkaç puan gerisi de olsa) ya da girişin ötesine taşınmışsa ilk risk bilinmez: null
  */
-export function riskOf({ type, entry, exit, stop: last, first }: Planned): { stop: number; risk: number; move: number } | null {
-  const stop = first?.stop ?? last;
+export function riskOf(x: Planned): { stop: number; risk: number; move: number } | null {
+  const stop = x.first?.stop ?? x.stop;
   if (!stop) return null;
-  const dir = type === 'LONG' ? 1 : -1;
-  const [risk, move] = [dir * (entry - stop), dir * (exit - entry)];
-  return risk > (first?.stop ? 0 : FLAT * entry) && Math.abs(move / risk) <= MAX_R ? { stop, risk, move } : null;
+  const [risk, move] = [-moveOf({ ...x, exit: stop }), moveOf(x)];
+  return risk > (x.first?.stop ? 0 : FLAT * x.entry) && Math.abs(move / risk) <= MAX_R ? { stop, risk, move } : null;
 }
-/** Fiyat, riskin bu kadarından az gittiyse kâr / zararla orantı güvenilmez: neredeyse yerinde kapanmıştır */
-export const LEAST_MOVE = 0.1;
 
 /**
- * Sonuç R: hesaba geçen tutarın ilk riske oranı. İlk risk, girişle stop arasının lot başına karşılığıdır; paritenin karşılığı bilinmiyorsa
- * ekrandaki kâr / zarardan orantıyla bulunur. Giderler okunamadıysa ya da sayılar birbirini tutmuyorsa yalnızca fiyat farkının orana bakılır.
- * İlk risk bilinmiyorsa null: tutardan R üretilmez
+ * Sonuç R: hesaba geçen net tutarın ilk riske oranı. İlk aktarım da kaydı sonradan tamamlayan görüntü de bu hesabı, kayıttaki aynı bilgilerle
+ * yapar: bilgiler hangi sırayla gelirse gelsin sonuç aynıdır. İlk riskin dolar karşılığı, brüt tutarı fiyatlardan ve lottan çıkan pozisyonda
+ * bilinir. Net tutar ya da o karşılık bilinmiyorsa fiyat farkının orana bakılır; paritenin karşılığı ya da lot bilinmiyorsa giderler oranı brütteki
+ * payları kadar değiştirir. Sonucu giderler belirlemişse (net tutar fiyatın ters yönünde ya da brütün iki katından çok) oran geçersizdir. Sonuç
+ * söylenemiyorsa null
  */
-export function resultR(p: ShotPosition): number | null {
-  const x = riskOf(p);
-  if (!x) return null;
-  const { stop, risk, move } = x;
-  const net = netOf(p);
-  if (net === null || soundness(p) < 2 || !p.lots) return move / risk;
-  const perLot = grossPerLot(p.symbol, p.entry, stop);
-  const money = perLot !== null ? perLot * p.lots : Math.abs(move) >= LEAST_MOVE * risk ? (Math.abs(p.profit!) * risk) / Math.abs(move) : null;
-  return money ? net / money : move / risk;
+export function paidR(x: Paid & Planned): number | null {
+  const plan = riskOf(x);
+  if (!plan) return null;
+  const { stop, risk, move } = plan;
+  if (x.net == null) return move / risk;
+  const perLot = riskPerLot(x, stop);
+  const byPrice = Math.sign(x.net) === Math.sign(move) && (x.gross == null || Math.abs(x.net) <= 2 * Math.abs(x.gross));
+  const kept = x.gross && explained(x) === null ? x.net / x.gross : 1;
+  const r = perLot ? x.net / (perLot * x.lots!) : byPrice ? (move / risk) * kept : !x.net && explained(x) ? 0 : null;
+  return r !== null && Math.abs(r) <= MAX_R ? r : null;
 }

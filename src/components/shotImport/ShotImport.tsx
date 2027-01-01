@@ -2,11 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, ImageUp, RotateCw, ScanText } from 'lucide-react';
 import type { AccountCategory, Trade } from '../../types';
 import { ACCOUNT_KIND_LABELS } from '../../constants/constants';
-import { fillPatch, guessR, needsLook, recordedHalf, recordOf, toDrafts, unknownPairs, type ShotDraft } from '../../lib/shotImport';
+import { fillPatch, guessR, needsLook, recordedHalf, recordOf, signOf, toDrafts, unknownPairs, type Seen, type ShotDraft } from '../../lib/shotImport';
 import { checkShots, wakeServer, type ShotsRead } from '../../lib/shotMatch';
 import { priceText } from '../../lib/market/sources';
-import { sameLots, samePrice } from '../../lib/samePosition';
+import { sameLots, samePrice, slipped } from '../../lib/samePosition';
 import type { ShotResult } from '../../lib/shotText';
+import { riskKnown } from '../../lib/stake';
 import { roundR } from '../../lib/tradeModel';
 import { readShot, type ReadStep } from '../../lib/shotReader';
 import { nyWallDate } from '../../lib/tradingTime';
@@ -103,6 +104,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
 
   const drafts = useMemo(() => (result ? toDrafts(result.positions, trades, assets, result.orders, kind) : []), [result, trades, assets, kind]);
   const due = drafts.filter((d) => fillPatch(d));
+  const [ready, asked] = [due.filter((d) => !needsLook(d)), due.filter(needsLook)];
   const known = drafts.filter((d) => d.existing && !fillPatch(d));
   const added = drafts.filter((d) => !d.existing && !fillPatch(d));
   // Kontrol edilmesi gereken satır kendiliğinden kaydedilmez
@@ -132,7 +134,7 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
   const choose = (rows: readonly ShotDraft[], on: boolean) => setChosen((old) => ({ ...old, ...Object.fromEntries(rows.map((d) => [d.key, on])) }));
   const save = () => {
     if (picked.length && missing.length) return setTried(true);
-    onSave(picked.map(record), patches, { known: known.length, review: review.filter((d) => !isOn(d)).length });
+    onSave(picked.map(record), patches, { known: known.length, review: [...review, ...asked].filter((d) => !isOn(d)).length });
   };
 
   const list = (rows: ShotDraft[]) => (
@@ -155,13 +157,13 @@ export default function ShotImport({ open, onClose, files, complete = false, onP
     </ul>
   );
   const missed = result && gaps(result, unknownPairs(result.positions), trades).map((text) => <p key={text} className="mt-1 text-sm text-amber-300">{text}</p>);
-  const completing = due.length > 0 && (
-    <section className="not-first:mt-7">
-      <h3 className="text-lg font-semibold text-zinc-50">{due.length} Kayıtlı İşlem Tamamlanacak</h3>
-      <p className="mt-0.5 text-sm text-zinc-400">Eksik bilgileri eklenir, elle yazdıkların değişmez.</p>
-      {list(due)}
+  const completing = ([[ready, 'Tamamlanacak', 'Eksik bilgileri eklenir, elle yazdıkların değişmez.'], [asked, 'İncelenecek', 'Seçmezsen değişmez.']] as const).map(([rows, what, text]) => rows.length > 0 && (
+    <section key={what} className="not-first:mt-7">
+      <h3 className="text-lg font-semibold text-zinc-50">{rows.length} Kayıtlı İşlem {what}</h3>
+      <p className="mt-0.5 text-sm text-zinc-400">{text}</p>
+      {list(rows)}
     </section>
-  );
+  ));
   const adding = added.length > 0 && (
     <section className="not-first:mt-7">
       <div className="flex items-baseline justify-between gap-4">
@@ -290,31 +292,48 @@ function Reading({ url, p, step, count }: { url: string | null; p: number; step:
   );
 }
 
-/** Hangi kayıtla ya da satırla, nesi çelişiyor; ne zaman seçilir */
-function clashText({ clash, trade, fill }: ShotDraft, kind: AccountCategory | ''): string {
-  const { why, with: t } = clash!;
-  if (why === 'part') return `Bu Pozisyonun ${t.fill?.lots ? `${t.fill.lots} Lotu` : 'Başka Kapanışı'} Kayıtlı, Ayrı Kapanışsa Seç`;
-  if (why === 'pool') return `${ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO']} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
-  const f = t.fill!;
-  const other = [
-    ...(t.entryNy !== trade.entryNy || dayText(t.createdAt) !== dayText(trade.createdAt) ? [`${dayText(t.createdAt)} ${t.entryNy ?? ''}`.trim()] : []),
-    ...(samePrice(f.entry, fill.entry) ? [] : [`Giriş ${priceText(trade.asset, f.entry)}`]),
-    ...(samePrice(f.exit, fill.exit) ? [] : [`Çıkış ${priceText(trade.asset, f.exit)}`]),
-    ...(sameLots(f.lots, fill.lots) ? [] : [`${f.lots} Lot`]),
-  ];
-  return `Aynı Numaralı ${t.id ? 'Kayıtta' : 'Satırda'} ${other.join(', ') || 'Kapanış Saati Başka'}`;
+/** Aynı numaralı kaydın, satırın ya da emrin bu satırdan ayrılan bilgileri. Emrin fiyatı biraz kayabilir */
+const differing = (x: Seen, { trade, fill }: ShotDraft, near = samePrice): string => [
+  ...(x.entryNy !== trade.entryNy || dayText(x.createdAt) !== dayText(trade.createdAt) ? [`${dayText(x.createdAt)} ${x.entryNy ?? ''}`.trim()] : []),
+  ...(!x.entry || near(x.entry, fill.entry) ? [] : [`Giriş ${priceText(trade.asset, x.entry)}`]),
+  ...(!x.exit || near(x.exit, fill.exit) ? [] : [`Çıkış ${priceText(trade.asset, x.exit)}`]),
+  ...(sameLots(x.lots, fill.lots) ? [] : [`${x.lots} Lot`]),
+].join(', ');
+/** Aynı numaralı emrin nesi çelişiyor, seçilirse ne olacağı ya da ne olduğu. Yalnızca stopu çelişiyorsa iki görüntü başka söylüyordur */
+function orderText(x: Seen, d: ShotDraft): string {
+  const [off, stop] = [differing(x, d, slipped), x.stop ? priceText(d.trade.asset, x.stop) : ''];
+  if (d.odd) return `${off ? `Aynı Numaralı Emirde ${off}` : 'Aynı Numaralı Emrin Stopu Kesin Değil'}, İlk Stop Alınmadı`;
+  return off ? `Aynı Numaralı Emirde ${off}${stop && `, Stop ${stop}`}` : `Aynı Numaralı Emrin Stopu Kesin Değil, Seçersen ${stop} Yazılır`;
 }
+/** Hangi kayıtla, satırla ya da emirle, nesi çelişiyor; ne zaman seçilir */
+function clashText(d: ShotDraft, kind: AccountCategory | ''): string {
+  const { why, with: x } = d.clash!;
+  if (why === 'part') return `Bu Pozisyonun ${x.lots ? `${x.lots} Lotu` : 'Başka Kapanışı'} Kayıtlı, Ayrı Kapanışsa Seç`;
+  if (why === 'pool') return `${ACCOUNT_KIND_LABELS[kind === 'DEMO' ? 'PROP' : 'DEMO']} Kayıtlarında Aynı Saatte İşlem Var, Hesap Doğruysa Seç`;
+  if (why === 'first') return `Kayıttaki İlk Stop ${priceText(d.trade.asset, x.stop!)}, Emirde ${priceText(d.trade.asset, d.fill.first!.stop!)}`;
+  if (why === 'order') return orderText(x, d);
+  return `Aynı Numaralı ${x.id ? 'Kayıtta' : 'Satırda'} ${differing(x, d) || 'Kapanış Saati Başka'}`;
+}
+/**
+ * Net tutarın kaç R ettiği bilinmiyor: yeni satırda sonucu elle yazılır. Kayıtlı işlemin brüt tutarı eksikse onu Pozisyonlar ekranı söyler;
+ * eksik değilse seçilen satır yalnızca ilk stopu ekler
+ */
+const netText = ({ trade, fill, existing }: ShotDraft): string => {
+  const net = `Net ${fill.net!.toFixed(2)} Dolar`;
+  if (existing && fill.gross === undefined) return `${net} Fiyatla Tutmuyor, Pozisyonlar Görüntüsünü de Seç`;
+  const move = (trade.type === 'LONG' ? 1 : -1) * (fill.exit - fill.entry);
+  return `${net}, Fiyat ${move > 0 ? 'Kârda' : move < 0 ? 'Zararda' : 'Girişte'}: ${existing ? 'Sonucu Değişmez, İlk Stopu Eklenir' : 'Sonucunu Yaz'}`;
+};
 /** Kaydetmeden önce bakılacaklar */
 const warnings = (d: ShotDraft, kind: AccountCategory | ''): string[] => [
   ...(d.clash ? [clashText(d, kind)] : []),
+  ...(d.odd ? [orderText(d.odd, d)] : []),
+  ...(d.suspect === 'net' ? [netText(d)] : []),
   ...(d.similar ? [fillPatch(d) ? `Kayıttaki Saat ${d.similar.entryNy}, Seçersen Düzeltilir` : `Aynı Gün Benzeri Kayıtlı, Saati ${d.similar.entryNy}`] : []),
   ...(d.twin ? ['Aynı Anda Açılmış Başka Pozisyon Var, Öteki Hesaptaki Kopyasıysa Ekleme'] : []),
-  ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
+  ...(d.suspect === 'pair' ? ['Parite Tanınmadı, Formda Düzelt'] : d.suspect && d.suspect !== 'net' ? [`${d.suspect === 'price' ? 'O Saatte Bu Fiyat Yok' : 'Kontrol Et'}: ${([['Giriş', d.fill.entry], ['Çıkış', d.fill.exit], ['Stop', d.suspect === 'read' ? d.fill.stop : null]] as const).flatMap(([name, v]) => (v ? [`${name} ${priceText(d.trade.asset, v)}`] : [])).join(', ')}`] : []),
   ...(!d.trade.entryNy ? ['Giriş Saati Yok, Ayrıntısını Açıp Yeniden Al'] : []),
 ];
-
-/** Fiyat işlemin yönünde mi gitti */
-const signOf = (d: ShotDraft) => ((d.trade.type === 'LONG' ? 1 : -1) * (d.fill.exit - d.fill.entry) < 0 ? -1 : 1);
 
 interface RowProps {
   d: ShotDraft;
@@ -340,7 +359,7 @@ function Row({ d, kind, on, r, typed, guessed, wanted, onR, onToggle, onOpen }: 
   const flat = !Number(typed.replace(',', '.'));
   /** Kayıtlı sonuç ekrandakinden farklı: yanlış işlemle eşleşmiş olabilir */
   const differs = patch && d.r !== null && r !== null && Math.abs(d.r - r) > 0.3;
-  const note = patch?.rr !== undefined ? `Kayıtta ${rText(d.existing?.rr ?? null)}` : differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : d.r === null && !d.existing && !patch ? 'Stop Bilinmiyor' : '';
+  const note = patch?.rr !== undefined ? `Kayıtta ${rText(d.existing?.rr ?? null)}` : differs ? `Platformda ${rText(d.r)}` : guessed ? 'Tahmini' : d.r === null && !d.existing && !patch && !riskKnown({ type: t.type, fill: d.fill }) ? 'Stop Bilinmiyor' : '';
   return (
     <li className={`flex items-center pr-(--card-x) transition-opacity duration-200 ${known ? 'opacity-55 pl-(--card-x)' : 'pl-[calc(var(--card-x)-0.7rem)]'} ${known || on ? '' : needsLook(d) ? 'opacity-75' : 'opacity-45'}`}>
       {!known && (

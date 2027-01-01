@@ -1,32 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { AccountCategory, Trade } from '../src/types';
+import type { Trade } from '../src/types';
 import { inCloseOrder } from '../src/lib/closeOrder';
 import { afterLoss, oneADay, tradeDays } from '../src/lib/dayOrder';
 import { accountsIn, doubtsIn, ideasOf, partsOf, recordsOf } from '../src/lib/ideas';
 import { recentWindow } from '../src/lib/recentWindow';
-import { byCreatedDesc, prepareShots, prepareTradeSave } from '../src/lib/recordStore';
-import { fillPatch, guessR, needsLook, recordOf, toDrafts, type ShotDraft } from '../src/lib/shotImport';
-import { acrossZones, gather } from '../src/lib/shotLegs';
+import { prepareTradeSave } from '../src/lib/recordStore';
+import { fillPatch } from '../src/lib/shotImport';
+import { acrossZones } from '../src/lib/shotLegs';
 import type { ShotLeg } from '../src/lib/shotMt5';
 import type { ShotPosition } from '../src/lib/shotText';
 import { isGuess, recordedR } from '../src/lib/stake';
-import { handTyped, netROf, normalizeTrade, normalizeTrades } from '../src/lib/tradeModel';
+import { handTyped, netROf, normalizeTrade } from '../src/lib/tradeModel';
 import { prepareTradeExportRows } from '../src/utils/exportTrades';
+import { from, gold, order, place, reopened, rs, state, upload } from './mt5';
 
 /*
  * MT5 aktarımının kabul testleri: aynı hesabın görüntüleri ayrı ayrı günlerde, eksik ve ters sırayla gelir. Satırlar görüntü okuyucusunun
- * ürettiği biçimdedir, sayılar uydurmadır. Her test boş defterle başlar; `upload` bir yükleme turudur
+ * ürettiği biçimdedir, sayılar uydurmadır. Her test boş defterle başlar; `upload` bir yükleme turudur (tests/mt5)
  */
-const place = { y: 0, h: 6, top: -3, bottom: 3 };
-const gold = (o: Partial<ShotPosition>): ShotPosition => ({
-  zone: 'mt5', symbol: 'XAUUSD', type: 'LONG', lots: 0.04, entry: 3600, exit: 3630, stop: 3590, target: null, profit: 120, swap: 0, fees: 0,
-  openedAt: '2026-12-30T10:01:01', closedAt: '2026-12-30T11:01:01', ticket: '1313101', place, ...o,
-});
-const order = (p: ShotPosition, stop: number | null, target: number | null = null): ShotLeg => ({
-  view: 'orders', symbol: p.symbol, side: p.type === 'LONG' ? 'buy' : 'sell', dir: null, lots: p.lots, price: p.entry, at: p.openedAt!, profit: null, swap: null, fees: null,
-  stop, target, id: p.ticket, order: null, by: null, level: null, place,
-});
+
 /** 40 dolar riskle +120 dolar */
 const A = gold({});
 /** Aynı hesapta, A açıkken, aynı stopla: 40 dolar riskle -40 dolar */
@@ -35,29 +28,6 @@ const B = gold({ exit: 3590, profit: -40, ticket: '1313121', openedAt: '2026-12-
 const C = gold({ entry: 3550, exit: 3570, stop: 3540, profit: 80, openedAt: '2026-12-14T10:01:01', closedAt: '2026-12-14T12:30:45' });
 /** Stopu yazmayan, 40 sent gitmiş işlem: -4 dolar */
 const T = gold({ lots: 0.1, exit: 3599.6, stop: null, profit: -4, ticket: '1313141', openedAt: '2026-12-30T14:10:11', closedAt: '2026-12-30T14:25:42' });
-
-type Image = ShotPosition[] | { legs: ShotLeg[] };
-interface Choice { kind?: AccountCategory; /** Kullanıcının listede yazdığı sonuç, numarasına göre */ typed?: Record<string, number>; /** İncelenecekler de seçilir */ all?: boolean }
-let saves = 0;
-/** İçe aktarma penceresinin yaptığı: görüntüler birleşir, satırlar kayıtlarla eşlenir, seçili gelenler kaydedilir */
-function upload(list: Trade[], images: Image[], { kind = 'PROP', typed = {}, all = false }: Choice = {}) {
-  const g = gather(images.map((x) => ({ positions: Array.isArray(x) ? x : [], lost: [], ...(Array.isArray(x) ? {} : { legs: x.legs, view: x.legs[0].view }) })));
-  const drafts = toDrafts(g.positions, list, ['XAUUSD', 'EURUSD'], g.orders, kind);
-  const on = (d: ShotDraft) => all || !needsLook(d);
-  const fresh = drafts.filter((d) => !d.existing && !fillPatch(d));
-  const patches = drafts.filter(on).flatMap((d) => fillPatch(d) ?? []);
-  const hand = (d: ShotDraft): number | undefined => (d.r === null ? typed[d.fill.ticket ?? ''] : undefined);
-  const records = fresh.filter(on).map((d) => recordOf(d, hand(d) ?? d.r ?? guessR(d) ?? 0, kind, hand(d) !== undefined));
-  const next = [...list];
-  for (const { trade } of prepareShots(list, records, patches, new Set(), ++saves * 1000).list) { const i = next.findIndex((t) => t.id === trade.id); if (i < 0) next.push(trade); else next[i] = trade; }
-  return { list: next.sort(byCreatedDesc), drafts, added: records.length, patched: patches.length, asked: fresh.filter(needsLook) };
-}
-const from = (...rounds: Image[][]) => rounds.reduce<Trade[]>((list, images) => upload(list, images).list, []);
-/** Uygulama kapanıp açılmış gibi: kayıt JSON'dan ve temizlikten geçer */
-const reopened = (list: Trade[]) => normalizeTrades(JSON.parse(JSON.stringify(list)));
-const rs = (list: readonly Trade[]) => ideasOf(list).map((t) => t.rr).sort((a, b) => b - a);
-/** Kaydın kullanıcıyı ilgilendiren hali; hesap anahtarlarının sırası önemsizdir */
-const state = (list: readonly Trade[]) => list.map((t) => JSON.stringify([t.id, t.rr, t.status, Object.entries({ ...t.fill, account: t.fill?.account?.split(' ').length ? 'var' : 'yok' }).sort()])).sort();
 
 /* ---------- 1. Aynı numaralı başka işlem ---------- */
 

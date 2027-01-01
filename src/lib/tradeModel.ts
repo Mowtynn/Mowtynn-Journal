@@ -133,7 +133,7 @@ function cleanFill(v: unknown): TradeFill | undefined {
   const first = Object.fromEntries(['stop', 'target'].filter((k) => typeof plan[k] === 'number' && Number.isFinite(plan[k]) && (plan[k] as number) > 0).map((k) => [k, plan[k]]));
   const out = {
     ...num('entry'), ...num('exit'), ...num('stop'), ...num('target'), ...(Object.keys(first).length ? { first } : {}), ...(f.by === 'sl' || f.by === 'tp' ? { by: f.by } : {}),
-    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...signed('net'), ...signed('auto'),
+    ...num('openedAt'), ...num('closedAt'), ...word('ticket', 40), ...word('symbol', 40), ...word('account', 60), ...num('lots'), ...signed('net'), ...signed('gross'), ...signed('auto'),
   } as TradeFill;
   return out.entry && out.exit && out.closedAt ? out : undefined;
 }

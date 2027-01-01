@@ -98,10 +98,12 @@ export interface TradeFill {
   /** Son parçanın kapandığı an */
   closedAt: number;
   ticket?: string;
-  /** Platformdaki parite adı, lot ve hesaba geçen tutar (giderler düşülmüş). Lot ve tutar yalnızca riski bölünmüş girişlerin payını bulur (lib/ideas) */
+  /** Platformdaki parite adı, lot ve hesaba geçen tutar (giderler düşülmüş). Sonuç tutarın ilk riske oranıdır (shotMoney · paidR), riski bölünmüş girişin payı da ondan */
   symbol?: string;
   lots?: number;
   net?: number;
+  /** Giderler hariç kâr / zarar; `net` ile farkı giderlerdir. Lotun ve tutarın sağlamasıdır, endekste puanın dolar karşılığı da ondan çıkar */
+  gross?: number;
   /**
    * Uygulamanın bu fiyatlardan yazdığı sonuç (R): hesaplanan ya da, stop bilinmiyor ve işlem girişine yakın kapandıysa, önerilen 0. Kayıttaki
    * sonuç hâlâ buysa sonradan okunan stop, lot ve tutarla düzelir. Sonuca elle dokunulunca silinir. Yoksa sonuç elle yazılmıştır ya da kaynağı
